@@ -109,6 +109,12 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
               vouchers: Joi.array()
                 .items(Joi.number().integer().positive())
                 .required(),
+              channel_distributors: Joi.object()
+                .pattern(
+                  /^\d+$/,
+                  Joi.array().items(Joi.number().integer().positive()).default([]),
+                )
+                .optional(),
             }).unknown(false),
           )
           .required(),
@@ -886,6 +892,9 @@ export const createProductBodySchema = Joi.object({
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',
   }),
+  event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Event season ID must be a number',
+  }),
   event_terms_and_conditions: stringOrNull(50000).optional(),
   event_dress_code_description: stringOrNull(50000).optional(),
   event_dress_code_image_url: stringOrNull(2000).optional(),
@@ -1344,6 +1353,9 @@ export const updateProductBodySchema = Joi.object({
     }),
   screen_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Default screen ID must be a number',
+  }),
+  event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Event season ID must be a number',
   }),
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',

@@ -140,6 +140,7 @@ export interface CreateProductPayload {
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
+  event_season_id?: number | null;
   /** Default venue screen for this event product (optional). */
   screen_id?: number | null;
   event_configs?: EventConfigPayload[];
@@ -226,6 +227,7 @@ export interface UpdateProductPayload {
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
+  event_season_id?: number | null;
   /** Default venue screen for this event product (optional). */
   screen_id?: number | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
@@ -389,6 +391,12 @@ export interface ProductDetPriceMapperResponse {
       schedules: number[];
       channels: number[];
       vouchers: number[];
+      /**
+       * Distributors selected per sale_channel_id for this row.
+       * Only THIRD_PARTY channels are expected to carry non-empty arrays.
+       * Persisted to `event_pricing_sale_channel.distributor_ids`.
+       */
+      channel_distributors?: Record<string, number[]>;
     }[];
   }[];
 }

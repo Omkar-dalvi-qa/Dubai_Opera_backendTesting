@@ -82,7 +82,7 @@ export class ProductService {
                 is_deleted: false,
                 is_active: true,
                 ...(screenIds.length > 0 && {
-                  screen_id: { in: screenIds }
+                  screen_id: { in: screenIds },
                 }),
                 start_datetime: {
                   gte: startDate,
@@ -101,7 +101,7 @@ export class ProductService {
                 is_deleted: false,
                 is_active: true,
                 ...(screenIds.length > 0 && {
-                  screen_id: { in: screenIds }
+                  screen_id: { in: screenIds },
                 }),
                 start_datetime: {
                   gte: now,
@@ -114,17 +114,36 @@ export class ProductService {
               },
             },
           }),
-      schedules:{
-       some:{
-        schedulePriceCards:{
-          some:{
-            sale_channel_id: req.distributor.sale_channel.id,
-            is_deleted: false,
-            is_active: true,
+      ...(product_type === 'EVENT'
+        ? {
+            eventPricings: {
+              some: {
+                eventPricingSaleChannels: {
+                  some: {
+                    sale_channel_id: req.distributor.sale_channel.id,
+                    is_deleted: false,
+                    is_active: true,
+                    distributor_ids: {
+                      has: req.distributor.id,
+                    },
+                  },
+                },
+              },
+            },
           }
-        }
-       }
-      }
+        : {
+            schedules: {
+              some: {
+                schedulePriceCards: {
+                  some: {
+                    sale_channel_id: req.distributor.sale_channel.id,
+                    is_deleted: false,
+                    is_active: true,
+                  },
+                },
+              },
+            },
+          }),
     };
 
     const [rows, total] = await Promise.all([
@@ -548,6 +567,16 @@ export class ProductService {
           where: {
             is_deleted: false,
             is_active: true,
+            eventPricingSaleChannels: {
+              some: {
+                sale_channel_id: req.distributor.sale_channel.id,
+                is_deleted: false,
+                is_active: true,
+                distributor_ids: {
+                  has: req.distributor.id,
+                },
+              },
+            },
           },
           select: {
             ticket_class: {
@@ -702,13 +731,15 @@ export class ProductService {
 
     switch (product.product_type) {
       case 'EVENT': {
+        if (!product.eventPricings || product.eventPricings.length === 0) {
+          break;
+        }
         const eventSchedules = (schedules || [])
           .filter(schedule => {
             if (!schedule?.start_datetime) return false;
 
             return new Date(schedule.start_datetime) >= new Date();
           })
-
           .map(schedule => {
             const startTime = schedule.start_datetime;
             const endTime = schedule.end_datetime;
@@ -722,7 +753,7 @@ export class ProductService {
               schedule_id: schedule.id,
               date: startTime ? moment(startTime).format('YYYY-MM-DD') : '',
               time_slot: {
-                time_slot_id: schedule.product_time_slot?.time_slot_range?.id || null,
+                // time_slot_id: schedule.product_time_slot?.time_slot_range?.id || null,
                 start_time: startTime ? moment(startTime).format('HH:mm') : null,
                 end_time: endTime ? moment(endTime).format('HH:mm') : null,
               },
@@ -753,7 +784,6 @@ export class ProductService {
                 }) ?? [],
             };
           })
-
           .sort((a, b) => a.date.localeCompare(b.date));
 
         finalSchedules.push(...eventSchedules);
