@@ -122,7 +122,7 @@ export class SeatLayoutController {
       }
 
       if (!eventConfig.is_seat_booking_enabled) {
-        throw new Error('This schedule is not available for seat booking');
+        throw new Error('No seat layout available for this schedule');
       }
 
       const layoutChartId = String(eventConfig.layout?.chart_id ?? '').trim();
