@@ -2687,6 +2687,8 @@ export class ProductService {
     }
 
     if ((productDataAny.product_type as string) === 'EVENT') {
+      product.event_season_id = productDataAny.event_season_id ?? null;
+      product.screen_id = productDataAny.screen_id ?? null;
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
       product.event_organisers = productDataAny.eventOrganisers?.length
@@ -2848,6 +2850,7 @@ export class ProductService {
       // Course modules
       screen_id,
       course_modules,
+      event_season_id
     } = payload;
 
     // Validate business_unit_id is required for SKU generation
@@ -3085,6 +3088,7 @@ export class ProductService {
       baseProductData.event_seo_keywords = payload.event_seo_keywords ?? [];
       baseProductData.event_seo_image_url = payload.event_seo_image_url ?? null;
       baseProductData.event_seo_image_alt_text = payload.event_seo_image_alt_text ?? null;
+      baseProductData.event_season_id = payload.event_season_id ?? null;
     }
 
     const draftPwdRaw =
@@ -3550,6 +3554,9 @@ export class ProductService {
       if (payload.event_seo_image_alt_text !== undefined) {
         updateData.event_seo_image_alt_text = payload.event_seo_image_alt_text;
       }
+      if (payload.event_season_id !== undefined) {
+        updateData.event_season_id = payload.event_season_id;
+      }
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
@@ -3597,16 +3604,16 @@ export class ProductService {
         }
       }
 
-      console.log('payload.screen_id is', payload.screen_id);
+
       if (payload.screen_id !== undefined) {
         if (payload.screen_id == null) {
-          console.log('payload.screen_id is null');
+
           updateData.screen_id = null;
         } else if (finalBusinessUnitId == null) {
-          console.log('finalBusinessUnitId is null');
+
           throw new Error('A business unit is required when assigning a default screen');
         } else {
-          console.log('payload.screen_id is not null');
+
           const scr = await prisma.screen.findFirst({
             where: {
               id: payload.screen_id,
@@ -3617,9 +3624,9 @@ export class ProductService {
           if (!scr) {
             throw new Error('Default screen was not found for this business unit');
           }
-          console.log('scr is not null');
+
           updateData.screen_id = payload.screen_id;
-          console.log('updateData.screen_id is not null');
+
         }
       }
     }
@@ -3696,6 +3703,7 @@ export class ProductService {
     // Update product basic fields
     const updatedProduct = await prisma.$transaction(async tx => {
       if (Object.keys(updateData).length > 0) {
+        // console.log('updateData====>', updateData);
         await tx.product.update({
           where: { id: productId },
           data: updateData,

@@ -115,7 +115,9 @@ export class ProductService {
             },
           }),
       ...(product_type === 'EVENT'
-        ? {}
+        ? {
+          
+        }
         : {
             schedules: {
               some: {
