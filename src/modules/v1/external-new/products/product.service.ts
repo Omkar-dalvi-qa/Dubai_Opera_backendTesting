@@ -15,7 +15,7 @@ export class ProductService {
     const {
       page = 1,
       limit = 10,
-      product_ids,
+      // product_ids,
       category,
       series,
       season,
