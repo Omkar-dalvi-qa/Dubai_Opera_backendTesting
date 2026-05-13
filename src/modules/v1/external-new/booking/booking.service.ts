@@ -25,9 +25,6 @@ export class BookingService {
       throw new Error('The distributor is not authenticated');
     }
 
-    // let data = req.body as ReservePayload;
-
-    // const { settings } = req.distributor;
     const distributorId = Number(req.distributor.id);
 
     const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
@@ -36,6 +33,10 @@ export class BookingService {
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
+
+    // console.log('allowedBusinessUnitIds===>', allowedBusinessUnitIds);
+    console.log('allowedProductIds===>', allowedProductIds);
+    console.log('data===>', data);
 
     const filtereditems = data.items?.filter(item => {
       const pid = Number(item.product_id);

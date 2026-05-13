@@ -6,17 +6,20 @@ export const reserveBodySchema = Joi.object({
     'number.integer': 'Reservation ID must be an integer',
     'number.positive': 'Reservation ID must be a positive number',
   }),
-  customer_name: Joi.string().allow('').required().messages({
+  customer_name: Joi.string().allow(null, '').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
+    'string.empty': 'Customer name is required',
   }),
-  email: Joi.string().email().allow('').required().messages({
+  email: Joi.string().email().allow(null, '').required().messages({
     'any.required': 'Email is required',
     'string.email': 'Email must be a valid email address',
+    'string.empty': 'Email is required',
   }),
-  phone: Joi.string().allow('').required().messages({
+  phone: Joi.string().allow(null, '').required().messages({
     'any.required': 'Phone is required',
     'string.base': 'Phone must be a string',
+    'string.empty': 'Phone is required',
   }),
   items: Joi.array()
     .items(
@@ -51,23 +54,12 @@ export const reserveBodySchema = Joi.object({
           'number.integer': 'Quantity must be an integer',
           'number.min': 'Quantity must be at least 1',
         }),
-        // base_price_card_id: Joi.number().integer().positive().allow(null).optional(),
         is_deleted: Joi.boolean().optional(),
-        // addons: Joi.array()
-        //   .items(
-        //     Joi.object({
-        //       id: Joi.number().integer().positive().required(),
-        //       quantity: Joi.number().integer().min(1).required(),
-        //       price: Joi.number().min(0).optional(),
-        //     }),
-        //   )
-        //   .optional(),
         selected_addons: Joi.array()
           .items(
             Joi.object({
               id: Joi.number().integer().positive().required(),
               quantity: Joi.number().integer().min(1).required(),
-            //   price: Joi.number().min(0).optional(),
             }),
           )
           .optional(),
