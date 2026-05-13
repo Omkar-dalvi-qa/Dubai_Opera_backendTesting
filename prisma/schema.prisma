@@ -997,7 +997,7 @@ model sub_location {
 model screen {
   id                      Int             @id @default(autoincrement())
   name                    String
-  slug                    String         
+  slug                    String
   code                    String?
   description             String?
   business_unit_id        Int

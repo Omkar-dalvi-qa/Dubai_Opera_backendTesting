@@ -463,6 +463,7 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 // }
 
 function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
+  console.log('seat======>', seat);
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
   const rowNum = Number(rowNumRaw);
@@ -482,7 +483,8 @@ function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
       seat?.meta?.id ??
       seat?.id ??
       seat?.seat_uid ??
-      seat?.seatUid,
+      seat?.seatUid ??
+      seat?.layout_seat_id,
   );
   const zone_id = strSeat(
     seat?.zone_id ??
@@ -874,9 +876,7 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
 
   const priceCard = schedule?.schedulePriceCards?.[0]?.price_card;
   const priceOnClass = priceCard?.price_on_class !== false;
-  const classRow = priceCard?.priceCardClasses.find(
-    card => card.ticket_class_id === ticketClassId,
-  );
+  const classRow = priceCard?.priceCardClasses.find(card => card.ticket_class_id === ticketClassId);
   const unitPrice = resolveUnitPriceFromPriceCardClassRow(priceOnClass, classRow, ticketTypeId);
 
   const leafVenue = getLeafVenue(
@@ -900,7 +900,13 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
   };
 };
 
-const getPriceForEvent = async (scheduleId: number, ticketClassId: number, ticketTypeId: number, saleChannelId: number, tag: EventPricingCompTicket = 'REGULAR') => {
+const getPriceForEvent = async (
+  scheduleId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+  saleChannelId: number,
+  tag: EventPricingCompTicket = 'REGULAR',
+) => {
   const schedule = await prisma.schedule.findFirst({
     where: {
       id: scheduleId,
@@ -920,7 +926,7 @@ const getPriceForEvent = async (scheduleId: number, ticketClassId: number, ticke
   });
 
   const pricing = await prisma.event_pricing.findFirst({
-    where:{
+    where: {
       product_id: schedule?.product_id,
       ticket_class_id: ticketClassId,
       ticket_type_id: ticketTypeId,
@@ -955,7 +961,7 @@ const getPriceForEvent = async (scheduleId: number, ticketClassId: number, ticke
       // },
       price: true,
     },
-  })
+  });
 
   // const priceOnClass = schedule?.price_card?.price_on_class !== false;
   // const classRow = schedule?.price_card?.priceCardClasses.find(
@@ -977,7 +983,7 @@ const getPriceForEvent = async (scheduleId: number, ticketClassId: number, ticke
     };
   }
 
-  if(!pricing) {
+  if (!pricing) {
     return {
       unit_price: null,
       venue_type: null,
@@ -1268,216 +1274,301 @@ export class BookingService {
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
 
-    return prisma.$transaction(async tx => {
-      let final_reservation_id: number;
-      let expire_date: Date | null = null;
+    return prisma
+      .$transaction(async tx => {
+        let final_reservation_id: number;
+        let expire_date: Date | null = null;
 
-      let sub_total = 0;
-      let tax_amount = 0;
-      let discount_amount = 0;
-      let grand_total = 0;
+        let sub_total = 0;
+        let tax_amount = 0;
+        let discount_amount = 0;
+        let grand_total = 0;
 
-      let taxesSummaryFinalList: {
-        reservation_item_tax_id: number;
-        tax_name: string;
-        tax_amount: number;
-      }[] = [];
+        let taxesSummaryFinalList: {
+          reservation_item_tax_id: number;
+          tax_name: string;
+          tax_amount: number;
+        }[] = [];
 
-      /* ------------------------------------------------------------------ */
-      /* RESERVATION CREATE / FETCH                                          */
-      /* ----------------
+        /* ------------------------------------------------------------------ */
+        /* RESERVATION CREATE / FETCH                                          */
+        /* ----------------
       -------------------------------------------------- */
 
-      if (data.reservation_id) {
-        const existingReservation = await tx.reservation.findFirst({
-          where: {
-            id: Number(data.reservation_id),
-            is_deleted: false,
-            is_active: true,
-            expires_at: { gt: currentDate },
-          },
-        });
-
-        if (!existingReservation) {
-          throw new Error('Reservation was not found or has expired');
-        }
-
-        final_reservation_id = existingReservation.id;
-        expire_date = existingReservation.expires_at;
-      } else {
-        let orgRecord = null;
-
-        if (organization) {
-          orgRecord = await tx.organization.findFirst({
-            where: { id: organization, is_deleted: false, is_active: true },
-            select: { reservation_expire_duration_mins: true },
-          });
-        } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
-          const distributor = await tx.distributor.findFirst({
-            where: { id: data.external_distributor_id, is_deleted: false },
-            include: {
-              distributorBusinessUnits: {
-                take: 1,
-
-              },
+        if (data.reservation_id) {
+          const existingReservation = await tx.reservation.findFirst({
+            where: {
+              id: Number(data.reservation_id),
+              is_deleted: false,
+              is_active: true,
+              expires_at: { gt: currentDate },
             },
           });
 
-          const buId = distributor?.distributorBusinessUnits?.[0]?.business_unit_id;
-          if (buId) {
-            const bu = await tx.business_unit.findFirst({
-              where: { id: buId, is_deleted: false },
-              select: { organization_id: true },
+          if (!existingReservation) {
+            throw new Error('Reservation was not found or has expired');
+          }
+
+          final_reservation_id = existingReservation.id;
+          expire_date = existingReservation.expires_at;
+        } else {
+          let orgRecord = null;
+
+          if (organization) {
+            orgRecord = await tx.organization.findFirst({
+              where: { id: organization, is_deleted: false, is_active: true },
+              select: { reservation_expire_duration_mins: true },
+            });
+          } else if (data.source === 'EXTERNAL' && data.external_distributor_id) {
+            const distributor = await tx.distributor.findFirst({
+              where: { id: data.external_distributor_id, is_deleted: false },
+              include: {
+                distributorBusinessUnits: {
+                  take: 1,
+                },
+              },
             });
 
-            if (bu?.organization_id) {
-              orgRecord = await tx.organization.findFirst({
-                where: {
-                  id: bu.organization_id,
-                  is_deleted: false,
-                  is_active: true,
-                },
-                select: { reservation_expire_duration_mins: true },
+            const buId = distributor?.distributorBusinessUnits?.[0]?.business_unit_id;
+            if (buId) {
+              const bu = await tx.business_unit.findFirst({
+                where: { id: buId, is_deleted: false },
+                select: { organization_id: true },
               });
+
+              if (bu?.organization_id) {
+                orgRecord = await tx.organization.findFirst({
+                  where: {
+                    id: bu.organization_id,
+                    is_deleted: false,
+                    is_active: true,
+                  },
+                  select: { reservation_expire_duration_mins: true },
+                });
+              }
             }
+          }
+
+          if (!orgRecord) throw new Error('Organization was not found');
+
+          const newReservation = await tx.reservation.create({
+            data: {
+              terminal_id,
+              customer_id: data.customer_id,
+              customer_name: data.customer_name,
+              email: data.email,
+              phone: data.phone,
+              expires_at: new Date(
+                currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
+              ),
+              user_id: user?.id ?? null,
+              source: data.source ?? 'DIRECT',
+              external_distributor_id: data.external_distributor_id ?? null,
+              partner_id:
+                data.partner_id != null && Number(data.partner_id) > 0
+                  ? Number(data.partner_id)
+                  : null,
+            } as Prisma.reservationUncheckedCreateInput,
+          });
+
+          final_reservation_id = newReservation.id;
+          expire_date = newReservation.expires_at;
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* ITEMS PROCESSING                                                    */
+        /* ------------------------------------------------------------------ */
+
+        if (data.reservation_items?.length) {
+          const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
+            ? ((data as any).selected_seats as any[])
+            : [];
+
+          for (const item of data.reservation_items) {
+            const productRecord = await tx.product.findFirst({
+              where: { id: item.product_id, is_deleted: false },
+              select: { product_type: true, course_type: true, base_price_card_id: true },
+            });
+
+            switch (productRecord?.product_type) {
+              case 'COURSE':
+                const courseTaxesSummary = await this.processCourseItem(
+                  tx,
+                  item,
+                  productRecord,
+                  data,
+                  final_reservation_id,
+                );
+                taxesSummaryFinalList.push(...courseTaxesSummary);
+                break;
+              case 'EVENT':
+                const eventTaxesSummary = await this.processEventItem(
+                  tx,
+                  item,
+                  selectedSeatsGlobal,
+                  final_reservation_id,
+                );
+                taxesSummaryFinalList.push(...eventTaxesSummary);
+                break;
+              case 'PRIVATE_SESSION':
+                const privateSessionTaxesSummary = await this.processPrivateSessionItem(
+                  tx,
+                  item,
+                  final_reservation_id,
+                );
+                taxesSummaryFinalList.push(...privateSessionTaxesSummary);
+                break;
+              case 'CASH_CARD':
+                const cashCardTaxesSummary = await this.processCashCardItem(
+                  tx,
+                  item,
+                  final_reservation_id,
+                  productRecord,
+                );
+                taxesSummaryFinalList.push(...cashCardTaxesSummary);
+                break;
+              default:
+                const singleItemTaxesSummary = await this.processSingleItem(
+                  tx,
+                  item,
+                  final_reservation_id,
+                  productRecord,
+                );
+                taxesSummaryFinalList.push(...singleItemTaxesSummary);
+                break;
+            }
+          }
+        } else if (Array.isArray(data.reservation_items) && data.reservation_items.length === 0) {
+          const activeLines = await tx.reservation_item.findMany({
+            where: { reservation_id: final_reservation_id, is_deleted: false },
+            select: { id: true },
+          });
+          const lineIds = activeLines.map(i => i.id);
+          if (lineIds.length > 0) {
+            await tx.reservation_item_tax.updateMany({
+              where: { reservation_item_id: { in: lineIds }, is_deleted: false },
+              data: { is_deleted: true, is_active: false },
+            });
+            await tx.reservation_item_addons.updateMany({
+              where: { reservation_item_id: { in: lineIds }, is_deleted: false },
+              data: { is_deleted: true, is_active: false },
+            });
+            await tx.reservation_item.updateMany({
+              where: { id: { in: lineIds } },
+              data: { is_deleted: true, is_active: false },
+            });
           }
         }
 
-        if (!orgRecord) throw new Error('Organization was not found');
+        // Ensure tax/addon rows for deleted reservation lines are excluded from
+        // totals and tax breakdown (covers per-item `is_deleted: true` updates).
+        const deletedLineRows = await tx.reservation_item.findMany({
+          where: { reservation_id: final_reservation_id, is_deleted: true },
+          select: { id: true },
+        });
+        const deletedLineIds = deletedLineRows.map(r => r.id);
+        if (deletedLineIds.length > 0) {
+          await tx.reservation_item_tax.updateMany({
+            where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item_addons.updateMany({
+            where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+        }
 
-        const newReservation = await tx.reservation.create({
+        /* ------------------------------------------------------------------ */
+        /* FINAL TOTALS                                                        */
+        /* ------------------------------------------------------------------ */
+
+        if (data.partner_id != null && Number(data.partner_id) > 0) {
+          await this.zeroOutReservationForComplimentary(tx, final_reservation_id);
+          const refreshedTaxRows = await tx.reservation_item_tax.findMany({
+            where: {
+              reservation_id: final_reservation_id,
+              is_deleted: false,
+              is_active: true,
+            },
+            include: {
+              tax_type: { select: { name: true, type: true, value: true } },
+            },
+          });
+          taxesSummaryFinalList.length = 0;
+          for (const row of refreshedTaxRows) {
+            const nature = row.tax_nature ?? row.tax_type?.type;
+            const labelValue =
+              row.tax_type?.value != null && row.tax_type?.value !== undefined
+                ? Number(row.tax_type.value)
+                : Number(row.tax_value ?? 0);
+            const taxNameBase = row.tax_type?.name ?? 'Tax';
+            taxesSummaryFinalList.push({
+              reservation_item_tax_id: row.id,
+              tax_name: taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : ''),
+              tax_amount: Number(row.tax_amount ?? 0),
+            });
+          }
+        }
+
+        const finalItems = await tx.reservation_item.findMany({
+          where: { reservation_id: final_reservation_id, is_deleted: false },
+          select: {
+            quantity: true,
+            unit_price: true,
+            addon_amount: true,
+            tax_amount: true,
+            is_tax_exclusive: true,
+          },
+        });
+
+        sub_total = finalItems.reduce((acc, item) => {
+          const base =
+            Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+
+          return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
+        }, 0);
+
+        tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
+
+        discount_amount = 0;
+        grand_total = sub_total + tax_amount - discount_amount;
+
+        const giftSnap = await tx.reservation.findFirst({
+          where: { id: final_reservation_id },
+          select: { gift_card_applied: true, gift_card_amount: true },
+        });
+        if (giftSnap?.gift_card_applied) {
+          const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
+          if (Number.isFinite(giftRaw) && giftRaw > 0.001) {
+            const applied = Math.min(giftRaw, Math.max(grand_total, 0));
+            grand_total = roundMoney(Math.max(grand_total - applied, 0));
+          }
+        }
+
+        await tx.reservation.update({
+          where: { id: final_reservation_id },
           data: {
-            terminal_id,
+            sub_total,
+            tax_amount,
+            discount_amount,
+            grand_total,
             customer_id: data.customer_id,
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
-            expires_at: new Date(
-              currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
-            ),
-            user_id: user?.id ?? null,
-            source: data.source ?? 'DIRECT',
-            external_distributor_id: data.external_distributor_id ?? null,
-            partner_id:
-              data.partner_id != null && Number(data.partner_id) > 0
-                ? Number(data.partner_id)
-                : null,
-          } as Prisma.reservationUncheckedCreateInput,
+            ...(data.partner_id !== undefined
+              ? {
+                  partner_id:
+                    data.partner_id != null && Number(data.partner_id) > 0
+                      ? Number(data.partner_id)
+                      : null,
+                }
+              : {}),
+          } as Prisma.reservationUncheckedUpdateInput,
         });
 
-        final_reservation_id = newReservation.id;
-        expire_date = newReservation.expires_at;
-      }
-
-      /* ------------------------------------------------------------------ */
-      /* ITEMS PROCESSING                                                    */
-      /* ------------------------------------------------------------------ */
-
-      if (data.reservation_items?.length) {
-        const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
-          ? ((data as any).selected_seats as any[])
-          : [];
-
-        for (const item of data.reservation_items) {
-          const productRecord = await tx.product.findFirst({
-            where: { id: item.product_id, is_deleted: false },
-            select: { product_type: true, course_type: true, base_price_card_id: true },
-          });
-
-          switch (productRecord?.product_type) {
-            case 'COURSE':
-              const courseTaxesSummary = await this.processCourseItem(
-                tx,
-                item,
-                productRecord,
-                data,
-                final_reservation_id,
-              );
-              taxesSummaryFinalList.push(...courseTaxesSummary);
-              break;
-            case 'EVENT':
-              const eventTaxesSummary = await this.processEventItem(
-                tx,
-                item,
-                selectedSeatsGlobal,
-                final_reservation_id,
-              );
-              taxesSummaryFinalList.push(...eventTaxesSummary);
-              break;
-            case 'PRIVATE_SESSION':
-              const privateSessionTaxesSummary = await this.processPrivateSessionItem(
-                tx,
-                item,
-                final_reservation_id,
-              );
-              taxesSummaryFinalList.push(...privateSessionTaxesSummary);
-              break;
-            case 'CASH_CARD':
-              const cashCardTaxesSummary = await this.processCashCardItem(
-                tx,
-                item,
-                final_reservation_id,
-                productRecord,
-              );
-              taxesSummaryFinalList.push(...cashCardTaxesSummary);
-              break;
-            default:
-              const singleItemTaxesSummary = await this.processSingleItem(
-                tx,
-                item,
-                final_reservation_id,
-                productRecord,
-              );
-              taxesSummaryFinalList.push(...singleItemTaxesSummary);
-              break;
-          }
-        }
-      } else if (Array.isArray(data.reservation_items) && data.reservation_items.length === 0) {
-        const activeLines = await tx.reservation_item.findMany({
-          where: { reservation_id: final_reservation_id, is_deleted: false },
-          select: { id: true },
-        });
-        const lineIds = activeLines.map(i => i.id);
-        if (lineIds.length > 0) {
-          await tx.reservation_item_tax.updateMany({
-            where: { reservation_item_id: { in: lineIds }, is_deleted: false },
-            data: { is_deleted: true, is_active: false },
-          });
-          await tx.reservation_item_addons.updateMany({
-            where: { reservation_item_id: { in: lineIds }, is_deleted: false },
-            data: { is_deleted: true, is_active: false },
-          });
-          await tx.reservation_item.updateMany({
-            where: { id: { in: lineIds } },
-            data: { is_deleted: true, is_active: false },
-          });
-        }
-      }
-
-      // Ensure tax/addon rows for deleted reservation lines are excluded from
-      // totals and tax breakdown (covers per-item `is_deleted: true` updates).
-      const deletedLineRows = await tx.reservation_item.findMany({
-        where: { reservation_id: final_reservation_id, is_deleted: true },
-        select: { id: true },
-      });
-      const deletedLineIds = deletedLineRows.map(r => r.id);
-      if (deletedLineIds.length > 0) {
-        await tx.reservation_item_tax.updateMany({
-          where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
-          data: { is_deleted: true, is_active: false },
-        });
-        await tx.reservation_item_addons.updateMany({
-          where: { reservation_item_id: { in: deletedLineIds }, is_deleted: false },
-          data: { is_deleted: true, is_active: false },
-        });
-      }
-
-      /* ------------------------------------------------------------------ */
-      /* FINAL TOTALS                                                        */
-      /* ------------------------------------------------------------------ */
-
-      if (data.partner_id != null && Number(data.partner_id) > 0) {
-        await this.zeroOutReservationForComplimentary(tx, final_reservation_id);
+        // Build final tax breakdown from persisted active tax rows so summary
+        // stays accurate for multi-line / multi-tax tax-exclusive reservations.
         const refreshedTaxRows = await tx.reservation_item_tax.findMany({
           where: {
             reservation_id: final_reservation_id,
@@ -1485,10 +1576,13 @@ export class BookingService {
             is_active: true,
           },
           include: {
-            tax_type: { select: { name: true, type: true, value: true } },
+            tax_type: { select: { id: true, name: true, type: true, value: true } },
           },
         });
-        taxesSummaryFinalList.length = 0;
+        const taxSummaryMap = new Map<
+          string,
+          { reservation_item_tax_id: number; tax_name: string; tax_amount: number }
+        >();
         for (const row of refreshedTaxRows) {
           const nature = row.tax_nature ?? row.tax_type?.type;
           const labelValue =
@@ -1496,197 +1590,110 @@ export class BookingService {
               ? Number(row.tax_type.value)
               : Number(row.tax_value ?? 0);
           const taxNameBase = row.tax_type?.name ?? 'Tax';
-          taxesSummaryFinalList.push({
-            reservation_item_tax_id: row.id,
-            tax_name: taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : ''),
-            tax_amount: Number(row.tax_amount ?? 0),
+          const taxName =
+            taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : '');
+          const taxKey = `${row.tax_type_id}:${labelValue}:${String(nature ?? '')}`;
+          const existingTax = taxSummaryMap.get(taxKey);
+          if (existingTax) {
+            existingTax.tax_amount += Number(row.tax_amount ?? 0);
+          } else {
+            taxSummaryMap.set(taxKey, {
+              reservation_item_tax_id: row.id,
+              tax_name: taxName,
+              tax_amount: Number(row.tax_amount ?? 0),
+            });
+          }
+        }
+        taxesSummaryFinalList = Array.from(taxSummaryMap.values());
+
+        /* ------------------------------------------------------------------ */
+        /* EVENT SEAT GRID: mark RESERVED on event_seat when seats were picked */
+        /* ------------------------------------------------------------------ */
+
+        const selectedSeatsForGrid = Array.isArray((data as any).selected_seats)
+          ? ((data as any).selected_seats as any[])
+          : [];
+
+        if (selectedSeatsForGrid.length > 0) {
+          const seatIds = selectedSeatsForGrid
+            .map(s => Number((s as any)?.seat_id ?? (s as any)?.seatId))
+            .filter(n => Number.isFinite(n) && n > 0) as number[];
+
+          if (seatIds.length > 0) {
+            await tx.event_seat.updateMany({
+              where: {
+                id: { in: seatIds },
+                is_deleted: false,
+                status: 'AVAILABLE',
+              },
+              data: { status: 'RESERVED' },
+            });
+          }
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* PARTNER AND PAYLATER HANDLING                                      */
+        /* ------------------------------------------------------------------ */
+
+        const partnerSnap = await tx.reservation.findFirst({
+          where: { id: final_reservation_id },
+          select: { partner_id: true },
+        });
+        const reservationSnap = await tx.reservation.findFirst({
+          where: { id: final_reservation_id },
+          select: { terminal_id: true },
+        });
+        let payLaterBusinessUnitId: number | null = null;
+        if (reservationSnap?.terminal_id) {
+          const terminalSnap = await tx.terminal.findFirst({
+            where: { id: reservationSnap.terminal_id, is_deleted: false },
+            select: { business_unit_id: true },
           });
+          payLaterBusinessUnitId = terminalSnap?.business_unit_id ?? null;
         }
-      }
-
-      const finalItems = await tx.reservation_item.findMany({
-        where: { reservation_id: final_reservation_id, is_deleted: false },
-        select: {
-          quantity: true,
-          unit_price: true,
-          addon_amount: true,
-          tax_amount: true,
-          is_tax_exclusive: true,
-        },
-      });
-
-      sub_total = finalItems.reduce((acc, item) => {
-        const base =
-          Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
-
-        return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
-      }, 0);
-
-      tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
-
-      discount_amount = 0;
-      grand_total = sub_total + tax_amount - discount_amount;
-
-      const giftSnap = await tx.reservation.findFirst({
-        where: { id: final_reservation_id },
-        select: { gift_card_applied: true, gift_card_amount: true },
-      });
-      if (giftSnap?.gift_card_applied) {
-        const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
-        if (Number.isFinite(giftRaw) && giftRaw > 0.001) {
-          const applied = Math.min(giftRaw, Math.max(grand_total, 0));
-          grand_total = roundMoney(Math.max(grand_total - applied, 0));
+        if (
+          !payLaterBusinessUnitId &&
+          user?.data_scope?.business_unit &&
+          Array.isArray(user.data_scope.business_unit) &&
+          user.data_scope.business_unit.length > 0
+        ) {
+          const scopedBusinessUnitId = Number(user.data_scope.business_unit[0]);
+          if (Number.isFinite(scopedBusinessUnitId) && scopedBusinessUnitId > 0) {
+            payLaterBusinessUnitId = scopedBusinessUnitId;
+          }
         }
-      }
+        let isPayLaterAllowed: boolean | undefined = undefined;
+        if (payLaterBusinessUnitId) {
+          const businessUnitSnap = await tx.business_unit.findFirst({
+            where: { id: payLaterBusinessUnitId, is_deleted: false, is_active: true },
+            select: { is_paylater_allowed: true },
+          });
+          isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
+        }
 
-      await tx.reservation.update({
-        where: { id: final_reservation_id },
-        data: {
-          sub_total,
-          tax_amount,
-          discount_amount,
-          grand_total,
-          customer_id: data.customer_id,
-          customer_name: data.customer_name,
-          email: data.email,
-          phone: data.phone,
-          ...(data.partner_id !== undefined
-            ? {
-                partner_id:
-                  data.partner_id != null && Number(data.partner_id) > 0
-                    ? Number(data.partner_id)
-                    : null,
-              }
-            : {}),
-        } as Prisma.reservationUncheckedUpdateInput,
-      });
-
-      // Build final tax breakdown from persisted active tax rows so summary
-      // stays accurate for multi-line / multi-tax tax-exclusive reservations.
-      const refreshedTaxRows = await tx.reservation_item_tax.findMany({
-        where: {
+        return {
           reservation_id: final_reservation_id,
-          is_deleted: false,
-          is_active: true,
-        },
-        include: {
-          tax_type: { select: { id: true, name: true, type: true, value: true } },
-        },
-      });
-      const taxSummaryMap = new Map<
-        string,
-        { reservation_item_tax_id: number; tax_name: string; tax_amount: number }
-      >();
-      for (const row of refreshedTaxRows) {
-        const nature = row.tax_nature ?? row.tax_type?.type;
-        const labelValue =
-          row.tax_type?.value != null && row.tax_type?.value !== undefined
-            ? Number(row.tax_type.value)
-            : Number(row.tax_value ?? 0);
-        const taxNameBase = row.tax_type?.name ?? 'Tax';
-        const taxName =
-          taxNameBase + ' ' + labelValue + (nature === TaxType.PERCENTAGE ? '%' : '');
-        const taxKey = `${row.tax_type_id}:${labelValue}:${String(nature ?? '')}`;
-        const existingTax = taxSummaryMap.get(taxKey);
-        if (existingTax) {
-          existingTax.tax_amount += Number(row.tax_amount ?? 0);
-        } else {
-          taxSummaryMap.set(taxKey, {
-            reservation_item_tax_id: row.id,
-            tax_name: taxName,
-            tax_amount: Number(row.tax_amount ?? 0),
-          });
+          partner_id: partnerSnap?.partner_id ?? null,
+          is_paylater_allowed: isPayLaterAllowed,
+          expiry_time: expire_date,
+          reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
+          summary: {
+            sub_total,
+            taxes: taxesSummaryFinalList,
+            discounts: [],
+            grand_total,
+          },
+        };
+      })
+      .catch(error => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.includes('check_remaining_capacity_non_negative')) {
+          throw new Error(
+            'Insufficient capacity. The requested quantity exceeds the available seats for this schedule.',
+          );
         }
-      }
-      taxesSummaryFinalList = Array.from(taxSummaryMap.values());
-
-      /* ------------------------------------------------------------------ */
-      /* EVENT SEAT GRID: mark RESERVED on event_seat when seats were picked */
-      /* ------------------------------------------------------------------ */
-
-      const selectedSeatsForGrid = Array.isArray((data as any).selected_seats)
-        ? ((data as any).selected_seats as any[])
-        : [];
-
-      if (selectedSeatsForGrid.length > 0) {
-        const seatIds = selectedSeatsForGrid
-          .map(s => Number((s as any)?.seat_id ?? (s as any)?.seatId))
-          .filter(n => Number.isFinite(n) && n > 0) as number[];
-
-        if (seatIds.length > 0) {
-          await tx.event_seat.updateMany({
-            where: {
-              id: { in: seatIds },
-              is_deleted: false,
-              status: 'AVAILABLE',
-            },
-            data: { status: 'RESERVED' },
-          });
-        }
-      }
-
-      /* ------------------------------------------------------------------ */
-      /* PARTNER AND PAYLATER HANDLING                                      */
-      /* ------------------------------------------------------------------ */
-
-      const partnerSnap = await tx.reservation.findFirst({
-        where: { id: final_reservation_id },
-        select: { partner_id: true },
+        throw error;
       });
-      const reservationSnap = await tx.reservation.findFirst({
-        where: { id: final_reservation_id },
-        select: { terminal_id: true },
-      });
-      let payLaterBusinessUnitId: number | null = null;
-      if (reservationSnap?.terminal_id) {
-        const terminalSnap = await tx.terminal.findFirst({
-          where: { id: reservationSnap.terminal_id, is_deleted: false },
-          select: { business_unit_id: true },
-        });
-        payLaterBusinessUnitId = terminalSnap?.business_unit_id ?? null;
-      }
-      if (
-        !payLaterBusinessUnitId &&
-        user?.data_scope?.business_unit &&
-        Array.isArray(user.data_scope.business_unit) &&
-        user.data_scope.business_unit.length > 0
-      ) {
-        const scopedBusinessUnitId = Number(user.data_scope.business_unit[0]);
-        if (Number.isFinite(scopedBusinessUnitId) && scopedBusinessUnitId > 0) {
-          payLaterBusinessUnitId = scopedBusinessUnitId;
-        }
-      }
-      let isPayLaterAllowed: boolean | undefined = undefined;
-      if (payLaterBusinessUnitId) {
-        const businessUnitSnap = await tx.business_unit.findFirst({
-          where: { id: payLaterBusinessUnitId, is_deleted: false, is_active: true },
-          select: { is_paylater_allowed: true },
-        });
-        isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
-      }
-
-      return {
-        reservation_id: final_reservation_id,
-        partner_id: partnerSnap?.partner_id ?? null,
-        is_paylater_allowed: isPayLaterAllowed,
-        expiry_time: expire_date,
-        reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
-        summary: {
-          sub_total,
-          taxes: taxesSummaryFinalList,
-          discounts: [],
-          grand_total,
-        },
-      };
-    }).catch((error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      if (message.includes('check_remaining_capacity_non_negative')) {
-        throw new Error(
-          'Insufficient capacity. The requested quantity exceeds the available seats for this schedule.'
-        );
-      }
-      throw error;
-    });
   }
 
   async getTaxRateByLeafVenue(tx: Prisma.TransactionClient, venue: any): Promise<any> {
@@ -4462,8 +4469,7 @@ export class BookingService {
         const flexibleCapacityRecords = scheduleProductCapacityRecords;
 
         const totalAvailableCapacity = flexibleCapacityRecords.reduce(
-          (sum, record) =>
-            sum + (record.remaining_capacity ?? 0) + (record.reserved_capacity ?? 0),
+          (sum, record) => sum + (record.remaining_capacity ?? 0) + (record.reserved_capacity ?? 0),
           0,
         );
 
@@ -4474,8 +4480,7 @@ export class BookingService {
         }
       } else {
         const totalAvailableCapacity =
-          (capacityRecord.remaining_capacity ?? 0) +
-          (capacityRecord.reserved_capacity ?? 0);
+          (capacityRecord.remaining_capacity ?? 0) + (capacityRecord.reserved_capacity ?? 0);
 
         if (totalAvailableCapacity < item.quantity) {
           throw new Error(
@@ -4507,7 +4512,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
+          status: { in: [reservation_status.ACTIVE, reservation_status.ON_HOLD] },
           expires_at: {
             gte: currentDate,
           },
@@ -4818,7 +4823,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
+          status: { in: [reservation_status.ACTIVE, reservation_status.ON_HOLD] },
           expires_at: { gte: currentDate },
         },
       });
@@ -4964,7 +4969,7 @@ export class BookingService {
           id: reservationId,
           is_deleted: false,
           is_active: true,
-          status: {in: [reservation_status.ACTIVE, reservation_status.ON_HOLD]},
+          status: { in: [reservation_status.ACTIVE, reservation_status.ON_HOLD] },
           expires_at: { gte: currentDate },
         },
       });
@@ -5342,10 +5347,7 @@ export class BookingService {
     });
   }
 
-  async removeGiftCardFromReservation(
-    reservationId: number,
-    giftCardId: number,
-  ): Promise<any> {
+  async removeGiftCardFromReservation(reservationId: number, giftCardId: number): Promise<any> {
     const currentRows = await prisma.cash_card_transaction.findMany({
       where: {
         reservation_id: reservationId,
@@ -5354,17 +5356,16 @@ export class BookingService {
       } as any,
       select: { cash_card_id: true },
     });
-    const currentIds = [...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0))];
+    const currentIds = [
+      ...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0)),
+    ];
     const nextIds = currentIds.filter(id => id !== Number(giftCardId));
     return this.updateReservationGiftCardAdjustment(reservationId, {
       gift_card_ids: nextIds,
     });
   }
 
-  async addGiftCardToReservation(
-    reservationId: number,
-    giftCardId: number,
-  ): Promise<any> {
+  async addGiftCardToReservation(reservationId: number, giftCardId: number): Promise<any> {
     const currentRows = await prisma.cash_card_transaction.findMany({
       where: {
         reservation_id: reservationId,
@@ -5373,7 +5374,9 @@ export class BookingService {
       } as any,
       select: { cash_card_id: true },
     });
-    const currentIds = [...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0))];
+    const currentIds = [
+      ...new Set(currentRows.map(row => Number(row.cash_card_id)).filter(id => id > 0)),
+    ];
     const nextIds = [...new Set([...currentIds, Number(giftCardId)].filter(id => id > 0))];
     return this.updateReservationGiftCardAdjustment(reservationId, {
       gift_card_ids: nextIds,
@@ -7530,7 +7533,9 @@ export class BookingService {
         }
 
         const currentOfferLog = shouldApplyOffer ? offerLog : null;
-        const currentDiscountAmount = currentOfferLog ? Number(currentOfferLog.discount_amount ?? 0) : 0;
+        const currentDiscountAmount = currentOfferLog
+          ? Number(currentOfferLog.discount_amount ?? 0)
+          : 0;
 
         /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
         const record = await tx.booking_record.create({
@@ -8812,8 +8817,8 @@ export class BookingService {
             phone: true,
             gift_card_applied: true,
             gift_card_amount: true,
-            ticket_pdf_url:    true,
-            receipt_pdf_url:   true,
+            ticket_pdf_url: true,
+            receipt_pdf_url: true,
             reservation_items: {
               where: { is_deleted: false, is_active: true },
               select: {
@@ -8998,7 +9003,7 @@ export class BookingService {
       }
     }
 
-    let ticket_pdf_urls: string[]  = Array.isArray(existingTransaction.reservation?.ticket_pdf_url)
+    let ticket_pdf_urls: string[] = Array.isArray(existingTransaction.reservation?.ticket_pdf_url)
       ? (existingTransaction.reservation.ticket_pdf_url as string[])
       : [];
     let receipt_pdf_urls: string[] = Array.isArray(existingTransaction.reservation?.receipt_pdf_url)
@@ -9366,10 +9371,10 @@ export class BookingService {
                     image_url: true,
                     price: true,
                     description: true,
-                    is_required: true, 
+                    is_required: true,
                     days_of_week: true,
-                    valid_from: true,  
-                    valid_to: true,   
+                    valid_from: true,
+                    valid_to: true,
                   },
                 },
               },
@@ -9384,38 +9389,38 @@ export class BookingService {
         ? new Date(item.schedule.start_datetime)
         : null;
 
-        // Day of week from schedule date — match DB format (MON, TUE, WED, etc.)
-        const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-        const scheduleDayName = scheduleDate ? dayAbbreviations[scheduleDate.getDay()] : null;
+      // Day of week from schedule date — match DB format (MON, TUE, WED, etc.)
+      const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+      const scheduleDayName = scheduleDate ? dayAbbreviations[scheduleDate.getDay()] : null;
 
-        // ── Filter addons by days_of_week and valid_from/valid_to ────────────
-        const validAddons = item.product.product_addon
-          .map(pa => pa.addon)
-          .filter(addon => {
-            // Check days_of_week — if array is empty, no restriction applies
-            if (addon.days_of_week && addon.days_of_week.length > 0 && scheduleDayName) {
-              const normalizedDays = addon.days_of_week.map(d => d.toUpperCase());
-              if (!normalizedDays.includes(scheduleDayName)) {
-                return false;
-              }
+      // ── Filter addons by days_of_week and valid_from/valid_to ────────────
+      const validAddons = item.product.product_addon
+        .map(pa => pa.addon)
+        .filter(addon => {
+          // Check days_of_week — if array is empty, no restriction applies
+          if (addon.days_of_week && addon.days_of_week.length > 0 && scheduleDayName) {
+            const normalizedDays = addon.days_of_week.map(d => d.toUpperCase());
+            if (!normalizedDays.includes(scheduleDayName)) {
+              return false;
             }
+          }
 
-            // Check valid_from — only runs if valid_from is not null
-            if (addon.valid_from && scheduleDate) {
-              if (scheduleDate < new Date(addon.valid_from)) {
-                return false;
-              }
+          // Check valid_from — only runs if valid_from is not null
+          if (addon.valid_from && scheduleDate) {
+            if (scheduleDate < new Date(addon.valid_from)) {
+              return false;
             }
+          }
 
-            // Check valid_to — only runs if valid_to is not null
-            if (addon.valid_to && scheduleDate) {
-              if (scheduleDate > new Date(addon.valid_to)) {
-                return false;
-              }
+          // Check valid_to — only runs if valid_to is not null
+          if (addon.valid_to && scheduleDate) {
+            if (scheduleDate > new Date(addon.valid_to)) {
+              return false;
             }
+          }
 
-            return true;
-          });
+          return true;
+        });
       // ─────────────────────────────────────────────────────────────────────
 
       return {
@@ -9432,7 +9437,7 @@ export class BookingService {
           name: addon.name,
           image_url: addon.image_url,
           price: addon.price,
-          is_required: addon.is_required
+          is_required: addon.is_required,
         })),
       };
     });
@@ -9886,7 +9891,7 @@ export class BookingService {
                     imageUrl: true,
                   },
                 },
-                business_unit:{
+                business_unit: {
                   select: {
                     country: {
                       select: {
@@ -9901,7 +9906,7 @@ export class BookingService {
                       },
                     },
                   },
-                }
+                },
               },
             },
             linked_product: {
@@ -10004,7 +10009,7 @@ export class BookingService {
             ? `Seat Number: ${seatRow}${seatNo}`
             : undefined;
 
-        const productCurrency = item.product?.business_unit?.country?.currency ;
+        const productCurrency = item.product?.business_unit?.country?.currency;
 
         return {
           product_id: item.product_id,
@@ -10014,7 +10019,7 @@ export class BookingService {
           name: item.private_session_display_name ?? item.product?.name ?? '',
           description: item.product?.description ?? null,
           short_description: item.product?.short_description ?? null,
-         
+
           linked_product_id: item.linked_product_id ?? null,
           linked_product_name: item.linked_product?.name ?? null,
           private_session_config_id: item.private_session_config_id ?? null,
