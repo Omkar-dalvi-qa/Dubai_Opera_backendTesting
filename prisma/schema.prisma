@@ -1000,7 +1000,7 @@ model sub_location {
 model screen {
   id                      Int             @id @default(autoincrement())
   name                    String
-  slug                    String         
+  slug                    String
   code                    String?
   description             String?
   business_unit_id        Int
@@ -3125,7 +3125,7 @@ model distributor {
   contact_phone_country_code String?
   organization               organization? @relation(fields: [organization_id], references: [id])
 
-  api_key       String
+  // api_key       String
   api_secret    String?
   start_date    DateTime?
   end_date      DateTime?

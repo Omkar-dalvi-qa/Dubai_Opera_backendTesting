@@ -137,7 +137,10 @@ export class SeatLayoutController {
         req.distributor.id ?? null,
         currencyCode,
       );
-      res.success(data, 'Seat layout fetched successfully');
+
+      const { screenDetails, ...newData } = data;
+
+      res.success(newData, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);
     }

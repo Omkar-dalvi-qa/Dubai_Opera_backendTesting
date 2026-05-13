@@ -26,7 +26,7 @@ export interface DistributorPayload {
   // integrations: DistributorIntegration[];
   business_unit_ids: number[];
   product_ids?: number[];
-  api_key: string;
+  // api_key: string;
   api_secret?: string | null;
   start_date?: string | null;
   end_date?: string | null;
