@@ -386,7 +386,13 @@ async function buildBookingConfirmedEmailHtml(args: {
 export async function sendBookingConfirmedEmail(transactionId: number): Promise<void> {
 	const transaction = await prisma.transaction_master.findFirst({
 		where: { id: transactionId, is_deleted: false },
-		include: {
+		select: {
+			id: true,
+			email_sent: true,
+			created_at: true,
+			sub_total: true,
+			tax_amount: true,
+			grand_total: true,
 			customer: { select: { email: true } },
 			currency: { select: { code: true } },
 			reservation: {
@@ -400,10 +406,6 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 					},
 				},
 			},
-			// include transaction totals so emails can show accurate totals for all product types
-			sub_total: true,
-			tax_amount: true,
-			grand_total: true,
 		},
 	});
 
