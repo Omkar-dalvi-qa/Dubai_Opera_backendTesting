@@ -43,6 +43,10 @@ export class VoucherPromotionService {
     ticket_class_id: number,
   ): Promise<Array<{ id: number; name: string; code: string }>> {
 
+    if(sale_channel_ids.length === 0) {
+      return [];
+    }
+
     const classRecord = await prisma.det_event_category.findFirst({
       where:{
         det_category_id: ticket_class_id,
