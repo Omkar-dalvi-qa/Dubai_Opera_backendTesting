@@ -1,6 +1,5 @@
 import nodemailer from 'nodemailer';
 import { config } from '@/config/env';
-import { logger } from '@/config/logger';
 import { prisma } from '@/config/prisma';
 
 interface EmailOptions {
@@ -38,8 +37,8 @@ class EmailService {
       Boolean(smtpCred?.smtp_from_email);
 
     if (!hasSmtpCredentials) {
-      logger.warn('SMTP credentials not configured. Skipping email send.');
-      return;
+      // logger.warn('SMTP credentials not configured. Skipping email send.');
+      throw new Error('SMTP credentials not configured. Cannot send email.');
     }
 
     const transporter = nodemailer.createTransport({

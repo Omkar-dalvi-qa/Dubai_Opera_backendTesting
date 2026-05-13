@@ -329,7 +329,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 			tax: args.tax,
 			currency: args.currency,
 			paymentDate: args.paymentDate,
-			eventProductInfo: args.eventProductInfo,
+			singleProductInfo: args.singleProductInfo,
 			taxBreakdown: args.taxBreakdown || [],
 			giftCardApplied: args.giftCardApplied,
 			giftCardAmount: args.giftCardAmount,
@@ -384,24 +384,28 @@ async function buildBookingConfirmedEmailHtml(args: {
 }
 
 export async function sendBookingConfirmedEmail(transactionId: number): Promise<void> {
-  const transaction = await prisma.transaction_master.findFirst({
-    where: { id: transactionId, is_deleted: false },
-    include: {
-      customer: { select: { email: true } },
-	  currency: { select: { code: true } },
-      reservation: {
-        select: {
-          id: true,
-          email: true,
-          gift_card_amount: true,
-          gift_card_applied: true,
-          reservation_items: {
-            select: { product_type: true },
-          },
-        },
-      },
-    },
-  });
+	const transaction = await prisma.transaction_master.findFirst({
+		where: { id: transactionId, is_deleted: false },
+		include: {
+			customer: { select: { email: true } },
+			currency: { select: { code: true } },
+			reservation: {
+				select: {
+					id: true,
+					email: true,
+					gift_card_amount: true,
+					gift_card_applied: true,
+					reservation_items: {
+						select: { product_type: true },
+					},
+				},
+			},
+			// include transaction totals so emails can show accurate totals for all product types
+			sub_total: true,
+			tax_amount: true,
+			grand_total: true,
+		},
+	});
 
   const reservation = transaction?.reservation;
   if (!transaction || transaction.email_sent || !reservation) return;
@@ -520,18 +524,19 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 
       const eventProductInfo = groupBookingEventProductInfo(records);
       const taxBreakdown = buildTaxBreakdown(records);
-	  const amount = records.reduce((sum, row) => {
-		return sum + Number(row.unit_price ?? 0);
-	  }, 0);
+			// Prefer transaction-level grand total when available, otherwise fall back to per-row sums
+			const amount = Number(transaction.grand_total ?? records.reduce((sum, row) => {
+				return sum + Number(row.unit_price ?? 0);
+			}, 0));
 
       const customerName =
         String(records[0]?.customer_name ?? '').trim() || 'Customer';
 
-      html = await buildBookingConfirmedEmailHtml({
+			html = await buildBookingConfirmedEmailHtml({
         customerName,
         bookingRef,
         amount,
-        tax: '0',
+				tax: (typeof transaction.tax_amount !== 'undefined' ? String(Number(transaction.tax_amount ?? 0).toFixed(2)) : '0'),
         currency,
         paymentDate,
         productType: 'EVENT',
@@ -625,6 +630,12 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 				customer_name: true,
 				offer_applied: true,
 				offer_discount_amount: true,
+				sub_total: true,
+				tax_amount: true,
+				tax_type_names: true,
+				tax_natures: true,
+				tax_values: true,
+				tax_amounts: true,
 			},
 		});
 
@@ -633,7 +644,12 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 		const singleRecords = records as any[];
 		const singleProductInfo = groupBookingSingleProductInfo(singleRecords);
 
-		const amount = records.reduce((sum, r) => sum + Number(r.total_price ?? 0), 0);
+    		// Prefer transaction totals for accurate amount/tax display (matches EVENT behaviour)
+    		const amount = Number(transaction.grand_total ?? records.reduce((sum, r) => sum + Number(r.total_price ?? 0), 0));
+
+    		// Build tax breakdown and total tax for SINGLE items (fall back to transaction tax if present)
+    		const taxBreakdown = buildTaxBreakdown(records as any);
+    		const totalTax = Number(typeof transaction.tax_amount !== 'undefined' ? Number(transaction.tax_amount ?? 0) : records.reduce((sum, r) => sum + Number(r.tax_amount ?? 0), 0));
 
 		const customerName = String(records[0]?.customer_name ?? '').trim() || 'Customer';
 
@@ -641,11 +657,12 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 			customerName,
 			bookingRef,
 			amount,
-			tax: '0',
+			tax: totalTax.toFixed(2),
 			currency,
 			paymentDate,
 			productType: 'SINGLE',
 			singleProductInfo,
+			taxBreakdown,
 			giftCardApplied: Boolean(reservation.gift_card_applied),
 			giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),
 			offerApplied: records.some((r) => r.offer_applied),

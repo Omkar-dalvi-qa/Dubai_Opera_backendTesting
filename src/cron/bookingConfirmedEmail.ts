@@ -75,10 +75,10 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         }
 
         // -------------------------------
-        // STEP 1: Generate PDFs if needed
+        // STEP 1: Generate Attachments if needed
         // -------------------------------
         if (!tx.pdf_generated) {
-          logger.info(`Generating PDFs for transaction ${tx.id}`);
+          logger.info(`Generating attachments for transaction ${tx.id}`);
 
           let ticketError  = false;
           let receiptError = false;
@@ -104,18 +104,18 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
           if (anyPdfError) {
             logger.error(
               { transactionId: tx.id, ticketError, receiptError },
-              'PDF generation failed — skipping email, will retry next cycle',
+              'Attachments generation failed — skipping email, will retry next cycle',
             );
-            continue; // ✅ do NOT mark pdf_generated or email_sent — retry next run
+            continue; // do NOT mark pdf_generated or email_sent — retry next run
           }
 
-          // ✅ Mark PDF as generated only after both succeed
+          // Mark PDF as generated only after both succeed
           await prisma.transaction_master.update({
             where: { id: tx.id },
             data:  { pdf_generated: true },
           });
 
-          logger.info(`PDFs generated for transaction ${tx.id}`);
+          logger.info(`Attachments generated for transaction ${tx.id}`);
         }
 
         // -------------------------------
@@ -123,27 +123,16 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         // -------------------------------
         await sendBookingConfirmedEmail(tx.id);
 
-        // -------------------------------
-        // STEP 3: Single DB update (atomic)
-        // -------------------------------
-        await prisma.transaction_master.update({
-          where: { id: tx.id },
-          data: {
-            pdf_generated: true,
-            email_sent: true,
-          },
-        });
-
         logger.info(`Email sent for transaction ${tx.id}`);
-      } catch (error) {
+      } catch (error: any) {
         logger.error(
-          { error, transactionId: tx.id },
-          'Failed processing transaction',
+          { error: error.message, transactionId: tx.id },
+          'Email sent failed for transaction',
         );
       }
     }
-  } catch (error) {
-    logger.error({ error }, 'Cron batch failed');
+  } catch (error: any) {
+    logger.error({ error: error.message }, 'Cron batch failed');
   } finally {
     isProcessing = false;
   }

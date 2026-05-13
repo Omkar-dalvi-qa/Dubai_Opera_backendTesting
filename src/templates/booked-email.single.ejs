@@ -91,7 +91,7 @@
 
 							<p style="margin: 18px 0 8px 0; font-size: 14px">Booking Details:</p>
 									<%
-									  const items = Array.isArray(eventProductInfo) ? eventProductInfo : [];
+									  const items = Array.isArray(singleProductInfo) ? singleProductInfo : [];
 									%>
 									<% if (items.length > 0) { %>
 										<% items.forEach(function(info) { %>
@@ -103,7 +103,7 @@
 													Date : <%= info.event_start_time %>
 												</p>
 												<p style="margin: 0 0 8px 0; font-size: 14px; color: #7f7f7f;">
-													<strong><%= info.product_class %> x <%= info.seats.length %></strong>
+													<strong><%= info.ticket_class %><% if (info.ticket_type) { %> - <%= info.ticket_type %><% } %> x <%= info.ticket_count %></strong>
 												</p>
 											</div>
 										<% }); %>
