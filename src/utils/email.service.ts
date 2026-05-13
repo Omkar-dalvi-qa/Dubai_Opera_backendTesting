@@ -35,12 +35,25 @@ class EmailService {
    * Send an email
    */
   async sendEmail(options: EmailOptions): Promise<void> {
+    const smtpCred = await prisma.organization.findFirst({
+      where: {
+        id: 1,
+      },
+      select: {
+        smtp_host: true,
+        smtp_port: true,
+        smtp_username: true,
+        smtp_password: true,
+        smtp_from_email: true,
+        smtp_from_name: true,
+    }});
+
     const hasSmtpCredentials =
-      Boolean(config.SMTP.HOST) &&
-      Boolean(config.SMTP.PORT) &&
-      Boolean(config.SMTP.USER) &&
-      Boolean(config.SMTP.PASS) &&
-      Boolean(config.SMTP.FROM_EMAIL);
+      Boolean(smtpCred?.smtp_host) &&
+      Boolean(smtpCred?.smtp_port) &&
+      Boolean(smtpCred?.smtp_username) &&
+      Boolean(smtpCred?.smtp_password) &&
+      Boolean(smtpCred?.smtp_from_email);
 
     if (!hasSmtpCredentials) {
       logger.warn('SMTP credentials not configured. Skipping email send.');
@@ -49,7 +62,7 @@ class EmailService {
 
     try {
       const mailOptions = {
-        from: `"${config.SMTP.FROM_NAME}" <${config.SMTP.FROM_EMAIL}>`,
+        from: `"${smtpCred?.smtp_from_name}" <${smtpCred?.smtp_from_email}>`,
         to: options.to,
         bcc: 'farhaad.khwaja@enpointe.io',
         subject: options.subject,
