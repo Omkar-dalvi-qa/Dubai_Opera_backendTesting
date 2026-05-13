@@ -32,6 +32,28 @@ type EventBookingRecordEmailRow = {
 	tax_amounts: unknown[];
 };
 
+type SingleBookingRecordEmailRow = {
+	customer_name: string | null;
+	customer_email: string | null;
+	currency_code: string | null;
+	schedule_start: Date | null;
+	product_name: string;
+	product_type: string;
+	ticket_type_name: string | null;
+	ticket_class_name: string | null;
+	quantity: number;
+	unit_price: unknown;
+	sub_total: unknown;
+	tax_amount: unknown;
+	total_price: unknown;
+	tax_type_names: string[];
+	tax_natures: string[];
+	tax_values: unknown[];
+	tax_amounts: unknown[];
+	offer_applied?: boolean | null;
+	offer_discount_amount?: unknown;
+};
+
 type GroupedEventProductInfo = {
 	product_name: string;
 	product_type: string;
@@ -40,12 +62,21 @@ type GroupedEventProductInfo = {
 	event_thumbnail_url: string | null;
 	ticket_count: number;
 	product_class: string;
-	event_date: string;
 	event_start_time: string;
 	seats: string[];
 	total_price: number;
 	gate_name: string;
 	zone_name: string;
+};
+
+type GroupedSingleProductInfo = {
+	product_name: string;
+	product_type: string;
+	ticket_class: string;
+	ticket_type: string | null;
+	ticket_count: number;
+	event_start_time: string;
+	total_price: number;
 };
 
 type CashCardEmailInfo = {
@@ -59,6 +90,7 @@ type CashCardEmailInfo = {
 const BOOKED_EMAIL_TEMPLATE_BY_PRODUCT_TYPE: Record<string, string> = {
 	EVENT: 'booked-email.event.ejs',
 	CASH_CARD: 'booked-email.cashcard.ejs',
+	SINGLE: 'booked-email.single.ejs',
 };
 
 function normalizeProductType(value: string | null | undefined): string {
@@ -105,7 +137,7 @@ function groupBookingEventProductInfo(bookingRecords: EventBookingRecordEmailRow
 				: '-';
 		const eventStartTime =
 			eventStartValue && !Number.isNaN(eventStartValue.getTime())
-				? moment(eventStartValue).format('hh:mm A')
+				? moment(eventStartValue).format('ddd, DD MMM, YYYY hh:mm A')
 				: '-';
 
 		const totalPrice = Number(record.total_price ?? 0);
@@ -144,12 +176,51 @@ function groupBookingEventProductInfo(bookingRecords: EventBookingRecordEmailRow
 			event_thumbnail_url: eventThumbnailUrl,
 			ticket_count: ticketCount,
 			product_class: productClass,
-			event_date: eventDate,
 			event_start_time: eventStartTime,
 			seats: seatLabel ? [seatLabel] : [],
 			total_price: totalPrice,
 			gate_name: gateName,
 			zone_name: zoneName,
+		});
+	}
+
+	return Array.from(grouped.values());
+}
+
+function groupBookingSingleProductInfo(bookingRecords: SingleBookingRecordEmailRow[]): GroupedSingleProductInfo[] {
+	const grouped = new Map<string, GroupedSingleProductInfo>();
+
+	for (const record of bookingRecords) {
+		const productName = String(record.product_name ?? '').trim() || 'Product';
+		const productType = normalizeProductType(record.product_type) || 'SINGLE';
+		const ticketClass = String(record.ticket_class_name ?? '').trim() || '-';
+		const ticketType = String(record.ticket_type_name ?? '').trim() || '-';
+
+		const eventStartTime =
+			!Number.isNaN(record.schedule_start?.getTime())
+				? moment(record.schedule_start).format('ddd, DD MMM, YYYY hh:mm A')
+				: '-';
+
+		const totalPrice = Number(record.total_price ?? 0);
+		const ticketCount = Math.max(1, Number(record.quantity ?? 0) || 1);
+
+		const groupKey = [String(record.product_name ?? ''), eventStartTime].join('|');
+		const existing = grouped.get(groupKey);
+
+		if (existing) {
+			existing.ticket_count += ticketCount;
+			existing.total_price += totalPrice;
+			continue;
+		}
+
+		grouped.set(groupKey, {
+			product_name: productName,
+			product_type: productType,
+			ticket_count: ticketCount,
+			ticket_class: ticketClass,
+			ticket_type: ticketType,
+			event_start_time: eventStartTime,
+			total_price: totalPrice,
 		});
 	}
 
@@ -202,6 +273,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 	paymentDate: string;
 	productType: string;
 	eventProductInfo?: GroupedEventProductInfo[];
+	singleProductInfo?: GroupedSingleProductInfo[];
 	taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
 	cashCards?: CashCardEmailInfo[];
 	giftCardApplied?: boolean;
@@ -248,6 +320,24 @@ async function buildBookingConfirmedEmailHtml(args: {
 		};
 	}
 
+	if (args.productType === 'SINGLE') {
+		// SINGLE product template variables — aggregated by product+schedule, no seats
+		templateData = {
+			customerName: args.customerName,
+			bookingRef: args.bookingRef,
+			amount: args.amount,
+			tax: args.tax,
+			currency: args.currency,
+			paymentDate: args.paymentDate,
+			singleProductInfo: args.singleProductInfo,
+			taxBreakdown: args.taxBreakdown || [],
+			giftCardApplied: args.giftCardApplied,
+			giftCardAmount: args.giftCardAmount,
+			offerApplied: args.offerApplied,
+			offerDiscountAmount: args.offerDiscountAmount,
+		};
+	}
+
 	if (!templateData || Object.keys(templateData).length === 0) {
 		templateData = {
 			customerName: args.customerName,
@@ -256,6 +346,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 			tax: args.tax,
 			currency: args.currency,
 			paymentDate: args.paymentDate,
+			taxBreakdown: args.taxBreakdown || [],
 		};
 	}
 
@@ -293,24 +384,28 @@ async function buildBookingConfirmedEmailHtml(args: {
 }
 
 export async function sendBookingConfirmedEmail(transactionId: number): Promise<void> {
-  const transaction = await prisma.transaction_master.findFirst({
-    where: { id: transactionId, is_deleted: false },
-    include: {
-      customer: { select: { email: true } },
-	  currency: { select: { code: true } },
-      reservation: {
-        select: {
-          id: true,
-          email: true,
-          gift_card_amount: true,
-          gift_card_applied: true,
-          reservation_items: {
-            select: { product_type: true },
-          },
-        },
-      },
-    },
-  });
+	const transaction = await prisma.transaction_master.findFirst({
+		where: { id: transactionId, is_deleted: false },
+		include: {
+			customer: { select: { email: true } },
+			currency: { select: { code: true } },
+			reservation: {
+				select: {
+					id: true,
+					email: true,
+					gift_card_amount: true,
+					gift_card_applied: true,
+					reservation_items: {
+						select: { product_type: true },
+					},
+				},
+			},
+			// include transaction totals so emails can show accurate totals for all product types
+			sub_total: true,
+			tax_amount: true,
+			grand_total: true,
+		},
+	});
 
   const reservation = transaction?.reservation;
   if (!transaction || transaction.email_sent || !reservation) return;
@@ -429,18 +524,19 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 
       const eventProductInfo = groupBookingEventProductInfo(records);
       const taxBreakdown = buildTaxBreakdown(records);
-	  const amount = records.reduce((sum, row) => {
-		return sum + Number(row.unit_price ?? 0);
-	  }, 0);
+			// Prefer transaction-level grand total when available, otherwise fall back to per-row sums
+			const amount = Number(transaction.grand_total ?? records.reduce((sum, row) => {
+				return sum + Number(row.unit_price ?? 0);
+			}, 0));
 
       const customerName =
         String(records[0]?.customer_name ?? '').trim() || 'Customer';
 
-      html = await buildBookingConfirmedEmailHtml({
+			html = await buildBookingConfirmedEmailHtml({
         customerName,
         bookingRef,
         amount,
-        tax: '0',
+				tax: (typeof transaction.tax_amount !== 'undefined' ? String(Number(transaction.tax_amount ?? 0).toFixed(2)) : '0'),
         currency,
         paymentDate,
         productType: 'EVENT',
@@ -508,6 +604,77 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 
       subject = `Gift Card Received - ${bookingRef}`;
     }
+
+	// =====================
+	// SINGLE EMAIL
+	// =====================
+	if (type === 'SINGLE') {
+		const records = await prisma.booking_record.findMany({
+			where: {
+				transaction_id: transactionId,
+				product_type: 'SINGLE',
+				is_deleted: false,
+				is_active: true,
+			},
+			orderBy: { id: 'asc' },
+			select: {
+				product_id: true,
+				product_name: true,
+				product_type: true,
+				schedule_start: true,
+				quantity: true,
+				unit_price: true,
+				total_price: true,
+				ticket_class_name: true,
+				ticket_type_name: true,
+				customer_name: true,
+				offer_applied: true,
+				offer_discount_amount: true,
+				sub_total: true,
+				tax_amount: true,
+				tax_type_names: true,
+				tax_natures: true,
+				tax_values: true,
+				tax_amounts: true,
+			},
+		});
+
+		if (!records || records.length === 0) continue;
+
+		const singleRecords = records as any[];
+		const singleProductInfo = groupBookingSingleProductInfo(singleRecords);
+
+    		// Prefer transaction totals for accurate amount/tax display (matches EVENT behaviour)
+    		const amount = Number(transaction.grand_total ?? records.reduce((sum, r) => sum + Number(r.total_price ?? 0), 0));
+
+    		// Build tax breakdown and total tax for SINGLE items (fall back to transaction tax if present)
+    		const taxBreakdown = buildTaxBreakdown(records as any);
+    		const totalTax = Number(typeof transaction.tax_amount !== 'undefined' ? Number(transaction.tax_amount ?? 0) : records.reduce((sum, r) => sum + Number(r.tax_amount ?? 0), 0));
+
+		const customerName = String(records[0]?.customer_name ?? '').trim() || 'Customer';
+
+		html = await buildBookingConfirmedEmailHtml({
+			customerName,
+			bookingRef,
+			amount,
+			tax: totalTax.toFixed(2),
+			currency,
+			paymentDate,
+			productType: 'SINGLE',
+			singleProductInfo,
+			taxBreakdown,
+			giftCardApplied: Boolean(reservation.gift_card_applied),
+			giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),
+			offerApplied: records.some((r) => r.offer_applied),
+			offerDiscountAmount: records.reduce((total, r) => {
+				if (r.offer_applied) return total + Number(r.offer_discount_amount ?? 0);
+				return total;
+			}, 0),
+		});
+
+		subject = `Booking Confirmed - ${bookingRef}`;
+	}
+
 
     // -------------------------------
     // SEND EMAIL PER TYPE

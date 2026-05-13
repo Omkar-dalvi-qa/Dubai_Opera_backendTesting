@@ -31,7 +31,6 @@ type GroupedProductInfo = {
 	event_thumbnail_url: string | null;
 	ticket_count: number;
 	product_class: string;
-	event_date: string;
 	event_start_time: string;
 	seats: string[];
 	total_price: number;
@@ -85,15 +84,11 @@ function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedPro
 		const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
 		const screenName = String(record.screen_name ?? '').trim() || '-';
 		const eventThumbnailUrl = String(record.event_thumbnail_url ?? '').trim() || null;
-		const eventDateValue = record.schedule_date ? new Date(record.schedule_date) : null;
 		const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
-		const eventDate =
-			eventDateValue && !Number.isNaN(eventDateValue.getTime())
-				? moment(eventDateValue).format('DD/MMMM/YYYY')
-				: '-';
+
 		const eventStartTime =
 			eventStartValue && !Number.isNaN(eventStartValue.getTime())
-				? moment(eventStartValue).format('hh:mm A')
+				? moment(eventStartValue).format('ddd, DD MMM, YYYY hh:mm A')
 				: '-';
 
 		const totalPrice = Number(record.total_price ?? 0);
@@ -106,7 +101,7 @@ function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedPro
 		const seatLabel = seatName && seatNumber ? `${seatName}:${seatNumber}` : (seatName || seatNumber || '-').trim();
 		const zone_type = String(record.zone_type ?? '').trim();
 
-		const groupKey = [productName, productClass, eventDate, eventStartTime, gateName, zoneName, zone_type].join('|');
+		const groupKey = [productName, productClass, eventStartTime, gateName, zoneName, zone_type].join('|');
 		const existing = grouped.get(groupKey);
 
 		if (existing) {
@@ -124,7 +119,6 @@ function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedPro
 			event_thumbnail_url: eventThumbnailUrl,
 			ticket_count: ticketCount,
 			product_class: productClass,
-			event_date: eventDate,
 			event_start_time: eventStartTime,
 			seats: seatLabel ? [seatLabel] : [],
 			total_price: totalPrice,
@@ -177,105 +171,105 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 			continue;
 		}
 		if (normalizedType === 'EVENT') {
-				const bookingRecords = await prisma.booking_record.findMany({
-					where: {
-						transaction_id: transactionId,
-						product_type: normalizedType,
-						is_deleted: false,
-						is_active: true,
-					},
-					orderBy: { id: 'asc' },
-					select: {
-						product_name: true,
-						product_type: true,
-						ticket_class_name: true,
-						schedule_date: true,
-						schedule_start: true,
-						zone_name: true,
-						zone_type: true,
-						gate_name: true,
-						screen_name: true,
-						event_organiser_name: true,
-						event_thumbnail_url: true,
-						seat_name: true,
-						seat_number: true,
-						quantity: true,
-						total_price: true,
-						currency_code: true,
-						customer_name: true,
-					},
-				});
+			const bookingRecords = await prisma.booking_record.findMany({
+				where: {
+					transaction_id: transactionId,
+					product_type: normalizedType,
+					is_deleted: false,
+					is_active: true,
+				},
+				orderBy: { id: 'asc' },
+				select: {
+					product_name: true,
+					product_type: true,
+					ticket_class_name: true,
+					schedule_date: true,
+					schedule_start: true,
+					zone_name: true,
+					zone_type: true,
+					gate_name: true,
+					screen_name: true,
+					event_organiser_name: true,
+					event_thumbnail_url: true,
+					seat_name: true,
+					seat_number: true,
+					quantity: true,
+					total_price: true,
+					currency_code: true,
+					customer_name: true,
+				},
+			});
 
-				if (bookingRecords.length === 0) {
+			if (bookingRecords.length === 0) {
+				continue;
+			}
+
+			const bookingRef = String(transaction.reservation_id ?? transaction.id);
+			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
+			const amount = Number(transaction.grand_total ?? 0).toFixed(2);
+			const currency = bookingRecords[0]?.currency_code ?? '-';
+			const paymentDate = transaction.created_at
+				? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
+				: '';
+
+			const eventProductInfo = groupBookingProductInfo(bookingRecords as unknown as BookingRecordRow[]);
+			const productBuckets = new Map<string, GroupedProductInfo[]>();
+			for (const product of eventProductInfo) {
+				const bucket = productBuckets.get(product.product_name) ?? [];
+				bucket.push(product);
+				productBuckets.set(product.product_name, bucket);
+			}
+
+			let index = 0;
+			for (const [productName, productItems] of productBuckets.entries()) {
+				index++;
+				const paginatedProductItems: GroupedProductInfo[] = [];
+
+				for (const item of productItems) {
+				if (item.seats.length <= 8) {
+					// No pagination needed
+					paginatedProductItems.push(item);
 					continue;
 				}
 
-				const bookingRef = String(transaction.reservation_id ?? transaction.id);
-				const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
-				const amount = Number(transaction.grand_total ?? 0).toFixed(2);
-				const currency = bookingRecords[0]?.currency_code ?? '-';
-				const paymentDate = transaction.created_at
-					? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
-					: '';
+				// Split into chunks of 8 seats
+				const seatChunks = chunkArray(item.seats, 8);
 
-				const eventProductInfo = groupBookingProductInfo(bookingRecords as unknown as BookingRecordRow[]);
-				const productBuckets = new Map<string, GroupedProductInfo[]>();
-				for (const product of eventProductInfo) {
-					const bucket = productBuckets.get(product.product_name) ?? [];
-					bucket.push(product);
-					productBuckets.set(product.product_name, bucket);
-				}
+				for (const chunk of seatChunks) {
+					const pricePerSeat = item.seats.length > 0 ? item.total_price / item.seats.length : 0;
 
-				let index = 0;
-				for (const [productName, productItems] of productBuckets.entries()) {
-					index++;
-					const paginatedProductItems: GroupedProductInfo[] = [];
-
-					for (const item of productItems) {
-					if (item.seats.length <= 8) {
-						// No pagination needed
-						paginatedProductItems.push(item);
-						continue;
-					}
-
-					// Split into chunks of 8 seats
-					const seatChunks = chunkArray(item.seats, 8);
-
-					for (const chunk of seatChunks) {
-						const pricePerSeat = item.seats.length > 0 ? item.total_price / item.seats.length : 0;
-
-						paginatedProductItems.push({
-							...item,
-							seats: chunk,
-							ticket_count: chunk.length,
-							total_price: pricePerSeat * chunk.length,
-						});
-					}
-					}
-					const ticketPdfBuffer = await generateTicketPDFOpera({
-						customerName,
-						bookingRef,
-						amount,
-						currency,
-						paymentDate,
-						eventProductInfo: paginatedProductItems,
+					paginatedProductItems.push({
+						...item,
+						seats: chunk,
+						ticket_count: chunk.length,
+						total_price: pricePerSeat * chunk.length,
 					});
-
-					const filename = `ticket-${bookingRef}-${index + 1}-${toFileSafeProductName(productName)}.pdf`;
-					const uploaded = await uploadService.processUploadedFile({
-						originalname: filename,
-						mimetype: 'application/pdf',
-						size: ticketPdfBuffer.length,
-						buffer: ticketPdfBuffer,
-					} as Express.Multer.File);
-
-					uploadedUrls.push(uploaded.path);
 				}
+				}
+				const ticketPdfBuffer = await generateTicketPDFOpera({
+					customerName,
+					bookingRef,
+					amount,
+					currency,
+					paymentDate,
+					eventProductInfo: paginatedProductItems,
+				});
 
-				
-				continue;
+				const filename = `ticket-${bookingRef}-${index + 1}-${toFileSafeProductName(productName)}.pdf`;
+				const uploaded = await uploadService.processUploadedFile({
+					originalname: filename,
+					mimetype: 'application/pdf',
+					size: ticketPdfBuffer.length,
+					buffer: ticketPdfBuffer,
+				} as Express.Multer.File);
+
+				uploadedUrls.push(uploaded.path);
 			}
+				
 		}
+		
+		continue;
+	}
 	await (prisma as any).reservation.update({
 		where: { id: transaction.reservation_id },
 		data: { ticket_pdf_url: uploadedUrls },

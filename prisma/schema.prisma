@@ -376,6 +376,9 @@ model organization {
   has_course                       Boolean                       @default(false)
   /// Organization-level: cash card / stored-value card features enabled.
   has_cashcard                     Boolean                       @default(false)
+
+  time_format                      String?                       @default("24-hour")
+
   business_units                   business_unit[]
   business_unit_role_mapper        business_unit_role_mapper[]
   designations                     designation[]
