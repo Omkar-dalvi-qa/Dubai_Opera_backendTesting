@@ -39,8 +39,25 @@ export class VoucherPromotionService {
   async getValidVouchersForProduct(
     organizationId: number,
     productId: number,
-
+    sale_channel_ids: number[],
+    ticket_class_id: number,
   ): Promise<Array<{ id: number; name: string; code: string }>> {
+
+    const classRecord = await prisma.det_event_category.findFirst({
+      where:{
+        det_category_id: ticket_class_id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        ticket_class_id: true,
+      }
+    })
+
+    if (!classRecord) {
+      return [];
+    }
+
     const vouchers = await prisma.voucher.findMany({
       where: {
         is_deleted: false,
@@ -51,7 +68,17 @@ export class VoucherPromotionService {
             organization_id: organizationId,
             AND: [
               { OR: [{ product_id: null }, { product_id: productId }] },
-              
+              { OR: [{ ticket_class_id: null }, { ticket_class_id: classRecord.ticket_class_id }] },
+              ...(sale_channel_ids.length > 0
+                ? [
+                    {
+                      OR: [
+                        { sale_channel_id: null },
+                        { sale_channel_id: { in: sale_channel_ids } },
+                      ],
+                    },
+                  ]
+                : []),
             ],
           },
         },

@@ -2,6 +2,7 @@ import { prisma } from '@/config/prisma';
 import { CreateSaleChannelPayload, UpdateSaleChannelPayload } from './sale-channel.types';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { product_status } from '@prisma/client';
 
 export class SaleChannelService {
   saleChannelSelectFields = {
@@ -161,7 +162,9 @@ export class SaleChannelService {
 
     if (existingSaleChannel) {
       if (existingSaleChannel.is_deleted) {
-        throw new Error('Sale channel with this code was previously deleted. Please use a different code.');
+        throw new Error(
+          'Sale channel with this code was previously deleted. Please use a different code.',
+        );
       }
       throw new Error('A sale channel with this code already exists');
     }
@@ -293,69 +296,171 @@ export class SaleChannelService {
     return { count: result.count };
   }
 
-  async getSaleChannelsByProductIds(productIds: number[]) {
-    if (!productIds || productIds.length === 0) {
+  async getSaleChannelsByProductIds(productId: number) {
+    if (!productId) {
       return [];
     }
 
-    const productPrices = await prisma.product_price.findMany({
+    const product = await prisma.product.findFirst({
       where: {
-        product_id: { in: productIds },
+        id: productId,
         is_deleted: false,
-        is_active: true,
-        sale_channel: {
-          is_deleted: false,
-          is_active: true,
-        },
+        status: product_status.PUBLISHED,
       },
       select: {
-        price_card_id: true,
-        price_card: {
-          select:{
-            color:true,
-            name:true
-          }
-        },
-        sale_channel: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            is_active: true,
-
-          },
-        },
+        id: true,
+        product_type: true,
       },
     });
 
-    // Deduplicate channels in case multiple price rows exist
-    const map = new Map<
-      number,
-      {
-        id: number;
-        name: string;
-        code: string | null;
-        is_active: boolean;
-        price_card_id: number | null;
-        price_card_color: string | null;
-        price_card_name: string | null;
-      }
-    >();
-    productPrices.forEach(pp => {
-      const sc = pp.sale_channel;
-      if (sc && !map.has(sc.id)) {
-        map.set(sc.id, {
-          id: sc.id,
-          name: sc.name,
-          code: sc.code,
-          is_active: sc.is_active,
-          price_card_id: pp.price_card_id ?? null,
-          price_card_color: pp.price_card?.color ?? null,
-          price_card_name: pp.price_card?.name ?? null,
-        });
-      }
-    });
+    if (!product) {
+      console.log('Product not found');
+      return [];
+    }
 
-    return Array.from(map.values());
+    let saleChannels = [];
+    switch (product.product_type) {
+      case 'EVENT': {
+        const eventPricingSaleChannels = await prisma.event_pricing_sale_channel.findMany({
+          where: {
+            event_pricing: {
+              product_id: productId,
+              is_deleted: false,
+              is_active: true,
+            },
+          },
+          select: {
+            sale_channel: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        });
+
+        console.log('eventPricingSaleChannels====>', eventPricingSaleChannels);
+
+        // Each `event_pricing_sale_channel` row points to one `sale_channel`, but the
+        // same channel can repeat across pricing rows. Dedupe by `sale_channel.id`
+        // (Set on objects compares by reference, so it won't dedupe these).
+        const seenSaleChannelIds = new Set<number>();
+        const uniqueSaleChannels: { id: number; name: string; code: string }[] = [];
+        for (const eps of eventPricingSaleChannels) {
+          const sc = eps.sale_channel;
+          if (!sc || seenSaleChannelIds.has(sc.id)) continue;
+          seenSaleChannelIds.add(sc.id);
+          uniqueSaleChannels.push(sc);
+        }
+
+        console.log('uniqueSaleChannels====>', uniqueSaleChannels);
+        saleChannels = uniqueSaleChannels;
+        break;
+      }
+      default: {
+        const productPrices = await prisma.product_price.findMany({
+          where: {
+            product_id: productId,
+            is_deleted: false,
+            is_active: true,
+            sale_channel: {
+              is_deleted: false,
+              is_active: true,
+            },
+          },
+          select: {
+            // price_card_id: true,
+            // price_card: {
+            //   select: {
+            //     color: true,
+            //     name: true,
+            //   },
+            // },
+            sale_channel: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        });
+
+        console.log('productPrices====>', productPrices);
+        const uniqueSaleChannels: { id: number; name: string; code: string }[] = [];
+        const seenSaleChannelIds = new Set<number>();
+        for (const pp of productPrices) {
+          const sc = pp.sale_channel;
+          if (!sc || seenSaleChannelIds.has(sc.id)) continue;
+          seenSaleChannelIds.add(sc.id);
+          uniqueSaleChannels.push(sc as { id: number; name: string; code: string });
+        }
+
+        saleChannels = uniqueSaleChannels;
+
+        break;
+      }
+    }
+
+    // const productPrices = await prisma.product_price.findMany({
+    //   where: {
+    //     product_id: productId,
+    //     is_deleted: false,
+    //     is_active: true,
+    //     sale_channel: {
+    //       is_deleted: false,
+    //       is_active: true,
+    //     },
+    //   },
+    //   select: {
+    //     price_card_id: true,
+    //     price_card: {
+    //       select: {
+    //         color: true,
+    //         name: true,
+    //       },
+    //     },
+    //     sale_channel: {
+    //       select: {
+    //         id: true,
+    //         name: true,
+    //         code: true,
+    //         is_active: true,
+    //       },
+    //     },
+    //   },
+    // });
+
+    // // Deduplicate channels in case multiple price rows exist
+    // const map = new Map<
+    //   number,
+    //   {
+    //     id: number;
+    //     name: string;
+    //     code: string | null;
+    //     is_active: boolean;
+    //     price_card_id: number | null;
+    //     price_card_color: string | null;
+    //     price_card_name: string | null;
+    //   }
+    // >();
+    // productPrices.forEach(pp => {
+    //   const sc = pp.sale_channel;
+    //   if (sc && !map.has(sc.id)) {
+    //     map.set(sc.id, {
+    //       id: sc.id,
+    //       name: sc.name,
+    //       code: sc.code,
+    //       is_active: sc.is_active,
+    //       price_card_id: pp.price_card_id ?? null,
+    //       price_card_color: pp.price_card?.color ?? null,
+    //       price_card_name: pp.price_card?.name ?? null,
+    //     });
+    //   }
+    // });
+
+    // return Array.from(map.values());
+    return saleChannels;
   }
 }

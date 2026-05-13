@@ -7,6 +7,7 @@ import {
   voucherPromotionIdParamsSchema,
   deleteBulkVoucherPromotionQuerySchema,
   validatePriceCardApplicabilityBodySchema,
+  getValidVouchersForProductQuerySchema,
 } from './voucher-promotion.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -38,6 +39,7 @@ router.get(
   verifyUserToken,
   validateRequest({
     params: voucherPromotionIdParamsSchema,
+    query: getValidVouchersForProductQuerySchema,
   }),
   voucherPromotionController.getValidVouchersForProduct,
 );

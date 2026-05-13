@@ -1177,6 +1177,9 @@ export class ProductService {
                 },
               },
             },
+            eventPricingVouchers: {
+              none: {},
+            },
           },
           select: {
             ticket_class: {
