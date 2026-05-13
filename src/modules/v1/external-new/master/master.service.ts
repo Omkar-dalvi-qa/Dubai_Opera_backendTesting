@@ -86,7 +86,7 @@ export class MasterService {
         id: { in: allowedPaymentModeIds },
       },
       select: {
-        // id: true,
+        id: true,
         name: true,
         code: true,
       },
