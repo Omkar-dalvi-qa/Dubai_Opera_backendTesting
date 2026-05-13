@@ -50,7 +50,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     });
 
     if (eligibleTransactions.length === 0) {
-      console.log('No pending transactions to send emails');
+      logger.info('No pending transactions to send emails');
       return;
     }
 
@@ -134,7 +134,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
           },
         });
 
-        logger.info(`Completed transaction ${tx.id}`);
+        logger.info(`Email sent for transaction ${tx.id}`);
       } catch (error) {
         logger.error(
           { error, transactionId: tx.id },
