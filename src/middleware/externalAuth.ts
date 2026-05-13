@@ -64,10 +64,11 @@ export const verifyExternalAccessKey = async (
       res.unauthorized('Access key secret is required');
       return;
     }
-
+    
+    console.log('accessKeySecret===>', accessKeySecret);
     const jwtSecret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
 
-    const parseJwtToken = (token: string): { distributor_id: number; api_key?: string } | null => {
+    const parseJwtToken = (token: string): { distributor_id: number } | null => {
       if (!jwtSecret) return null;
       try {
         // Non-expiry mode for now: accept tokens even if exp is present/expired.
@@ -75,9 +76,9 @@ export const verifyExternalAccessKey = async (
         const decoded = jwt.verify(token, jwtSecret, { ignoreExpiration: true });
         if (!decoded || typeof decoded !== 'object') return null;
         const distributor_id = Number((decoded as any).distributor_id);
-        const api_key = (decoded as any).api_key ? String((decoded as any).api_key) : undefined;
+        // const api_key = (decoded as any).api_key ? String((decoded as any).api_key) : undefined;
         if (Number.isNaN(distributor_id) || distributor_id <= 0) return null;
-        return { distributor_id, api_key };
+        return { distributor_id };
       } catch {
         return null;
       }
