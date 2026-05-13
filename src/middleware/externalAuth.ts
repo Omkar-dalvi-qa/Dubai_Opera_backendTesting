@@ -65,7 +65,8 @@ export const verifyExternalAccessKey = async (
       return;
     }
     
-    console.log('accessKeySecret===>', accessKeySecret);
+    console.log('manavaccessKeySecret===>', accessKeySecret);
+
     const jwtSecret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
 
     const parseJwtToken = (token: string): { distributor_id: number } | null => {
@@ -90,6 +91,8 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
+    console.log('manavjwtPayload===>', jwtPayload);
+
     const distributor = await prisma.distributor.findFirst({
       where: {
         id: jwtPayload.distributor_id,
@@ -103,10 +106,15 @@ export const verifyExternalAccessKey = async (
       },
     });
 
+    console.log('manavdistributor===>', distributor);
+
     if (!distributor) {
       res.unauthorized('Invalid access key credentials');
       return;
     }
+
+    console.log('manavdistributor.start_date===>', distributor.start_date);
+    console.log('manavdistributor.end_date===>', distributor.end_date);
 
     if (distributor.start_date && distributor.end_date) {
       if (
@@ -118,17 +126,21 @@ export const verifyExternalAccessKey = async (
       }
     }
 
+    
+
     // Day-of-week gate from distributor.settings_json.allowed_days_of_week
     // (see SalesChannelSettings). Skip when missing/empty (no restriction).
     const distributorSettings =
       distributor.settings_json && typeof distributor.settings_json === 'object'
         ? (distributor.settings_json as SalesChannelSettings)
         : null;
+    console.log('manavdistributorSettings===>', distributorSettings);
     const allowedDaysOfWeek = Array.isArray(distributorSettings?.allowed_days_of_week)
       ? (distributorSettings!.allowed_days_of_week as string[]).filter(
           (d): d is string => typeof d === 'string' && d.trim() !== '',
         )
       : [];
+      console.log('manavallowedDaysOfWeek===>', allowedDaysOfWeek);
     // if (allowedDaysOfWeek.length > 0) {
     //   const today = moment().format('ddd').toUpperCase();
     //   const normalized = allowedDaysOfWeek.map(d => d.trim().toUpperCase());
@@ -214,6 +226,8 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
+    console.log('manavsaleChannel===>', saleChannel);
+
     req.distributor = {
       id: distributor.id,
       name: distributor.name,
@@ -231,20 +245,14 @@ export const verifyExternalAccessKey = async (
         SalesChannelSettings['allowed_days_of_week']
       >,
       sale_channel: saleChannel,
-      // settings: allSettings.map(s => ({
-      //   business_unit_id: s.business_unit_id,
-      //   product_id: s.product_id,
-      //   sale_channel_id: s.sale_channel_id,
-      //   start_date: s.start_date,
-      //   end_date: s.end_date,
-      //   settings: (s as any).settings ?? null,
-      //   api_key: s.api_key,
-      // })),
+      
     };
+
+    console.log('manavreq.distributor===>', req.distributor);
 
     next();
   } catch (error) {
     console.error('External authentication error:', error);
-    res.fail('Authentication failed', 500);
+    res.fail('Authentication failed1', 500);
   }
 };
