@@ -52,12 +52,12 @@ export class ProductService {
     const seriesSlug = normalizeSlug(series);
     const seasonSlug = normalizeSlug(season);
     const screenSlug = normalizeSlug(screen);
-    const productIds = product_ids
-      ? product_ids
-          .split(',')
-          .map(id => Number(id))
-          .filter(id => Number.isFinite(id) && id > 0 && allowedProductIds.includes(id))
-      : [];
+    // const productIds = product_ids
+    //   ? product_ids
+    //       .split(',')
+    //       .map(id => Number(id))
+    //       .filter(id => Number.isFinite(id) && id > 0 && allowedProductIds.includes(id))
+    //   : [];
 
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
@@ -67,7 +67,8 @@ export class ProductService {
       is_deleted: false,
       status: 'PUBLISHED',
       product_type: { in: productTypeMap[product_type] },
-      ...(productIds.length > 0 && { id: { in: productIds } }),
+      // ...(productIds.length > 0 && { id: { in: productIds } }),
+      id: { in: allowedProductIds },
       ...(categorySlug && {
         category: {
           slug: categorySlug,
