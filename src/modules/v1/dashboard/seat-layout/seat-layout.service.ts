@@ -598,6 +598,10 @@ export class SeatLayoutService {
                 is_deleted: false,
                 is_active: true,
               },
+          
+            },
+            eventPricingVouchers: {
+              none:{}
             },
             ...(saleChannelId != null
               ? {
