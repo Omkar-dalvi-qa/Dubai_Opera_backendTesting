@@ -138,9 +138,9 @@ export class SeatLayoutController {
         currencyCode,
       );
 
-      const { screenDetails, ...newData } = data;
+      // const { screenDetails, ...newData } = data;
 
-      res.success(newData, 'Seat layout fetched successfully');
+      res.success(data, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);
     }

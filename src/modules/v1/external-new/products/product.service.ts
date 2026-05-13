@@ -1064,7 +1064,7 @@ export class ProductService {
     const seoImageAlt = pickStr(tr?.event_seo_image_alt_text, product.event_seo_image_alt_text);
 
     const transformedProduct = {
-      // id: product.id,
+      id: product.id,
       name,
       slug: product.slug,
       description,
