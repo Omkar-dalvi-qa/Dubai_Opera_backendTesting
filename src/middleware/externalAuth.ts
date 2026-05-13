@@ -10,7 +10,7 @@ export interface ExternalRequest extends Request {
     name: string;
     business_unit_ids: number[];
     product_ids: number[];
-    api_key: string;
+    // api_key: string;
     start_date: string | null;
     end_date: string | null;
     settings: SalesChannelSettings | undefined;
@@ -92,7 +92,7 @@ export const verifyExternalAccessKey = async (
     const distributor = await prisma.distributor.findFirst({
       where: {
         id: jwtPayload.distributor_id,
-        api_key: jwtPayload.api_key,
+        // api_key: jwtPayload.api_key,
         is_active: true,
         is_deleted: false,
       },
@@ -218,7 +218,7 @@ export const verifyExternalAccessKey = async (
       name: distributor.name,
       business_unit_ids: distributor.distributorBusinessUnits.map(bu => bu.business_unit_id),
       product_ids: distributor.distributorProducts.map(p => p.product_id),
-      api_key: distributor.api_key,
+      // api_key: distributor.api_key,
       start_date: distributor.start_date
         ? moment(distributor.start_date).format('YYYY-MM-DD')
         : null,

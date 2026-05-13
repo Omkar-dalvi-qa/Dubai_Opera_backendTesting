@@ -73,14 +73,14 @@ export class DistributerService {
     }
   }
 
-  private generateExternalJwt(distributorId: number, apiKey: string): string {
+  private generateExternalJwt(distributorId: number, timestamp: number = Date.now()): string {
     const secret = this.getExternalJwtSecret();
     // Non-expiry token (no expiresIn)
     const jti =
       typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : crypto.randomBytes(16).toString('hex');
-    return jwt.sign({ distributor_id: distributorId, api_key: apiKey, jti }, secret);
+    return jwt.sign({ distributor_id: distributorId, timestamp, jti }, secret);
   }
 
   async getAll(query: any) {
@@ -279,7 +279,7 @@ export class DistributerService {
 
       business_unit_ids: distributor.distributorBusinessUnits.map(bu => bu.business_unit_id),
       product_ids: distributor.distributorProducts.map(p => p.product_id),
-      api_key: distributor.api_key,
+      // api_key: distributor.api_key,
       api_secret: distributor.api_secret ?? '',
       start_date: distributor.start_date
         ? moment(distributor.start_date).format('YYYY-MM-DD')
@@ -307,7 +307,7 @@ export class DistributerService {
       is_active,
       business_unit_ids,
       product_ids: productIdsRaw,
-      api_key,
+      // api_key,
       api_secret,
       start_date,
       end_date,
@@ -340,7 +340,7 @@ export class DistributerService {
           is_active: is_active ?? true,
           is_deleted: false,
           organization_id: organization_id,
-          api_key: api_key,
+          // api_key: api_key,
           start_date: start_date ? new Date(start_date) : null,
           end_date: end_date ? new Date(end_date) : null,
           settings_json: settings ? (settings as unknown as JsonObject) : undefined,
@@ -372,7 +372,7 @@ export class DistributerService {
       const finalSecret =
         api_secret && String(api_secret).trim().length > 0
           ? String(api_secret).trim()
-          : this.generateExternalJwt(distributor.id, api_key);
+          : this.generateExternalJwt(distributor.id, Date.now());
 
       await tx.distributor.update({
         where: { id: distributor.id },
@@ -477,7 +477,7 @@ export class DistributerService {
             settings_json: payload.settings
               ? (payload.settings as unknown as JsonObject)
               : undefined,
-            api_key: payload.api_key,
+            // api_key: payload.api_key,
             api_secret: payload.api_secret,
           },
         });
@@ -517,7 +517,7 @@ export class DistributerService {
         await this.stripDistributorFromEventPricingOutsideProducts(tx, id, resolvedProductIds);
 
         const finalSecret = shouldRefreshToken
-          ? this.generateExternalJwt(id, payload.api_key)
+          ? this.generateExternalJwt(id, Date.now())
           : existing.api_secret;
 
         await tx.distributor.update({

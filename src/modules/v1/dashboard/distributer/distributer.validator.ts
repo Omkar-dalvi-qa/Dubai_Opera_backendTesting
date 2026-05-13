@@ -47,12 +47,6 @@ export const createDistributerBodySchema = Joi.object({
     .messages({
       'array.base': 'Product IDs must be an array of numbers',
     }),
-  api_key: Joi.string().min(1).required().messages({
-    'string.base': 'API key must be a string',
-    'string.min': 'API key must be at least 1 character long',
-    'any.required': 'API key is required',
-    'string.empty': 'API key cannot be empty',
-  }),
   api_secret: Joi.string().optional().allow('', null).messages({
     'string.base': 'API secret must be a string',
   }),
@@ -86,11 +80,11 @@ export const updateDistributerBodySchema = Joi.object({
     .messages({
       'array.base': 'Product IDs must be an array of numbers',
     }),
-  api_key: Joi.string().min(1).optional().messages({
-    'string.base': 'API key must be a string',
-    'string.min': 'API key must be at least 1 character long',
-    'string.empty': 'API key cannot be empty',
-  }),
+  // api_key: Joi.string().min(1).optional().messages({
+  //   'string.base': 'API key must be a string',
+  //   'string.min': 'API key must be at least 1 character long',
+  //   'string.empty': 'API key cannot be empty',
+  // }),
   api_secret: Joi.string().optional().allow('', null).messages({
     'string.base': 'API secret must be a string',
   }),
