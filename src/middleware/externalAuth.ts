@@ -253,6 +253,6 @@ export const verifyExternalAccessKey = async (
     next();
   } catch (error) {
     console.error('External authentication error:', error);
-    res.fail('Authentication failed1', 500);
+    res.fail('Authentication failed', 500);
   }
 };

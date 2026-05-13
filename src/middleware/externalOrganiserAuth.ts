@@ -95,6 +95,6 @@ export const verifyExternalOrganiserToken = async (
     next();
   } catch (error) {
     console.error('External organiser authentication error:', error);
-    res.fail('Organiser authentication failed2', 500);
+    res.fail('Organiser authentication failed', 500);
   }
 };
