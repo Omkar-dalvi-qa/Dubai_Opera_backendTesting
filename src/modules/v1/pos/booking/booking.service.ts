@@ -2270,7 +2270,10 @@ export class BookingService {
           seat_release_time: seatReleaseTime,
           layout_seat_id: seatFieldPayload.layout_seat_id,
           seat_status: plan.seat ? reservation_item_seat_status.HOLD : null,
-          event_pricing_id: event_pricing_id,
+          event_pricing:
+            event_pricing_id != null && event_pricing_id > 0
+              ? { connect: { id: event_pricing_id } }
+              : { disconnect: true },
         },
         create: (() => {
           const createData: any = {
@@ -2314,8 +2317,11 @@ export class BookingService {
             seat_release_time: seatReleaseTime ?? undefined,
             layout_seat_id: seatFieldPayload.layout_seat_id ?? undefined,
             seat_status: plan.seat ? reservation_item_seat_status.HOLD : undefined,
-            event_pricing_id: event_pricing_id,
           };
+
+          if (event_pricing_id != null && event_pricing_id > 0) {
+            createData.event_pricing = { connect: { id: event_pricing_id } };
+          }
 
           if ((item as any).linked_product_id) {
             createData.linked_product = { connect: { id: (item as any).linked_product_id } };
