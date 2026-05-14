@@ -78,6 +78,7 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
     .items(
       Joi.object({
         ticket_class_id: Joi.number().integer().allow(null).optional(),
+        det_ticket_class_id: Joi.number().integer().allow(null).optional(),
         ticket_class_name: Joi.string().trim().required(),
         class_label: Joi.string().trim().allow('', null).optional(),
         data: Joi.array()
@@ -108,7 +109,7 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
   .prefs({
     stripUnknown: {
       objects: true,
-      arrays: true,
+      // arrays: true,
     },
   })
   .unknown(false)
