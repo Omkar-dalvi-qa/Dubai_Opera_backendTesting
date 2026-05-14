@@ -152,6 +152,22 @@ export class BusinessUnitService {
 
     const isLimited = query.is_limited === 'true' || query.is_limited === true;
 
+    // ── Fetch org feature flags once for BU-level validation ──────────────
+    const orgRecord = await prisma.organization.findFirst({
+      where: { id: organization, is_deleted: false, is_active: true },
+      select: {
+        has_cashcard: true,
+        has_event: true,
+        has_course: true,
+        has_location: true,
+        has_sublocation: true,
+        has_fnb: true,
+        has_calender_scheduler: true,
+        has_movie_scheduler: true,
+      },
+    });
+    // ──────────────────────────────────────────────────────────────────────
+
     const [businessUnitsData, total] = await Promise.all([
       isLimited
         ? prisma.business_unit.findMany({
@@ -188,16 +204,25 @@ export class BusinessUnitService {
       prisma.business_unit.count({ where }),
     ]);
 
-    // Map the data to include timezone name
+    // ── Map + validate BU feature flags against org feature flags ──────────
     const businessUnits = isLimited
-      ? businessUnitsData
+      ? businessUnitsData.map((unit: any) => ({
+          ...unit,
+          has_cashcard: unit.has_cashcard && (orgRecord?.has_cashcard ?? false),
+          has_event:    unit.has_event    && (orgRecord?.has_event    ?? false),
+          has_course:   unit.has_course   && (orgRecord?.has_course   ?? false),
+        }))
       : businessUnitsData.map((unit: any) => ({
-        ...unit,
-        timezone: unit.timezone?.name || null,
-        city: unit.city?.name || null,
-        opening_hours: dateToTimeString(unit.opening_hours),
-        closing_hours: dateToTimeString(unit.closing_hours),
-      }));
+          ...unit,
+          timezone:     unit.timezone?.name || null,
+          city:         unit.city?.name     || null,
+          opening_hours: dateToTimeString(unit.opening_hours),
+          closing_hours: dateToTimeString(unit.closing_hours),
+          has_cashcard: unit.has_cashcard && (orgRecord?.has_cashcard ?? false),
+          has_event:    unit.has_event    && (orgRecord?.has_event    ?? false),
+          has_course:   unit.has_course   && (orgRecord?.has_course   ?? false),
+        }));
+    // ──────────────────────────────────────────────────────────────────────
 
     const dataToSend = {
       pageHeader: {

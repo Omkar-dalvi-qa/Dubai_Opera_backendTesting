@@ -8,6 +8,17 @@ export class SessionController {
   async checkSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = req.user;
+
+      if (!user.is_pos_user) {
+        res.fail('User is not a POS user', 403, { code: 'NOT_POS_USER' });
+        return;
+      }
+
+      if (!user.token_record?.terminal_id) {
+        res.fail('Terminal not assigned to the user', 403, { code: 'NO_TERMINAL' });
+        return;
+      }
+      
       const session = await sessionService.checkSession(user);
       res.success(session, 'Session fetched successfully');
     } catch (error) {

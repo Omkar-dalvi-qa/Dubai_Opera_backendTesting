@@ -516,7 +516,7 @@ export async function getReservationPrintData(transaction_id: number) {
               gate_name: true,
               schedule: {
                 select: {
-                  date: true,
+                  start_datetime: true,
                   product_time_slot: {
                     select: {
                       time_slot_range: {
@@ -598,8 +598,8 @@ export async function getReservationPrintData(transaction_id: number) {
     location_name: item.product?.location?.name ?? null,
     sub_location_id: item.product?.sub_location?.id ?? null,
     sub_location_name: item.product?.sub_location?.name ?? null,
-    schedule_date_time: item.schedule?.date ?? null,
-    schedule_date: item.schedule?.date ?? null,
+    schedule_date_time: item.schedule?.start_datetime ?? null,
+    schedule_date: item.schedule?.start_datetime ?? null,
     schedule_start_time: item.schedule?.product_time_slot?.time_slot_range?.start_time ?? null,
     schedule_end_time: item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
     seat_row_name: item.seat_row_name ?? null,

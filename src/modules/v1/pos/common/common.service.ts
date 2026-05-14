@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import {  product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import moment from 'moment-timezone';
 
 export class CommonService {
   private async getCurrencyDetails(user: AuthenticatedRequest['user']): Promise<any> {
@@ -65,8 +66,10 @@ export class CommonService {
     date: string | undefined,
   ): Promise<any> {
 
-    const start = new Date(date + 'T00:00:00.000Z');
-    const end = new Date(date + 'T23:59:59.999Z');
+    console.log("date===>", date)
+
+    const start = moment(date).startOf('day').toDate();
+    const end = moment(date).endOf('day').toDate();
     
     const productTypeMap = {
       PRODUCT: [product_type.SINGLE],
@@ -74,6 +77,7 @@ export class CommonService {
       EVENT: [product_type.EVENT],
       CASH_CARD: [],
     };
+
     const categories = await prisma.category.findMany({
       where: {
         is_deleted: false,
@@ -87,7 +91,7 @@ export class CommonService {
           products: {
             some: {
               schedules: {
-                some: { date: { gte: start, lte: end } },
+                some: { start_datetime: { gte: start }, end_datetime: { lte: end } },
               },
             },
           },

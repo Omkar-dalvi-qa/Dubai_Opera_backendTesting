@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Booking Confirmed</title>
+	</head>
+	<body
+		style="
+			margin: 0;
+			padding: 0;
+			background: #ffffff;
+			font-family: Verdana, Arial, sans-serif;
+			color: #333333;
+		"
+	>
+		<table
+			role="presentation"
+			border="0"
+			cellpadding="0"
+			cellspacing="0"
+			width="100%"
+			style="background: #ffffff"
+		>
+			<tr>
+				<td align="center" style="padding: 16px">
+					<table
+						role="presentation"
+						border="0"
+						cellpadding="0"
+						cellspacing="0"
+						width="700"
+						style="width: 100%; max-width: 700px; background: #ffffff"
+					>
+						<tr>
+							<td style="padding: 0">
+								<img
+									src="https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/email-banner-24-25-1777015409944-833756619.jpg"
+									alt="Header"
+									style="display: block; width: 100%; height: auto; border: 0"
+								/>
+							</td>
+						</tr>
+
+						<tr>
+							<td style="padding: 24px 28px 12px 28px">
+								<p style="margin: 0 0 14px 0; font-size: 16px">Dear <%= customerName %></p>
+								<p style="margin: 0 0 14px 0; font-size: 14px">
+									Your ticket(s) for the below product are booked.
+								</p>
+								<p style="margin: 0 0 6px 0; font-size: 14px">Booking Reference #</p>
+								<p style="margin: 0 0 12px 0; font-size: 32px; color: #767070; font-weight: 700">
+									<%= bookingRef %>
+								</p>
+								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+									<strong>Total Order Price</strong>: <%= currency %> <%= amount %>
+								</p>
+							<% 
+								const taxBreakdownList = typeof taxBreakdown !== 'undefined' && Array.isArray(taxBreakdown)
+									? taxBreakdown
+									: [];
+								if (taxBreakdownList.length > 0) {
+									taxBreakdownList.forEach(function(tax) {
+										const taxLabel = tax.nature === 'PERCENTAGE' ? `${tax.name} (${tax.value}%)` : tax.name;
+									%>
+										<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+											<strong><%= taxLabel %></strong>: <%= currency %> <%= tax.amount %>
+										</p>
+									<% });
+								} else { %>
+									<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+										<strong>Total Tax</strong>: <%= currency %> <%= tax %>
+									</p>
+								<% } %>
+
+							<% if (giftCardApplied) { %>
+								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+									<strong>Gift Card Amount:</strong> <%= currency %> <%= giftCardAmount %>
+								</p>
+							<% } %>
+							<% if (offerApplied) { %>
+								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
+									<strong>Offer Discount:</strong> <%= currency %> <%= offerDiscountAmount %>
+								</p>
+							<% } %>
+
+							<p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
+								<strong>Payment Date</strong>: <%= paymentDate %>
+							</p>
+
+
+							<p style="margin: 18px 0 8px 0; font-size: 14px">Booking Details:</p>
+									<%
+									  const items = Array.isArray(singleProductInfo) ? singleProductInfo : [];
+									%>
+									<% if (items.length > 0) { %>
+										<% items.forEach(function(info) { %>
+											<div style="margin: 0 0 16px 0; padding-bottom: 14px; border-bottom: 1px solid #ececec;">
+												<p style="margin: 0 0 10px 0; font-size: 24px; color: #767070; font-weight: 700;">
+													<%= info.product_name %>
+												</p>
+												<p style="margin: 0 0 8px 0; font-size: 13px; color: #767070; font-weight: 600;">
+													Date : <%= info.event_start_time %>
+												</p>
+												<% 
+													const lineItems = Array.isArray(info.items) ? info.items : [];
+													lineItems.forEach(function(item) {
+												%>
+													<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f;">
+														<strong><%= item.ticket_class %><% if (item.ticket_type && item.ticket_type !== '-') { %> - <%= item.ticket_type %><% } %> x <%= item.ticket_count %></strong>
+													</p>
+												<% }); %>
+											</div>
+										<% }); %>
+									<% } else { %>
+										<p style="margin: 0 0 10px 0; font-size: 24px; color: #767070; font-weight: 700;">
+											<%= showTitle %>
+										</p>
+										<p style="margin: 0 0 8px 0; font-size: 16px; color: #767070; font-weight: 700;">
+											Date : <%= showDateTime %>
+										</p>
+										<p style="margin: 0 0 8px 0; font-size: 14px; color: #7f7f7f;">
+											<strong><%= ticketSummary %></strong>
+										</p>
+										<p style="margin: 0; font-size: 14px; color: #7f7f7f;">
+											<strong>Seats : </strong><%= seats %>
+										</p>
+									<% } %>
+							</td>
+						</tr>
+
+						<tr>
+							<td style="background: #f5f5f5; padding: 28px">
+								<p style="margin: 0 0 12px 0; font-size: 14px"><strong>Terms and Conditions</strong></p>
+								<ol style="margin: 0; padding-left: 18px; color: #717171; font-size: 11px; line-height: 1.5">
+									<li>Latecomers will not be admitted into the auditorium once the performance has begun. Entry will only be permitted during intermission, if applicable.</li>
+									<li>Refunds and exchanges are not permitted. Dubai Opera at its sole discretion may offer a refund or exchange if an event is cancelled or rescheduled.</li>
+									<li>Dubai Opera reserves the right to add, withdraw, reschedule or substitute artists and/or vary advertised programmes, prices, seating arrangements and audience capacity without prior notice.</li>
+									<li>Entry may be subject to age restrictions specified on dubaiopera.com.</li>
+									<li>Removing any part of, altering or defacing the ticket will invalidate it.</li>
+									<li>This ticket is only valid for the date, time and event shown.</li>
+									<li>The ticket holder agrees to submit to any search for prohibited items including, but not limited to, recording devices and controlled or dangerous substances.</li>
+									<li>Any use of mobile phones, cameras and other electronic devices inside the auditorium is strictly prohibited.</li>
+									<li>The ticket holder voluntarily assumes all risk and danger incidental to the event whether occurring prior to, during or subsequent to the actual event, including any death, personal injury, loss, damage or liability.</li>
+									<li>Food and beverages purchased outside Dubai Opera are not permitted. No food and beverages may enter the auditorium.</li>
+									<li>Ticket(s) that are duplicated, resold or used for advertising, promotion or other commercial purposes will be subject to immediate cancellation.</li>
+									<li>Lost, stolen or damaged tickets may be re-issued to the original purchaser if their authenticity can be verified (subject to a replacement fee).</li>
+									<li>Dubai Opera reserves the right without refund or compensation to refuse admission/evict any person(s) whose conduct is disorderly/inappropriate or who poses a threat to security or to the enjoyment of the event by others.</li>
+									<li>Valet is available at AED 70 however, the valet service will stop 30 minutes before the show starts.</li>
+								</ol>
+							</td>
+						</tr>
+					</table>
+				</td>
+			</tr>
+		</table>
+        <hr/>
+		<div style="max-width: 700px; margin: 10px auto 0 auto; padding: 0 16px 24px 16px; font-size: 15px; line-height: 1.5">
+			The content of this electronic communication is intended solely for the use of the individual or entity to whom it is addressed and any others who are specifically authorized to receive it. It may contain confidential or legally privileged information. If you are not the intended recipient you are hereby notified that any disclosure, copying, distribution or otherwise placing reliance on the contents of this information is prohibited and may be unlawful in certain legal jurisdictions. If you have received this communication in error please notify the sender immediately by responding to this email and then delete it from your system.
+		</div>
+	</body>
+</html>

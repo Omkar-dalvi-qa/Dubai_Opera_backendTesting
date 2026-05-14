@@ -12,6 +12,8 @@ export interface UpdateSettingsPayload {
     timezone_id?: number | null;
     country_id?: number | null;
     city_id?: number | null;
+    date_format?: string | null;
+    time_format?: string | null;
     tax_type_ids?: number[];
     address_line1?: string | null;
     is_active?: boolean;

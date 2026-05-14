@@ -55,7 +55,7 @@ export class EventService {
       where: {
         business_unit_id,
         is_deleted: false,
-        date: { gte: rangeStart, lte: rangeEnd },
+        start_datetime: { gte: rangeStart, lte: rangeEnd },
         product: {
           product_type: product_type.EVENT,
           is_deleted: false,
@@ -96,7 +96,7 @@ export class EventService {
           },
         },
       },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
     });
 
     const blocks: EventSchedulerBlockDto[] = [];
@@ -110,9 +110,9 @@ export class EventService {
         sch.eventConfigs[0];
       if (!ec) continue;
 
-      const y = sch.date.getUTCFullYear();
-      const mo = sch.date.getUTCMonth() + 1;
-      const da = sch.date.getUTCDate();
+      const y = sch.start_datetime?.getUTCFullYear();
+      const mo = sch.start_datetime?.getUTCMonth() ?? 0 + 1;
+      const da = sch.start_datetime?.getUTCDate() ?? 0;
       const dateStr = `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
 
       blocks.push({

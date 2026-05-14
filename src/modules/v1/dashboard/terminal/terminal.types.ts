@@ -12,6 +12,7 @@ export interface Terminal {
   is_active: boolean;
   is_deleted: boolean;
   device_os: string;
+  product_types: string[];
   created_at: Date;
   updated_at: Date;
 }
@@ -45,6 +46,7 @@ export interface CreateTerminalPayload {
   mac_address?: string;
   is_active?: boolean;
   status?: string;
+  product_types?: string[];
   terminal_devices?: TerminalDevicePayload[];
 }
 
@@ -61,6 +63,7 @@ export interface UpdateTerminalPayload {
   is_active?: boolean;
   status?: string;
   device_os?: string;
+  product_types?: string[];
   terminal_devices?: TerminalDevicePayload[];
 }
 

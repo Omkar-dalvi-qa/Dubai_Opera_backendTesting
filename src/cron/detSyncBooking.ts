@@ -19,7 +19,7 @@ export async function syncDetPerformanceData(): Promise<void> {
   for (const bookingRecord of allDETSyncBookingRecords) {
     let detLogs;
     try {
-      const product_id = bookingRecord.product_id;
+      const scheduleId = bookingRecord.schedule_id;
 
       await prisma.booking_record.update({
         where: { id: bookingRecord.id },
@@ -27,19 +27,26 @@ export async function syncDetPerformanceData(): Promise<void> {
           det_status: '2'
         }
       });
-      const productDetail = await prisma.product.findUnique({ where: { id: product_id } });
+      const scheduleDetail =
+        scheduleId != null
+          ? await prisma.schedule.findFirst({
+              where: { id: scheduleId, is_deleted: false },
+              select: { det_performance_code: true },
+            })
+          : null;
+      const performanceCode = String(scheduleDetail?.det_performance_code ?? '').trim();
 
       detLogs = await prisma.det_logs.create({
         data: {
           transaction_id: bookingRecord.transaction_id,
-          det_performance_code: productDetail?.det_performance_code + " " + bookingRecord.id
+          det_performance_code: performanceCode ? `${performanceCode} ${bookingRecord.id}` : `${bookingRecord.id}`
         }
       })
 
-      if (productDetail && productDetail?.det_performance_code) {
+      if (performanceCode) {
         // console.log("product_id", product_id);
         const eventDetails = await prisma.det_event.findFirst({
-          where: { performance_code: productDetail?.det_performance_code },
+          where: { performance_code: performanceCode },
         });
 
         const event_id = eventDetails?.id;
@@ -127,7 +134,7 @@ export async function syncDetPerformanceData(): Promise<void> {
             const createCart = {
               Channel: '5',
               Seller: 'AOPRA1',
-              Performancecode: productDetail?.det_performance_code,
+              Performancecode: performanceCode,
               Area: sectionData?.code,
               autoReduce: false,
               holdcode: '',

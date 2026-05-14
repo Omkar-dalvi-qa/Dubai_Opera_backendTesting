@@ -72,19 +72,36 @@ export class SchedulerController {
               name: true,
             },
           },
-          sale_channel: {
+          schedulePriceCards: {
             select: {
-              id: true,
-              name: true,
+              sale_channel: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              price_card: {
+                select: {
+                  id: true,
+                  name: true,
+                  color: true,
+                },
+              },
             },
           },
-          price_card: {
-            select: {
-              id: true,
-              name: true,
-              color: true,
-            },
-          },
+          // sale_channel: {
+          //   select: {
+          //     id: true,
+          //     name: true,
+          //   },
+          // },
+          // price_card: {
+          //   select: {
+          //     id: true,
+          //     name: true,
+          //     color: true,
+          //   },
+          // },
           product: {
             select: {
               id: true,
@@ -104,7 +121,7 @@ export class SchedulerController {
           },
         },
         orderBy: [
-          { date: 'asc' },
+          { start_datetime: 'asc' },
           { time_slots: 'asc' },
         ],
       });

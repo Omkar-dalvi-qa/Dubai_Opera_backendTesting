@@ -654,7 +654,7 @@ export class PricingRuleTemplateService {
             ...(sale_channel_ids && sale_channel_ids.length > 0
               ? { sale_channel_id: { in: sale_channel_ids } }
               : {}),
-            date: {
+            start_datetime: {
               gte: dateFrom,
               lte: dateTo,
             },
@@ -679,7 +679,7 @@ export class PricingRuleTemplateService {
                 : {}),
               days_of_week: cfg.day_of_week,
               time_slots: cfg.product_time_slot_id,
-              date: {
+              start_datetime: {
                 gte: dateFrom,
                 lte: dateTo,
               },
@@ -776,24 +776,32 @@ export class PricingRuleTemplateService {
         // - time_slots matches product_time_slot_id
 
         const whereClause: any = {
-          business_unit_id: template.business_unit_id,
-          product_id: template.product_id,
-          sale_channel_id: { in: template.pricingRuleTemplateSaleChannels.map(channel => channel.sale_channel_id) },
-          days_of_week: configConfig.day_of_week,
-          time_slots: configConfig.product_time_slot_id,
-          date: {
-            gte: effectiveDateFrom,
-            lte: effectiveDateTo,
+          schedule: {
+            business_unit_id: template.business_unit_id,
+            product_id: template.product_id,
+            sale_channel_id: { in: template.pricingRuleTemplateSaleChannels.map(channel => channel.sale_channel_id) },
+            days_of_week: configConfig.day_of_week,
+            time_slots: configConfig.product_time_slot_id,
+            start_datetime: {
+              gte: effectiveDateFrom,
+              lte: effectiveDateTo,
+            },
           },
         };
 
         // Update matching schedules with the price card from the configuration
-        await transaction.schedule.updateMany({
+        // await transaction.schedule.updateMany({
+        //   where: whereClause,
+        //   data: {
+        //     price_card_id: configConfig.price_card_id,
+        //   },
+        // });
+        await transaction.schedule_price_card.updateMany({
           where: whereClause,
           data: {
             price_card_id: configConfig.price_card_id,
           },
-        });
+        })
       }
     }
   }

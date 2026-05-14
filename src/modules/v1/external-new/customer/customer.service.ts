@@ -1,0 +1,167 @@
+import { prisma } from '@/config/prisma';
+import type { ExternalRequest } from '@/middleware/externalAuth';
+import { BookingService } from '@/modules/v1/pos/booking/booking.service';
+
+const bookingService = new BookingService();
+
+export class CustomerService {
+  async upsertCustomer(
+    _req: ExternalRequest,
+    payload: {
+      first_name: string;
+      last_name: string;
+      mobile: string;
+      email: string;
+      emaar_id: string;
+    },
+  ): Promise<{ customer_id: number; emaar_pass_auth_id: number }> {
+    const email = String(payload.email ?? '')
+      .trim()
+      .toLowerCase();
+    const firstName = String(payload.first_name ?? '').trim();
+    const lastName = String(payload.last_name ?? '').trim();
+    const mobile = String(payload.mobile ?? '').trim();
+    const emaarId = String(payload.emaar_id ?? '').trim();
+
+    if (!email) {
+      throw new Error('Email is required');
+    }
+
+    const name = `${firstName} ${lastName}`.trim() || email || mobile || 'Customer';
+
+    const result = await prisma.$transaction(async tx => {
+      let customer = await tx.customer.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' }, is_deleted: false },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+
+      if (!customer) {
+        customer = await tx.customer.create({
+          data: {
+            name,
+            email,
+            phone: mobile || null,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+      }
+
+      const auth = await tx.emaar_pass_auth.upsert({
+        where: { customer_id: customer.id },
+        create: {
+          customer_id: customer.id,
+          emaar_pass_global_id: emaarId,
+          email: email || null,
+          phone_number: mobile || null,
+          first_name: firstName || null,
+          last_name: lastName || null,
+          access_token: '',
+          refresh_token: null,
+          id_token: null,
+          token_type: null,
+          expires_in: null,
+          expires_at: null,
+          is_active: true,
+          is_deleted: false,
+        },
+        update: {
+          emaar_pass_global_id: emaarId,
+          email: email || null,
+          phone_number: mobile || null,
+          first_name: firstName || null,
+          last_name: lastName || null,
+          is_active: true,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      return { customer_id: customer.id, emaar_pass_auth_id: auth.id };
+    });
+
+    return result;
+  }
+
+  private async resolveCustomerIdByEmaarIdentity(q: {
+    emaar_id?: string;
+    email?: string;
+  }): Promise<number> {
+    const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
+    const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
+
+    if (!emaarId && !email) {
+      throw new Error('emaar_id or email is required');
+    }
+
+    const auth = await prisma.emaar_pass_auth.findFirst({
+      where: {
+        is_deleted: false,
+        ...(emaarId
+          ? { emaar_pass_global_id: emaarId }
+          : { email: { equals: email, mode: 'insensitive' } }),
+      },
+      select: { customer_id: true },
+      orderBy: { id: 'asc' },
+    });
+
+    if (!auth?.customer_id) {
+      throw new Error('Customer was not found for the given identity');
+    }
+    return Number(auth.customer_id);
+  }
+
+  async getCart(_req: ExternalRequest, q: { emaar_id?: string; email?: string }): Promise<any> {
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const now = new Date();
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        customer_id: customerId,
+        is_deleted: false,
+        is_active: true,
+        status: 'ACTIVE',
+        expires_at: { gt: now },
+      },
+      select: { id: true },
+      orderBy: { updated_at: 'desc' },
+    });
+    if (!reservation) {
+      return null;
+    }
+    return await bookingService.getReservationById(Number(reservation.id));
+  }
+
+  async getBookingHistory(
+    _req: ExternalRequest,
+    q: { emaar_id?: string; email?: string },
+  ): Promise<any> {
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const txns = await prisma.transaction_master.findMany({
+      where: {
+        customer_id: customerId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: 'PAID',
+      },
+      select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
+      orderBy: { payment_date: 'desc' },
+      take: 50,
+    });
+
+    const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
+    const items = transactionIds.length
+      ? await prisma.booking_record.findMany({
+          where: {
+            customer_id: customerId,
+            transaction_id: { in: transactionIds },
+          },
+          orderBy: { id: 'desc' },
+          take: 500,
+        })
+      : [];
+
+    return { transactions: txns, items };
+  }
+}

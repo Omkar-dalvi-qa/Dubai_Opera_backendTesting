@@ -77,7 +77,7 @@ export class OccupancyReportService {
           },
         }),
         ...(query.created_at_min || query.created_at_max ? {
-          date: {
+          start_datetime: {
             ...(query.created_at_min && { gte: new Date(query.created_at_min) }),
             ...(query.created_at_max && { lte: new Date(query.created_at_max) }),
           },
@@ -87,7 +87,7 @@ export class OccupancyReportService {
         }),
       },
       select: {
-        date: true,
+        start_datetime: true,
         product: {
           select: {
             name:     true,
@@ -141,7 +141,7 @@ export class OccupancyReportService {
         product: { select: { name: true } },
         schedule: {
           select: {
-            date: true,
+            start_datetime: true,
             product_time_slot: {
               select: {
                 time_slot_range: {
@@ -216,7 +216,7 @@ export class OccupancyReportService {
       if (!layout?.id) continue;
 
       const layoutId = layout.id;
-      const date     = sch.date.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
+      const date     = sch.start_datetime?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
       const start    = sch.product_time_slot?.time_slot_range?.start_time?.toTimeString().slice(0, 5) ?? '';
       const end      = sch.product_time_slot?.time_slot_range?.end_time?.toTimeString().slice(0, 5)   ?? '';
 
@@ -265,9 +265,9 @@ export class OccupancyReportService {
     /* ---------------- MERGE UNPAID RESERVATIONS ---------------- */
     for (const item of unpaidReservations) {
       const sch = item.schedule;
-      if (!sch?.date) continue;
+      if (!sch?.start_datetime) continue;
 
-      const date     = sch.date.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
+      const date     = sch.start_datetime?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
       const start    = sch.product_time_slot?.time_slot_range?.start_time?.toTimeString().slice(0, 5) ?? '';
       const end      = sch.product_time_slot?.time_slot_range?.end_time?.toTimeString().slice(0, 5)   ?? '';
       const layoutId = sch.eventConfigs?.[0]?.layout?.id ?? 0;

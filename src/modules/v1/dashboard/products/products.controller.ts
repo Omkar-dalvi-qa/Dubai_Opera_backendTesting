@@ -1,10 +1,12 @@
 import { NextFunction, Response } from 'express';
 
 import { ProductService } from './products.service';
+import { ProductService as ProductDetService } from './product-det.services';
 import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const productService = new ProductService();
+const productDetService = new ProductDetService();
 
 export class ProductController {
   async getAllProducts(
@@ -274,6 +276,85 @@ export class ProductController {
       );
 
       res.success(result, 'DET performance synced successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async verifyDetPerformanceDateTime(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organization_id = req.user.data_scope.organization;
+      const performanceCode = String(req.body?.performance_code ?? '');
+      const startDateTime = String(req.body?.start_datetime ?? '');
+      const endDateTime = String(req.body?.end_datetime ?? '');
+
+      const result = await productDetService.verifyDetPerformanceDateTime(
+        organization_id,
+        performanceCode,
+        startDateTime,
+        endDateTime,
+      );
+
+      res.success(result, 'DET datetime verification completed');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async syncDetPerformanceBySchedule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organization_id = req.user.data_scope.organization;
+      const scheduleId = Number(req.body?.schedule_id);
+      const performanceCode = String(req.body?.performance_code ?? '');
+
+      const result = await productDetService.syncDetPerformanceData(
+        organization_id,
+        scheduleId,
+        performanceCode,
+      );
+
+      res.success(result, 'DET performance synced successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getProductDetPriceMapper(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productId = Number(req.params['id']);
+      const result =
+        await productDetService.getProductDetPriceMapperByProductId(productId);
+      res.success(result, 'DET price mapper fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateProductDetPriceMapper(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productId = Number(req.params['id']);
+      const result = await productDetService.updateProductDetPriceMapperByProductId(
+        productId,
+        req.body,
+        req.user,
+      );
+      res.success(result, 'DET price mapper updated successfully');
     } catch (error) {
       next(error);
     }

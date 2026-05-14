@@ -29,7 +29,7 @@ export class TimeSlotRangeService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTomorrowUtc },
         product_time_slot: {
           time_slot_range_id: timeSlotRangeId,
         },
@@ -46,13 +46,13 @@ export class TimeSlotRangeService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        start_datetime: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
         product_time_slot: {
           time_slot_range_id: timeSlotRangeId,
         },
       },
       select: {
-        date: true,
+        start_datetime: true,
         product_time_slot: {
           select: {
             time_slot_range: {
@@ -66,7 +66,7 @@ export class TimeSlotRangeService {
     });
 
     const hasUpcomingToday = todayRows.some(schedule => {
-      const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+      const scheduleDate = schedule?.start_datetime ? new Date(schedule.start_datetime) : null;
       if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
       const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
         ? new Date(schedule.product_time_slot.time_slot_range.start_time)
