@@ -29,6 +29,12 @@ router.get(
 );
 
 router.get(
+  '/:schedule_id/new',
+  validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
+  seatLayoutController.getSeatLayoutByScheduleNew.bind(seatLayoutController),
+);
+
+router.get(
   '/:layout_chart_id/:event_config_id',
   validateRequest({ params: getSeatLayoutPublicParamsSchema }),
   seatLayoutController.getSeatLayoutPublic.bind(seatLayoutController),
