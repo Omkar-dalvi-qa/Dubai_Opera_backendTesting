@@ -56,20 +56,14 @@ export const detDateTimeVerifyBodySchema = Joi.object({
     'string.empty': 'Performance code is required',
     'any.required': 'Performance code is required',
   }),
-  start_datetime: Joi
-    .string()
-    .required()
-    .messages({
-      'any.required': 'Start datetime is required',
-      'date.base': 'Start datetime must be a valid datetime',
-    }),
-  end_datetime: Joi
-    .string()
-    .required()
-    .messages({
-      'any.required': 'End datetime is required',
-      'date.base': 'End datetime must be a valid datetime',
-    }),
+  start_datetime: Joi.string().required().messages({
+    'any.required': 'Start datetime is required',
+    'date.base': 'Start datetime must be a valid datetime',
+  }),
+  end_datetime: Joi.string().required().messages({
+    'any.required': 'End datetime is required',
+    'date.base': 'End datetime must be a valid datetime',
+  }),
 }).required();
 
 export const detPriceMapperUpdateBodySchema = Joi.object({
@@ -96,24 +90,13 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
               is_active: Joi.boolean().optional(),
               det_pricing: Joi.boolean().optional(),
               price_card_id: Joi.number().integer().allow(null).optional(),
-              pricing_tag: Joi.string()
-                .valid('REGULAR', 'DISCOUNTED', 'COMPLIMENTRY')
-                .optional(),
+              pricing_tag: Joi.string().valid('REGULAR', 'DISCOUNTED', 'COMPLIMENTRY').optional(),
               price_card_class_id: Joi.number().integer().allow(null).optional(),
-              schedules: Joi.array()
-                .items(Joi.number().integer().positive())
-                .required(),
-              channels: Joi.array()
-                .items(Joi.number().integer().positive())
-                .required(),
-              vouchers: Joi.array()
-                .items(Joi.number().integer().positive())
-                .required(),
+              schedules: Joi.array().items(Joi.number().integer().positive()).required(),
+              channels: Joi.array().items(Joi.number().integer().positive()).required(),
+              vouchers: Joi.array().items(Joi.number().integer().positive()).required(),
               channel_distributors: Joi.object()
-                .pattern(
-                  /^\d+$/,
-                  Joi.array().items(Joi.number().integer().positive()).default([]),
-                )
+                .pattern(/^\d+$/, Joi.array().items(Joi.number().integer().positive()).default([]))
                 .optional(),
             }).unknown(false),
           )
@@ -122,7 +105,12 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
     )
     .required(),
 })
-  .prefs({ stripUnknown: false })
+  .prefs({
+    stripUnknown: {
+      objects: true,
+      arrays: true,
+    },
+  })
   .unknown(false)
   .required();
 
@@ -216,13 +204,10 @@ export const getProductsByDistributionChannelQuerySchema = Joi.object({
       'any.only':
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
-  status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
-    .optional()
-    .messages({
-      'string.base': 'Status must be a string',
-      'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
-    }),
+  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').optional().messages({
+    'string.base': 'Status must be a string',
+    'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
+  }),
 }).options({ abortEarly: false });
 
 const bundleItemSchema = Joi.object({
@@ -435,16 +420,11 @@ const eventConfigSchema = Joi.object({
   det_datetime_verification_status: Joi.boolean().optional().messages({
     'boolean.base': 'DET datetime verification status must be true or false',
   }),
-  price_card_id: Joi.number()
-    .integer()
-    .positive()
-    .allow(null)
-    .optional()
-    .messages({
-      'number.base': 'Price card ID must be a number',
-      'number.integer': 'Price card ID must be an integer',
-      'number.positive': 'Price card ID must be a positive number',
-    }),
+  price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Price card ID must be a number',
+    'number.integer': 'Price card ID must be an integer',
+    'number.positive': 'Price card ID must be a positive number',
+  }),
   screen_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Screen ID must be a number',
   }),
@@ -467,7 +447,13 @@ const eventConfigSchema = Joi.object({
   .custom((value, helpers) => {
     const start = value.start_datetime ? new Date(value.start_datetime) : null;
     const end = value.end_datetime ? new Date(value.end_datetime) : null;
-    if (start && end && !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end <= start) {
+    if (
+      start &&
+      end &&
+      !Number.isNaN(start.getTime()) &&
+      !Number.isNaN(end.getTime()) &&
+      end <= start
+    ) {
       return helpers.error('any.custom', {
         message: 'End datetime must be after start datetime',
       });
@@ -1406,7 +1392,7 @@ export const updateProductBodySchema = Joi.object({
   .messages({
     'object.min': 'At least one field must be provided to update the product',
   })
-  .custom((value) => {
+  .custom(value => {
     if (value.product_type === 'EVENT') {
       return {
         ...value,
