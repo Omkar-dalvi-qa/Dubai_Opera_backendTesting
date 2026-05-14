@@ -9,6 +9,7 @@ async function getBasePriceCardObjForEvent(eventId: number) {
       product_id: eventId,
       is_deleted: false,
       is_active: true,
+      pricing_tag: 'REGULAR',
     },
     select: {
       ticket_class_id: true,
