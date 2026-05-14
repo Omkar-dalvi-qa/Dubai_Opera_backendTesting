@@ -1134,8 +1134,9 @@ model seats {
   // is_wheelchair   Boolean? //sl_meta_data.is_wheelchair
   seat_type       seat_type?    @default(NORMAL)
 
-  area_id   String? //sl_meta_data.standingSectionId
-  area_name String?
+  is_standing_section Boolean? @default(false)
+  standing_id String?
+  standing_name String?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)

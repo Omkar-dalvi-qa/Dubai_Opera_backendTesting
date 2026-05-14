@@ -1665,6 +1665,8 @@ export class SeatLayoutService {
       });
     }
 
+    // console.log('zoneMap:', zoneMap);
+
     const geometryMap = new Map<string, any>();
     if (incomingMeta && incomingMeta['elements'] && typeof incomingMeta['elements'] === 'object') {
       const elements = incomingMeta['elements'] as Record<string, any>;
@@ -1677,19 +1679,6 @@ export class SeatLayoutService {
       });
     }
 
-    const areaMap = new Map<string, any>();
-    geometryMap.forEach((element, id) => {
-      if (element && typeof element === 'object' && element.type === 'area') {
-        areaMap.set(String(id), element);
-      }
-    });
-
-    const gateMap = new Map<string, any>();
-    geometryMap.forEach((element, id) => {
-      if (element && typeof element === 'object' && element.type === 'entry-gate') {
-        gateMap.set(String(id), element);
-      }
-    });
 
     const seats = await prisma.$transaction(async tx => {
       await tx.seats.deleteMany({
@@ -1704,14 +1693,32 @@ export class SeatLayoutService {
         },
       });
 
+      const getCleanedSeatId = (seatId: string) => {
+        return seatId.replace('_seat_', '');
+      };
+
       await tx.seats.createMany({
         data: layoutSeats.map(seat => {
           const zoneId = seat?.sl_meta_data?.zone_id ?? null;
           const zoneName = zoneMap.get(String(zoneId));
-          const areaId = seat?.sl_meta_data?.standingSectionId ?? null;
-          const areaName = areaMap.get(String(areaId));
-          const gateId = seat?.sl_meta_data?.entry_gate_zone_id ?? null;
-          const gateName = gateMap.get(String(gateId));
+          
+
+          const isStanding = seat.is_open_seating_area === 'Y';
+
+          const lookupKey = isStanding ? seat.sl_meta_data.standingSectionId : seat.sl_meta_data.id;
+
+          const cleanedSeatId = getCleanedSeatId(String(lookupKey ?? ''));
+          const elementsBySeatId = incomingMeta['elements'] as Record<string, any> | undefined;
+          const seatsBySeatId = incomingMeta['seats'] as Record<string, any> | undefined;
+          const meta = isStanding ? elementsBySeatId?.[cleanedSeatId] : seatsBySeatId?.[cleanedSeatId];
+          console.log('meta:', seat.is_open_seating_area, lookupKey, meta);
+          const gateId = meta?.entry_gate_id ?? null;
+          // console.log('gateId:', gateId);
+          const gateName = meta?.entry_gate_name ?? null;
+          // console.log('gateName:', gateName);
+          const standingId = isStanding ? lookupKey : null;
+          const standingName = isStanding ? (meta?.label ?? null) : null;
+
           const ticketClassId =
             seat?.screen_seat_type_id &&
             seat.screen_seat_type_id !== '' &&
@@ -1727,7 +1734,7 @@ export class SeatLayoutService {
             status: Number(seat.sl_seat_status),
             group_id: seat.sl_group_id,
             reserve_type_id: seat.seat_reserve_type_id,
-            seat_id: seat.sl_meta_data.id,
+            seat_id: getCleanedSeatId(seat.sl_meta_data.id),
             Xposition: seat.sl_meta_data.Xposition,
             Yposition: seat.sl_meta_data.Yposition,
             rotation: seat.sl_meta_data.rotation,
@@ -1739,8 +1746,11 @@ export class SeatLayoutService {
             gate_id: gateId,
             gate_name: gateName,
             seat_type: seat.sl_meta_data.is_wheelchair ? seat_type.WHEELCHAIR : seat_type.NORMAL,
-            area_id: areaId,
-            area_name: areaName,
+            // area_id: areaId,
+            // area_name: areaName,
+            is_standing_section: isStanding,
+            standing_id: standingId,
+            standing_name: standingName,
           };
         }),
       });
