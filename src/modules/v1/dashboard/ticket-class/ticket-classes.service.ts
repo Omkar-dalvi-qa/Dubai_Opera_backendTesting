@@ -250,7 +250,7 @@ export class TicketClassService {
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
-        name,
+        name: name.toUpperCase(),
         is_deleted: false,
         organization_id: organization_id,
       },
