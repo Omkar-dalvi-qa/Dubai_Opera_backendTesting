@@ -1783,16 +1783,16 @@ export async function seedPrintFormatBuilder(
             "dynamicKey": "seat"
             }
         },
-        {
-            "x": 120,
-            "y": 0,
-            "id": "cut",
-            "type": "dashed_line",
-            "width": 80,
-            "properties": {
-            "vertical": true
-            }
-        },
+        // {
+        //     "x": 120,
+        //     "y": 0,
+        //     "id": "cut",
+        //     "type": "dashed_line",
+        //     "width": 80,
+        //     "properties": {
+        //     "vertical": true
+        //     }
+        // },
         {
             "x": 127,
             "y": 8,
