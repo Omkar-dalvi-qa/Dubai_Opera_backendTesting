@@ -2355,7 +2355,7 @@ model customer {
 
 model reservation {
   id                      Int                       @id @default(autoincrement())
-  order_number            Int @unique
+  order_number            String @unique
   terminal_id             Int?
   user_id                 Int?
   customer_name           String?
