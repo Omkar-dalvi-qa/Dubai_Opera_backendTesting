@@ -1279,7 +1279,7 @@ export class BookingService {
     return prisma
       .$transaction(async tx => {
         let final_reservation_id: number;
-        let order_number: string;
+        // let order_number: string;
         let expire_date: Date | null = null;
 
         let sub_total = 0;
@@ -1391,7 +1391,7 @@ export class BookingService {
           }
 
           final_reservation_id = newReservation.id;
-          order_number = newReservation.order_number;
+          // order_number = newReservation.order_number;
           expire_date = newReservation.expires_at;
         }
 
