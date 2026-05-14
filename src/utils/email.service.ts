@@ -1,6 +1,5 @@
 import nodemailer from 'nodemailer';
 import { config } from '@/config/env';
-import { logger } from '@/config/logger';
 import { prisma } from '@/config/prisma';
 
 interface EmailOptions {
@@ -17,57 +16,62 @@ interface EmailOptions {
 }
 
 class EmailService {
-  private transporter: nodemailer.Transporter;
-
-  constructor() {
-    this.transporter = nodemailer.createTransport({
-      host: config.SMTP.HOST,
-      port: config.SMTP.PORT,
-      secure: config.SMTP.SECURE,
-      auth: {
-        user: config.SMTP.USER,
-        pass: config.SMTP.PASS,
+  async sendEmail(options: EmailOptions): Promise<void> {
+    const smtpCred = await prisma.organization.findFirst({
+      where: { id: 1 },
+      select: {
+        smtp_host: true,
+        smtp_port: true,
+        smtp_username: true,
+        smtp_password: true,
+        smtp_from_email: true,
+        smtp_from_name: true,
       },
     });
-  }
 
-  /**
-   * Send an email
-   */
-  async sendEmail(options: EmailOptions): Promise<void> {
     const hasSmtpCredentials =
-      Boolean(config.SMTP.HOST) &&
-      Boolean(config.SMTP.PORT) &&
-      Boolean(config.SMTP.USER) &&
-      Boolean(config.SMTP.PASS) &&
-      Boolean(config.SMTP.FROM_EMAIL);
+      Boolean(smtpCred?.smtp_host) &&
+      Boolean(smtpCred?.smtp_port) &&
+      Boolean(smtpCred?.smtp_username) &&
+      Boolean(smtpCred?.smtp_password) &&
+      Boolean(smtpCred?.smtp_from_email);
 
     if (!hasSmtpCredentials) {
-      logger.warn('SMTP credentials not configured. Skipping email send.');
-      return;
+      // logger.warn('SMTP credentials not configured. Skipping email send.');
+      throw new Error('SMTP credentials not configured. Cannot send email.');
     }
 
-    try {
-      const mailOptions = {
-        from: `"${config.SMTP.FROM_NAME}" <${config.SMTP.FROM_EMAIL}>`,
-        to: options.to,
-        bcc: 'farhaad.khwaja@enpointe.io',
-        subject: options.subject,
-        html: options.html,
-        text: options.text || options.html.replace(/<[^>]*>/g, ''),
-        attachments: options.attachments,
-      };
+    const transporter = nodemailer.createTransport({
+      host: smtpCred!.smtp_host!,
+      port: Number(smtpCred!.smtp_port!),
+      secure: Number(smtpCred!.smtp_port) === 465,
+      auth: {
+        user: smtpCred!.smtp_username!,
+        pass: smtpCred!.smtp_password!,
+      },
+    });
 
-      const info = await this.transporter.sendMail(mailOptions);
-      // Log email to database
+    const mailOptions = {
+      from: `"${smtpCred?.smtp_from_name}" <${smtpCred?.smtp_from_email}>`,
+      to: options.to,
+      bcc: 'farhaad.khwaja@enpointe.io',
+      subject: options.subject,
+      html: options.html,
+      text: options.text || options.html.replace(/<[^>]*>/g, ''),
+      attachments: options.attachments,
+    };
+
+    try {
+      const info = await transporter.sendMail(mailOptions);
+
       await prisma.email_log.create({
         data: {
           to_email: options.to,
           subject: options.subject,
           body_html: options.html,
           body_text: options.text || options.html.replace(/<[^>]*>/g, ''),
-          from_email: config.SMTP.FROM_EMAIL,
-          from_name: config.SMTP.FROM_NAME,
+          from_email: smtpCred?.smtp_from_email,
+          from_name: smtpCred?.smtp_from_name,
           status: 'SENT',
           provider: 'SMTP',
           provider_message_id: info.messageId,
@@ -76,15 +80,15 @@ class EmailService {
       });
     } catch (error) {
       console.log('sendEmail error:', error);
-      // Log failed email to database
+
       await prisma.email_log.create({
         data: {
           to_email: options.to,
           subject: options.subject,
           body_html: options.html,
           body_text: options.text || options.html.replace(/<[^>]*>/g, ''),
-          from_email: config.SMTP.FROM_EMAIL,
-          from_name: config.SMTP.FROM_NAME,
+          from_email: smtpCred?.smtp_from_email,
+          from_name: smtpCred?.smtp_from_name,
           status: 'FAILED',
           provider: 'SMTP',
           error_message: error instanceof Error ? error.message : 'Unknown error',
@@ -95,9 +99,6 @@ class EmailService {
     }
   }
 
-  /**
-   * Send password reset email
-   */
   async sendPasswordResetEmail(
     email: string,
     resetToken: string,
@@ -132,11 +133,7 @@ class EmailService {
       </html>
     `;
 
-    await this.sendEmail({
-      to: email,
-      subject,
-      html,
-    });
+    await this.sendEmail({ to: email, subject, html });
   }
 }
 

@@ -1,0 +1,174 @@
+import { prisma } from '@/config/prisma';
+import {
+  CreateEventSeasonPayload,
+  GetAllEventSeasonParams,
+  UpdateEventSeasonPayload,
+} from './event-season.types';
+import { getPaginationOptions } from '@/utils/pagination';
+import { buildPrismaQuery } from '@/utils/queryBuilder';
+import { slugify } from '@/utils/commonFunctions';
+
+export class EventSeasonService {
+  async getAllEventSeasons(params: GetAllEventSeasonParams) {
+    const { page, limit, search, sort, is_all, is_limited, is_active } = params;
+    const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
+
+    const { where: queryWhere, orderBy } = buildPrismaQuery({
+      query: { search, sort, is_active },
+      searchFields: [{ field: 'name' }, { field: 'description' }],
+      filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
+      sortFields: [
+        { key: 'id', field: 'id' },
+        { key: 'name', field: 'name' },
+        { key: 'created_at', field: 'created_at' },
+        { key: 'updated_at', field: 'updated_at' },
+      ],
+      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      modelWhereType: prisma.event_season,
+    });
+
+    if (is_all === true) {
+      queryWhere.AND.push({ is_active: true });
+    }
+
+    const where: Record<string, unknown> = {
+      ...queryWhere,
+      is_deleted: false,
+    };
+
+    const selectFields = is_limited
+      ? {
+          id: true,
+          name: true,
+        }
+      : {
+          id: true,
+          name: true,
+          description: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true,
+        };
+
+    const [rows, total] = await Promise.all([
+      prisma.event_season.findMany({
+        skip,
+        take,
+        where,
+        orderBy,
+        select: selectFields,
+      }),
+      prisma.event_season.count({ where }),
+    ]);
+
+    const dataToSend = {
+      pageHeader: {
+        title: 'Event seasons',
+        key: 'event_seasons',
+        showSearch: true,
+        showAdd: true,
+        addType: 'page',
+        showDateRangeFilter: false,
+        filterBy: [
+          {
+            key: 'is_active',
+            label: 'Status',
+            type: 'boolean',
+            options: [
+              { label: 'Active', value: true },
+              { label: 'Inactive', value: false },
+            ],
+          },
+        ],
+      },
+      tableHeader: [
+        { key: 'name', title: 'Name', type: 'text', width: 250, sortable: true },
+        { key: 'is_active', title: 'Active', type: 'boolean', width: 100, sortable: true },
+        { key: 'created_at', title: 'Created at', type: 'date', width: 150, sortable: true },
+        { key: 'updated_at', title: 'Updated at', type: 'date', width: 150, sortable: true },
+      ],
+      data: rows,
+    };
+
+    return { eventSeasons: dataToSend, total };
+  }
+
+  async getEventSeasonById(id: number) {
+    const row = await prisma.event_season.findFirst({
+      where: {
+        id,
+        is_deleted: false,
+      },
+    });
+
+    if (!row) {
+      throw new Error('Event season was not found');
+    }
+
+    return row;
+  }
+
+  async createEventSeason(payload: CreateEventSeasonPayload) {
+    const slug = slugify(payload.name.trim());
+    const existing = await prisma.event_season.findFirst({
+      where: { slug },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new Error('Slug is already in use');
+    }
+    return prisma.event_season.create({
+      data: {
+        slug,
+        name: payload.name.trim(),
+        description: payload.description ?? '',
+        is_active: payload.is_active ?? true,
+      },
+    });
+  }
+
+  async updateEventSeason(id: number, payload: UpdateEventSeasonPayload) {
+    await this.getEventSeasonById(id);
+
+    return prisma.event_season.update({
+      where: { id },
+      data: {
+        ...(payload.name !== undefined ? { name: payload.name.trim() } : {}),
+        ...(payload.description !== undefined ? { description: payload.description } : {}),
+        ...(payload.is_active !== undefined ? { is_active: payload.is_active } : {}),
+      },
+    });
+  }
+
+  async deleteEventSeason(id: number) {
+    await this.getEventSeasonById(id);
+
+    await prisma.event_season.update({
+      where: { id },
+      data: { is_deleted: true },
+    });
+
+    return { message: 'Event season deleted successfully' };
+  }
+
+  async deleteEventSeasonBulk(idsParam: string) {
+    const ids = idsParam
+      .split(',')
+      .map(s => Number(s.trim()))
+      .filter(n => Number.isInteger(n) && n > 0);
+
+    if (!ids.length) {
+      throw new Error('No valid ids provided');
+    }
+
+    await prisma.event_season.updateMany({
+      where: {
+        id: { in: ids },
+        is_deleted: false,
+      },
+      data: { is_deleted: true },
+    });
+
+    return { message: 'Event seasons deleted successfully' };
+  }
+}

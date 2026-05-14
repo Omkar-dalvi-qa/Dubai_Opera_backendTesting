@@ -376,6 +376,9 @@ model organization {
   has_course                       Boolean                       @default(false)
   /// Organization-level: cash card / stored-value card features enabled.
   has_cashcard                     Boolean                       @default(false)
+
+  time_format                      String?                       @default("24-hour")
+
   business_units                   business_unit[]
   business_unit_role_mapper        business_unit_role_mapper[]
   designations                     designation[]
@@ -764,7 +767,7 @@ model business_unit {
   business_unit_settings       business_unit_setting[]
   business_unit_tax_types      business_unit_tax_type[]
   courseSchedules              course_schedule[]
-  distributorSettings          distributor_setting[]
+  // distributorSettings          distributor_setting[]
   eventSeries                  event_series[]
   locations                    location[]
   posSessions                  pos_session[]
@@ -786,6 +789,7 @@ model business_unit {
   voucher_applicability_scopes voucher_applicability_scope[]
   productPricingRules          product_pricing_rule[]
   voucher                      voucher[]                        @relation("business_unitTovoucher")
+  distributorBusinessUnits     distributor_business_unit[]
 
   @@index([organization_id, is_deleted])
 }
@@ -996,6 +1000,7 @@ model sub_location {
 model screen {
   id                      Int             @id @default(autoincrement())
   name                    String
+  slug                    String
   code                    String?
   description             String?
   business_unit_id        Int
@@ -1015,6 +1020,7 @@ model screen {
   location                location?       @relation(fields: [location_id], references: [id])
   sub_location            sub_location?   @relation(fields: [sub_location_id], references: [id])
   screen_layouts          screen_layout[] @relation("ScreenLayouts")
+  products                product[]
 
   @@index([location_id])
   @@index([sub_location_id])
@@ -1194,7 +1200,7 @@ model time_slot_range {
   updated_at                  DateTime                        @updatedAt
   courseSchedules             course_schedule[]
   courseSessions              course_session[]
-  eventConfigs                event_config[]
+  // eventConfigs                event_config[]
   productTimeSlots            product_time_slot[]
   timeSlotDistributionMappers time_slot_distribution_mapper[]
   productAccessRules          access_rule[]
@@ -1257,6 +1263,7 @@ model ticket_class {
   organization               organization                  @relation(fields: [organization_id], references: [id])
   venueCapacities            venue_capacity[]
   voucherApplicabilityScopes voucher_applicability_scope[]
+  eventPricings              event_pricing[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1280,44 +1287,53 @@ model ticket_type {
   reservationItems           reservation_item[]
   organization               organization                  @relation(fields: [organization_id], references: [id])
   voucherApplicabilityScopes voucher_applicability_scope[]
+  eventPricings              event_pricing[]
 
   @@index([organization_id, is_deleted])
 }
 
 model price_card {
-  id                            Int                                                @id @default(autoincrement())
+  id                            Int                              @id @default(autoincrement())
   name                          String
   description                   String?
   color                         String?
-  is_active                     Boolean                                            @default(true)
-  is_deleted                    Boolean                                            @default(false)
-  created_at                    DateTime                                           @default(now())
-  updated_at                    DateTime                                           @updatedAt
+  is_active                     Boolean                          @default(true)
+  is_deleted                    Boolean                          @default(false)
+  created_at                    DateTime                         @default(now())
+  updated_at                    DateTime                         @updatedAt
   business_unit_id              Int
-  price_on_class                Boolean                                            @default(true)
+  price_on_class                Boolean                          @default(true)
   coursePricings                course_pricing[]
   detEventPriceTypes            det_event_price_type[]
   eventConfigs                  event_config[]
-  business_unit                 business_unit                                      @relation(fields: [business_unit_id], references: [id])
+  business_unit                 business_unit                    @relation(fields: [business_unit_id], references: [id])
   priceCardClasses              price_card_class[]
   privateSessionConfigs         private_session_config[]
   products                      product[]
   productPrices                 product_price[]
-  schedules                     schedule[]
+  // schedules                     schedule[]
   templateConfigurationsConfigs template_configurations_config[]
   voucherApplicabilityScopes    voucher_applicability_scope[]
   productPricingRules           product_pricing_rule[]
-  priceCardScheduleMappers      price_card_schedule_product_sale_channel_mapping[]
+
+  schedulePriceCards schedule_price_card[]
 
   @@index([business_unit_id, is_deleted])
 }
 
 model price_card_class {
-  id                   Int                       @id @default(autoincrement())
-  price_card_id        Int
-  ticket_class_id      Int
-  created_at           DateTime                  @default(now())
-  updated_at           DateTime                  @updatedAt
+  id              Int      @id @default(autoincrement())
+  price_card_id   Int
+  ticket_class_id Int
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  det_type_code     String?
+  det_category_id   Int?
+  det_category_code String?
+  det_section_name  String?
+  det_type_id       String?
+
   price                Decimal?                  @db.Decimal(10, 2)
   price_card           price_card                @relation(fields: [price_card_id], references: [id])
   ticket_class         ticket_class              @relation(fields: [ticket_class_id], references: [id])
@@ -1327,42 +1343,130 @@ model price_card_class {
 }
 
 model price_card_ticket_types {
-  id                  Int              @id @default(autoincrement())
+  id                  Int @id @default(autoincrement())
   price_card_class_id Int
   ticket_type_id      Int
-  price               Decimal          @db.Decimal(10, 2)
-  created_at          DateTime         @default(now())
-  updated_at          DateTime         @updatedAt
-  price_card_class    price_card_class @relation(fields: [price_card_class_id], references: [id])
-  ticket_type         ticket_type      @relation(fields: [ticket_type_id], references: [id])
+
+  price            Decimal          @db.Decimal(10, 2)
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @updatedAt
+  price_card_class price_card_class @relation(fields: [price_card_class_id], references: [id])
+  ticket_type      ticket_type      @relation(fields: [ticket_type_id], references: [id])
 
   @@index([price_card_class_id])
 }
 
-model price_card_schedule_product_sale_channel_mapping {
-  id              Int           @id @default(autoincrement())
-  product_id      Int
-  product         product       @relation(fields: [product_id], references: [id])
-  price_card_id   Int
-  price_card      price_card    @relation(fields: [price_card_id], references: [id])
-  schedule_id     Int
-  schedule        schedule      @relation(fields: [schedule_id], references: [id])
-  sale_channel_id Int?
-  sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
+enum EventPricingCompTicket {
+  REGULAR
+  DISCOUNTED
+  COMPLIMENTRY
+}
 
-  name String?
-  code String?
+model event_pricing {
+  id              Int     @id @default(autoincrement())
+  product_id      Int
+  class_label     String?
+  ticket_class_id Int
+  ticket_type_id  Int
+
+  det_category    String?
+  det_category_id String?
+
+  det_section      String?
+  det_section_code String?
+
+  price Decimal @db.Decimal(10, 2)
+
+  pricing_tag EventPricingCompTicket @default(REGULAR)
+
+  det_pricing Boolean @default(true)
+
+  is_active                Boolean                      @default(true)
+  is_deleted               Boolean                      @default(false)
+  created_at               DateTime                     @default(now())
+  updated_at               DateTime                     @updatedAt
+  product                  product                      @relation(fields: [product_id], references: [id])
+  ticket_class             ticket_class                 @relation(fields: [ticket_class_id], references: [id])
+  ticket_type              ticket_type                  @relation(fields: [ticket_type_id], references: [id])
+  eventPricingSchedules    event_pricing_schedule[]
+  eventPricingSaleChannels event_pricing_sale_channel[]
+  eventPricingVouchers     event_pricing_vouchers[]
+
+  @@index([product_id])
+  @@index([ticket_class_id])
+  @@index([ticket_type_id])
+}
+
+model event_pricing_schedule {
+  id Int @id @default(autoincrement())
+
+  event_pricing_id Int
+  event_pricing    event_pricing @relation(fields: [event_pricing_id], references: [id])
+  schedule_id      Int
+  schedule         schedule      @relation(fields: [schedule_id], references: [id])
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
   is_deleted Boolean  @default(false)
   is_active  Boolean  @default(true)
 
-  @@index([price_card_id])
+  @@index([event_pricing_id])
   @@index([schedule_id])
-  @@index([product_id])
+}
+
+model event_pricing_sale_channel {
+  id Int @id @default(autoincrement())
+
+  event_pricing_id Int
+  event_pricing    event_pricing @relation(fields: [event_pricing_id], references: [id])
+  sale_channel_id  Int
+  sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
+  distributor_ids  Int[]
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+  is_deleted       Boolean       @default(false)
+  is_active        Boolean       @default(true)
+
+  @@index([event_pricing_id])
   @@index([sale_channel_id])
 }
+
+model event_pricing_vouchers {
+  id Int @id @default(autoincrement())
+
+  event_pricing_id Int
+  event_pricing    event_pricing @relation(fields: [event_pricing_id], references: [id])
+  voucher_id       Int
+  voucher          voucher       @relation(fields: [voucher_id], references: [id])
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  is_deleted Boolean  @default(false)
+  is_active  Boolean  @default(true)
+
+  @@index([event_pricing_id])
+  @@index([voucher_id])
+}
+
+// model product_det_price_mapper {
+//   id            Int        @id @default(autoincrement())
+//   product_id    Int
+//   product       product    @relation(fields: [product_id], references: [id])
+//   price_card_id Int
+//   price_card    price_card @relation(fields: [price_card_id], references: [id])
+//   schedule_id   Int
+//   schedule      schedule   @relation(fields: [schedule_id], references: [id])
+//   tag           String?
+
+//   created_at DateTime @default(now())
+//   updated_at DateTime @updatedAt
+//   is_deleted Boolean  @default(false)
+//   is_active  Boolean  @default(true)
+
+//   @@index([price_card_id])
+//   @@index([schedule_id])
+//   @@index([product_id])
+// }
 
 model product_time_slot {
   id                            Int                              @id @default(autoincrement())
@@ -1439,56 +1543,84 @@ model template_configurations_config {
 }
 
 model schedule {
-  id                       Int                                                @id @default(autoincrement())
-  business_unit_id         Int
+  id                      Int                        @id @default(autoincrement())
+  name                    String?
+  business_unit_id        Int
   // sale_channel_id         Int?
-  product_id               Int
-  date                     DateTime
-  days_of_week             String
-  time_slots               Int
-  price_card_id            Int?
-  is_active                Boolean                                            @default(true)
-  created_at               DateTime                                           @default(now())
-  updated_at               DateTime                                           @updatedAt
-  is_deleted               Boolean                                            @default(false)
-  det_performance_code     String?
-  eventConfigs             event_config[]
-  reservationItems         reservation_item[]
-  business_unit            business_unit                                      @relation(fields: [business_unit_id], references: [id])
-  price_card               price_card?                                        @relation(fields: [price_card_id], references: [id])
-  product                  product                                            @relation(fields: [product_id], references: [id])
+  product_id              Int
+  // date                     DateTime
+  days_of_week            String
+  time_slots              Int?
+  start_datetime          DateTime?
+  end_datetime            DateTime?
+  // price_card_id           Int?
+  is_active               Boolean                    @default(true)
+  created_at              DateTime                   @default(now())
+  updated_at              DateTime                   @updatedAt
+  is_deleted              Boolean                    @default(false)
+  det_performance_code    String?
+  eventConfigs            event_config[]
+  reservationItems        reservation_item[]
+  business_unit           business_unit              @relation(fields: [business_unit_id], references: [id])
+  // price_card              price_card?                @relation(fields: [price_card_id], references: [id])
+  product                 product                    @relation(fields: [product_id], references: [id])
   // sale_channel            sale_channel?              @relation(fields: [sale_channel_id], references: [id])
-  product_time_slot        product_time_slot                                  @relation(fields: [time_slots], references: [id])
-  scheduleCapacityRecords  schedule_capacity_record[]
-  price_overrides          schedule_price_override[]
-  tickets                  ticket[]
-  scheduleSaleChannels     schedule_sale_channel[]
-  detEventCategories       det_event_category[]
-  detEventSections         det_event_section[]
-  detEventPriceTypes       det_event_price_type[]
-  detEventTicketPrices     det_event_ticket_price[]
-  detEvents                det_event[]
-  priceCardScheduleMappers price_card_schedule_product_sale_channel_mapping[]
+  product_time_slot       product_time_slot?         @relation(fields: [time_slots], references: [id])
+  scheduleCapacityRecords schedule_capacity_record[]
+  price_overrides         schedule_price_override[]
+  tickets                 ticket[]
+  // scheduleSaleChannels    schedule_sale_channel[]
+  detEventCategories      det_event_category[]
+  detEventSections        det_event_section[]
+  detEventPriceTypes      det_event_price_type[]
+  detEventTicketPrices    det_event_ticket_price[]
+  detEvents               det_event[]
+
+  schedulePriceCards    schedule_price_card[]
+  eventPricingSchedules event_pricing_schedule[]
 
   @@index([business_unit_id, is_deleted])
-  @@index([date])
+  @@index([start_datetime, end_datetime])
+  @@index([start_datetime])
+  @@index([end_datetime])
   @@index([product_id, is_deleted])
   @@index([time_slots])
 }
 
-model schedule_sale_channel {
-  id              Int      @id @default(autoincrement())
+model schedule_price_card {
+  id              Int           @id @default(autoincrement())
   schedule_id     Int
-  sale_channel_id Int
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  schedule        schedule      @relation(fields: [schedule_id], references: [id])
+  price_card_id   Int
+  price_card      price_card    @relation(fields: [price_card_id], references: [id])
+  sale_channel_id Int?
+  sale_channel    sale_channel? @relation(fields: [sale_channel_id], references: [id])
+  voucher_id      Int?
+  voucher         voucher?      @relation(fields: [voucher_id], references: [id])
+  is_default      Boolean       @default(false)
 
-  schedule     schedule     @relation(fields: [schedule_id], references: [id])
-  sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
-
-  @@index([schedule_id])
-  @@index([sale_channel_id])
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 }
+
+// model schedule_sale_channel {
+//   id              Int      @id @default(autoincrement())
+//   schedule_id     Int
+//   sale_channel_id Int
+//   created_at      DateTime @default(now())
+//   updated_at      DateTime @updatedAt
+
+//   is_active  Boolean @default(true)
+//   is_deleted Boolean @default(false)
+
+//   schedule     schedule     @relation(fields: [schedule_id], references: [id])
+//   sale_channel sale_channel @relation(fields: [sale_channel_id], references: [id])
+
+//   @@index([schedule_id])
+//   @@index([sale_channel_id])
+// }
 
 model schedule_price_override {
   id            Int      @id @default(autoincrement())
@@ -1543,49 +1675,49 @@ model category {
 }
 
 model product {
-  id                              Int                                                @id @default(autoincrement())
+  id                              Int                            @id @default(autoincrement())
   product_type                    product_type
   sku                             String
   name                            String
   description                     String?
   short_description               String?
   base_price_card_id              Int?
-  is_tax_inclusive                Boolean                                            @default(true)
+  is_tax_inclusive                Boolean                        @default(true)
   status                          product_status
-  is_deleted                      Boolean                                            @default(false)
+  is_deleted                      Boolean                        @default(false)
   business_unit_id                Int?
   location_id                     Int?
   sub_location_id                 Int?
-  created_at                      DateTime                                           @default(now())
-  updated_at                      DateTime                                           @updatedAt
+  created_at                      DateTime                       @default(now())
+  updated_at                      DateTime                       @updatedAt
   organization_id                 Int
   category_id                     Int?
   accessibility_notes             String?
   course_type                     course_type?
-  days_of_week                    String[]                                           @default([])
+  days_of_week                    String[]                       @default([])
   end_date                        DateTime?
   format                          format?
   instructor_notes                String?
-  is_featured                     Boolean                                            @default(false)
-  is_virtual                      Boolean                                            @default(false)
-  learning_objectives             String[]                                           @default([])
-  materials_included              String[]                                           @default([])
-  materials_required              String[]                                           @default([])
+  is_featured                     Boolean                        @default(false)
+  is_virtual                      Boolean                        @default(false)
+  learning_objectives             String[]                       @default([])
+  materials_included              String[]                       @default([])
+  materials_required              String[]                       @default([])
   max_age                         Int?
   max_capacity                    Int?
   meeting_link                    String?
   meeting_platform                String?
   min_age                         Int?
   participant_notes               String?
-  prerequisites                   String[]                                           @default([])
+  prerequisites                   String[]                       @default([])
   registration_end                DateTime?
   registration_start              DateTime?
   skill_level                     skill_level?
   start_date                      DateTime?
   thumbnail_url                   String?
   total_days                      Int?
-  private_sessions                Boolean                                            @default(false)
-  is_grouping                     Boolean                                            @default(false)
+  private_sessions                Boolean                        @default(false)
+  is_grouping                     Boolean                        @default(false)
   event_cast_and_crew_description String?
   event_dress_code_description    String?
   event_dress_code_image_url      String?
@@ -1597,24 +1729,26 @@ model product {
   event_seo_description           String?
   event_seo_image_alt_text        String?
   event_seo_image_url             String?
-  event_seo_keywords              String[]                                           @default([])
+  event_seo_keywords              String[]                       @default([])
   event_seo_title                 String?
   slug                            String
   event_series_id                 Int?
-  det_performance_code            String?
+  event_season_id                 Int?
   event_default_duration          Int?
   draft_password                  String?
   voucher_id                      Int?
+  screen_id                       Int?
+  screen                          screen?                        @relation(fields: [screen_id], references: [id])
   accessRuleProducts              access_rule_product[]
-  bundles                         bundle[]                                           @relation("ChildProduct")
-  pbundles                        bundle[]                                           @relation("ParentProduct")
+  bundles                         bundle[]                       @relation("ChildProduct")
+  pbundles                        bundle[]                       @relation("ParentProduct")
   cashCardConfig                  cash_card_config?
   courseInstructors               course_instructor[]
   courseModules                   course_module[]
-  coursePricings                  course_pricing[]                                   @relation("CoursePricing")
+  coursePricings                  course_pricing[]               @relation("CoursePricing")
   courseSchedules                 course_schedule[]
   courseSessions                  course_session[]
-  distributorSettings             distributor_setting[]
+  // distributorSettings             distributor_setting[]
   eventCastAndCrews               event_cast_and_crew[]
   eventConfigs                    event_config[]
   eventGalleries                  event_gallery[]
@@ -1622,16 +1756,17 @@ model product {
   eventTimelines                  event_timeline[]
   offersLogs                      offers_log[]
   pricingRuleTemplates            pricing_rule_template[]
-  linkedProductConfigs            private_session_config[]                           @relation("LinkedProduct")
+  linkedProductConfigs            private_session_config[]       @relation("LinkedProduct")
   privateSessionConfigs           private_session_config[]
-  base_price_card                 price_card?                                        @relation(fields: [base_price_card_id], references: [id])
-  business_unit                   business_unit?                                     @relation(fields: [business_unit_id], references: [id])
-  category                        category?                                          @relation(fields: [category_id], references: [id])
-  event_series                    event_series?                                      @relation(fields: [event_series_id], references: [id])
-  location                        location?                                          @relation(fields: [location_id], references: [id])
-  organization                    organization                                       @relation(fields: [organization_id], references: [id])
-  sub_location                    sub_location?                                      @relation(fields: [sub_location_id], references: [id])
-  voucher                         voucher?                                           @relation(fields: [voucher_id], references: [id])
+  base_price_card                 price_card?                    @relation(fields: [base_price_card_id], references: [id])
+  business_unit                   business_unit?                 @relation(fields: [business_unit_id], references: [id])
+  category                        category?                      @relation(fields: [category_id], references: [id])
+  event_series                    event_series?                  @relation(fields: [event_series_id], references: [id])
+  event_season                    event_season?                  @relation(fields: [event_season_id], references: [id])
+  location                        location?                      @relation(fields: [location_id], references: [id])
+  organization                    organization                   @relation(fields: [organization_id], references: [id])
+  sub_location                    sub_location?                  @relation(fields: [sub_location_id], references: [id])
+  voucher                         voucher?                       @relation(fields: [voucher_id], references: [id])
   product_addon                   product_addon[]
   product_attribute_value         product_attribute_value[]
   productDistributionChannels     product_distribution_channel[]
@@ -1639,7 +1774,7 @@ model product {
   prices                          product_price[]
   productTimeSlots                product_time_slot[]
   productTranslations             product_translation[]
-  reservationItemsAsLinkedProduct reservation_item[]                                 @relation("ReservationItemLinkedProduct")
+  reservationItemsAsLinkedProduct reservation_item[]             @relation("ReservationItemLinkedProduct")
   reservationItems                reservation_item[]
   reservationItemAddons           reservation_item_addons[]
   schedules                       schedule[]
@@ -1647,9 +1782,10 @@ model product {
   voucherApplicabilityScopes      voucher_applicability_scope[]
   productPricingRuleProducts      product_pricing_rule_product[]
   productRedemptions              product_redemption[]
-  attribute_value                 attribute_value[]                                  @relation("attribute_valueToproduct")
+  attribute_value                 attribute_value[]              @relation("attribute_valueToproduct")
   detEvents                       det_event[]
-  priceCardScheduleMappers        price_card_schedule_product_sale_channel_mapping[]
+  eventPricings                   event_pricing[]
+  distributorProducts             distributor_products[]
 
   @@unique([organization_id, sku])
   @@index([business_unit_id, is_deleted])
@@ -2219,6 +2355,7 @@ model customer {
 
 model reservation {
   id                      Int                       @id @default(autoincrement())
+  order_number            String @unique
   terminal_id             Int?
   user_id                 Int?
   customer_name           String?
@@ -2811,6 +2948,7 @@ model terminal {
   device_os_version  String?
   hardware_id        String?
   is_alive_at        DateTime             @default(now())
+  product_types      product_type[]
   posSessions        pos_session[]
   printJobs          print_job[]
   reservations       reservation[]
@@ -2954,67 +3092,106 @@ model barcode_scan_link {
 }
 
 model sale_channel {
-  id                              Int                                                @id @default(autoincrement())
+  id                              Int                                  @id @default(autoincrement())
   name                            String
-  code                            String                                             @unique
-  is_active                       Boolean                                            @default(true)
-  is_deleted                      Boolean                                            @default(false)
-  created_at                      DateTime                                           @default(now())
-  updated_at                      DateTime                                           @updatedAt
-  distributorSettings             distributor_setting[]
+  code                            String                               @unique
+  is_active                       Boolean                              @default(true)
+  is_deleted                      Boolean                              @default(false)
+  created_at                      DateTime                             @default(now())
+  updated_at                      DateTime                             @updatedAt
+  // distributorSettings             distributor_setting[]
   pricingRuleTemplateSaleChannels pricing_rule_template_sale_channel[]
   productPrices                   product_price[]
   // schedules                       schedule[]
   voucherApplicabilityScopes      voucher_applicability_scope[]
   voucherRedemptions              voucher_redemption[]
   productPricingRules             product_pricing_rule[]
-  scheduleSaleChannels            schedule_sale_channel[]
-  priceCardScheduleMappers        price_card_schedule_product_sale_channel_mapping[]
+  // scheduleSaleChannels            schedule_sale_channel[]
+  // priceCardScheduleMappers        product_det_price_mapper[]
+  schedulePriceCards              schedule_price_card[]
+  eventPricingSaleChannels        event_pricing_sale_channel[]
 }
 
 model distributor {
-  id                         Int                   @id @default(autoincrement())
+  id                         Int           @id @default(autoincrement())
   name                       String
   location                   String?
   contact_name               String?
   contact_email              String?
   contact_phone              String?
   notes                      String?
-  is_active                  Boolean               @default(true)
-  is_deleted                 Boolean               @default(false)
-  created_at                 DateTime              @default(now())
-  updated_at                 DateTime              @updatedAt
+  is_active                  Boolean       @default(true)
+  is_deleted                 Boolean       @default(false)
+  created_at                 DateTime      @default(now())
+  updated_at                 DateTime      @updatedAt
   organization_id            Int?
   contact_phone_country_code String?
-  organization               organization?         @relation(fields: [organization_id], references: [id])
-  settings                   distributor_setting[]
-  reservations               reservation[]
+  organization               organization? @relation(fields: [organization_id], references: [id])
+
+  // api_key       String
+  api_secret    String?
+  start_date    DateTime?
+  end_date      DateTime?
+  settings_json Json?
+
+  // settings                   distributor_setting[]
+  reservations             reservation[]
+  distributorBusinessUnits distributor_business_unit[]
+  distributorProducts      distributor_products[]
 }
 
-model distributor_setting {
+model distributor_business_unit {
   id               Int           @id @default(autoincrement())
   distributor_id   Int
   business_unit_id Int
-  product_id       Int
-  sale_channel_id  Int
-  api_key          String
-  api_secret       String
-  start_date       DateTime?
-  end_date         DateTime?
-  settings         Json?
-  is_active        Boolean       @default(true)
-  is_deleted       Boolean       @default(false)
   created_at       DateTime      @default(now())
   updated_at       DateTime      @updatedAt
-  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
   distributor      distributor   @relation(fields: [distributor_id], references: [id])
-  product          product       @relation(fields: [product_id], references: [id])
-  sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
+  business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
 
+  @@index([distributor_id])
   @@index([business_unit_id])
-  @@index([product_id])
-  @@index([sale_channel_id])
+  @@index([distributor_id, business_unit_id])
 }
+
+model distributor_products {
+  id             Int         @id @default(autoincrement())
+  distributor_id Int
+  product_id     Int
+  created_at     DateTime    @default(now())
+  updated_at     DateTime    @updatedAt
+  distributor    distributor @relation(fields: [distributor_id], references: [id])
+  product        product     @relation(fields: [product_id], references: [id])
+
+  @@index([distributor_id])
+  @@index([product_id])
+  @@index([distributor_id, product_id])
+}
+
+// model distributor_setting {
+//   id               Int           @id @default(autoincrement())
+//   distributor_id   Int
+//   business_unit_id Int
+//   product_id       Int
+//   sale_channel_id  Int
+//   api_key          String
+//   api_secret       String
+//   start_date       DateTime?
+//   end_date         DateTime?
+//   settings         Json?
+//   is_active        Boolean       @default(true)
+//   is_deleted       Boolean       @default(false)
+//   created_at       DateTime      @default(now())
+//   updated_at       DateTime      @updatedAt
+//   business_unit    business_unit @relation(fields: [business_unit_id], references: [id])
+//   distributor      distributor   @relation(fields: [distributor_id], references: [id])
+//   product          product       @relation(fields: [product_id], references: [id])
+//   sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
+
+//   @@index([business_unit_id])
+//   @@index([product_id])
+//   @@index([sale_channel_id])
+// }
 
 model bank {
   id                  Int                  @id @default(autoincrement())
@@ -3114,6 +3291,8 @@ model voucher {
   voucherRedemptions            voucher_redemption[]
   voucherSponsors               voucher_sponsors[]
   businessUnit                  business_unit[]                   @relation("business_unitTovoucher")
+  schedulePriceCards            schedule_price_card[]
+  eventPricingVouchers          event_pricing_vouchers[]
 
   @@index([code])
   @@index([is_deleted, voucher_status])
@@ -3446,34 +3625,37 @@ model event_series {
 }
 
 model event_config {
-  id                      Int             @id @default(autoincrement())
-  product_id              Int
-  date                    DateTime
-  time_slot_id            Int
-  price_card_id           Int
-  layout_id               Int?
-  schedule_id             Int?
+  id                               Int            @id @default(autoincrement())
+  product_id                       Int
+  // date                    DateTime
+  // time_slot_id            Int
+  start_datetime                   DateTime?
+  end_datetime                     DateTime?
+  price_card_id                    Int?
+  layout_id                        Int?
+  schedule_id                      Int?
   // capacity                Int?
-  det_performance_code    String?
-  is_active               Boolean         @default(true)
-  is_deleted              Boolean         @default(false)
-  created_at              DateTime        @default(now())
-  updated_at              DateTime        @updatedAt
-  description             String?
-  name                    String?
-  screen_id               Int?
-  is_seat_booking_enabled Boolean         @default(false)
-  registration_end_date   DateTime?
-  registration_start_date DateTime?
-  layout                  screen_layout?  @relation(fields: [layout_id], references: [id])
-  price_card              price_card      @relation(fields: [price_card_id], references: [id])
-  product                 product         @relation(fields: [product_id], references: [id])
-  schedule                schedule?       @relation(fields: [schedule_id], references: [id])
-  screen                  screen?         @relation(fields: [screen_id], references: [id])
-  time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
+  det_performance_code             String?
+  det_datetime_verification_status Boolean        @default(false)
+  is_active                        Boolean        @default(true)
+  is_deleted                       Boolean        @default(false)
+  created_at                       DateTime       @default(now())
+  updated_at                       DateTime       @updatedAt
+  description                      String?
+  name                             String?
+  screen_id                        Int?
+  is_seat_booking_enabled          Boolean        @default(false)
+  registration_end_date            DateTime?
+  registration_start_date          DateTime?
+  layout                           screen_layout? @relation(fields: [layout_id], references: [id])
+  price_card                       price_card?    @relation(fields: [price_card_id], references: [id])
+  product                          product        @relation(fields: [product_id], references: [id])
+  schedule                         schedule?      @relation(fields: [schedule_id], references: [id])
+  screen                           screen?        @relation(fields: [screen_id], references: [id])
+  // time_slot               time_slot_range @relation(fields: [time_slot_id], references: [id])
 
   @@index([product_id])
-  @@index([time_slot_id])
+  // @@index([time_slot_id])
   @@index([price_card_id])
 }
 
@@ -3598,12 +3780,22 @@ model det_event {
   detEventPriceCategories det_event_category[]
   detEventPriceTypes      det_event_price_type[]
   detEventSections        det_event_section[]
+  detEventPerformances    det_event_performance[]
   detEventTicketPrices    det_event_ticket_price[]
   schedule                schedule                 @relation(fields: [schedule_id], references: [id])
   product                 product                  @relation(fields: [product_id], references: [id])
 
   @@index([product_id])
   @@index([schedule_id])
+}
+
+model det_event_performance {
+  id               Int       @id @default(autoincrement())
+  event_id         Int
+  performance_json Json
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  event            det_event @relation(fields: [event_id], references: [id])
 }
 
 model det_event_category {
@@ -3798,6 +3990,35 @@ model cash_card_transaction {
   @@index([processed_by])
 }
 
+enum CONTENT_TYPE {
+  EVENT_TERMS_CONDITIONS
+  EVENT_DRESS_CODE
+}
+
+model content_template {
+  id           Int          @id @default(autoincrement())
+  name         String       @db.VarChar(128)
+  content_body String       @db.Text
+  image_url    String?      @db.VarChar(255)
+  content_type CONTENT_TYPE
+  is_active    Boolean      @default(true)
+  is_deleted   Boolean      @default(false)
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+}
+
+model event_season {
+  id          Int       @id @default(autoincrement())
+  name        String    @db.VarChar(128)
+  slug        String    @db.VarChar(128)
+  description String?   @db.Text
+  is_active   Boolean   @default(true)
+  is_deleted  Boolean   @default(false)
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  products    product[]
+}
+
 enum SourceEnum {
   DIRECT
   EXTERNAL
@@ -3917,6 +4138,8 @@ enum product_status {
   PUBLISHED
   ARCHIVED
   PRIVATE
+  OPEN_TO_SALE
+  SALE_OPENING_SOON
 }
 
 enum discount_type {

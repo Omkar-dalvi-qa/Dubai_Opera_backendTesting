@@ -3,11 +3,17 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '@/config/prisma';
 import { checkUserDataScope, isOrganizationUser } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
+import { pos_session } from '@prisma/client';
 // import { config } from '@/config/env';
 // import { terminal_status } from '@prisma/client';
 
+
+interface PosSession extends pos_session {
+  sale_channel_id: number | null;
+}
 export interface AuthenticatedRequest extends Request {
   user?: any;
+  posSession?: PosSession;
 }
 
 export const verifyUserToken = async (

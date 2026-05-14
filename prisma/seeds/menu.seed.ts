@@ -63,32 +63,32 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      // {
-      //   key: '/locations',
-      //   label: 'Locations',
-      //   icon: 'Building2',
-      //   sort_order: 2,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
-      // {
-      //   key: '/sub-locations',
-      //   label: 'Sub Locations',
-      //   icon: 'Building2',
-      //   sort_order: 3,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
+      {
+        key: '/locations',
+        label: 'Locations',
+        icon: 'Building2',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/sub-locations',
+        label: 'Sub Locations',
+        icon: 'Building2',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
       {
         key: '/screens',
         label: 'Screens',
@@ -141,6 +141,32 @@ const menuSeed: MenuGroup[] = [
         label: 'Event Series',
         icon: 'Building2',
         sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/event-season',
+        label: 'Event Seasons',
+        icon: 'Building2',
+        sort_order: 2,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/content-templates',
+        label: 'Content Templates',
+        icon: 'Building2',
+        sort_order: 3,
         permissions: {
           is_allowed: true,
           read: true,
@@ -939,27 +965,27 @@ async function upsertMenus(
 
     const persisted = existingMenu
       ? await prisma.menus.update({
-          where: { id: existingMenu.id },
-          data: {
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-            is_active: true,
-            is_deleted: false,
-          },
-        })
+        where: { id: existingMenu.id },
+        data: {
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+          is_active: true,
+          is_deleted: false,
+        },
+      })
       : await prisma.menus.create({
-          data: {
-            path: menu.key ?? '',
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-          },
-        });
+        data: {
+          path: menu.key ?? '',
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+        },
+      });
 
     // Attach permissions → business unit role
     const existingRoleAccess = await prisma.role_menu_access.findFirst({

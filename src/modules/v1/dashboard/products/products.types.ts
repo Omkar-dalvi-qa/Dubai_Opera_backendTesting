@@ -138,9 +138,11 @@ export interface CreateProductPayload {
   private_session_configs?: PrivateSessionConfig[];
   is_grouping?: boolean;
   event_series_id?: number | null;
-  det_performance_code?: string | null;
   event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
+  event_season_id?: number | null;
+  /** Default venue screen for this event product (optional). */
+  screen_id?: number | null;
   event_configs?: EventConfigPayload[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
@@ -223,9 +225,11 @@ export interface UpdateProductPayload {
   private_session_configs?: (PrivateSessionConfig & { id?: number })[];
   is_grouping?: boolean;
   event_series_id?: number | null;
-  det_performance_code?: string | null;
   event_organisers?: EventOrganiserPayload[];
   event_default_duration?: number | null;
+  event_season_id?: number | null;
+  /** Default venue screen for this event product (optional). */
+  screen_id?: number | null;
   event_configs?: (EventConfigPayload & { id?: number })[];
   event_terms_and_conditions?: string | null;
   event_dress_code_description?: string | null;
@@ -295,11 +299,13 @@ export interface PrivateSessionConfig {
 
 export interface EventConfigPayload {
   id?: number;
+  schedule_id?: number | null;
   name?: string | null;
   description?: string | null;
-  date?: Date | string | null;
+  start_datetime?: Date | string | null;
+  end_datetime?: Date | string | null;
   det_performance_code?: string | null;
-  time_slot_id?: number;
+  det_datetime_verification_status?: boolean;
   price_card_id?: number;
   screen_id?: number | null;
   layout_id?: number | null;
@@ -363,4 +369,34 @@ export interface GetAllTimeSlotRangesParams {
   business_unit_id?: number;
   location_id?: number | null;
   sub_location_id?: number | null;
+}
+
+export interface ProductDetPriceMapperResponse {
+  product_id: number;
+  combined_performance_json: Record<string, unknown>;
+  class_list: {
+    ticket_class_id: number | null;
+    ticket_class_name: string;
+    class_label?: string | null;
+    data: {
+      name: string;
+      price: number;
+      code: string;
+      date: string;
+      is_active?: boolean;
+      det_pricing?: boolean;
+      pricing_tag?: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
+      price_card_id: number | null;
+      price_card_class_id: number | null;
+      schedules: number[];
+      channels: number[];
+      vouchers: number[];
+      /**
+       * Distributors selected per sale_channel_id for this row.
+       * Only THIRD_PARTY channels are expected to carry non-empty arrays.
+       * Persisted to `event_pricing_sale_channel.distributor_ids`.
+       */
+      channel_distributors?: Record<string, number[]>;
+    }[];
+  }[];
 }

@@ -50,6 +50,44 @@ export const voucherPromotionIdParamsSchema = Joi.object({
     }),
 });
 
+export const getValidVouchersForProductQuerySchema = Joi.object({
+  // Comma-separated string of positive integers, e.g. "1,2,3".
+  // Empty string or missing value -> [].
+  // Also accepts a real array (e.g. ?sale_channel_ids=1&sale_channel_ids=2) for back-compat.
+  sale_channel_ids: Joi.alternatives()
+    .try(
+      Joi.string().allow('').custom((value: string, helpers) => {
+        if (value === '' || value == null) return [];
+        const parts = String(value)
+          .split(',')
+          .map(s => s.trim())
+          .filter(s => s !== '');
+        const result: number[] = [];
+        for (const part of parts) {
+          const n = Number(part);
+          if (!Number.isInteger(n) || n <= 0) {
+            return helpers.error('any.invalid');
+          }
+          result.push(n);
+        }
+        return result;
+      }, 'csv-positive-int-array'),
+      Joi.array().items(Joi.number().integer().positive()),
+    )
+    .default([])
+    .messages({
+      'any.invalid':
+        'sale_channel_ids must be a comma-separated list of positive integers (e.g. "1,2,3")',
+      'array.base': 'sale_channel_ids must be an array or comma-separated string',
+    }),
+  ticket_class_id: Joi.number().integer().required().positive().messages({
+    'number.base': 'ticket_class_id must be a number',
+    'number.integer': 'ticket_class_id must be an integer',
+    'number.positive': 'ticket_class_id must be a positive number',
+    'any.required': 'ticket_class_id is required',
+  }),
+}).options({ abortEarly: false });
+
 export const deleteBulkVoucherPromotionQuerySchema = Joi.object({
   ids: Joi.string().required().messages({
     'string.base': 'Voucher promotion IDs must be a comma-separated string',

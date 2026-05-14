@@ -7,6 +7,7 @@ import {
   voucherPromotionIdParamsSchema,
   deleteBulkVoucherPromotionQuerySchema,
   validatePriceCardApplicabilityBodySchema,
+  getValidVouchersForProductQuerySchema,
 } from './voucher-promotion.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -31,6 +32,16 @@ router.post(
     body: validatePriceCardApplicabilityBodySchema,
   }),
   voucherPromotionController.validatePriceCardApplicability,
+);
+
+router.get(
+  '/valid-for-product/:id',
+  verifyUserToken,
+  validateRequest({
+    params: voucherPromotionIdParamsSchema,
+    query: getValidVouchersForProductQuerySchema,
+  }),
+  voucherPromotionController.getValidVouchersForProduct,
 );
 
 router.get(

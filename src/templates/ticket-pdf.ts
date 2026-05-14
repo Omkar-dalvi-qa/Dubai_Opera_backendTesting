@@ -6,7 +6,6 @@ import sharp from 'sharp';
 type TicketProductInfo = {
   product_name: string;
   product_class: string;
-  event_date: string;
   event_start_time: string;
   seats: string[];
   gate_name: string;              
@@ -79,14 +78,6 @@ function drawFittedText(
   });
 }
 
-function formatTicketDateTime(eventDate: string, eventStartTime: string): string {
-  const combined = `${eventDate || ''} ${eventStartTime || ''}`.trim();
-  const parsed = moment(combined, ['DD/MMMM/YYYY hh:mm A', 'YYYY-MM-DD HH:mm', moment.ISO_8601], true);
-  if (parsed.isValid()) {
-    return parsed.format('ddd, DD MMM, YYYY hh:mm A');
-  }
-  return combined || '-';
-}
 
 async function loadQrBuffer(text: string): Promise<Buffer> {
   return QRCode.toBuffer(text, {
@@ -124,7 +115,7 @@ async function drawTicketBody(
   const dark = '#1a1a1a';
   const grey = '#666';
 
-  const showDateTime = formatTicketDateTime(product.event_date, product.event_start_time);
+  const showDateTime = product.event_start_time;
   const organiserName = String(product.event_organiser_name ?? '').trim();
   const hasOrganiserName = organiserName !== '' && organiserName !== '-';
   const eventTitleY = topSectionY + 50;
@@ -506,7 +497,6 @@ export async function generateTicketPDFOpera(ticketData: TicketPdfInput): Promis
         {
           product_name: ticketData?.showTitle || 'Booking Confirmed',
           product_class: ticketData?.ticketSummary || '-',
-          event_date: ticketData?.paymentDate || '-',
           event_start_time: '-',
           seats: [],
           gate_name: '-',

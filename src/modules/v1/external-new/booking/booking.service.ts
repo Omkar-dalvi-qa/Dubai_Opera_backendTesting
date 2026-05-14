@@ -1,0 +1,421 @@
+import { prisma } from '@/config/prisma';
+import type { ExternalRequest } from '@/middleware/externalAuth';
+import { CheckoutPayload, RedeemBookingsPayload, ReservePayload } from './booking.types';
+import type {
+  CreateTransactionPayload,
+  // CreateTransactionPayload,
+  ReservationItem,
+  UpsertReservationPayload,
+} from '@/modules/v1/pos/booking/booking.types';
+import { BookingService as PosBookingService } from '@/modules/v1/pos/booking/booking.service';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
+
+const bookingService = new PosBookingService();
+
+export class BookingService {
+  async getHealth() {
+    return {
+      module: 'booking',
+      status: 'ok',
+    };
+  }
+
+  async reserve(req: ExternalRequest, data: ReservePayload) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    // console.log('allowedBusinessUnitIds===>', allowedBusinessUnitIds);
+    console.log('allowedProductIds===>', allowedProductIds);
+    console.log('data===>', data);
+
+    const filtereditems = data.items?.filter(item => {
+      const pid = Number(item.product_id);
+      return allowedProductIds.includes(pid);
+    });
+
+    if (!filtereditems?.length) {
+      throw new Error('No items are allowed for this distributor');
+    }
+
+    data = {
+      ...data,
+      items: filtereditems ?? [],
+    };
+
+    const business_unit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        country: {
+          select: {
+            currency_id: true,
+          },
+        },
+      },
+    });
+
+    const currency_id = business_unit?.country?.currency_id;
+
+    if (!currency_id) {
+      throw new Error('Currency not found');
+    }
+
+    const items = filtereditems ?? [];
+    const tcIds = [...new Set(items.map(i => Number(i.ticket_class_id)).filter(id => id > 0))];
+    const ttIds = [...new Set(items.map(i => Number(i.ticket_type_id)).filter(id => id > 0))];
+    const rawAddonRows = items.flatMap(i => {
+      const list =
+        Array.isArray(i.selected_addons) && i.selected_addons.length ? i.selected_addons : [];
+      return list;
+    });
+    const addonIds = [
+      ...new Set(rawAddonRows.map(a => Number(a.id)).filter(id => Number.isFinite(id) && id > 0)),
+    ];
+    const productIds = [...new Set(items.map(i => Number(i.product_id)).filter(id => id > 0))];
+
+    const [ticketClasses, ticketTypes, addonRows, productAddonLinks] = await Promise.all([
+      tcIds.length
+        ? prisma.ticket_class.findMany({
+            where: { id: { in: tcIds }, is_deleted: false },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      ttIds.length
+        ? prisma.ticket_type.findMany({
+            where: { id: { in: ttIds }, is_deleted: false },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      addonIds.length
+        ? prisma.addon.findMany({
+            where: { id: { in: addonIds }, is_deleted: false, is_active: true },
+            select: { id: true, name: true, price: true },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? prisma.product_addon.findMany({
+            where: { product_id: { in: productIds } },
+            select: { product_id: true, addon_id: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const tcNameById = new Map(ticketClasses.map(t => [t.id, t.name]));
+    const ttNameById = new Map(ticketTypes.map(t => [t.id, t.name]));
+    const addonById = new Map(addonRows.map(a => [a.id, { price: Number(a.price), name: a.name }]));
+    const productAddonAllowed = new Set(
+      productAddonLinks.map(l => `${l.product_id}:${l.addon_id}`),
+    );
+
+    const reservation_items: ReservationItem[] = items.map(item => {
+      const pid = Number(item.product_id);
+      const addonInput =
+        Array.isArray(item.selected_addons) && item.selected_addons.length
+          ? item.selected_addons
+          : [];
+      const selected_addons = addonInput.map(a => {
+        const aid = Number(a.id);
+        if (!productAddonAllowed.has(`${pid}:${aid}`)) {
+          throw new Error(`Addon ${aid} is not configured for product ${pid}`);
+        }
+        const row = addonById.get(aid);
+        if (!row) {
+          throw new Error(`Addon ${aid} was not found or is inactive`);
+        }
+        return {
+          id: aid,
+          quantity: Number(a.quantity),
+          price: row.price,
+        };
+      });
+
+      const tcId = Number(item.ticket_class_id);
+      const ttId = Number(item.ticket_type_id);
+
+      const row: ReservationItem = {
+        product_id: pid,
+        schedule_id: Number(item.schedule_id),
+        name: '',
+        description: null,
+        short_description: null,
+        ticket_class: {
+          id: tcId,
+          name: tcNameById.get(tcId) ?? `Class #${tcId}`,
+        },
+        ticket_type: {
+          id: ttId,
+          name: ttNameById.get(ttId) ?? `Type #${ttId}`,
+        },
+        price: 0,
+        images: [],
+        currency: {
+          id: currency_id,
+          name: '',
+          code: '',
+          symbol: '',
+        },
+        quantity: Number(item.quantity),
+        is_deleted: Boolean(item.is_deleted),
+        selected_addons,
+      };
+      return row;
+    });
+
+    const reservation_payload: UpsertReservationPayload = {
+      customer_id: null,
+      customer_name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      reservation_items,
+      source: 'EXTERNAL',
+      external_distributor_id: distributorId,
+      selected_seats: data.selected_seats,
+    };
+
+    if (data.reservation_id != null && data.reservation_id > 0) {
+      reservation_payload.reservation_id = Number(data.reservation_id);
+    }
+
+    const reservation = await bookingService.upsertReservation(null, reservation_payload);
+
+    return reservation;
+  }
+
+  async checkout(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const payload = req.body as CheckoutPayload;
+
+    const distributorId = Number(req.distributor.id);
+    const allowedBusinessUnitIds = [
+      ...new Set(req.distributor.business_unit_ids.map(Number)),
+    ];
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        organization_id: true,
+        country: {
+          select: {
+            currency_id: true,
+          },
+        },
+      },
+    });
+
+    const currency_id = businessUnit?.country?.currency_id;
+    if (!currency_id) {
+      throw new Error('Currency was not found');
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: payload.reservation_id,
+        is_deleted: false,
+        is_active: true,
+        expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+      },
+    });
+
+    if (!reservation) {
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
+    }
+
+    const terminal = await prisma.terminal.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal was not found');
+    }
+
+    const terminal_id = terminal.id;
+
+    const createTransactionPayload: CreateTransactionPayload = {
+      customer_name: payload.customer_name,
+      email: payload.email,
+      phone: payload.phone,
+      payment_mode_id: payload.payment_mode_id,
+      terminal_id: terminal_id,
+      payment_notes: payload.payment_notes ?? '',
+      receiver_notes: '',
+      sale_notes: '',
+      staff_notes: '',
+    };
+
+    const posUSer = await prisma.users.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        is_pos_user: true,
+      },
+      select: { id: true },
+    });
+
+    if (!posUSer) {
+      throw new Error('No active user was found for this distributor');
+    }
+
+    const syntheticUser: any = {
+      id: posUSer.id,
+      data_scope: { organization: businessUnit?.organization_id },
+      token_record: {
+        currency_id: currency_id,
+        terminal_id: terminal_id,
+      },
+    };
+
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      payload.reservation_id,
+      createTransactionPayload,
+    );
+    return transaction;
+  }
+
+  async getBookingDetailsByTransactionId(req: ExternalRequest, transactionId: number) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    const transaction = await bookingService.getBookingDetails(transactionId);
+    return transaction;
+  }
+
+  async redeemBookings(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const payload = req.body as RedeemBookingsPayload;
+
+    const booking_record = await prisma.booking_record.findMany({
+      where: {
+        transaction_id: payload.transaction_id,
+        business_unit_id: payload.business_unit_id,
+        product_id: payload.product_id,
+        is_deleted: false,
+        is_active: true,
+        id: { in: payload.booking_ids },
+      },
+    });
+
+    if (booking_record.length === 0) {
+      throw new Error('Booking records not found');
+    }
+
+    if (booking_record.length !== payload.booking_ids.length) {
+      throw new Error('Some booking records not found');
+    }
+
+    await prisma.booking_record.updateMany({
+      where: {
+        id: { in: payload.booking_ids },
+      },
+      data: { is_redeemed: true, redeemed_at: new Date() },
+    });
+
+    return {
+      success: true,
+      message: 'Bookings redeemed successfully',
+      data: booking_record,
+    };
+  }
+
+  async getTicketPdf(req: ExternalRequest, transactionId: number) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        reservation: {
+          is_deleted: false,
+          is_active: true,
+          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+        },
+      },
+      select: {
+        id: true,
+        pdf_generated: true,
+        reservation: {
+          select: {
+            ticket_pdf_url: true,
+          },
+        },
+      },
+    });
+
+    if (!tx) {
+      throw new Error('Transaction was not found');
+    }
+
+    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
+      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
+    }
+
+    const ticketUrls = await generateTicketPdf(transactionId);
+
+    return ticketUrls;
+  }
+
+  async getReservationDetails(req: ExternalRequest, reservationId: number): Promise<any> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: { gt: new Date() },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+      },
+      select: { id: true },
+    });
+
+    if (!reservation) {
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
+    }
+
+    return await bookingService.getReservationById(reservationId);
+  }
+}

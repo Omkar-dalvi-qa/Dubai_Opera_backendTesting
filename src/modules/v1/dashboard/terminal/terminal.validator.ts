@@ -162,6 +162,14 @@ export const updateTerminalBodySchema = Joi.object({
     'string.base': 'Status must be a string',
     'any.only': 'Status must be one of: PENDING, APPROVED, REJECTED',
   }),
+  product_types: Joi.array()
+    .items(
+      Joi.string().valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD'),
+    )
+    .optional()
+    .messages({
+      'array.base': 'Product types must be an array',
+    }),
   terminal_devices: Joi.array().items(terminalDeviceSchema).optional(),
 })
   .min(1)

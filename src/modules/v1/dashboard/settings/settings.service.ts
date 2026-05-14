@@ -20,6 +20,8 @@ const ORGANIZATION_SETTINGS_DATA_KEYS = new Set<string>([
   "country_id",
   "city_id",
   "address_line1",
+  "time_format",
+  "date_format",
   "smtp_host",
   "smtp_port",
   "smtp_username",

@@ -32,6 +32,8 @@ export const updateSettingsBodySchema = Joi.object({
     }),
     address_line1: Joi.string().optional().allow(""),
     is_active: Joi.boolean().optional(),
+    time_format: Joi.string().optional(),
+    date_format: Joi.string().optional().allow(null,""),
     smtp_host: Joi.string().optional().allow(""),
     smtp_port: Joi.string().optional().allow(""),
     smtp_username: Joi.string().optional().allow(""),
