@@ -30,6 +30,8 @@ import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
 
+import crypto from 'crypto';
+
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
@@ -1277,6 +1279,7 @@ export class BookingService {
     return prisma
       .$transaction(async tx => {
         let final_reservation_id: number;
+        // let order_number: string;
         let expire_date: Date | null = null;
 
         let sub_total = 0;
@@ -1350,28 +1353,45 @@ export class BookingService {
           }
 
           if (!orgRecord) throw new Error('Organization was not found');
+          let newReservation: { id: number; expires_at: Date | null; order_number: string } | null =
+            null;
+          while (!newReservation) {
+            const orderNumber = crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 6);
 
-          const newReservation = await tx.reservation.create({
-            data: {
-              terminal_id,
-              customer_id: data.customer_id,
-              customer_name: data.customer_name,
-              email: data.email,
-              phone: data.phone,
-              expires_at: new Date(
-                currentDate.getTime() + (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
-              ),
-              user_id: user?.id ?? null,
-              source: data.source ?? 'DIRECT',
-              external_distributor_id: data.external_distributor_id ?? null,
-              partner_id:
-                data.partner_id != null && Number(data.partner_id) > 0
-                  ? Number(data.partner_id)
-                  : null,
-            } as Prisma.reservationUncheckedCreateInput,
-          });
+            try {
+              newReservation = await tx.reservation.create({
+                data: {
+                  order_number: orderNumber,
+                  terminal_id,
+                  customer_id: data.customer_id,
+                  customer_name: data.customer_name,
+                  email: data.email,
+                  phone: data.phone,
+                  expires_at: new Date(
+                    currentDate.getTime() +
+                      (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
+                  ),
+                  user_id: user?.id ?? null,
+                  source: data.source ?? 'DIRECT',
+                  external_distributor_id: data.external_distributor_id ?? null,
+                  partner_id:
+                    data.partner_id != null && Number(data.partner_id) > 0
+                      ? Number(data.partner_id)
+                      : null,
+                } as Prisma.reservationUncheckedCreateInput,
+                select: { id: true, expires_at: true, order_number: true },
+              });
+            } catch (err) {
+              if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+                continue;
+              }
+
+              throw err;
+            }
+          }
 
           final_reservation_id = newReservation.id;
+          // order_number = newReservation.order_number;
           expire_date = newReservation.expires_at;
         }
 
