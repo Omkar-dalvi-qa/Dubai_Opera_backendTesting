@@ -325,7 +325,7 @@ export class VoucherPromotionService {
       where: { id: scheduleId, is_deleted: false, is_active: true, product_id: productId },
       select: {
         id: true,
-        date: true,
+        start_datetime: true,
         days_of_week: true,
         sale_channel_id: true,
         price_card_id: true,
@@ -334,7 +334,7 @@ export class VoucherPromotionService {
     });
     if (!schedule) throw new Error('Schedule was not found for this product');
 
-    const at = new Date(schedule.date);
+    const at = new Date(String(schedule.start_datetime));
     const dayOfWeek = dateToDayOfWeek(at);
     const currentDay = at.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
 

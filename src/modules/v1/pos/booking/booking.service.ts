@@ -10356,7 +10356,6 @@ export class BookingService {
       where: { transaction_id: transactionId },
       data: {
         payment_status: payment_status.VOID,
-        reservation_status: reservation_status.CANCELLED,
         booking_status: reservation_status.CANCELLED,
       },
     });
