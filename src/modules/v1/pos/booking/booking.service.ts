@@ -947,6 +947,7 @@ const getPriceForEvent = async (
       },
     },
     select: {
+      id: true,
       ticket_class_id: true,
       ticket_class: {
         select: {
@@ -994,6 +995,7 @@ const getPriceForEvent = async (
   }
 
   return {
+    event_pricing_id: pricing.id,
     unit_price: parseFloat(pricing.price.toString()),
     venue: leafVenue,
     is_tax_inclusive: schedule?.product?.is_tax_inclusive,
@@ -1833,6 +1835,7 @@ export class BookingService {
     let unit_price: number | null = null;
     let venue: any = null;
     let is_tax_inclusive: boolean | null = null;
+    let event_pricing_id: number | null = null;
     let addonAmount = 0;
     const taxesSummary: {
       reservation_item_tax_id: number;
@@ -1854,6 +1857,7 @@ export class BookingService {
     unit_price = priceResult.unit_price ?? null;
     venue = priceResult.venue;
     is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
+    event_pricing_id = priceResult.event_pricing_id ?? null;
 
     if (unit_price === null || unit_price === 0) {
       throw new Error('Price was not found for this product with the selected price card123');
@@ -2266,6 +2270,7 @@ export class BookingService {
           seat_release_time: seatReleaseTime,
           layout_seat_id: seatFieldPayload.layout_seat_id,
           seat_status: plan.seat ? reservation_item_seat_status.HOLD : null,
+          event_pricing_id: event_pricing_id,
         },
         create: (() => {
           const createData: any = {
@@ -2309,6 +2314,7 @@ export class BookingService {
             seat_release_time: seatReleaseTime ?? undefined,
             layout_seat_id: seatFieldPayload.layout_seat_id ?? undefined,
             seat_status: plan.seat ? reservation_item_seat_status.HOLD : undefined,
+            event_pricing_id: event_pricing_id,
           };
 
           if ((item as any).linked_product_id) {

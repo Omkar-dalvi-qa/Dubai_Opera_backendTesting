@@ -1473,6 +1473,7 @@ model event_pricing {
   eventPricingSchedules    event_pricing_schedule[]
   eventPricingSaleChannels event_pricing_sale_channel[]
   eventPricingVouchers     event_pricing_vouchers[]
+  reservations             reservation[]
 
   @@index([product_id])
   @@index([ticket_class_id])
@@ -2436,47 +2437,50 @@ model customer {
 }
 
 model reservation {
-  id                      Int                       @id @default(autoincrement())
-  order_number            String                    @unique
+  id                      Int                @id @default(autoincrement())
+  order_number            String             @unique
   terminal_id             Int?
   user_id                 Int?
   customer_name           String?
   email                   String?
   phone                   String?
-  status                  reservation_status        @default(ACTIVE)
+  status                  reservation_status @default(ACTIVE)
   expires_at              DateTime
-  hold_count              Int                       @default(0)
-  discount_type           discount_type             @default(NONE)
+  hold_count              Int                @default(0)
+  discount_type           discount_type      @default(NONE)
   discount_code           String?
-  addon_amount            Decimal?                  @db.Decimal(10, 2)
-  sub_total               Decimal                   @default(0) @db.Decimal(10, 2)
-  tax_amount              Decimal                   @default(0) @db.Decimal(10, 2)
-  discount_amount         Decimal                   @default(0) @db.Decimal(10, 2)
-  grand_total             Decimal                   @default(0) @db.Decimal(10, 2)
-  source                  SourceEnum                @default(DIRECT)
+  addon_amount            Decimal?           @db.Decimal(10, 2)
+  sub_total               Decimal            @default(0) @db.Decimal(10, 2)
+  tax_amount              Decimal            @default(0) @db.Decimal(10, 2)
+  discount_amount         Decimal            @default(0) @db.Decimal(10, 2)
+  grand_total             Decimal            @default(0) @db.Decimal(10, 2)
+  source                  SourceEnum         @default(DIRECT)
   external_distributor_id Int?
-  is_active               Boolean                   @default(true)
-  is_deleted              Boolean                   @default(false)
-  created_at              DateTime                  @default(now())
-  updated_at              DateTime                  @updatedAt
+  is_active               Boolean            @default(true)
+  is_deleted              Boolean            @default(false)
+  created_at              DateTime           @default(now())
+  updated_at              DateTime           @updatedAt
   partner_id              Int?
-  is_pay_later            Boolean                   @default(false)
-  gift_card_applied       Boolean                   @default(false)
-  gift_card_amount        Decimal                   @default(0.00) @db.Decimal(10, 2)
+  is_pay_later            Boolean            @default(false)
+  gift_card_applied       Boolean            @default(false)
+  gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
   customer_id             Int?
-  receipt_pdf_url         String[]                  @default([])
-  ticket_pdf_url          String[]                  @default([])
-  cash_card_transactions  cash_card_transaction[]
-  offers_logs             offers_log[]
-  customer                customer?                 @relation(fields: [customer_id], references: [id])
-  external_distributor    distributor?              @relation(fields: [external_distributor_id], references: [id])
-  partner                 event_partner?            @relation(fields: [partner_id], references: [id])
-  terminal                terminal?                 @relation(fields: [terminal_id], references: [id])
-  user                    users?                    @relation(fields: [user_id], references: [id])
-  reservation_items       reservation_item[]
-  reservationItemAddons   reservation_item_addons[]
-  reservationItemTaxes    reservation_item_tax[]
-  transactions            transaction_master[]
+  receipt_pdf_url         String[]           @default([])
+  ticket_pdf_url          String[]           @default([])
+
+  event_pricing_id       Int?
+  event_pricing          event_pricing?            @relation(fields: [event_pricing_id], references: [id])
+  cash_card_transactions cash_card_transaction[]
+  offers_logs            offers_log[]
+  customer               customer?                 @relation(fields: [customer_id], references: [id])
+  external_distributor   distributor?              @relation(fields: [external_distributor_id], references: [id])
+  partner                event_partner?            @relation(fields: [partner_id], references: [id])
+  terminal               terminal?                 @relation(fields: [terminal_id], references: [id])
+  user                   users?                    @relation(fields: [user_id], references: [id])
+  reservation_items      reservation_item[]
+  reservationItemAddons  reservation_item_addons[]
+  reservationItemTaxes   reservation_item_tax[]
+  transactions           transaction_master[]
 
   @@index([created_at])
   @@index([customer_id])
