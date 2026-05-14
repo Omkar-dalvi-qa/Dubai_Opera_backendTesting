@@ -308,116 +308,116 @@ export class VoucherPromotionService {
    * Fetch all active vouchers applicable to a specific product + schedule context.
    * Response is grouped by voucher type.
    */
-  async getOffersByProduct(
-    params: { product_id: number; schedule_id: number },
-    user: AuthenticatedRequest['user'],
-  ): Promise<{ amount_discounts: Offer[]; bxgy: Offer[]; bank_offers: Offer[] }> {
-    await this.cleanupExpiredLocks(prisma);
+  // async getOffersByProduct(
+  //   params: { product_id: number; schedule_id: number },
+  //   user: AuthenticatedRequest['user'],
+  // ): Promise<{ amount_discounts: Offer[]; bxgy: Offer[]; bank_offers: Offer[] }> {
+  //   await this.cleanupExpiredLocks(prisma);
 
-    const productId = Number(params.product_id);
-    const scheduleId = Number(params.schedule_id);
-    if (!Number.isFinite(productId) || productId <= 0) throw new Error('product_id is required');
-    if (!Number.isFinite(scheduleId) || scheduleId <= 0) throw new Error('schedule_id is required');
+  //   const productId = Number(params.product_id);
+  //   const scheduleId = Number(params.schedule_id);
+  //   if (!Number.isFinite(productId) || productId <= 0) throw new Error('product_id is required');
+  //   if (!Number.isFinite(scheduleId) || scheduleId <= 0) throw new Error('schedule_id is required');
 
-    const { organization } = user.data_scope;
+  //   const { organization } = user.data_scope;
 
-    const schedule = await prisma.schedule.findFirst({
-      where: { id: scheduleId, is_deleted: false, is_active: true, product_id: productId },
-      select: {
-        id: true,
-        start_datetime: true,
-        days_of_week: true,
-        sale_channel_id: true,
-        price_card_id: true,
-        product: { select: { id: true, business_unit_id: true } },
-      },
-    });
-    if (!schedule) throw new Error('Schedule was not found for this product');
+  //   const schedule = await prisma.schedule.findFirst({
+  //     where: { id: scheduleId, is_deleted: false, is_active: true, product_id: productId },
+  //     select: {
+  //       id: true,
+  //       start_datetime: true,
+  //       days_of_week: true,
+  //       sale_channel_id: true,
+  //       price_card_id: true,
+  //       product: { select: { id: true, business_unit_id: true } },
+  //     },
+  //   });
+  //   if (!schedule) throw new Error('Schedule was not found for this product');
 
-    const at = new Date(String(schedule.start_datetime));
-    const dayOfWeek = dateToDayOfWeek(at);
-    const currentDay = at.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+  //   const at = new Date(String(schedule.start_datetime));
+  //   const dayOfWeek = dateToDayOfWeek(at);
+  //   const currentDay = at.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
 
-    const vouchers = await prisma.voucher.findMany({
-      where: {
-        is_deleted: false,
-        voucher_status: 'ACTIVE',
-        business_unit_id: Number(schedule.product?.business_unit_id),
-        OR: [
-          { voucherApplicabilities: { some: { organization_id: organization } } },
-          { voucherApplicabilities: { none: {} } },
-        ],
-      },
-      include: {
-        voucherApplicabilities: {
-          where: { organization_id: organization },
-          include: {
-            product: { select: { id: true, name: true } },
-            ticket_class: { select: { id: true, name: true } },
-            ticket_type: { select: { id: true, name: true } },
-            sale_channel_type: { select: { id: true, name: true, code: true } },
-            price_card: { select: { id: true, name: true } },
-          },
-        },
-        voucherBankOffers: { select: { bank_id: true } },
-      },
-      orderBy: [{ id: 'desc' }],
-    });
+  //   const vouchers = await prisma.voucher.findMany({
+  //     where: {
+  //       is_deleted: false,
+  //       voucher_status: 'ACTIVE',
+  //       business_unit_id: Number(schedule.product?.business_unit_id),
+  //       OR: [
+  //         { voucherApplicabilities: { some: { organization_id: organization } } },
+  //         { voucherApplicabilities: { none: {} } },
+  //       ],
+  //     },
+  //     include: {
+  //       voucherApplicabilities: {
+  //         where: { organization_id: organization },
+  //         include: {
+  //           product: { select: { id: true, name: true } },
+  //           ticket_class: { select: { id: true, name: true } },
+  //           ticket_type: { select: { id: true, name: true } },
+  //           sale_channel_type: { select: { id: true, name: true, code: true } },
+  //           price_card: { select: { id: true, name: true } },
+  //         },
+  //       },
+  //       voucherBankOffers: { select: { bank_id: true } },
+  //     },
+  //     orderBy: [{ id: 'desc' }],
+  //   });
 
-    const eligible: Offer[] = [];
-    for (const voucher of vouchers) {
-      if (!this.isVoucherTemporallyEligible(voucher, at, dayOfWeek)) continue;
+  //   const eligible: Offer[] = [];
+  //   for (const voucher of vouchers) {
+  //     if (!this.isVoucherTemporallyEligible(voucher, at, dayOfWeek)) continue;
 
-      const apps = voucher.voucherApplicabilities ?? [];
-      const orgApps = apps.filter((a: any) => a.organization_id === organization);
-      const skipPc = Boolean(voucher.is_price_card_based);
+  //     const apps = voucher.voucherApplicabilities ?? [];
+  //     const orgApps = apps.filter((a: any) => a.organization_id === organization);
+  //     const skipPc = Boolean(voucher.is_price_card_based);
 
-      // Listing behavior: include voucher if at least one org-scoped applicability row
-      // matches the *schedule context* (product + sale channel + price card).
-      //
-      // NOTE: we intentionally do NOT require a selected ticket_class/ticket_type yet.
-      // If the voucher is scoped to a specific class/type, it will still appear here.
-      const passesApplicability =
-        apps.length === 0
-          ? true
-          : orgApps.length > 0 &&
-            orgApps.some((app: any) =>
-              this.reservationItemMatchesApplicability(
-                {
-                  product_id: productId,
-                  ticket_class_id: app.ticket_class_id ?? null,
-                  ticket_type_id: app.ticket_type_id ?? null,
-                  schedule: {
-                    sale_channel_id: schedule.sale_channel_id,
-                    price_card_id: schedule.price_card_id,
-                  },
-                },
-                app,
-                { skipSchedulePriceCardMatch: skipPc },
-              ),
-            );
+  //     // Listing behavior: include voucher if at least one org-scoped applicability row
+  //     // matches the *schedule context* (product + sale channel + price card).
+  //     //
+  //     // NOTE: we intentionally do NOT require a selected ticket_class/ticket_type yet.
+  //     // If the voucher is scoped to a specific class/type, it will still appear here.
+  //     const passesApplicability =
+  //       apps.length === 0
+  //         ? true
+  //         : orgApps.length > 0 &&
+  //           orgApps.some((app: any) =>
+  //             this.reservationItemMatchesApplicability(
+  //               {
+  //                 product_id: productId,
+  //                 ticket_class_id: app.ticket_class_id ?? null,
+  //                 ticket_type_id: app.ticket_type_id ?? null,
+  //                 schedule: {
+  //                   sale_channel_id: schedule.sale_channel_id,
+  //                   price_card_id: schedule.price_card_id,
+  //                 },
+  //               },
+  //               app,
+  //               { skipSchedulePriceCardMatch: skipPc },
+  //             ),
+  //           );
 
-      if (!passesApplicability) continue;
+  //     if (!passesApplicability) continue;
 
-      const mapped = this.mapVoucherToOffer(voucher, currentDay);
+  //     const mapped = this.mapVoucherToOffer(voucher, currentDay);
 
-      // For /by-product response, only show applicability rules relevant to this product.
-      // If a voucher has explicit product-scoped rules, prefer those; otherwise fall back to
-      // global (product_id = null) rules so UI still shows "where it applies".
-      const appsAll = Array.isArray(mapped.applicability) ? mapped.applicability : [];
-      const appsForProduct = appsAll.filter((a: any) => Number(a?.product_id) === productId);
-      const appsGlobal = appsAll.filter((a: any) => a?.product_id == null);
-      mapped.applicability = appsForProduct.length > 0 ? appsForProduct : appsGlobal;
+  //     // For /by-product response, only show applicability rules relevant to this product.
+  //     // If a voucher has explicit product-scoped rules, prefer those; otherwise fall back to
+  //     // global (product_id = null) rules so UI still shows "where it applies".
+  //     const appsAll = Array.isArray(mapped.applicability) ? mapped.applicability : [];
+  //     const appsForProduct = appsAll.filter((a: any) => Number(a?.product_id) === productId);
+  //     const appsGlobal = appsAll.filter((a: any) => a?.product_id == null);
+  //     mapped.applicability = appsForProduct.length > 0 ? appsForProduct : appsGlobal;
 
-      eligible.push(mapped);
-    }
+  //     eligible.push(mapped);
+  //   }
 
-    return {
-      amount_discounts: eligible.filter(o => o.voucher_type === 'AMOUNT'),
-      bxgy: eligible.filter(o => o.voucher_type === 'BXGY'),
-      bank_offers: eligible.filter(o => o.voucher_type === 'BANK_OFFER'),
-    };
-  }
+  //   return {
+  //     amount_discounts: eligible.filter(o => o.voucher_type === 'AMOUNT'),
+  //     bxgy: eligible.filter(o => o.voucher_type === 'BXGY'),
+  //     bank_offers: eligible.filter(o => o.voucher_type === 'BANK_OFFER'),
+  //   };
+  // }
 
   async applyVoucher(
     params: ApplyVoucherPayload,
