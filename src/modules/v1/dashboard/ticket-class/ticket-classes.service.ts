@@ -13,6 +13,7 @@ export class TicketClassService {
     tx: Prisma.TransactionClient | typeof prisma,
     ticketClassId: number,
   ) {
+    console.log('ticketClassId', ticketClassId);
     const now = new Date();
     const startOfTodayUtc = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
@@ -23,14 +24,14 @@ export class TicketClassService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTomorrowUtc },
-        price_card: {
-          is: {
-            priceCardClasses: {
-              some: { ticket_class_id: ticketClassId },
-            },
-          },
-        },
+        start_datetime: { gte: startOfTomorrowUtc },
+        // price_card: {
+        //   is: {
+        //     priceCardClasses: {
+        //       some: { ticket_class_id: ticketClassId },
+        //     },
+        //   },
+        // },
       },
       select: { id: true },
     });
@@ -44,17 +45,17 @@ export class TicketClassService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
-        price_card: {
-          is: {
-            priceCardClasses: {
-              some: { ticket_class_id: ticketClassId },
-            },
-          },
-        },
+        start_datetime: { gte: startOfTodayUtc, lt: startOfTomorrowUtc },
+        // price_card: {
+        //   is: {
+        //     priceCardClasses: {
+        //       some: { ticket_class_id: ticketClassId },
+        //     },
+        //   },
+        // },
       },
       select: {
-        date: true,
+        start_datetime: true,
         product_time_slot: {
           select: {
             time_slot_range: {
@@ -67,7 +68,7 @@ export class TicketClassService {
       },
     });
     const hasTodayUpcomingScheduleUsage = todayScheduleRows.some(schedule => {
-      const scheduleDate = schedule?.date ? new Date(schedule.date) : null;
+      const scheduleDate = schedule?.start_datetime ? new Date(schedule.start_datetime) : null;
       if (!scheduleDate || Number.isNaN(scheduleDate.getTime())) return false;
       const startTime = schedule?.product_time_slot?.time_slot_range?.start_time
         ? new Date(schedule.product_time_slot.time_slot_range.start_time)
@@ -249,7 +250,7 @@ export class TicketClassService {
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
-        name,
+        name: name.toUpperCase(),
         is_deleted: false,
         organization_id: organization_id,
       },

@@ -267,20 +267,20 @@ export class DetService {
       requestInit.body = JSON.stringify(body);
     }
 
-    logger.info(
-      {
-        integration: 'DET',
-        detRequest: {
-          method,
-          path,
-          url: url.toString(),
-          organizationId: organizationId ?? null,
-          headers,
-          body: body ?? null,
-        },
-      },
-      'DET API request',
-    );
+    // logger.info(
+    //   {
+    //     integration: 'DET',
+    //     detRequest: {
+    //       method,
+    //       path,
+    //       url: url.toString(),
+    //       organizationId: organizationId ?? null,
+    //       headers,
+    //       body: body ?? null,
+    //     },
+    //   },
+    //   'DET API request',
+    // );
 
     const response = await fetch(url.toString(), requestInit);
 
@@ -307,20 +307,20 @@ export class DetService {
       throw new Error(`DET API request failed: ${method} ${path} (${response.status})`);
     }
 
-    logger.info(
-      {
-        integration: 'DET',
-        detResponse: {
-          method,
-          path,
-          url: url.toString(),
-          organizationId: organizationId ?? null,
-          status: response.status,
-          body: parsedBody as unknown as Record<string, unknown>,
-        },
-      },
-      'DET API response',
-    );
+    // logger.info(
+    //   {
+    //     integration: 'DET',
+    //     detResponse: {
+    //       method,
+    //       path,
+    //       url: url.toString(),
+    //       organizationId: organizationId ?? null,
+    //       status: response.status,
+    //       body: parsedBody as unknown as Record<string, unknown>,
+    //     },
+    //   },
+    //   'DET API response',
+    // );
 
     return parsedBody;
   }

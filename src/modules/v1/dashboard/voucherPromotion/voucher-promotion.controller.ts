@@ -10,6 +10,37 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 const voucherPromotionService = new VoucherPromotionService();
 
 export class VoucherPromotionController {
+  async getValidVouchersForProduct(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const organizationId = req.user.data_scope.organization;
+      const productId = Number(req.params['id']);
+      // const priceCardIdRaw = req.query['price_card_id'];
+      const q = req.query as unknown as {
+        sale_channel_ids?: number[];
+        ticket_class_id?: number;
+      };
+      const sale_channel_ids_array = Array.isArray(q.sale_channel_ids)
+        ? q.sale_channel_ids
+            .map((id) => Number(id))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        : [];
+      const ticket_class_id_number = Number(q.ticket_class_id);
+      const vouchers = await voucherPromotionService.getValidVouchersForProduct(
+        organizationId,
+        productId,
+        sale_channel_ids_array,
+        ticket_class_id_number,
+      );
+      res.success(vouchers, 'Valid vouchers fetched successfully');
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
   async getAllVoucherPromotions(
     req: AuthenticatedRequest,
     res: Response,

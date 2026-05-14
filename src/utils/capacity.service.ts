@@ -34,7 +34,7 @@ export async function updateScheduleCapacityRecords(options: {
   const schedules = await prisma.schedule.findMany({
     where: {
       product_id: { in: products.map(p => p.id) },
-      date: { gte: today },
+      start_datetime: { gte: today },
       is_active: true,
     },
   });

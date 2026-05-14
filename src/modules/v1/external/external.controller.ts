@@ -17,6 +17,7 @@ import type {
   ExternalReservePayload,
   ExternalLoginOrganiserPayload,
 } from './external.types';
+import { prisma } from '@/config/prisma';
 
 const externalService = new ExternalService();
 const seatLayoutService = new SeatLayoutService();
@@ -40,7 +41,25 @@ export class ExternalController {
         q.currency_code != null && String(q.currency_code).trim() !== ''
           ? String(q.currency_code).trim()
           : null;
-      const data = await seatLayoutService.getSeatLayoutPublic(layoutChartId, eventConfigId, currencyCode);
+
+      const saleChannel = await prisma.sale_channel.findFirst({
+        where: {
+          is_deleted: false,
+          is_active: true,
+          code: 'THIRD_PARTY',
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      const data = await seatLayoutService.getSeatLayoutPublic(
+        layoutChartId,
+        eventConfigId,
+        saleChannel?.id ?? null,
+        null,
+        currencyCode,
+      );
       res.success(data, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);

@@ -36,6 +36,84 @@ export const detSyncBodySchema = Joi.object({
   }),
 }).optional();
 
+export const detScheduleSyncBodySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Schedule ID must be a number',
+    'number.integer': 'Schedule ID must be an integer',
+    'number.positive': 'Schedule ID must be a positive number',
+    'any.required': 'Schedule ID is required',
+  }),
+  performance_code: Joi.string().trim().min(1).max(255).required().messages({
+    'string.base': 'Performance code must be a string',
+    'string.empty': 'Performance code is required',
+    'any.required': 'Performance code is required',
+  }),
+}).required();
+
+export const detDateTimeVerifyBodySchema = Joi.object({
+  performance_code: Joi.string().trim().min(1).max(255).required().messages({
+    'string.base': 'Performance code must be a string',
+    'string.empty': 'Performance code is required',
+    'any.required': 'Performance code is required',
+  }),
+  start_datetime: Joi.string().required().messages({
+    'any.required': 'Start datetime is required',
+    'date.base': 'Start datetime must be a valid datetime',
+  }),
+  end_datetime: Joi.string().required().messages({
+    'any.required': 'End datetime is required',
+    'date.base': 'End datetime must be a valid datetime',
+  }),
+}).required();
+
+export const detPriceMapperUpdateBodySchema = Joi.object({
+  product_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Product ID must be a number',
+    'number.integer': 'Product ID must be an integer',
+    'number.positive': 'Product ID must be a positive number',
+    'any.required': 'Product ID is required',
+  }),
+  combined_performance_json: Joi.object().unknown(true).optional(),
+  class_list: Joi.array()
+    .items(
+      Joi.object({
+        ticket_class_id: Joi.number().integer().allow(null).optional(),
+        ticket_class_name: Joi.string().trim().required(),
+        class_label: Joi.string().trim().allow('', null).optional(),
+        data: Joi.array()
+          .items(
+            Joi.object({
+              name: Joi.string().trim().required(),
+              price: Joi.number().required(),
+              code: Joi.string().trim().allow('').required(),
+              date: Joi.string().allow('').required(),
+              is_active: Joi.boolean().optional(),
+              det_pricing: Joi.boolean().optional(),
+              price_card_id: Joi.number().integer().allow(null).optional(),
+              pricing_tag: Joi.string().valid('REGULAR', 'DISCOUNTED', 'COMPLIMENTRY').optional(),
+              price_card_class_id: Joi.number().integer().allow(null).optional(),
+              schedules: Joi.array().items(Joi.number().integer().positive()).required(),
+              channels: Joi.array().items(Joi.number().integer().positive()).required(),
+              vouchers: Joi.array().items(Joi.number().integer().positive()).required(),
+              channel_distributors: Joi.object()
+                .pattern(/^\d+$/, Joi.array().items(Joi.number().integer().positive()).default([]))
+                .optional(),
+            }).unknown(false),
+          )
+          .required(),
+      }).unknown(false),
+    )
+    .required(),
+})
+  .prefs({
+    stripUnknown: {
+      objects: true,
+      arrays: true,
+    },
+  })
+  .unknown(false)
+  .required();
+
 /** For bulk delete: query param ids = comma-separated ids e.g. "1,2,3" */
 export const deleteBulkProductQuerySchema = Joi.object({
   ids: Joi.string().required().messages({
@@ -74,11 +152,13 @@ export const getAllProductsQuerySchema = Joi.object({
       'created_at:desc',
       'updated_at:asc',
       'updated_at:desc',
+      'schedule:asc',
+      'schedule:desc',
     )
     .default('created_at')
     .messages({
       'string.base': 'Sort must be a string',
-      'any.only': 'Sort must be one of: id, name, sku, created_at, updated_at',
+      'any.only': 'Sort must be one of: id, name, sku, created_at, updated_at, schedule',
     }),
   product_type: Joi.string()
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
@@ -90,12 +170,22 @@ export const getAllProductsQuerySchema = Joi.object({
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
     .allow(null, '')
     .optional()
     .messages({
       'string.base': 'Status must be a string',
-      'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
+      'any.only':
+        'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE, OPEN_TO_SALE, SALE_OPENING_SOON',
+    }),
+  event_timing: Joi.string()
+    .valid('UPCOMING_EVENT_ASC', 'UPCOMING_EVENT_DESC', 'PAST_EVENT_COMPLETED')
+    .allow(null, '')
+    .optional()
+    .messages({
+      'string.base': 'Event timing must be a string',
+      'any.only':
+        'Event timing must be one of: UPCOMING_EVENT_ASC, UPCOMING_EVENT_DESC, PAST_EVENT_COMPLETED',
     }),
 }).options({ abortEarly: false });
 
@@ -114,13 +204,10 @@ export const getProductsByDistributionChannelQuerySchema = Joi.object({
       'any.only':
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
-  status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE')
-    .optional()
-    .messages({
-      'string.base': 'Status must be a string',
-      'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
-    }),
+  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').optional().messages({
+    'string.base': 'Status must be a string',
+    'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
+  }),
 }).options({ abortEarly: false });
 
 const bundleItemSchema = Joi.object({
@@ -315,21 +402,28 @@ const eventConfigSchema = Joi.object({
   }),
   name: stringOrNull(500).optional(),
   description: stringOrNull(5000).optional(),
-  date: Joi.alternatives()
+  start_datetime: Joi.alternatives()
     .try(Joi.date(), Joi.string().isoDate(), Joi.string())
     .required()
     .messages({
-      'any.required': 'Event date is required',
-      'date.base': 'Event date must be a valid date',
+      'any.required': 'Start datetime is required',
+      'date.base': 'Start datetime must be a valid datetime',
+    }),
+  end_datetime: Joi.alternatives()
+    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+    .required()
+    .messages({
+      'any.required': 'End datetime is required',
+      'date.base': 'End datetime must be a valid datetime',
     }),
   det_performance_code: stringOrNull(255).optional(),
-  time_slot_id: Joi.number().integer().positive().required().messages({
-    'number.base': 'Time slot ID must be a number',
-    'any.required': 'Time slot ID is required',
+  det_datetime_verification_status: Joi.boolean().optional().messages({
+    'boolean.base': 'DET datetime verification status must be true or false',
   }),
-  price_card_id: Joi.number().integer().positive().required().messages({
+  price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Price card ID must be a number',
-    'any.required': 'Price card ID is required',
+    'number.integer': 'Price card ID must be an integer',
+    'number.positive': 'Price card ID must be a positive number',
   }),
   screen_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Screen ID must be a number',
@@ -349,7 +443,27 @@ const eventConfigSchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
   }),
-}).options({ allowUnknown: false });
+})
+  .custom((value, helpers) => {
+    const start = value.start_datetime ? new Date(value.start_datetime) : null;
+    const end = value.end_datetime ? new Date(value.end_datetime) : null;
+    if (
+      start &&
+      end &&
+      !Number.isNaN(start.getTime()) &&
+      !Number.isNaN(end.getTime()) &&
+      end <= start
+    ) {
+      return helpers.error('any.custom', {
+        message: 'End datetime must be after start datetime',
+      });
+    }
+    return value;
+  })
+  .messages({
+    'any.custom': '{{#message}}',
+  })
+  .options({ allowUnknown: false });
 
 const eventCastAndCrewItemSchema = Joi.object({
   id: Joi.number().integer().positive().optional(),
@@ -460,7 +574,9 @@ export const createProductBodySchema = Joi.object({
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional(),
 
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').default('DRAFT'),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .default('DRAFT'),
   draft_password: Joi.string().trim().max(128).allow(null, '').optional().messages({
     'string.max': 'Draft password must not exceed 128 characters',
   }),
@@ -731,7 +847,6 @@ export const createProductBodySchema = Joi.object({
   event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event series ID must be a number',
   }),
-  det_performance_code: stringOrNull(255).optional(),
   event_organisers: Joi.array()
     .items(
       Joi.object({
@@ -757,8 +872,14 @@ export const createProductBodySchema = Joi.object({
       'number.min': 'Event default duration must be at least 0',
       'number.max': 'Event default duration is too large',
     }),
+  screen_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Default screen ID must be a number',
+  }),
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',
+  }),
+  event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Event season ID must be a number',
   }),
   event_terms_and_conditions: stringOrNull(50000).optional(),
   event_dress_code_description: stringOrNull(50000).optional(),
@@ -803,6 +924,12 @@ export const createProductBodySchema = Joi.object({
   isCopyMode: Joi.boolean().optional(),
 })
   .custom((value, helpers) => {
+    if (value.product_type === 'EVENT') {
+      value.base_price_card_id = null;
+      if (!Array.isArray(value.product_prices)) {
+        value.product_prices = [];
+      }
+    }
     if (value.product_type === 'COURSE') {
       const errors: string[] = [];
       if (!value.skill_level) {
@@ -910,7 +1037,9 @@ export const updateProductBodySchema = Joi.object({
       'any.only':
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').optional(),
+  status: Joi.string()
+    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .optional(),
   private_sessions: Joi.boolean().optional().messages({
     'boolean.base': 'Private sessions must be true or false',
   }),
@@ -1183,7 +1312,6 @@ export const updateProductBodySchema = Joi.object({
   event_series_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event series ID must be a number',
   }),
-  det_performance_code: stringOrNull(255).optional(),
   event_organisers: Joi.array()
     .items(
       Joi.object({
@@ -1209,6 +1337,12 @@ export const updateProductBodySchema = Joi.object({
       'number.min': 'Event default duration must be at least 0',
       'number.max': 'Event default duration is too large',
     }),
+  screen_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Default screen ID must be a number',
+  }),
+  event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
+    'number.base': 'Event season ID must be a number',
+  }),
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',
   }),
@@ -1257,6 +1391,16 @@ export const updateProductBodySchema = Joi.object({
   .min(1)
   .messages({
     'object.min': 'At least one field must be provided to update the product',
+  })
+  .custom(value => {
+    if (value.product_type === 'EVENT') {
+      return {
+        ...value,
+        base_price_card_id: null,
+        product_prices: Array.isArray(value.product_prices) ? value.product_prices : [],
+      };
+    }
+    return value;
   })
   .options({ abortEarly: false });
 

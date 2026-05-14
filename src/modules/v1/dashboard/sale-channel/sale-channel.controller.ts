@@ -135,20 +135,9 @@ export class SaleChannelController {
         return;
       }
 
-      // Support single id ("123") or comma-separated ids ("1,2,3")
-      const parts = String(product_id)
-        .split(',')
-        .map(p => p.trim())
-        .filter(p => p.length > 0);
-
-      const productIds = parts.map(p => Number(p)).filter(n => Number.isFinite(n) && n > 0);
-
-      if (productIds.length === 0) {
-        res.fail('product_id must contain at least one valid numeric id');
-        return;
-      }
-
-      const channels = await saleChannelService.getSaleChannelsByProductIds(productIds);
+      const productId = Number(product_id);
+    
+      const channels = await saleChannelService.getSaleChannelsByProductIds(productId);
       res.success(channels, 'Sale channels fetched successfully');
     } catch (error) {
       console.log('getSaleChannelsByProductId error:', error);

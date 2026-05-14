@@ -3,6 +3,9 @@ import { Router } from 'express';
 import { ProductController } from './products.controller';
 import {
   createProductBodySchema,
+  detDateTimeVerifyBodySchema,
+  detPriceMapperUpdateBodySchema,
+  detScheduleSyncBodySchema,
   detSyncBodySchema,
   getAllProductsQuerySchema,
   getProductsByDistributionChannelQuerySchema,
@@ -58,6 +61,25 @@ router.get(
 );
 
 router.get(
+  '/:id/det/price-mapper',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  productController.getProductDetPriceMapper,
+);
+
+router.put(
+  '/:id/det/price-mapper',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+    body: detPriceMapperUpdateBodySchema,
+  }),
+  productController.updateProductDetPriceMapper,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({
@@ -83,6 +105,24 @@ router.put(
     body: updateProductBodySchema,
   }),
   productController.updateProduct,
+);
+
+router.post(
+  '/det/verify-datetime',
+  verifyUserToken,
+  validateRequest({
+    body: detDateTimeVerifyBodySchema,
+  }),
+  productController.verifyDetPerformanceDateTime,
+);
+
+router.post(
+  '/det/sync-schedule',
+  verifyUserToken,
+  validateRequest({
+    body: detScheduleSyncBodySchema,
+  }),
+  productController.syncDetPerformanceBySchedule,
 );
 
 router.post(

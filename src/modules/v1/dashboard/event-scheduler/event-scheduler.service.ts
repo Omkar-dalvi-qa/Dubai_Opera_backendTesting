@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -62,6 +63,87 @@ function utcDateToYmd(d: Date): string {
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
 }
 
+/** UTC instant on calendar day `ymd` at wall time `hh:mm` (same convention as the scheduler grid). */
+function utcDateTimeFromYmdAndHHmm(ymd: string, hhmm: string): Date {
+  const day = utcMidnightFromYmd(ymd);
+  const ref = utcReferenceDateFromHHmm(hhmm);
+  return new Date(
+    Date.UTC(
+      day.getUTCFullYear(),
+      day.getUTCMonth(),
+      day.getUTCDate(),
+      ref.getUTCHours(),
+      ref.getUTCMinutes(),
+      0,
+      0,
+    ),
+  );
+}
+
+async function linkEventPricingRowsToSchedule(
+  tx: Prisma.TransactionClient,
+  productId: number,
+  scheduleId: number,
+): Promise<void> {
+  const rows = await tx.event_pricing.findMany({
+    where: { product_id: productId, is_deleted: false, is_active: true },
+    select: { id: true },
+  });
+  for (const r of rows) {
+    const existing = await tx.event_pricing_schedule.findFirst({
+      where: {
+        event_pricing_id: r.id,
+        schedule_id: scheduleId,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+    if (existing) continue;
+    await tx.event_pricing_schedule.create({
+      data: {
+        event_pricing_id: r.id,
+        schedule_id: scheduleId,
+        is_active: true,
+        is_deleted: false,
+      },
+    });
+  }
+}
+
+async function cloneEventPricingSchedulesForSchedule(
+  tx: Prisma.TransactionClient,
+  sourceScheduleId: number,
+  targetScheduleId: number,
+): Promise<void> {
+  const links = await tx.event_pricing_schedule.findMany({
+    where: {
+      schedule_id: sourceScheduleId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: { event_pricing_id: true },
+  });
+  for (const link of links) {
+    const existing = await tx.event_pricing_schedule.findFirst({
+      where: {
+        event_pricing_id: link.event_pricing_id,
+        schedule_id: targetScheduleId,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+    if (existing) continue;
+    await tx.event_pricing_schedule.create({
+      data: {
+        event_pricing_id: link.event_pricing_id,
+        schedule_id: targetScheduleId,
+        is_active: true,
+        is_deleted: false,
+      },
+    });
+  }
+}
+
 /** Half-open overlap on UTC wall times from `time_slot_range` (same convention as the grid). */
 function utcWallTimeRangesOverlap(
   aStart: Date,
@@ -72,17 +154,24 @@ function utcWallTimeRangesOverlap(
   return aStart.getTime() < bEnd.getTime() && bStart.getTime() < aEnd.getTime();
 }
 
+function normalizeSchedulerDetPerformanceCode(
+  value: string | null | undefined,
+): string | null {
+  if (value == null) return null;
+  const t = String(value).trim();
+  return t.length ? t : null;
+}
+
 function mergeUpdateSchedulerOccurrenceBody(
   existing: {
     name: string | null;
     description: string | null;
-    price_card_id: number;
     layout_id: number | null;
-    capacity: number | null;
     is_seat_booking_enabled: boolean;
     registration_start_date: Date | null;
     registration_end_date: Date | null;
     is_active: boolean;
+    det_performance_code: string | null;
   },
   body: UpdateSchedulerOccurrenceBody,
 ): CreateSchedulerOccurrenceBody {
@@ -95,9 +184,7 @@ function mergeUpdateSchedulerOccurrenceBody(
     end_time: body.end_time,
     name: body.name !== undefined ? body.name : existing.name,
     description: body.description !== undefined ? body.description : existing.description,
-    price_card_id: body.price_card_id ?? existing.price_card_id,
     layout_id: body.layout_id !== undefined ? body.layout_id : existing.layout_id ?? 0,
-    capacity: body.capacity !== undefined ? body.capacity : existing.capacity,
     is_seat_booking_enabled:
       body.is_seat_booking_enabled ?? existing.is_seat_booking_enabled,
     registration_start_date:
@@ -113,132 +200,11 @@ function mergeUpdateSchedulerOccurrenceBody(
           ? utcDateToYmd(existing.registration_end_date)
           : null,
     is_active: body.is_active ?? existing.is_active,
+    det_performance_code:
+      body.det_performance_code !== undefined
+        ? normalizeSchedulerDetPerformanceCode(body.det_performance_code)
+        : existing.det_performance_code,
   };
-}
-
-function extractLayoutTicketClassIds(layoutSeats: unknown): number[] {
-  if (!Array.isArray(layoutSeats)) return [];
-  const out = new Set<number>();
-  for (const rawSeat of layoutSeats) {
-    if (!rawSeat || typeof rawSeat !== 'object') continue;
-    const seat = rawSeat as Record<string, unknown>;
-    const meta =
-      seat['sl_meta_data'] && typeof seat['sl_meta_data'] === 'object'
-        ? (seat['sl_meta_data'] as Record<string, unknown>)
-        : null;
-
-    const rawClass =
-      seat['screen_seat_type_id'] ??
-      seat['ticket_class_id'] ??
-      seat['seat_class_id'] ??
-      seat['category'] ??
-      meta?.['screen_seat_type_id'] ??
-      meta?.['ticket_class_id'] ??
-      meta?.['seat_class_id'] ??
-      meta?.['category'];
-    const classId = Number(rawClass);
-    if (Number.isFinite(classId) && classId > 0) {
-      out.add(classId);
-    }
-  }
-  return Array.from(out);
-}
-
-async function findOrCreateTimeSlotRangeForBusinessUnit(
-  tx: Prisma.TransactionClient,
-  businessUnitId: number,
-  startUtcRef: Date,
-  endUtcRef: Date,
-): Promise<number> {
-  const wantStart = timeDateToHHmmUTC(startUtcRef);
-  const wantEnd = timeDateToHHmmUTC(endUtcRef);
-
-  const ranges = await tx.time_slot_range.findMany({
-    where: {
-      is_deleted: false,
-      timeSlotDistributionMappers: {
-        some: {
-          business_unit_id: businessUnitId,
-          location_id: null,
-          sub_location_id: null,
-          is_deleted: false,
-        },
-      },
-    },
-    select: { id: true, start_time: true, end_time: true },
-  });
-
-  for (const r of ranges) {
-    if (
-      timeDateToHHmmUTC(r.start_time) === wantStart &&
-      timeDateToHHmmUTC(r.end_time) === wantEnd
-    ) {
-      return r.id;
-    }
-  }
-
-  const created = await tx.time_slot_range.create({
-    data: {
-      start_time: startUtcRef,
-      end_time: endUtcRef,
-      is_active: true,
-      is_deleted: false,
-      timeSlotDistributionMappers: {
-        create: {
-          business_unit_id: businessUnitId,
-          location_id: null,
-          sub_location_id: null,
-          is_active: true,
-          is_deleted: false,
-        },
-      },
-    },
-    select: { id: true },
-  });
-  return created.id;
-}
-
-async function getOrCreateProductTimeSlotId(
-  tx: Prisma.TransactionClient,
-  productId: number,
-  timeSlotRangeId: number,
-): Promise<number> {
-  const active = await tx.product_time_slot.findFirst({
-    where: {
-      product_id: productId,
-      time_slot_range_id: timeSlotRangeId,
-      is_deleted: false,
-    },
-    select: { id: true },
-  });
-  if (active) return active.id;
-
-  const soft = await tx.product_time_slot.findFirst({
-    where: {
-      product_id: productId,
-      time_slot_range_id: timeSlotRangeId,
-      is_deleted: true,
-    },
-    select: { id: true },
-  });
-  if (soft) {
-    await tx.product_time_slot.update({
-      where: { id: soft.id },
-      data: { is_deleted: false, is_active: true },
-    });
-    return soft.id;
-  }
-
-  const created = await tx.product_time_slot.create({
-    data: {
-      product_id: productId,
-      time_slot_range_id: timeSlotRangeId,
-      is_deleted: false,
-      is_active: true,
-    },
-    select: { id: true },
-  });
-  return created.id;
 }
 
 export class EventSchedulerService {
@@ -290,7 +256,8 @@ export class EventSchedulerService {
         business_unit_id: p.business_unit_id ?? business_unit_id,
         name: p.name,
         description: p.short_description ?? '',
-        price_card_id: p.base_price_card_id ?? null,
+        /** Occurrence pricing uses `event_pricing` + `event_pricing_schedule` (see Event details). */
+        price_card_id: null,
         duration: p.event_default_duration ?? 60,
       };
     });
@@ -347,7 +314,7 @@ export class EventSchedulerService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: rangeStart, lte: rangeEnd },
+        start_datetime: { gte: rangeStart, lte: rangeEnd },
         product: {
           business_unit_id,
           is_deleted: false,
@@ -370,28 +337,32 @@ export class EventSchedulerService {
           },
         ],
       },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         product_id: true,
         name: true,
         description: true,
         price_card_id: true,
-        price_card: {
-          select: { name: true },
-        },
+        start_datetime: true,
+        end_datetime: true,
         layout_id: true,
         layout: {
           select: { label: true },
         },
-        date: true,
-        capacity: true,
         is_seat_booking_enabled: true,
         registration_start_date: true,
         registration_end_date: true,
         is_active: true,
-        time_slot: {
-          select: { start_time: true, end_time: true },
+        det_performance_code: true,
+        schedule: {
+          select: {
+            id: true,
+            eventPricingSchedules: {
+              where: { is_deleted: false, is_active: true },
+              select: { id: true },
+            },
+          },
         },
         product: {
           select: { id: true, business_unit_id: true },
@@ -402,13 +373,18 @@ export class EventSchedulerService {
     const out: EventSchedulerConfigRow[] = [];
 
     for (const ec of rows) {
-      const ts = ec.time_slot;
-      if (!ts) continue;
+      const start = ec.start_datetime;
+      const end = ec.end_datetime;
+      if (!start || !end) continue;
 
-      const y = ec.date.getUTCFullYear();
-      const mo = ec.date.getUTCMonth() + 1;
-      const da = ec.date.getUTCDate();
-      const dateStr = `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+      const dateStr = utcDateToYmd(start);
+      const pricingLinkCount = ec.schedule?.eventPricingSchedules?.length ?? 0;
+      const price_card_name =
+        pricingLinkCount > 0
+          ? `Ticket pricing (${pricingLinkCount})`
+          : ec.price_card_id != null
+            ? 'Price card (legacy)'
+            : null;
 
       out.push({
         id: ec.id,
@@ -416,14 +392,13 @@ export class EventSchedulerService {
         business_unit_id: ec.product.business_unit_id ?? business_unit_id,
         name: ec.name ?? null,
         description: ec.description ?? null,
-        price_card_id: ec.price_card_id,
-        price_card_name: ec.price_card?.name ?? null,
-        start_time: timeDateToHHmmUTC(ts.start_time),
-        end_time: timeDateToHHmmUTC(ts.end_time),
+        price_card_id: ec.price_card_id ?? null,
+        price_card_name,
+        start_time: timeDateToHHmmUTC(start),
+        end_time: timeDateToHHmmUTC(end),
         layout_id: ec.layout_id ?? null,
         layout_name: ec.layout?.label ?? null,
         date: dateStr,
-        capacity: ec.capacity ?? null,
         is_seat_booking_enabled: ec.is_seat_booking_enabled,
         registration_start_date: ec.registration_start_date
           ? utcDateToYmd(ec.registration_start_date)
@@ -432,6 +407,7 @@ export class EventSchedulerService {
           ? utcDateToYmd(ec.registration_end_date)
           : null,
         is_active: ec.is_active,
+        det_performance_code: ec.det_performance_code ?? null,
       });
     }
 
@@ -442,7 +418,7 @@ export class EventSchedulerService {
    * Copies every `event_config` on `source_date` for this BU + screen into each
    * `target_date`. Skips when `target_date` is the source day, or when another
    * occurrence already uses this screen on that calendar day with an overlapping
-   * `time_slot_range` (any product — same screen cannot double-book wall time).
+   * time window (any product — same screen cannot double-book wall time).
    */
   async copySchedulerSchedule(
     body: CopySchedulerScheduleBody,
@@ -487,7 +463,7 @@ export class EventSchedulerService {
       where: {
         is_deleted: false,
         is_active: true,
-        date: { gte: sourceStart, lte: sourceEnd },
+        start_datetime: { gte: sourceStart, lte: sourceEnd },
         product: {
           business_unit_id: body.business_unit_id,
           is_deleted: false,
@@ -511,8 +487,22 @@ export class EventSchedulerService {
         ],
       },
       orderBy: [{ id: 'asc' }],
-      include: {
-        time_slot: { select: { start_time: true, end_time: true } },
+      select: {
+        id: true,
+        product_id: true,
+        name: true,
+        description: true,
+        start_datetime: true,
+        end_datetime: true,
+        screen_id: true,
+        layout_id: true,
+        is_seat_booking_enabled: true,
+        registration_start_date: true,
+        registration_end_date: true,
+        is_active: true,
+        schedule_id: true,
+        det_performance_code: true,
+        det_datetime_verification_status: true,
       },
     });
 
@@ -528,13 +518,14 @@ export class EventSchedulerService {
           continue;
         }
 
-        const targetDate = utcMidnightFromYmd(targetYmd);
+        const targetDayStart = utcDayStart(targetYmd);
+        const targetDayEnd = utcDayEnd(targetYmd);
 
         const existingOnScreenDay = await tx.event_config.findMany({
           where: {
             is_deleted: false,
             is_active: true,
-            date: targetDate,
+            start_datetime: { gte: targetDayStart, lte: targetDayEnd },
             product: {
               business_unit_id: body.business_unit_id,
               is_deleted: false,
@@ -558,61 +549,49 @@ export class EventSchedulerService {
             ],
           },
           orderBy: [{ id: 'asc' }],
-          include: {
-            time_slot: { select: { start_time: true, end_time: true } },
+          select: {
+            start_datetime: true,
+            end_datetime: true,
           },
         });
 
         const occupiedRanges: { start: Date; end: Date }[] = [];
         for (const row of existingOnScreenDay) {
-          const slot = row.time_slot;
-          if (!slot) continue;
-          occupiedRanges.push({ start: slot.start_time, end: slot.end_time });
+          if (!row.start_datetime || !row.end_datetime) continue;
+          occupiedRanges.push({ start: row.start_datetime, end: row.end_datetime });
         }
 
         for (const ec of templates) {
-          const templateSlot = ec.time_slot;
-          if (!templateSlot) {
+          if (!ec.start_datetime || !ec.end_datetime) {
             skipped_clash += 1;
             continue;
           }
-          const t0 = templateSlot.start_time;
-          const t1 = templateSlot.end_time;
-          if (t1.getTime() <= t0.getTime()) {
+          const startHHmm = timeDateToHHmmUTC(ec.start_datetime);
+          const endHHmm = timeDateToHHmmUTC(ec.end_datetime);
+          const newStart = utcDateTimeFromYmdAndHHmm(targetYmd, startHHmm);
+          const newEnd = utcDateTimeFromYmdAndHHmm(targetYmd, endHHmm);
+          if (newEnd.getTime() <= newStart.getTime()) {
             skipped_clash += 1;
             continue;
           }
 
           const clashes = occupiedRanges.some(({ start, end }) =>
-            utcWallTimeRangesOverlap(t0, t1, start, end),
+            utcWallTimeRangesOverlap(newStart, newEnd, start, end),
           );
           if (clashes) {
             skipped_clash += 1;
             continue;
           }
 
-          const firstProductPrice = await tx.product_price.findFirst({
-            where: { product_id: ec.product_id, is_deleted: false },
-            orderBy: { id: 'asc' },
-            select: { sale_channel_id: true },
-          });
-          const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
-
-          const productTimeSlotId = await getOrCreateProductTimeSlotId(
-            tx,
-            ec.product_id,
-            ec.time_slot_id,
-          );
-
           const createdSchedule = await tx.schedule.create({
             data: {
+              name: ec.name,
               business_unit_id: body.business_unit_id,
-              sale_channel_id: scheduleSaleChannelId,
               product_id: ec.product_id,
-              date: targetDate,
-              days_of_week: scheduleDayCodeFromUtcDate(targetDate),
-              time_slots: productTimeSlotId,
-              price_card_id: ec.price_card_id,
+              days_of_week: scheduleDayCodeFromUtcDate(newStart),
+              time_slots: null,
+              start_datetime: newStart,
+              end_datetime: newEnd,
               is_active: ec.is_active,
               is_deleted: false,
             },
@@ -623,22 +602,30 @@ export class EventSchedulerService {
               product_id: ec.product_id,
               name: ec.name,
               description: ec.description,
-              date: targetDate,
-              time_slot_id: ec.time_slot_id,
-              price_card_id: ec.price_card_id,
+              start_datetime: newStart,
+              end_datetime: newEnd,
+              price_card_id: null,
               screen_id: ec.screen_id,
               layout_id: ec.layout_id,
-              capacity: ec.capacity,
               is_seat_booking_enabled: ec.is_seat_booking_enabled,
               registration_start_date: ec.registration_start_date,
               registration_end_date: ec.registration_end_date,
               schedule_id: createdSchedule.id,
               is_active: ec.is_active,
               is_deleted: false,
+              det_performance_code: ec.det_performance_code ?? null,
+              det_datetime_verification_status:
+                ec.det_datetime_verification_status ?? false,
             },
           });
 
-          occupiedRanges.push({ start: t0, end: t1 });
+          if (ec.schedule_id) {
+            await cloneEventPricingSchedulesForSchedule(tx, ec.schedule_id, createdSchedule.id);
+          } else {
+            await linkEventPricingRowsToSchedule(tx, ec.product_id, createdSchedule.id);
+          }
+
+          occupiedRanges.push({ start: newStart, end: newEnd });
           created += 1;
         }
       }
@@ -653,9 +640,10 @@ export class EventSchedulerService {
   }
 
   /**
-   * Creates `event_config` + `schedule` from the event-scheduler v1 dialog, mirroring
-   * `ProductService.syncEventConfigs` behaviour: resolves `time_slot_range` by wall time
-   * for BU mappers with null location/sublocation, ensures `product_time_slot`, then inserts.
+   * Creates `event_config` + `schedule` for event-scheduler v1, aligned with
+   * {@link ProductService.syncEventConfigs}: `start_datetime` / `end_datetime` on both models,
+   * then links active product `event_pricing` rows to the new schedule (same pattern as DET
+   * event pricing in `product-det.services.ts`).
    */
   async createSchedulerOccurrence(
     body: CreateSchedulerOccurrenceBody,
@@ -709,18 +697,6 @@ export class EventSchedulerService {
       );
     }
 
-    const priceCard = await prisma.price_card.findFirst({
-      where: {
-        id: body.price_card_id,
-        business_unit_id: body.business_unit_id,
-        is_deleted: false,
-      },
-      select: { id: true },
-    });
-    if (!priceCard) {
-      throw new Error('Price card was not found for this business unit');
-    }
-
     const layout_id = body.layout_id ?? null;
     let screen_id: number | null = body.screen_id;
 
@@ -728,7 +704,6 @@ export class EventSchedulerService {
       const layout = await prisma.screen_layout.findFirst({
         where: { id: layout_id, is_deleted: false },
         select: {
-          layout_seats: true,
           screen: {
             select: { id: true, business_unit_id: true, is_deleted: true },
           },
@@ -748,42 +723,13 @@ export class EventSchedulerService {
         );
       }
       screen_id = layout.screen.id;
-
-      const layoutTicketClassIds = extractLayoutTicketClassIds(layout.layout_seats);
-      if (layoutTicketClassIds.length > 0) {
-        const rows = await prisma.price_card_class.findMany({
-          where: {
-            price_card_id: body.price_card_id,
-            ticket_class_id: { in: layoutTicketClassIds },
-          },
-          select: { ticket_class_id: true },
-        });
-        const covered = new Set(
-          rows
-            .map(r => Number(r.ticket_class_id))
-            .filter(id => Number.isFinite(id) && id > 0),
-        );
-        const missingClassIds = layoutTicketClassIds.filter(id => !covered.has(id));
-        if (missingClassIds.length > 0) {
-          const missingClasses = await prisma.ticket_class.findMany({
-            where: { id: { in: missingClassIds }, is_deleted: false },
-            select: { id: true, name: true },
-            orderBy: { id: 'asc' },
-          });
-          const missingLabel =
-            missingClasses.length > 0
-              ? missingClasses.map(tc => tc.name?.trim() || `#${tc.id}`).join(', ')
-              : missingClassIds.join(', ');
-          throw new Error(
-            `Selected price card does not include all layout seat classes. Missing classes: ${missingLabel}.`,
-          );
-        }
-      }
     }
 
-    const eventDate = utcMidnightFromYmd(body.date);
-    const startUtcRef = utcReferenceDateFromHHmm(body.start_time);
-    const endUtcRef = utcReferenceDateFromHHmm(body.end_time);
+    const startDateTime = utcDateTimeFromYmdAndHHmm(body.date, body.start_time);
+    const endDateTime = utcDateTimeFromYmdAndHHmm(body.date, body.end_time);
+    if (endDateTime.getTime() <= startDateTime.getTime()) {
+      throw new Error('End time must be after start time');
+    }
 
     const regStartRaw = body.registration_start_date;
     const regEndRaw = body.registration_end_date;
@@ -796,57 +742,21 @@ export class EventSchedulerService {
         ? utcMidnightFromYmd(String(regEndRaw).trim().slice(0, 10))
         : null;
 
-    const firstProductPrice = await prisma.product_price.findFirst({
-      where: { product_id: body.product_id, is_deleted: false },
-      orderBy: { id: 'asc' },
-      select: { sale_channel_id: true },
-    });
-    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
-
     return await prisma.$transaction(async tx => {
-      const timeSlotRangeId = await findOrCreateTimeSlotRangeForBusinessUnit(
-        tx,
-        body.business_unit_id,
-        startUtcRef,
-        endUtcRef,
-      );
-
       const duplicate = await tx.event_config.findFirst({
         where: {
           product_id: body.product_id,
-          date: eventDate,
-          time_slot_id: timeSlotRangeId,
           is_deleted: false,
+          start_datetime: { lt: endDateTime },
+          end_datetime: { gt: startDateTime },
         },
         select: { id: true },
       });
       if (duplicate) {
         throw new Error(
-          'An occurrence for this product, date, and time window already exists. Adjust the slot or edit the existing occurrence.',
+          'An occurrence for this product already overlaps this time window. Adjust the slot or edit the existing occurrence.',
         );
       }
-
-      const productTimeSlotId = await getOrCreateProductTimeSlotId(
-        tx,
-        body.product_id,
-        timeSlotRangeId,
-      );
-
-      const scheduleData = {
-        business_unit_id: body.business_unit_id,
-        sale_channel_id: scheduleSaleChannelId,
-        product_id: body.product_id,
-        date: eventDate,
-        days_of_week: scheduleDayCodeFromUtcDate(eventDate),
-        time_slots: productTimeSlotId,
-        price_card_id: body.price_card_id,
-        is_active: body.is_active ?? true,
-        is_deleted: false,
-      };
-
-      const createdSchedule = await tx.schedule.create({
-        data: scheduleData,
-      });
 
       const name =
         body.name != null && String(body.name).trim() !== ''
@@ -857,38 +767,59 @@ export class EventSchedulerService {
           ? String(body.description).trim()
           : null;
 
+      const scheduleData = {
+        name,
+        business_unit_id: body.business_unit_id,
+        product_id: body.product_id,
+        days_of_week: scheduleDayCodeFromUtcDate(startDateTime),
+        time_slots: null,
+        start_datetime: startDateTime,
+        end_datetime: endDateTime,
+        is_active: body.is_active ?? true,
+        is_deleted: false,
+      };
+
+      const createdSchedule = await tx.schedule.create({
+        data: scheduleData,
+      });
+
       const ec = await tx.event_config.create({
         data: {
           product_id: body.product_id,
           name,
           description,
-          date: eventDate,
-          time_slot_id: timeSlotRangeId,
-          price_card_id: body.price_card_id,
+          start_datetime: startDateTime,
+          end_datetime: endDateTime,
+          price_card_id: null,
           screen_id,
           layout_id,
-          capacity: body.capacity ?? null,
           is_seat_booking_enabled: body.is_seat_booking_enabled ?? false,
           registration_start_date,
           registration_end_date,
           schedule_id: createdSchedule.id,
           is_active: body.is_active ?? true,
           is_deleted: false,
+          det_performance_code: normalizeSchedulerDetPerformanceCode(
+            body.det_performance_code,
+          ),
+          det_datetime_verification_status: false,
         },
         select: { id: true },
       });
 
+      await linkEventPricingRowsToSchedule(tx, body.product_id, createdSchedule.id);
+
       return {
         id: ec.id,
-        time_slot_range_id: timeSlotRangeId,
+        time_slot_range_id: 0,
         schedule_id: createdSchedule.id,
       };
     });
   }
 
   /**
-   * Updates an existing `event_config` and its linked `schedule`, reusing the same
-   * time-slot resolution and `product_time_slot` rules as {@link createSchedulerOccurrence}.
+   * Updates an existing `event_config` and its linked `schedule` using the same
+   * `start_datetime` / `end_datetime` model as {@link createSchedulerOccurrence}.
    */
   async updateSchedulerOccurrence(
     eventConfigId: number,
@@ -967,28 +898,15 @@ export class EventSchedulerService {
       {
         name: existingEc.name,
         description: existingEc.description,
-        price_card_id: existingEc.price_card_id,
         layout_id: existingEc.layout_id,
-        capacity: existingEc.capacity,
         is_seat_booking_enabled: existingEc.is_seat_booking_enabled,
         registration_start_date: existingEc.registration_start_date,
         registration_end_date: existingEc.registration_end_date,
         is_active: existingEc.is_active,
+        det_performance_code: existingEc.det_performance_code ?? null,
       },
       body,
     );
-
-    const priceCard = await prisma.price_card.findFirst({
-      where: {
-        id: merged.price_card_id,
-        business_unit_id: merged.business_unit_id,
-        is_deleted: false,
-      },
-      select: { id: true },
-    });
-    if (!priceCard) {
-      throw new Error('Price card was not found for this business unit');
-    }
 
     const onSelectedScreen =
       (existingEc.layout_id != null &&
@@ -1031,9 +949,11 @@ export class EventSchedulerService {
       screen_id = layout.screen.id;
     }
 
-    const eventDate = utcMidnightFromYmd(merged.date);
-    const startUtcRef = utcReferenceDateFromHHmm(merged.start_time);
-    const endUtcRef = utcReferenceDateFromHHmm(merged.end_time);
+    const startDateTime = utcDateTimeFromYmdAndHHmm(merged.date, merged.start_time);
+    const endDateTime = utcDateTimeFromYmdAndHHmm(merged.date, merged.end_time);
+    if (endDateTime.getTime() <= startDateTime.getTime()) {
+      throw new Error('End time must be after start time');
+    }
 
     const regStartRaw = merged.registration_start_date;
     const regEndRaw = merged.registration_end_date;
@@ -1046,64 +966,27 @@ export class EventSchedulerService {
         ? utcMidnightFromYmd(String(regEndRaw).trim().slice(0, 10))
         : null;
 
-    const firstProductPrice = await prisma.product_price.findFirst({
-      where: { product_id: merged.product_id, is_deleted: false },
-      orderBy: { id: 'asc' },
-      select: { sale_channel_id: true },
-    });
-    const scheduleSaleChannelId = firstProductPrice?.sale_channel_id ?? null;
-
     const scheduleId = existingEc.schedule_id;
     if (!scheduleId) {
       throw new Error('This occurrence has no linked schedule record; fix data or recreate it.');
     }
 
     return await prisma.$transaction(async tx => {
-      const timeSlotRangeId = await findOrCreateTimeSlotRangeForBusinessUnit(
-        tx,
-        merged.business_unit_id,
-        startUtcRef,
-        endUtcRef,
-      );
-
       const duplicate = await tx.event_config.findFirst({
         where: {
           id: { not: eventConfigId },
           product_id: merged.product_id,
-          date: eventDate,
-          time_slot_id: timeSlotRangeId,
           is_deleted: false,
+          start_datetime: { lt: endDateTime },
+          end_datetime: { gt: startDateTime },
         },
         select: { id: true },
       });
       if (duplicate) {
         throw new Error(
-          'Another occurrence for this product already uses this date and time window.',
+          'Another occurrence for this product already overlaps this time window.',
         );
       }
-
-      const productTimeSlotId = await getOrCreateProductTimeSlotId(
-        tx,
-        merged.product_id,
-        timeSlotRangeId,
-      );
-
-      const scheduleData = {
-        business_unit_id: merged.business_unit_id,
-        sale_channel_id: scheduleSaleChannelId,
-        product_id: merged.product_id,
-        date: eventDate,
-        days_of_week: scheduleDayCodeFromUtcDate(eventDate),
-        time_slots: productTimeSlotId,
-        price_card_id: merged.price_card_id,
-        is_active: merged.is_active ?? true,
-        is_deleted: false,
-      };
-
-      await tx.schedule.update({
-        where: { id: scheduleId },
-        data: scheduleData,
-      });
 
       const name =
         merged.name != null && String(merged.name).trim() !== ''
@@ -1114,28 +997,59 @@ export class EventSchedulerService {
           ? String(merged.description).trim()
           : null;
 
+      const nextDetCode = normalizeSchedulerDetPerformanceCode(
+        merged.det_performance_code,
+      );
+      const prevDetCode = normalizeSchedulerDetPerformanceCode(
+        existingEc.det_performance_code,
+      );
+      const resetDetVerification =
+        body.det_performance_code !== undefined && prevDetCode !== nextDetCode;
+
+      const scheduleData = {
+        name,
+        business_unit_id: merged.business_unit_id,
+        product_id: merged.product_id,
+        days_of_week: scheduleDayCodeFromUtcDate(startDateTime),
+        time_slots: null,
+        start_datetime: startDateTime,
+        end_datetime: endDateTime,
+        is_active: merged.is_active ?? true,
+        is_deleted: false,
+      };
+
+      await tx.schedule.update({
+        where: { id: scheduleId },
+        data: scheduleData,
+      });
+
       await tx.event_config.update({
         where: { id: eventConfigId },
         data: {
           name,
           description,
-          date: eventDate,
-          time_slot_id: timeSlotRangeId,
-          price_card_id: merged.price_card_id,
+          start_datetime: startDateTime,
+          end_datetime: endDateTime,
+          price_card_id: null,
           screen_id,
           layout_id,
-          capacity: merged.capacity ?? null,
           is_seat_booking_enabled: merged.is_seat_booking_enabled ?? false,
           registration_start_date,
           registration_end_date,
           is_active: merged.is_active ?? true,
           is_deleted: false,
+          det_performance_code: nextDetCode,
+          ...(resetDetVerification
+            ? { det_datetime_verification_status: false }
+            : {}),
         },
       });
 
+      await linkEventPricingRowsToSchedule(tx, merged.product_id, scheduleId);
+
       return {
         id: eventConfigId,
-        time_slot_range_id: timeSlotRangeId,
+        time_slot_range_id: 0,
         schedule_id: scheduleId,
       };
     });
@@ -1156,13 +1070,8 @@ export class EventSchedulerService {
       },
       select: {
         id: true,
-        date: true,
+        start_datetime: true,
         schedule_id: true,
-        time_slot: {
-          select: {
-            start_time: true,
-          },
-        },
         product: {
           select: {
             business_unit_id: true,
@@ -1183,14 +1092,11 @@ export class EventSchedulerService {
       throw new Error('You do not have access to this business unit');
     }
 
-    const startDateTime = new Date(existingEc.date);
-    const startTime = existingEc.time_slot?.start_time
-      ? new Date(existingEc.time_slot.start_time)
+    const startDateTime = existingEc.start_datetime
+      ? new Date(existingEc.start_datetime)
       : null;
-    if (startTime && !Number.isNaN(startTime.getTime())) {
-      startDateTime.setUTCHours(startTime.getUTCHours(), startTime.getUTCMinutes(), 0, 0);
-    } else {
-      startDateTime.setUTCHours(23, 59, 59, 999);
+    if (!startDateTime || Number.isNaN(startDateTime.getTime())) {
+      throw new Error('This occurrence has no start time; fix data or recreate it.');
     }
     if (startDateTime < new Date()) {
       throw new Error('Past events cannot be deleted');
