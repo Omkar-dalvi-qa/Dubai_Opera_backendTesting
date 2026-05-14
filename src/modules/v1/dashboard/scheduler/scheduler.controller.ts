@@ -763,12 +763,6 @@ export class SchedulerController {
     try {
       const { scheduleId } = req.params;
 
-      // Log the entire request body first
-      console.log(
-        '[updateSchedulePriceCard] Full request body:',
-        JSON.stringify(req.body, null, 2),
-      );
-
       const {
         price_card_id,
         update_all_for_combination,
@@ -780,16 +774,6 @@ export class SchedulerController {
         date,
         excluded_schedule_ids,
       } = req.body;
-
-      console.log(
-        '[updateSchedulePriceCard] Extracted excluded_schedule_ids:',
-        excluded_schedule_ids,
-      );
-      console.log(
-        '[updateSchedulePriceCard] Type of excluded_schedule_ids:',
-        typeof excluded_schedule_ids,
-      );
-      console.log('[updateSchedulePriceCard] Is array?', Array.isArray(excluded_schedule_ids));
 
       if (!price_card_id) {
         res.fail('price_card_id is required');
@@ -817,16 +801,6 @@ export class SchedulerController {
               : undefined,
           }
         : undefined;
-
-      console.log(
-        '[updateSchedulePriceCard] Request body excluded_schedule_ids:',
-        excluded_schedule_ids,
-      );
-      console.log(
-        '[updateSchedulePriceCard] Options excludedScheduleIds:',
-        options?.excludedScheduleIds,
-      );
-      console.log('[updateSchedulePriceCard] Full Options:', JSON.stringify(options, null, 2));
 
       const result = await schedulerService.updateSchedulePriceCard(
         Number(scheduleId),

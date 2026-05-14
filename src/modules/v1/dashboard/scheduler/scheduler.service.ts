@@ -1886,6 +1886,7 @@ export class SchedulerService {
           schedulePriceCards: {
             select: {
               sale_channel_id: true,
+              price_card_id: true, 
             },
           },
           days_of_week: true,
@@ -1911,19 +1912,21 @@ export class SchedulerService {
         throw new Error('Schedule was not found for SINGLE product');
       }
 
+      const currentPriceCardId = clickedSchedule.schedulePriceCards[0]?.price_card_id ?? null;
+      const currentSaleChannelId = clickedSchedule.schedulePriceCards[0]?.sale_channel_id ?? null;
+
       const combinationWhere: any = {
         business_unit_id: clickedSchedule.business_unit_id,
         product_id: clickedSchedule.product_id,
         days_of_week: clickedSchedule.days_of_week,
         time_slots: clickedSchedule.time_slots,
-        // sale_channel_id: clickedSchedule.sale_channel_id ?? null,
-        // price_card_id: clickedSchedule.price_card_id ?? null,
         schedulePriceCards: {
           some: {
-            sale_channel_id: clickedSchedule.schedulePriceCards[0]?.sale_channel_id ?? null,
-            price_card_id: priceCardId,
+            sale_channel_id: currentSaleChannelId,
+            price_card_id: currentPriceCardId,
+            is_deleted: false,
+            is_active: true,
           },
-
         },
       };
 
@@ -2061,11 +2064,6 @@ export class SchedulerService {
             }
           }
 
-          // console.log('[updateSchedulePriceCard] Excluding schedule IDs:', validExcludedIds);
-          // console.log(
-          //   '[updateSchedulePriceCard] WHERE clause:',
-          //   JSON.stringify(whereClause, null, 2),
-          // );
         } else {
           console.warn('[updateSchedulePriceCard] No valid excluded schedule IDs after filtering');
         }
@@ -2081,16 +2079,25 @@ export class SchedulerService {
       for (const schedule of schedules) {
         await prisma.schedule.update({
           where: { id: schedule.id },
-          data: { schedulePriceCards: { create: { price_card_id: priceCardId, sale_channel_id: null, is_default: false } } },
+          data: {
+            schedulePriceCards: {
+              updateMany: {
+                where: {
+                  is_deleted: false,
+                  is_active: true,
+                  sale_channel_id: currentSaleChannelId, // ← deactivate the CURRENT channel's row
+                },
+                data: { is_deleted: true, is_active: false },
+              },
+              create: {
+                price_card_id: priceCardId,
+                sale_channel_id: currentSaleChannelId, // ← create with SAME channel
+                is_default: false,
+              },
+            },
+          },
         });
       }
-
-      // const result = await prisma.schedule.updateMany({
-      //   where: whereClause,
-      //   data: { schedulePriceCards: { create: { price_card_id: priceCardId, sale_channel_id: null, is_default: false } } },
-      // });
-
-      console.log('[updateSchedulePriceCard] Updated count:', schedules.length);
 
       return { count: schedules.length };
     }
@@ -2123,7 +2130,16 @@ export class SchedulerService {
 
     const updatedSchedule = await prisma.schedule.update({
       where: { id: scheduleForSingleProduct.id },
-      data: { schedulePriceCards: { create: { price_card_id: priceCardId, sale_channel_id: null, is_default: false } } },
+      data: {
+        schedulePriceCards: {
+          updateMany: {
+            where: { is_deleted: false, is_active: true, sale_channel_id: options?.saleChannelId ?? null },
+            data: { is_deleted: true, is_active: false },
+          },
+          create: { price_card_id: priceCardId, sale_channel_id: options?.saleChannelId ?? null, is_default: false },
+        },
+      },
+
       select: {
         id: true,
         // price_card_id: true,
