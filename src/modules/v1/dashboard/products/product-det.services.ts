@@ -178,7 +178,7 @@ export class ProductService {
         },
         eventPricingSchedules: {
           where: {
-            is_active: true,
+            // is_active: true,
             is_deleted: false,
           },
           select: {
@@ -187,7 +187,7 @@ export class ProductService {
         },
         eventPricingSaleChannels: {
           where: {
-            is_active: true,
+            // is_active: true,
             is_deleted: false,
           },
           select: {
@@ -197,7 +197,7 @@ export class ProductService {
         },
         eventPricingVouchers: {
           where: {
-            is_active: true,
+            // is_active: true,
             is_deleted: false,
           },
           select: {
