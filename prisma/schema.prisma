@@ -1052,6 +1052,7 @@ model screen_layout {
   screen                 screen                   @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
   screenLayoutCapacities screen_layout_capacity[]
   seats                  seats[]
+  layoutGeometries       layout_geometry[]
 
   @@index([screen_id])
   @@index([screen_id, sort_order])
@@ -1094,6 +1095,19 @@ model screen_layout_capacity {
 //         "is_wheelchair": false
 //       }
 
+enum seat_Status {
+  HOLD
+  BOOKED
+  RESERVED
+  AVAILABLE
+  BLOCKED
+}
+
+enum seat_type {
+  NORMAL
+  WHEELCHAIR
+}
+
 model seats {
   id               Int           @id @default(autoincrement())
   screen_layout_id Int
@@ -1113,9 +1127,32 @@ model seats {
   rotation        Int? //sl_meta_data.rotation
   is_table_seat   Boolean? //sl_meta_data.isTableSeat
   is_round        Boolean? //sl_meta_data.is_round
-  sst_seat_type   String? //sl_meta_data.sst_seat_type
   zone_id         String? //sl_meta_data.zone_id
-  is_wheelchair   Boolean? //sl_meta_data.is_wheelchair
+  zone_name       String?
+  gate_id         String? //sl_meta_data.entry_gate_zone_id
+  gate_name       String? //sl_meta_data.entry_gate_name
+  // is_wheelchair   Boolean? //sl_meta_data.is_wheelchair
+  seat_type       seat_type?    @default(NORMAL)
+
+  area_id   String? //sl_meta_data.standingSectionId
+  area_name String?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([seat_id])
+}
+
+model layout_geometry {
+  id               Int           @id @default(autoincrement())
+  screen_layout_id Int
+  screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id])
+  type             String
+  geometry         Json?
+
+  @@index([screen_layout_id])
 }
 
 model event_seat {
@@ -1308,7 +1345,7 @@ model ticket_class {
   venueCapacities            venue_capacity[]
   voucherApplicabilityScopes voucher_applicability_scope[]
   eventPricings              event_pricing[]
-  seats                    seats[]
+  seats                      seats[]
 
   @@index([organization_id, is_deleted])
 }
