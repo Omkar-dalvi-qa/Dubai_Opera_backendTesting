@@ -310,6 +310,13 @@ export class SaleChannelService {
       select: {
         id: true,
         product_type: true,
+        base_price_card_id: true,
+        base_price_card: {
+          select: {
+            color: true,
+            name: true,
+          },
+        },
       },
     });
 
@@ -340,8 +347,6 @@ export class SaleChannelService {
           },
         });
 
-        console.log('eventPricingSaleChannels====>', eventPricingSaleChannels);
-
         // Each `event_pricing_sale_channel` row points to one `sale_channel`, but the
         // same channel can repeat across pricing rows. Dedupe by `sale_channel.id`
         // (Set on objects compares by reference, so it won't dedupe these).
@@ -354,7 +359,6 @@ export class SaleChannelService {
           uniqueSaleChannels.push(sc);
         }
 
-        console.log('uniqueSaleChannels====>', uniqueSaleChannels);
         saleChannels = uniqueSaleChannels;
         break;
       }
@@ -370,24 +374,24 @@ export class SaleChannelService {
             },
           },
           select: {
-            // price_card_id: true,
-            // price_card: {
-            //   select: {
-            //     color: true,
-            //     name: true,
-            //   },
-            // },
+            price_card_id: true,
+            price_card: {
+              select: {
+                color: true,
+                name: true,
+              },
+            },
             sale_channel: {
               select: {
                 id: true,
                 name: true,
                 code: true,
+                is_active: true,
               },
             },
           },
         });
 
-        console.log('productPrices====>', productPrices);
         const uniqueSaleChannels: { id: number; name: string; code: string }[] = [];
         const seenSaleChannelIds = new Set<number>();
         for (const pp of productPrices) {
@@ -396,71 +400,40 @@ export class SaleChannelService {
           seenSaleChannelIds.add(sc.id);
           uniqueSaleChannels.push(sc as { id: number; name: string; code: string });
         }
+    
+        // Deduplicate channels in case multiple price rows exist
+        const map = new Map<
+          number,
+          {
+            id: number;
+            name: string;
+            code: string | null;
+            is_active: boolean;
+            price_card_id: number | null;
+            price_card_color: string | null;
+            price_card_name: string | null;
+          }
+        >();
+        productPrices.forEach(pp => {
+          const sc = pp.sale_channel;
+          if (sc && !map.has(sc.id)) {
+            map.set(sc.id, {
+              id: sc.id,
+              name: sc.name,
+              code: sc.code,
+              is_active: sc.is_active,
+              price_card_id: pp.price_card_id ?? product.base_price_card_id ?? null,
+              price_card_color: pp.price_card?.color ?? product.base_price_card?.color ?? null,
+              price_card_name: pp.price_card?.name ?? product.base_price_card?.name ?? null,
+            });
+          }
+        });
 
-        saleChannels = uniqueSaleChannels;
-
+        saleChannels = Array.from(map.values());
         break;
       }
     }
 
-    // const productPrices = await prisma.product_price.findMany({
-    //   where: {
-    //     product_id: productId,
-    //     is_deleted: false,
-    //     is_active: true,
-    //     sale_channel: {
-    //       is_deleted: false,
-    //       is_active: true,
-    //     },
-    //   },
-    //   select: {
-    //     price_card_id: true,
-    //     price_card: {
-    //       select: {
-    //         color: true,
-    //         name: true,
-    //       },
-    //     },
-    //     sale_channel: {
-    //       select: {
-    //         id: true,
-    //         name: true,
-    //         code: true,
-    //         is_active: true,
-    //       },
-    //     },
-    //   },
-    // });
-
-    // // Deduplicate channels in case multiple price rows exist
-    // const map = new Map<
-    //   number,
-    //   {
-    //     id: number;
-    //     name: string;
-    //     code: string | null;
-    //     is_active: boolean;
-    //     price_card_id: number | null;
-    //     price_card_color: string | null;
-    //     price_card_name: string | null;
-    //   }
-    // >();
-    // productPrices.forEach(pp => {
-    //   const sc = pp.sale_channel;
-    //   if (sc && !map.has(sc.id)) {
-    //     map.set(sc.id, {
-    //       id: sc.id,
-    //       name: sc.name,
-    //       code: sc.code,
-    //       is_active: sc.is_active,
-    //       price_card_id: pp.price_card_id ?? null,
-    //       price_card_color: pp.price_card?.color ?? null,
-    //       price_card_name: pp.price_card?.name ?? null,
-    //     });
-    //   }
-    // });
-
-    // return Array.from(map.values());
     return saleChannels;
   }
 }
