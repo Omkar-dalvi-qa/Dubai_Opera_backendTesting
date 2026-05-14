@@ -3191,6 +3191,7 @@ export class BookingService {
         where: { id: item.schedule_id, is_active: true },
         select: {
           start_datetime: true,
+          end_datetime: true,
           product_time_slot: {
             select: {
               time_slot_range: {
@@ -3201,10 +3202,47 @@ export class BookingService {
         },
       });
 
-      if (schedule) {
-        scheduleDate = schedule.start_datetime;
-        scheduleStartTime = schedule.product_time_slot?.time_slot_range?.start_time;
-        scheduleEndTime = schedule.product_time_slot?.time_slot_range?.end_time;
+      if (schedule?.start_datetime) {
+        const startBaseDate = new Date(schedule.start_datetime);
+        const endBaseDate = new Date(schedule.end_datetime ?? schedule.start_datetime);
+
+        const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
+
+        const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
+
+        scheduleDate = startBaseDate;
+
+        // START TIME
+        if (startTime) {
+          const start = new Date(startTime);
+
+          scheduleStartTime = new Date(startBaseDate);
+
+          scheduleStartTime.setHours(
+            start.getHours(),
+            start.getMinutes(),
+            start.getSeconds(),
+            0
+          );
+        } else {
+          scheduleStartTime = startBaseDate;
+        }
+
+        // END TIME
+        if (endTime) {
+          const end = new Date(endTime);
+
+          scheduleEndTime = new Date(endBaseDate);
+
+          scheduleEndTime.setHours(
+            end.getHours(),
+            end.getMinutes(),
+            end.getSeconds(),
+            0
+          );
+        } else if (schedule.end_datetime) {
+          scheduleEndTime = endBaseDate;
+        }
       }
     }
 

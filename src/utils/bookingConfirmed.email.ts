@@ -72,10 +72,13 @@ type GroupedEventProductInfo = {
 type GroupedSingleProductInfo = {
 	product_name: string;
 	product_type: string;
-	ticket_class: string;
-	ticket_type: string | null;
-	ticket_count: number;
 	event_start_time: string;
+	items: Array<{
+		ticket_class: string;
+		ticket_type: string | null;
+		ticket_count: number;
+		total_price: number;
+	}>;
 	total_price: number;
 };
 
@@ -188,7 +191,13 @@ function groupBookingEventProductInfo(bookingRecords: EventBookingRecordEmailRow
 }
 
 function groupBookingSingleProductInfo(bookingRecords: SingleBookingRecordEmailRow[]): GroupedSingleProductInfo[] {
-	const grouped = new Map<string, GroupedSingleProductInfo>();
+	// First pass: group by product + schedule
+	const productGrouped = new Map<string, {
+		product_name: string;
+		product_type: string;
+		event_start_time: string;
+		items: Map<string, { ticket_class: string; ticket_type: string | null; ticket_count: number; total_price: number }>;
+	}>();
 
 	for (const record of bookingRecords) {
 		const productName = String(record.product_name ?? '').trim() || 'Product';
@@ -204,27 +213,43 @@ function groupBookingSingleProductInfo(bookingRecords: SingleBookingRecordEmailR
 		const totalPrice = Number(record.total_price ?? 0);
 		const ticketCount = Math.max(1, Number(record.quantity ?? 0) || 1);
 
+		// Group key: product + schedule
 		const groupKey = [String(record.product_name ?? ''), eventStartTime].join('|');
-		const existing = grouped.get(groupKey);
+		const lineItemKey = [ticketClass, ticketType].join('|');
+
+		if (!productGrouped.has(groupKey)) {
+			productGrouped.set(groupKey, {
+				product_name: productName,
+				product_type: productType,
+				event_start_time: eventStartTime,
+				items: new Map(),
+			});
+		}
+
+		const group = productGrouped.get(groupKey)!;
+		const existing = group.items.get(lineItemKey);
 
 		if (existing) {
 			existing.ticket_count += ticketCount;
 			existing.total_price += totalPrice;
-			continue;
+		} else {
+			group.items.set(lineItemKey, {
+				ticket_class: ticketClass,
+				ticket_type: ticketType,
+				ticket_count: ticketCount,
+				total_price: totalPrice,
+			});
 		}
-
-		grouped.set(groupKey, {
-			product_name: productName,
-			product_type: productType,
-			ticket_count: ticketCount,
-			ticket_class: ticketClass,
-			ticket_type: ticketType,
-			event_start_time: eventStartTime,
-			total_price: totalPrice,
-		});
 	}
 
-	return Array.from(grouped.values());
+	// Convert to final structure
+	return Array.from(productGrouped.values()).map((group) => ({
+		product_name: group.product_name,
+		product_type: group.product_type,
+		event_start_time: group.event_start_time,
+		items: Array.from(group.items.values()),
+		total_price: Array.from(group.items.values()).reduce((sum, item) => sum + item.total_price, 0),
+	}));
 }
 
 function buildTaxBreakdown(bookingRecords: EventBookingRecordEmailRow[]): Array<{

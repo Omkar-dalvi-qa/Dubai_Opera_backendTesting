@@ -204,7 +204,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				continue;
 			}
 
-			const bookingRef = String(transaction.reservation_id ?? transaction.id);
+			const bookingRef = String(transaction.id ?? transaction.reservation_id);
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 			const amount = Number(transaction.grand_total ?? 0).toFixed(2);
 			const currency = bookingRecords[0]?.currency_code ?? '-';
