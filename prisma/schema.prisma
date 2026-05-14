@@ -335,13 +335,13 @@ model user_expertise_mapper {
 }
 
 model organization {
-  id                               Int                           @id @default(autoincrement())
+  id                               Int      @id @default(autoincrement())
   name                             String
   description                      String?
   logo_url                         String?
   logo_url_light                   String?
   logo_url_dark                    String?
-  code                             String?                       @unique
+  code                             String?  @unique
   registration_number              String?
   date_format                      String?
   phone_primary                    String?
@@ -357,52 +357,52 @@ model organization {
   smtp_password                    String?
   smtp_from_email                  String?
   smtp_from_name                   String?
-  reservation_expire_duration_mins Int?                          @default(10)
-  reservation_hold_duration_mins   Int?                          @default(30)
-  has_location                     Boolean                       @default(false)
-  has_sublocation                  Boolean                       @default(false)
-  is_active                        Boolean                       @default(true)
-  is_deleted                       Boolean                       @default(false)
-  created_at                       DateTime                      @default(now())
-  updated_at                       DateTime                      @updatedAt
+  reservation_expire_duration_mins Int?     @default(10)
+  reservation_hold_duration_mins   Int?     @default(30)
+  has_location                     Boolean  @default(false)
+  has_sublocation                  Boolean  @default(false)
+  is_active                        Boolean  @default(true)
+  is_deleted                       Boolean  @default(false)
+  created_at                       DateTime @default(now())
+  updated_at                       DateTime @updatedAt
   phone_country_code               String?
-  has_calender_scheduler           Boolean                       @default(false)
-  has_movie_scheduler              Boolean                       @default(false)
+  has_calender_scheduler           Boolean  @default(false)
+  has_movie_scheduler              Boolean  @default(false)
   /// When true, dashboard users may access `/dashboard/fnb/*` (Food & Beverage module).
-  has_fnb                          Boolean                       @default(false)
+  has_fnb                          Boolean  @default(false)
   /// Organization-level: events product / scheduling surface enabled.
-  has_event                        Boolean                       @default(false)
+  has_event                        Boolean  @default(false)
   /// Organization-level: courses product / scheduling surface enabled.
-  has_course                       Boolean                       @default(false)
+  has_course                       Boolean  @default(false)
   /// Organization-level: cash card / stored-value card features enabled.
-  has_cashcard                     Boolean                       @default(false)
+  has_cashcard                     Boolean  @default(false)
 
-  time_format                      String?                       @default("24-hour")
+  time_format String? @default("24-hour")
 
-  business_units                   business_unit[]
-  business_unit_role_mapper        business_unit_role_mapper[]
-  designations                     designation[]
-  devices                          device[]
-  distributors                     distributor[]
-  employmentTypes                  employment_type[]
-  genders                          genders[]
-  integrations                     integration[]
-  city                             city?                         @relation(fields: [city_id], references: [id])
-  country                          country?                      @relation(fields: [country_id], references: [id])
-  currency                         currency?                     @relation(fields: [currency_id], references: [id])
-  timezone                         timezone?                     @relation(fields: [timezone_id], references: [id])
-  organizationTaxTypes             organization_tax_type[]
-  posSessions                      pos_session[]
-  printFormatBuilders              print_format_builder[]
-  products                         product[]
-  roles                            roles[]
-  scheduleCapacityRecords          schedule_capacity_record[]
-  ticketClasses                    ticket_class[]
-  ticketTypes                      ticket_type[]
-  tokens                           token[]
-  userBusinessUnitMaps             user_business_unit_map[]
-  users                            users[]
-  voucherApplicabilities           voucher_applicability_scope[]
+  business_units            business_unit[]
+  business_unit_role_mapper business_unit_role_mapper[]
+  designations              designation[]
+  devices                   device[]
+  distributors              distributor[]
+  employmentTypes           employment_type[]
+  genders                   genders[]
+  integrations              integration[]
+  city                      city?                         @relation(fields: [city_id], references: [id])
+  country                   country?                      @relation(fields: [country_id], references: [id])
+  currency                  currency?                     @relation(fields: [currency_id], references: [id])
+  timezone                  timezone?                     @relation(fields: [timezone_id], references: [id])
+  organizationTaxTypes      organization_tax_type[]
+  posSessions               pos_session[]
+  printFormatBuilders       print_format_builder[]
+  products                  product[]
+  roles                     roles[]
+  scheduleCapacityRecords   schedule_capacity_record[]
+  ticketClasses             ticket_class[]
+  ticketTypes               ticket_type[]
+  tokens                    token[]
+  userBusinessUnitMaps      user_business_unit_map[]
+  users                     users[]
+  voucherApplicabilities    voucher_applicability_scope[]
 
   @@index([is_deleted])
 }
@@ -1051,6 +1051,8 @@ model screen_layout {
   screen_using_as_active screen?                  @relation("ScreenActiveLayout")
   screen                 screen                   @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
   screenLayoutCapacities screen_layout_capacity[]
+  seats                  seats[]
+  layoutGeometries       layout_geometry[]
 
   @@index([screen_id])
   @@index([screen_id, sort_order])
@@ -1072,6 +1074,85 @@ model screen_layout_capacity {
   @@unique([screen_layout_id, ticket_class_id])
   @@index([screen_layout_id])
   @@index([ticket_class_id])
+}
+
+// "sl_row_num": 0,
+//       "sl_seat_name": "BB-3",
+//       "sl_col_num": 1,
+//       "screen_seat_type_id": 5,
+//       "sl_seat_status": "0",
+//       "sl_group_id": null,
+//       "seat_reserve_type_id": 1,
+//       "sl_meta_data": {
+//         "id": "00o8oqlcv",
+//         "Xposition": 1643.714377493503,
+//         "Yposition": 550.9742770919273,
+//         "rotation": 0,
+//         "isTableSeat": true,
+//         "is_round": false,
+//         "sst_seat_type": "VIP",
+//         "zone_id": "e6d07829-60f2-4b28-9ba8-c1b093d8f29e",
+//         "is_wheelchair": false
+//       }
+
+enum seat_Status {
+  HOLD
+  BOOKED
+  RESERVED
+  AVAILABLE
+  BLOCKED
+}
+
+enum seat_type {
+  NORMAL
+  WHEELCHAIR
+}
+
+model seats {
+  id               Int           @id @default(autoincrement())
+  screen_layout_id Int
+  screen           screen_layout @relation(fields: [screen_layout_id], references: [id])
+
+  row             Int? //sl_row_num
+  name            String? //sl_seat_name
+  col             Int? //sl_col_num
+  ticket_class_id Int? //screen_seat_type_id
+  class           ticket_class? @relation(fields: [ticket_class_id], references: [id])
+  status          Int? //sl_seat_status
+  group_id        Int? //sl_group_id
+  reserve_type_id Int? //seat_reserve_type_id
+  seat_id         String //sl_meta_data.id
+  Xposition       Float? //sl_meta_data.Xposition
+  Yposition       Float? //sl_meta_data.Yposition
+  rotation        Int? //sl_meta_data.rotation
+  is_table_seat   Boolean? //sl_meta_data.isTableSeat
+  is_round        Boolean? //sl_meta_data.is_round
+  zone_id         String? //sl_meta_data.zone_id
+  zone_name       String?
+  gate_id         String? //sl_meta_data.entry_gate_zone_id
+  gate_name       String? //sl_meta_data.entry_gate_name
+  // is_wheelchair   Boolean? //sl_meta_data.is_wheelchair
+  seat_type       seat_type?    @default(NORMAL)
+
+  area_id   String? //sl_meta_data.standingSectionId
+  area_name String?
+
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([seat_id])
+}
+
+model layout_geometry {
+  id               Int           @id @default(autoincrement())
+  screen_layout_id Int
+  screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id])
+  type             String
+  geometry         Json?
+
+  @@index([screen_layout_id])
 }
 
 model event_seat {
@@ -1264,6 +1345,7 @@ model ticket_class {
   venueCapacities            venue_capacity[]
   voucherApplicabilityScopes voucher_applicability_scope[]
   eventPricings              event_pricing[]
+  seats                      seats[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1391,6 +1473,7 @@ model event_pricing {
   eventPricingSchedules    event_pricing_schedule[]
   eventPricingSaleChannels event_pricing_sale_channel[]
   eventPricingVouchers     event_pricing_vouchers[]
+  reservations             reservation[]
 
   @@index([product_id])
   @@index([ticket_class_id])
@@ -2354,47 +2437,50 @@ model customer {
 }
 
 model reservation {
-  id                      Int                       @id @default(autoincrement())
-  order_number            String @unique
+  id                      Int                @id @default(autoincrement())
+  order_number            String             @unique
   terminal_id             Int?
   user_id                 Int?
   customer_name           String?
   email                   String?
   phone                   String?
-  status                  reservation_status        @default(ACTIVE)
+  status                  reservation_status @default(ACTIVE)
   expires_at              DateTime
-  hold_count              Int                       @default(0)
-  discount_type           discount_type             @default(NONE)
+  hold_count              Int                @default(0)
+  discount_type           discount_type      @default(NONE)
   discount_code           String?
-  addon_amount            Decimal?                  @db.Decimal(10, 2)
-  sub_total               Decimal                   @default(0) @db.Decimal(10, 2)
-  tax_amount              Decimal                   @default(0) @db.Decimal(10, 2)
-  discount_amount         Decimal                   @default(0) @db.Decimal(10, 2)
-  grand_total             Decimal                   @default(0) @db.Decimal(10, 2)
-  source                  SourceEnum                @default(DIRECT)
+  addon_amount            Decimal?           @db.Decimal(10, 2)
+  sub_total               Decimal            @default(0) @db.Decimal(10, 2)
+  tax_amount              Decimal            @default(0) @db.Decimal(10, 2)
+  discount_amount         Decimal            @default(0) @db.Decimal(10, 2)
+  grand_total             Decimal            @default(0) @db.Decimal(10, 2)
+  source                  SourceEnum         @default(DIRECT)
   external_distributor_id Int?
-  is_active               Boolean                   @default(true)
-  is_deleted              Boolean                   @default(false)
-  created_at              DateTime                  @default(now())
-  updated_at              DateTime                  @updatedAt
+  is_active               Boolean            @default(true)
+  is_deleted              Boolean            @default(false)
+  created_at              DateTime           @default(now())
+  updated_at              DateTime           @updatedAt
   partner_id              Int?
-  is_pay_later            Boolean                   @default(false)
-  gift_card_applied       Boolean                   @default(false)
-  gift_card_amount        Decimal                   @default(0.00) @db.Decimal(10, 2)
+  is_pay_later            Boolean            @default(false)
+  gift_card_applied       Boolean            @default(false)
+  gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
   customer_id             Int?
-  receipt_pdf_url         String[]                  @default([])
-  ticket_pdf_url          String[]                  @default([])
-  cash_card_transactions  cash_card_transaction[]
-  offers_logs             offers_log[]
-  customer                customer?                 @relation(fields: [customer_id], references: [id])
-  external_distributor    distributor?              @relation(fields: [external_distributor_id], references: [id])
-  partner                 event_partner?            @relation(fields: [partner_id], references: [id])
-  terminal                terminal?                 @relation(fields: [terminal_id], references: [id])
-  user                    users?                    @relation(fields: [user_id], references: [id])
-  reservation_items       reservation_item[]
-  reservationItemAddons   reservation_item_addons[]
-  reservationItemTaxes    reservation_item_tax[]
-  transactions            transaction_master[]
+  receipt_pdf_url         String[]           @default([])
+  ticket_pdf_url          String[]           @default([])
+
+  event_pricing_id       Int?
+  event_pricing          event_pricing?            @relation(fields: [event_pricing_id], references: [id])
+  cash_card_transactions cash_card_transaction[]
+  offers_logs            offers_log[]
+  customer               customer?                 @relation(fields: [customer_id], references: [id])
+  external_distributor   distributor?              @relation(fields: [external_distributor_id], references: [id])
+  partner                event_partner?            @relation(fields: [partner_id], references: [id])
+  terminal               terminal?                 @relation(fields: [terminal_id], references: [id])
+  user                   users?                    @relation(fields: [user_id], references: [id])
+  reservation_items      reservation_item[]
+  reservationItemAddons  reservation_item_addons[]
+  reservationItemTaxes   reservation_item_tax[]
+  transactions           transaction_master[]
 
   @@index([created_at])
   @@index([customer_id])

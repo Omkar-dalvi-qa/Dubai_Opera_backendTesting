@@ -2,6 +2,7 @@ import {
   Prisma,
   type Prisma as PrismaTypes,
   reservation_item_seat_status,
+  seat_type,
 } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
@@ -598,13 +599,12 @@ export class SeatLayoutService {
                 is_deleted: false,
                 is_active: true,
               },
-          
             },
             eventPricingVouchers: {
-              none:{
+              none: {
                 is_deleted: false,
                 is_active: true,
-              }
+              },
             },
             ...(saleChannelId != null
               ? {
@@ -848,7 +848,10 @@ export class SeatLayoutService {
         sst_seat_color_code: this.fallbackSeatTypeColor(id),
         sst_order: idx + 1,
         sst_is_active: 'Y',
-        seat_price: seatPricingForClassId(id).length > 0 ? seatPricingForClassId(id).reduce((acc, t) => (t.price > acc ? t.price : acc), 0) : 0,
+        seat_price:
+          seatPricingForClassId(id).length > 0
+            ? seatPricingForClassId(id).reduce((acc, t) => (t.price > acc ? t.price : acc), 0)
+            : 0,
         all_seat_prices: seatPricingForClassId(id),
       }));
 
@@ -1649,10 +1652,116 @@ export class SeatLayoutService {
 
     await prisma.$transaction(capacityUpserts);
 
-    return prisma.screen_layout.update({
-      where: { id: layoutId },
-      data: layoutPayload,
+    const zoneMap = new Map<string, string>();
+    if (incomingMeta && incomingMeta['rows'] && typeof incomingMeta['rows'] === 'object') {
+      const rows = incomingMeta['rows'] as Record<string, any>;
+
+      Object.keys(rows).forEach(rowKey => {
+        const row = rows[rowKey];
+
+        if (row && typeof row === 'object' && row.zoneId) {
+          zoneMap.set(String(row.zoneId), row.zoneName);
+        }
+      });
+    }
+
+    const geometryMap = new Map<string, any>();
+    if (incomingMeta && incomingMeta['elements'] && typeof incomingMeta['elements'] === 'object') {
+      const elements = incomingMeta['elements'] as Record<string, any>;
+
+      Object.keys(elements).forEach(elementKey => {
+        const element = elements[elementKey];
+        if (element && typeof element === 'object' && element.type && element.id) {
+          geometryMap.set(String(element.id), element);
+        }
+      });
+    }
+
+    const areaMap = new Map<string, any>();
+    geometryMap.forEach((element, id) => {
+      if (element && typeof element === 'object' && element.type === 'area') {
+        areaMap.set(String(id), element);
+      }
     });
+
+    const gateMap = new Map<string, any>();
+    geometryMap.forEach((element, id) => {
+      if (element && typeof element === 'object' && element.type === 'entry-gate') {
+        gateMap.set(String(id), element);
+      }
+    });
+
+    const seats = await prisma.$transaction(async tx => {
+      await tx.seats.deleteMany({
+        where: {
+          screen_layout_id: layoutId,
+        },
+      });
+
+      await tx.layout_geometry.deleteMany({
+        where: {
+          screen_layout_id: layoutId,
+        },
+      });
+
+      await tx.seats.createMany({
+        data: layoutSeats.map(seat => {
+          const zoneId = seat?.sl_meta_data?.zone_id ?? null;
+          const zoneName = zoneMap.get(String(zoneId));
+          const areaId = seat?.sl_meta_data?.standingSectionId ?? null;
+          const areaName = areaMap.get(String(areaId));
+          const gateId = seat?.sl_meta_data?.entry_gate_zone_id ?? null;
+          const gateName = gateMap.get(String(gateId));
+          const ticketClassId =
+            seat?.screen_seat_type_id &&
+            seat.screen_seat_type_id !== '' &&
+            seat.screen_seat_type_id !== 'default'
+              ? (Number(seat?.screen_seat_type_id) ?? null)
+              : null;
+          return {
+            screen_layout_id: layoutId,
+            row: seat.sl_row_num,
+            name: seat.sl_seat_name,
+            col: seat.sl_col_num,
+            ticket_class_id: ticketClassId,
+            status: Number(seat.sl_seat_status),
+            group_id: seat.sl_group_id,
+            reserve_type_id: seat.seat_reserve_type_id,
+            seat_id: seat.sl_meta_data.id,
+            Xposition: seat.sl_meta_data.Xposition,
+            Yposition: seat.sl_meta_data.Yposition,
+            rotation: seat.sl_meta_data.rotation,
+            is_table_seat: seat.sl_meta_data.isTableSeat,
+            is_round: seat.sl_meta_data.is_round,
+            // sst_seat_type: seat.sl_meta_data.sst_seat_type,
+            zone_id: zoneId,
+            zone_name: zoneName,
+            gate_id: gateId,
+            gate_name: gateName,
+            seat_type: seat.sl_meta_data.is_wheelchair ? seat_type.WHEELCHAIR : seat_type.NORMAL,
+            area_id: areaId,
+            area_name: areaName,
+          };
+        }),
+      });
+
+      await tx.layout_geometry.createMany({
+        data: Array.from(geometryMap.entries()).map(([_id, element]) => ({
+          screen_layout_id: layoutId,
+          type: element.type,
+          geometry: element,
+        })),
+      });
+
+      const updatedLayout = await tx.screen_layout.update({
+        where: { id: layoutId },
+        data: layoutPayload,
+      });
+
+      return updatedLayout;
+    });
+
+    return seats;
   }
 
   /**

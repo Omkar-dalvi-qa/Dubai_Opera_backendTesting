@@ -66,6 +66,7 @@ export class ProductService {
     const sectionMap = new Map<
       number,
       {
+        det_ticket_class_id: number | null;
         ticket_class_id: number;
         ticket_class_name: string;
         data: {
@@ -102,6 +103,8 @@ export class ProductService {
             ? Number(sectionIdRaw)
             : NaN;
       if (!Number.isFinite(sectionId)) continue;
+
+      // console.log("sectionId", row)
 
       const ticketClassId =
         typeof sectionCategoryIdRaw === 'number'
@@ -149,6 +152,7 @@ export class ProductService {
         existingSection.data.push(dataItem);
       } else {
         sectionMap.set(sectionId, {
+          det_ticket_class_id: ticketClassId,
           ticket_class_id: ticketClassId,
           ticket_class_name: ticketClassName,
           data: [dataItem],
@@ -292,6 +296,7 @@ export class ProductService {
       const sectionName = row.ticket_class?.name ?? `Class #${sectionId}`;
       const targetSection = sectionMap.get(sectionId) ?? {
         ticket_class_id: sectionId,
+        det_ticket_class_id: sectionId,
         ticket_class_name: sectionName,
         data: [],
       };
@@ -316,6 +321,7 @@ export class ProductService {
 
     const class_list = Array.from(sectionMap.values()).map(sectionItem => ({
       ticket_class_id: sectionItem.ticket_class_id,
+      det_ticket_class_id: sectionItem.det_ticket_class_id,
       ticket_class_name: sectionItem.ticket_class_name,
       class_label:
         classLabelByTicketClassId.get(sectionItem.ticket_class_id) ?? null,
@@ -339,10 +345,31 @@ export class ProductService {
       }),
     }));
 
+    console.log("class_list", existingEventPricingRows)
+
+    // Build a mapping from ticket class names to their respective IDs.
+    const classIDList: Record<string, number> = {};
+    for (const item of existingEventPricingRows) {
+      if (item.ticket_class && typeof item.ticket_class['name'] === 'string') {
+        classIDList[item.ticket_class['name']] = item.ticket_class_id;
+      }
+    }
+
+   for (const item of class_list) {
+    console.log("item", item.ticket_class_id)//existingEventPricingRows
+    
+    if (item.ticket_class_name && typeof item.ticket_class_name === 'string') {
+      const classId = classIDList[item.ticket_class_name];
+      if (classId) {
+        item.ticket_class_id = classId;
+      }
+    }
+   }
+
     return {
       product_id: productId,
       class_list,
-      combined_performance_json: combinedPerformanceJson,
+      // combined_performance_json: combinedPerformanceJson,
     };
   }
 
