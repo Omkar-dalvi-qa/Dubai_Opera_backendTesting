@@ -1135,8 +1135,8 @@ model seats {
   seat_type       seat_type?    @default(NORMAL)
 
   is_standing_section Boolean? @default(false)
-  standing_id String?
-  standing_name String?
+  standing_id         String?
+  standing_name       String?
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -1474,7 +1474,7 @@ model event_pricing {
   eventPricingSchedules    event_pricing_schedule[]
   eventPricingSaleChannels event_pricing_sale_channel[]
   eventPricingVouchers     event_pricing_vouchers[]
-  reservations             reservation[]
+  reservationItems         reservation_item[]
 
   @@index([product_id])
   @@index([ticket_class_id])
@@ -2469,8 +2469,6 @@ model reservation {
   receipt_pdf_url         String[]           @default([])
   ticket_pdf_url          String[]           @default([])
 
-  event_pricing_id       Int?
-  event_pricing          event_pricing?            @relation(fields: [event_pricing_id], references: [id])
   cash_card_transactions cash_card_transaction[]
   offers_logs            offers_log[]
   customer               customer?                 @relation(fields: [customer_id], references: [id])
@@ -2545,17 +2543,21 @@ model reservation_item {
   swap_from_id                 Int?
   event_organiser_id           Int[]
   event_organiser_name         String[]
-  linked_product               product?                      @relation("ReservationItemLinkedProduct", fields: [linked_product_id], references: [id])
-  private_session_config       private_session_config?       @relation(fields: [private_session_config_id], references: [id])
-  product                      product                       @relation(fields: [product_id], references: [id])
-  reservation                  reservation                   @relation(fields: [reservation_id], references: [id])
-  schedule                     schedule                      @relation(fields: [schedule_id], references: [id])
-  swap_source                  reservation_item?             @relation("ReservationItemSwapFrom", fields: [swap_from_id], references: [id])
-  swap_derived                 reservation_item[]            @relation("ReservationItemSwapFrom")
-  ticket_class                 ticket_class                  @relation(fields: [ticket_class_id], references: [id])
-  ticket_type                  ticket_type                   @relation(fields: [ticket_type_id], references: [id])
-  reservationItemAddons        reservation_item_addons[]
-  reservationItemTaxes         reservation_item_tax[]
+
+  event_pricing_id Int?
+  event_pricing    event_pricing? @relation(fields: [event_pricing_id], references: [id])
+
+  linked_product         product?                  @relation("ReservationItemLinkedProduct", fields: [linked_product_id], references: [id])
+  private_session_config private_session_config?   @relation(fields: [private_session_config_id], references: [id])
+  product                product                   @relation(fields: [product_id], references: [id])
+  reservation            reservation               @relation(fields: [reservation_id], references: [id])
+  schedule               schedule                  @relation(fields: [schedule_id], references: [id])
+  swap_source            reservation_item?         @relation("ReservationItemSwapFrom", fields: [swap_from_id], references: [id])
+  swap_derived           reservation_item[]        @relation("ReservationItemSwapFrom")
+  ticket_class           ticket_class              @relation(fields: [ticket_class_id], references: [id])
+  ticket_type            ticket_type               @relation(fields: [ticket_type_id], references: [id])
+  reservationItemAddons  reservation_item_addons[]
+  reservationItemTaxes   reservation_item_tax[]
 
   @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key], name: "reservation_item_unique")
   @@index([schedule_id, seat_status])
@@ -2737,9 +2739,9 @@ model booking_record {
   seat_chart_id                   String?
   screen_layout_id                String?
   gift_card_applied               Boolean                     @default(false)
-  gift_card_applied_amounts       Decimal[]                   @db.Decimal(10, 2) 
-  gift_card_ids                   Int[]                       @default([])    
-  gift_card_numbers               String[]                    @default([])  
+  gift_card_applied_amounts       Decimal[]                   @db.Decimal(10, 2)
+  gift_card_ids                   Int[]                       @default([])
+  gift_card_numbers               String[]                    @default([])
   gift_card_amounts               Decimal[]                   @db.Decimal(10, 2)
   gift_card_balances              Decimal[]                   @db.Decimal(10, 2)
 
@@ -2814,7 +2816,9 @@ model transaction_master {
   discount_amount                  Decimal                           @default(0) @db.Decimal(10, 2)
   grand_total                      Decimal                           @default(0) @db.Decimal(10, 2)
   payment_date                     DateTime
-  /** Manual POS reference / slip transaction number (optional) */
+  /**
+   * Manual POS reference / slip transaction number (optional)
+   */
   transaction_number               String?
   payment_notes                    String?
   meta                             Json?
