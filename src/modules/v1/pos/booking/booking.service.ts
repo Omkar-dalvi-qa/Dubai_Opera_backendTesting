@@ -4732,6 +4732,7 @@ export class BookingService {
           discount_amount: existingReservation.discount_amount,
           grand_total: transactionGrandTotal,
           payment_date: currentDate,
+          transaction_number: payload.transaction_number ?? null,
           payment_notes: payload.payment_notes,
           receiver_notes: payload.receiver_notes,
           sale_notes: payload.sale_notes,
@@ -4806,6 +4807,7 @@ export class BookingService {
       transactionResult.cashCardItems,
       transactionResult.customerData,
       transactionResult.transaction.id,
+      transactionResult.transaction.reservation_id,
       user,
       payload.cash_card_recharges,
     );
@@ -4998,6 +5000,7 @@ export class BookingService {
           discount_amount: discAmt,
           grand_total: amount,
           payment_date: currentDate,
+          transaction_number: payload.transaction_number ?? null,
           payment_notes: payload.payment_notes ?? null,
           receiver_notes: payload.receiver_notes ?? null,
           sale_notes: payload.sale_notes ?? null,
@@ -5216,6 +5219,7 @@ export class BookingService {
       transactionResult.cashCardItems,
       transactionResult.customerData,
       transactionResult.transaction.id,
+      transactionResult.transaction.reservation_id,
       user,
       payload.cash_card_recharges,
     );
@@ -5642,6 +5646,7 @@ export class BookingService {
     }>,
     customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
     transactionId: number,
+    reservationId: number | null,
     user: AuthenticatedRequest['user'],
     rechargeIntents?: Array<{
       product_id: number;
@@ -5710,6 +5715,7 @@ export class BookingService {
         holder_phone: customerData?.phone ?? undefined,
         product_ids: [Number(item.product_id)],
         transaction_id: transactionId,
+        reservation_id: reservationId,
       };
 
       for (let i = 0; i < qty; i += 1) {
@@ -7399,6 +7405,15 @@ export class BookingService {
           reservation: {
             include: {
               partner: { select: { id: true, name: true } },
+              cash_card_transactions: {
+                where: {
+                  is_deleted: false,
+                  transaction_type: 'DEBIT',
+                },
+                include: {
+                  cash_card: true,
+                },
+              },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
                 include: {
@@ -7422,7 +7437,6 @@ export class BookingService {
                           },
                         },
                       },
-                      // det_performance_code: true,
                     },
                   },
                   schedule: {
@@ -7467,18 +7481,18 @@ export class BookingService {
       if (!transaction || !transaction.reservation) return [];
 
       const reservation = transaction.reservation;
-      const items = reservation.reservation_items || [];
+      const items       = reservation.reservation_items || [];
 
       const organizationId = transaction.user?.organization_id;
-      const organization = organizationId
+      const organization   = organizationId
         ? await tx.organization.findFirst({
-            where: { id: organizationId, is_deleted: false },
+            where:  { id: organizationId, is_deleted: false },
             select: { name: true },
           })
         : null;
 
-      const offerLog = reservation.offers_logs?.[0];
-      const voucher = offerLog?.voucher;
+      const offerLog      = reservation.offers_logs?.[0];
+      const voucher       = offerLog?.voucher;
       const bankOfferSnap =
         voucher?.voucher_type === 'BANK_OFFER'
           ? parseBankOfferCheckoutMeta(offerLog?.metadata)
@@ -7486,34 +7500,107 @@ export class BookingService {
 
       let offerAlreadyApplied = false;
       const existingOfferRecord = await tx.booking_record.findFirst({
-        where: {
-          transaction_id: transactionId,
-          offer_applied: true,
-          is_deleted: false,
-        },
+        where:  { transaction_id: transactionId, offer_applied: true, is_deleted: false },
         select: { id: true },
       });
-      if (existingOfferRecord) {
-        offerAlreadyApplied = true;
+      if (existingOfferRecord) offerAlreadyApplied = true;
+
+      /* -----------------------------------------------------------------------
+       * GIFT CARD POOL
+       * runningBalance tracks the card's live balance as slices are allocated.
+       * It starts at balance_before and decrements with each allocation.
+       * --------------------------------------------------------------------- */
+      const giftCardApplied = reservation.gift_card_applied === true;
+
+      interface GcPoolEntry {
+        id:             number;
+        cardNumber:     string;
+        appliedAmount:  number;
+        remaining:      number;  // unallocated portion of appliedAmount
+        runningBalance: number;  // live card balance, decremented per slice
       }
 
+      const gcPool: GcPoolEntry[] = [];
+
+      if (giftCardApplied && reservation.cash_card_transactions?.length) {
+        for (const cct of reservation.cash_card_transactions) {
+          if (!cct.cash_card) continue;
+          const applied = Number(cct.amount ?? 0);
+          gcPool.push({
+            id:             cct.cash_card.id,
+            cardNumber:     cct.cash_card.card_number ?? '',
+            appliedAmount:  applied,
+            remaining:      applied,
+            runningBalance: Number(cct.balance_before ?? 0), // starts at balance_before
+          });
+        }
+      }
+
+      /* -----------------------------------------------------------------------
+       * ALLOCATE gift cards for one product.
+       * balanceBefore / balanceAfter are computed dynamically from runningBalance
+       * so split-card rows show the correct per-slice before/after values.
+       * --------------------------------------------------------------------- */
+      const allocateGiftCards = (productTotal: number): {
+        hasAllocation:  boolean;
+        ids:            number[];
+        numbers:        string[];
+        appliedAmounts: number[];
+        balancesBefore: number[];
+        balancesAfter:  number[];
+      } => {
+        const ids:            number[] = [];
+        const numbers:        string[] = [];
+        const appliedAmounts: number[] = [];
+        const balancesBefore: number[] = [];
+        const balancesAfter:  number[] = [];
+
+        let needed = productTotal;
+
+        for (const card of gcPool) {
+          if (needed <= 0) break;
+          if (card.remaining <= 0) continue;
+
+          const allocate = Math.min(card.remaining, needed);
+
+          const sliceBalanceBefore = card.runningBalance;
+          const sliceBalanceAfter  = Number((card.runningBalance - allocate).toFixed(2));
+
+          ids.push(card.id);
+          numbers.push(card.cardNumber);
+          appliedAmounts.push(Number(allocate.toFixed(2)));
+          balancesBefore.push(sliceBalanceBefore);
+          balancesAfter.push(sliceBalanceAfter);
+
+          card.remaining      -= allocate;
+          card.runningBalance  = sliceBalanceAfter; // update for next product
+          needed              -= allocate;
+        }
+
+        return {
+          hasAllocation: ids.length > 0,
+          ids,
+          numbers,
+          appliedAmounts,
+          balancesBefore,
+          balancesAfter,
+        };
+      };
+
+      /* ---------------- ITERATE RESERVATION ITEMS ------------------------- */
       for (const item of items) {
         const existingBr = await tx.booking_record.findFirst({
-          where: {
-            reservation_item_id: item.id,
-            transaction_id: transactionId,
-            is_deleted: false,
-          },
+          where:  { reservation_item_id: item.id, transaction_id: transactionId, is_deleted: false },
           select: { id: true },
         });
         if (existingBr) continue;
 
-        /* ---------------- ADDONS (PER PRODUCT) ---------------- */
-        const addonIds: number[] = [];
-        const addonNames: string[] = [];
-        const addonQuantities: number[] = [];
-        const addonUnitPrices: any[] = [];
-        const addonTotalPrices: any[] = [];
+        /* ---------------- ADDONS ----------------------------------------- */
+        const addonIds:         number[] = [];
+        const addonNames:       string[] = [];
+        const addonQuantities:  number[] = [];
+        const addonUnitPrices:  any[]    = [];
+        const addonTotalPrices: any[]    = [];
 
         for (const addon of item.reservationItemAddons || []) {
           if (!addon.addon) continue;
@@ -7524,82 +7611,82 @@ export class BookingService {
           addonTotalPrices.push(addon.total_price ?? 0);
         }
 
-        /* ---------------- TAXES (PER PRODUCT) ---------------- */
-        const taxTypeIds: number[] = [];
+        /* ---------------- TAXES ------------------------------------------ */
+        const taxTypeIds:   number[] = [];
         const taxTypeNames: string[] = [];
-        const taxNatures: string[] = [];
-        const taxValues: any[] = [];
-        const taxAmounts: any[] = [];
+        const taxNatures:   string[] = [];
+        const taxValues:    any[]    = [];
+        const taxAmounts:   any[]    = [];
 
         for (const tax of item.reservationItemTaxes || []) {
           if (!tax.tax_type) continue;
           taxTypeIds.push(tax.tax_type.id);
           taxTypeNames.push(tax.tax_type.name);
           taxNatures.push(tax.tax_nature ?? '');
-          taxValues.push(tax.tax_value ?? 0);
+          taxValues.push(tax.tax_value   ?? 0);
           taxAmounts.push(tax.tax_amount ?? 0);
         }
 
-        /* ---------------- PAYMENTS ---------------- */
-        const paymentReferenceNumbers: string[] = [];
-        const paymentAmounts: any[] = [];
-        const paymentGatewayNames: string[] = [];
+        /* ---------------- PAYMENTS --------------------------------------- */
+        const paymentReferenceNumbers:      string[] = [];
+        const paymentAmounts:               any[]    = [];
+        const paymentGatewayNames:          string[] = [];
         const paymentGatewayTransactionIds: string[] = [];
 
         for (const payment of transaction.payments || []) {
-          paymentReferenceNumbers.push(payment.reference_number ?? '');
-          paymentAmounts.push(payment.amount ?? 0);
-          paymentGatewayNames.push(payment.gateway_name ?? '');
+          paymentReferenceNumbers.push(payment.reference_number         ?? '');
+          paymentAmounts.push(payment.amount                            ?? 0);
+          paymentGatewayNames.push(payment.gateway_name                 ?? '');
           paymentGatewayTransactionIds.push(payment.gateway_transaction_id ?? '');
         }
 
         const fallbackOrganiserIds: number[] = (item.product?.eventOrganisers ?? [])
-          .map((organiser: any) => organiser.organiser_id)
+          .map((o: any) => o.organiser_id)
           .filter((id: any) => typeof id === 'number' && Number.isFinite(id));
 
         const fallbackOrganiserNames: string[] = (item.product?.eventOrganisers ?? [])
-          .map((organiser: any) => {
-            const fullName =
-              `${organiser.organiser?.first_name ?? ''} ${organiser.organiser?.last_name ?? ''}`.trim();
-            return fullName || organiser.organiser?.username || null;
+          .map((o: any) => {
+            const name = `${o.organiser?.first_name ?? ''} ${o.organiser?.last_name ?? ''}`.trim();
+            return name || o.organiser?.username || null;
           })
-          .filter((name: any) => typeof name === 'string' && name.trim().length > 0);
+          .filter((n: any) => typeof n === 'string' && n.trim().length > 0);
 
         const eventOrganiserId =
           Array.isArray(item.event_organiser_id) && item.event_organiser_id.length > 0
             ? item.event_organiser_id
             : fallbackOrganiserIds;
+
         const eventOrganiserName =
           Array.isArray(item.event_organiser_name) && item.event_organiser_name.length > 0
             ? item.event_organiser_name
             : fallbackOrganiserNames;
+
         const eventConfig = item.schedule?.id
           ? await tx.event_config.findFirst({
-              where: {
-                schedule_id: item.schedule.id,
-                is_deleted: false,
-              },
-              select: {
-                screen: {
-                  select: {
-                    name: true,
-                  },
-                },
-              },
+              where:  { schedule_id: item.schedule.id, is_deleted: false },
+              select: { screen: { select: { name: true } } },
             })
           : null;
 
         const shouldApplyOffer = !offerAlreadyApplied && !!offerLog;
-        if (shouldApplyOffer) {
-          offerAlreadyApplied = true;
-        }
+        if (shouldApplyOffer) offerAlreadyApplied = true;
 
         const currentOfferLog = shouldApplyOffer ? offerLog : null;
         const currentDiscountAmount = currentOfferLog
           ? Number(currentOfferLog.discount_amount ?? 0)
           : 0;
 
-        /* ---------------- CREATE PRODUCT BOOKING ROW ---------------- */
+        /* ── GIFT CARD ALLOCATION FOR THIS ITEM ───────────────────────────
+         * Uses item.total_price as the ceiling.
+         * If pool is exhausted → hasAllocation=false → gift_card_applied=false,
+         * no gc fields written for this row.
+         * ---------------------------------------------------------------- */
+        const productTotal = Number(item.total_price ?? 0);
+        const gc           = giftCardApplied
+          ? allocateGiftCards(productTotal)
+          : { hasAllocation: false as const };
+
+        /* ---------------- CREATE BOOKING RECORD ROW ---------------------- */
         const record = await tx.booking_record.create({
           data: {
             det_status: item.schedule?.det_performance_code ? '1' : null,
@@ -7607,157 +7694,176 @@ export class BookingService {
             transaction_id: transactionId,
             reservation_item_id: item.id,
 
-            organization_id: organizationId,
-            organization_name: organization?.name ?? null,
-            business_unit_id: transaction.terminal?.business_unit_id ?? null,
+            organization_id:    organizationId,
+            organization_name:  organization?.name              ?? null,
+            business_unit_id:   transaction.terminal?.business_unit_id   ?? null,
             business_unit_name: transaction.terminal?.business_unit?.name ?? null,
-            location_id: transaction.terminal?.location_id ?? null,
-            location_name: transaction.terminal?.location?.name ?? null,
-            sub_location_id: transaction.terminal?.sub_location_id ?? null,
-            sub_location_name: transaction.terminal?.sub_location?.name ?? null,
+            location_id:        transaction.terminal?.location_id         ?? null,
+            location_name:      transaction.terminal?.location?.name      ?? null,
+            sub_location_id:    transaction.terminal?.sub_location_id     ?? null,
+            sub_location_name:  transaction.terminal?.sub_location?.name  ?? null,
 
-            customer_id: transaction.customer_id,
-            customer_name: transaction.customer?.name ?? reservation.customer_name ?? null,
-            customer_email: transaction.customer?.email ?? reservation.email ?? null,
-            customer_phone: transaction.customer?.phone ?? reservation.phone ?? null,
+            customer_id:    transaction.customer_id,
+            customer_name:  transaction.customer?.name  ?? reservation.customer_name ?? null,
+            customer_email: transaction.customer?.email ?? reservation.email          ?? null,
+            customer_phone: transaction.customer?.phone ?? reservation.phone          ?? null,
 
-            user_id: transaction.user_id,
-            user_name: transaction.user
+            user_id:       transaction.user_id,
+            user_name:     transaction.user
               ? `${transaction.user.first_name ?? ''} ${transaction.user.last_name ?? ''}`.trim()
               : null,
             user_username: transaction.user?.username ?? null,
-            user_email: transaction.user?.email ?? null,
+            user_email:    transaction.user?.email    ?? null,
 
-            terminal_id: transaction.terminal_id,
-            terminal_name: transaction.terminal?.name ?? null,
-            terminal_code: transaction.terminal?.code ?? null,
+            terminal_id:   transaction.terminal_id,
+            terminal_name: transaction.terminal?.name          ?? null,
+            terminal_code: transaction.terminal?.code          ?? null,
             terminal_type: transaction.terminal?.terminal_type ?? null,
 
             /* PRODUCT */
-            product_id: item.product!.id,
-            product_name: item.product!.name,
-            product_sku: item.product?.sku ?? null,
-            product_type: item.product?.product_type ?? null,
-            product_category: item.product?.category?.name ?? null,
-            product_business_unit_id: item.product?.business_unit_id ?? null,
+            product_id:                 item.product!.id,
+            product_name:               item.product!.name,
+            product_sku:                item.product?.sku            ?? null,
+            product_type:               item.product?.product_type   ?? null,
+            product_category:           item.product?.category?.name  ?? null,
+            product_business_unit_id:   item.product?.business_unit_id    ?? null,
             product_business_unit_name: item.product?.business_unit?.name ?? null,
-            product_location_id: item.product?.location_id ?? null,
-            product_location_name: item.product?.location?.name ?? null,
-            product_sub_location_id: item.product?.sub_location_id ?? null,
-            product_sub_location_name: item.product?.sub_location?.name ?? null,
-            price_card_id: item.product?.base_price_card_id ?? null,
-            price_card_name: item.product?.base_price_card?.name ?? null,
-            event_thumbnail_url: item.product?.event_thumbnail_url ?? null,
+            product_location_id:        item.product?.location_id         ?? null,
+            product_location_name:      item.product?.location?.name      ?? null,
+            product_sub_location_id:    item.product?.sub_location_id     ?? null,
+            product_sub_location_name:  item.product?.sub_location?.name  ?? null,
+            price_card_id:              item.product?.base_price_card_id   ?? null,
+            price_card_name:            item.product?.base_price_card?.name ?? null,
+            event_thumbnail_url:        item.product?.event_thumbnail_url  ?? null,
 
             /* SCHEDULE */
-            schedule_id: item.schedule?.id ?? null,
-            schedule_date: item.schedule?.date ?? null,
-            schedule_day: item.schedule?.days_of_week ?? null,
+            schedule_id:   item.schedule?.id           ?? null,
+            schedule_date: item.schedule?.date         ?? null,
+            schedule_day:  item.schedule?.days_of_week ?? null,
             schedule_start:
               item.start_time ??
               item.schedule?.product_time_slot?.time_slot_range?.start_time ??
               null,
             schedule_end:
-              item.end_time ?? item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
+              item.end_time ??
+              item.schedule?.product_time_slot?.time_slot_range?.end_time ??
+              null,
 
             /* TICKETS */
-            ticket_class_id: item.ticket_class?.id ?? null,
-            ticket_class_name: item.ticket_class?.name ?? null,
-            ticket_type_id: item.ticket_type?.id ?? null,
-            ticket_type_name: item.ticket_type?.name ?? null,
-            event_organiser_id: eventOrganiserId,
+            ticket_class_id:     item.ticket_class?.id   ?? null,
+            ticket_class_name:   item.ticket_class?.name ?? null,
+            ticket_type_id:      item.ticket_type?.id    ?? null,
+            ticket_type_name:    item.ticket_type?.name  ?? null,
+            event_organiser_id:  eventOrganiserId,
             event_organiser_name: eventOrganiserName,
-            screen_name: eventConfig?.screen?.name ?? null,
+            screen_name:         eventConfig?.screen?.name ?? null,
 
             /* SEAT */
-            seat_name: item.seat_row_name ?? null,
-            seat_number: item.seat_number ?? null,
-            zone_type: item.zone_type ?? null,
-            zone_name: item.zone_name ?? null,
-            gate_name: item.gate_name ?? null,
+            seat_id:      item.layout_seat_id ?? null,
+            seat_name:    item.seat_row_name  ?? null,
+            seat_number:  item.seat_number    ?? null,
+            zone_type:    item.zone_type      ?? null,
+            zone_name:    item.zone_name      ?? null,
+            gate_name:    item.gate_name      ?? null,
             seat_chart_id: item.seat_chart_id ?? null,
 
             /* ITEM PRICING */
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-            sub_total: item.quantity * Number(item.unit_price),
-            addon_amount: item.addon_amount ?? 0,
-            tax_amount: item.tax_amount ?? 0,
+            quantity:        item.quantity,
+            unit_price:      item.unit_price,
+            sub_total:       item.quantity * Number(item.unit_price),
+            addon_amount:    item.addon_amount ?? 0,
+            tax_amount:      item.tax_amount   ?? 0,
             discount_amount: currentDiscountAmount,
-            total_price: Number(item.total_price ?? 0) - currentDiscountAmount,
+            total_price:     Number(item.total_price ?? 0) - currentDiscountAmount,
 
             /* ADDONS */
-            addon_ids: addonIds,
-            addon_names: addonNames,
-            addon_quantities: addonQuantities,
-            addon_unit_prices: addonUnitPrices,
+            addon_ids:          addonIds,
+            addon_names:        addonNames,
+            addon_quantities:   addonQuantities,
+            addon_unit_prices:  addonUnitPrices,
             addon_total_prices: addonTotalPrices,
 
             /* TAXES */
-            tax_type_ids: taxTypeIds,
+            tax_type_ids:   taxTypeIds,
             tax_type_names: taxTypeNames,
-            tax_natures: taxNatures,
-            tax_values: taxValues,
-            tax_amounts: taxAmounts,
+            tax_natures:    taxNatures,
+            tax_values:     taxValues,
+            tax_amounts:    taxAmounts,
 
             /* PAYMENT */
-            payment_mode_id: transaction.payment_mode_id,
-            payment_mode_name: transaction.payment_mode?.name ?? null,
-            payment_mode_code: transaction.payment_mode?.code ?? null,
-            payment_status: transaction.payment_status ?? null,
-            payment_date: transaction.payment_date,
-            payment_reference_numbers: paymentReferenceNumbers,
-            payment_amounts: paymentAmounts,
-            payment_gateway_names: paymentGatewayNames,
+            payment_mode_id:                 transaction.payment_mode_id,
+            payment_mode_name:               transaction.payment_mode?.name ?? null,
+            payment_mode_code:               transaction.payment_mode?.code ?? null,
+            payment_status:                  transaction.payment_status     ?? null,
+            payment_date:                    transaction.payment_date,
+            payment_reference_numbers:       paymentReferenceNumbers,
+            payment_amounts:                 paymentAmounts,
+            payment_gateway_names:           paymentGatewayNames,
             payment_gateway_transaction_ids: paymentGatewayTransactionIds,
-            payment_notes: transaction.payment_notes ?? null,
-            // sale_channel_id: transaction.sale_channel_id,
-            // sale_channel_name: transaction.sale_channel?.name ?? null,
-            // sale_channel_code: transaction.sale_channel?.code ?? null,
+            payment_notes:                   transaction.payment_notes ?? null,
 
             /* CURRENCY */
-            currency_id: transaction.currency_id,
-            currency_code: transaction.currency?.code ?? null,
-            currency_name: transaction.currency?.name ?? null,
+            currency_id:     transaction.currency_id,
+            currency_code:   transaction.currency?.code   ?? null,
+            currency_name:   transaction.currency?.name   ?? null,
             currency_symbol: transaction.currency?.symbol ?? null,
 
             /* VOUCHER */
-            voucher_id: voucher?.id ?? null,
-            voucher_code: voucher?.code ?? null,
-            voucher_name: voucher?.name ?? null,
-            voucher_type: voucher?.voucher_type ?? null,
-            offer_applied: !!currentOfferLog,
+            voucher_id:            voucher?.id           ?? null,
+            voucher_code:          voucher?.code         ?? null,
+            voucher_name:          voucher?.name         ?? null,
+            voucher_type:          voucher?.voucher_type ?? null,
+            offer_applied:         !!currentOfferLog,
             offer_discount_amount: currentOfferLog?.discount_amount ?? null,
             ...(voucher?.voucher_type === 'BANK_OFFER'
               ? {
-                  bank_id: bankOfferSnap?.bank_id ?? null,
-                  bank_name: bankOfferSnap?.bank_name ?? null,
-                  card_network_id: bankOfferSnap?.card_network_id ?? null,
-                  card_network_name: bankOfferSnap?.card_network_name ?? null,
-                  bin_range_id: bankOfferSnap?.bin_range_id ?? null,
-                  bin_range_name: bankOfferSnap?.bin_range_name ?? null,
-                  bin_range_start: bankOfferSnap?.bin_range_start ?? null,
-                  bin_range_end: bankOfferSnap?.bin_range_end ?? null,
+                  bank_id:                      bankOfferSnap?.bank_id           ?? null,
+                  bank_name:                    bankOfferSnap?.bank_name         ?? null,
+                  card_network_id:              bankOfferSnap?.card_network_id   ?? null,
+                  card_network_name:            bankOfferSnap?.card_network_name ?? null,
+                  bin_range_id:                 bankOfferSnap?.bin_range_id      ?? null,
+                  bin_range_name:               bankOfferSnap?.bin_range_name    ?? null,
+                  bin_range_start:              bankOfferSnap?.bin_range_start   ?? null,
+                  bin_range_end:                bankOfferSnap?.bin_range_end     ?? null,
                   amount_collectable_from_bank: currentOfferLog?.discount_amount ?? null,
                 }
               : {}),
+
             source: reservation.source ?? null,
 
-            partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
+            /* ── GIFT CARD — per-item slice ───────────────────────────────
+             * hasAllocation=true  → pool had remaining balance for this item
+             * hasAllocation=false → pool exhausted, no gc fields saved
+             * ------------------------------------------------------------ */
+            ...(gc.hasAllocation
+              ? {
+                  gift_card_applied:         true,
+                  gift_card_ids:             gc.ids,
+                  gift_card_numbers:         gc.numbers,
+                  gift_card_applied_amounts: gc.appliedAmounts,
+                  gift_card_amounts:         gc.balancesBefore,  // balance_before per slice
+                  gift_card_balances:        gc.balancesAfter,   // balance_after per slice
+                }
+              : {
+                  gift_card_applied: false,
+                }),
+
+            partner_id:   transaction.partner_id   ?? reservation.partner_id   ?? null,
             partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
 
             /* STATUS */
-            booking_status: 'CONVERTED',
-            reservation_status: transaction.reservation?.status ?? null,
+            booking_status:         transaction.reservation?.status     ?? null,
             reservation_hold_count: transaction.reservation?.hold_count ?? null,
             reservation_expires_at: transaction.reservation?.expires_at ?? null,
-            booking_date: new Date(),
+            booking_date:           new Date(),
 
             meta: transaction.meta as any,
           },
         });
+
         bookingRecords.push(record);
       }
+
       return bookingRecords;
     } catch (error) {
       console.error('Error creating per-product booking records:', error);

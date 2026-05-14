@@ -12,7 +12,7 @@ export type GiftCardRedeemReportQuery = {
 
 export type GiftCardRedeemReportRow = {
   transaction_id: number;
-  giftcard_name: string;
+  external_booking_id: string | null;
   giftcard_number: string;
   giftcard_balance: number;
   giftcard_balance_before: number;
@@ -29,8 +29,6 @@ export type GiftCardRedeemReportRow = {
   ticket_class: string;
   addons: string;
   business_unit: string;
-  location: string;
-  sub_location: string;
   sold_price: number;
   quantity: number;
   discount_name: string;

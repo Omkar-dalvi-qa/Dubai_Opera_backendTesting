@@ -2640,6 +2640,7 @@ model booking_record {
   addon_names                     String[]
   addon_quantities                Int[]
   addon_unit_prices               Decimal[]                   @db.Decimal(10, 2)
+  addon_unit_taxes                Decimal[]                   @db.Decimal(10, 2)
   addon_total_prices              Decimal[]                   @db.Decimal(10, 2)
   tax_type_ids                    Int[]
   tax_type_names                  String[]
@@ -2649,7 +2650,7 @@ model booking_record {
   payment_mode_id                 Int?
   payment_mode_name               String?
   payment_mode_code               String?
-  payment_status                  String?
+  payment_status                  payment_status?
   payment_date                    DateTime?
   payment_reference_numbers       String[]
   payment_amounts                 Decimal[]                   @db.Decimal(10, 2)
@@ -2678,8 +2679,7 @@ model booking_record {
   booking_updated_at              DateTime                    @updatedAt
   reservation_expires_at          DateTime?
   reservation_hold_count          Int                         @default(0)
-  reservation_status              String?
-  booking_status                  String?
+  booking_status                  reservation_status?
   is_tax_exclusive                Boolean                     @default(false)
   meta                            Json?
   is_active                       Boolean                     @default(true)
@@ -2703,7 +2703,7 @@ model booking_record {
   schedule_end                    DateTime?
   schedule_id                     Int?
   schedule_start                  DateTime?
-  seat_id                         Int?
+  seat_id                         String?
   seat_name                       String?
   seat_number                     String?
   ticket_class_id                 Int?
@@ -2734,6 +2734,13 @@ model booking_record {
   screen_name                     String?
   zone_type                       reservation_seat_zone_type?
   seat_chart_id                   String?
+  screen_layout_id                String?
+  gift_card_applied               Boolean                     @default(false)
+  gift_card_applied_amounts       Decimal[]                   @db.Decimal(10, 2) 
+  gift_card_ids                   Int[]                       @default([])    
+  gift_card_numbers               String[]                    @default([])  
+  gift_card_amounts               Decimal[]                   @db.Decimal(10, 2)
+  gift_card_balances              Decimal[]                   @db.Decimal(10, 2)
 
   @@index([reservation_id])
   @@index([transaction_id])
@@ -2767,6 +2774,7 @@ model print_format_builder {
   updated_at       DateTime       @updatedAt
   font_family      String?
   format_type      String
+  orientation      String         @default("PORTRAIT")
   paper_height     Int
   paper_size       String
   paper_width      Int
@@ -2805,6 +2813,8 @@ model transaction_master {
   discount_amount                  Decimal                           @default(0) @db.Decimal(10, 2)
   grand_total                      Decimal                           @default(0) @db.Decimal(10, 2)
   payment_date                     DateTime
+  /** Manual POS reference / slip transaction number (optional) */
+  transaction_number               String?
   payment_notes                    String?
   meta                             Json?
   is_active                        Boolean                           @default(true)
@@ -2835,6 +2845,7 @@ model transaction_master {
   payment_gateway_logs             payment_gateway_log[]
   print_jobs                       print_job[]
   tickets                          ticket[]
+  cash_card_transactions           cash_card_transaction[]
   currency                         currency?                         @relation(fields: [currency_id], references: [id])
   customer                         customer?                         @relation(fields: [customer_id], references: [id])
   partner                          event_partner?                    @relation(fields: [partner_id], references: [id])
@@ -4061,6 +4072,7 @@ model cash_card_transaction {
   transaction_id     Int?
   reservation_id     Int?
   cash_card          cash_card                 @relation(fields: [cash_card_id], references: [id])
+  transaction        transaction_master?       @relation(fields: [transaction_id], references: [id])
   reservation        reservation?              @relation(fields: [reservation_id], references: [id])
 
   @@index([cash_card_id])

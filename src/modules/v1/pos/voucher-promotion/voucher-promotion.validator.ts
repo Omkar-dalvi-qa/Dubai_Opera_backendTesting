@@ -54,6 +54,23 @@ export const getOffersParamsSchema = Joi.object({
   }),
 });
 
+export const getOffersByProductParamsSchema = Joi.object({
+  product_id: Joi.number().integer().positive().required().messages({
+    'any.required': 'product_id is required',
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+});
+
+export const getOffersByProductQuerySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'schedule_id must be a number',
+    'number.integer': 'schedule_id must be an integer',
+    'number.positive': 'schedule_id must be a positive number',
+  }),
+});
+
 export const applyVoucherSchema = Joi.object({
   voucher_id: Joi.number().integer().positive().optional().empty('').allow(null).messages({
     'number.base': 'Voucher ID must be a number',

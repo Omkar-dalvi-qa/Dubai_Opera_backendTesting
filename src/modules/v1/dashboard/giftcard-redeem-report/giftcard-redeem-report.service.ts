@@ -2,7 +2,6 @@ import { prisma } from '@/config/prisma';
 import { GiftCardRedeemReportQuery, GiftCardRedeemReportRow } from './giftcard-redeem-report.types';
 import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
 
 export class GiftCardRedeemReportService {
@@ -16,68 +15,7 @@ export class GiftCardRedeemReportService {
       throw new Error('No organization is assigned to the user');
     }
 
-    /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
-    const { where: queryWhere } = buildPrismaQuery({
-      query,
-      searchFields: [],
-      filterFields: [
-        { key: 'user_id',        field: 'user_id',      type: 'number' },
-        { key: 'created_at_min', field: 'payment_date', type: 'date'   },
-        { key: 'created_at_max', field: 'payment_date', type: 'date'   },
-      ],
-      defaultSort: { key: 'payment_date', sortOrder: 'desc' },
-      modelWhereType: prisma.booking_record,
-    });
-
-    /* ---------------- DATA SCOPE CONDITIONS ---------------- */
-    const additionalConditions: any[] = [];
-
-    if (isBusinessUnitUser(user.data_scope)) {
-      additionalConditions.push({
-        product_business_unit_id: { in: business_unit },
-      });
-    }
-
-    if (isOrganizationUser(user.data_scope)) {
-      additionalConditions.push({
-        organization_id: organization,
-      });
-    }
-
-    /* ---------------- SEARCH CONDITIONS ---------------- */
-    const searchConditions: any[] = [];
-    if (query.search) {
-      const s = query.search.trim();
-      searchConditions.push({
-        OR: [
-          { customer_name:  { contains: s, mode: 'insensitive' } },
-          { customer_email: { contains: s, mode: 'insensitive' } },
-          { product_name:   { contains: s, mode: 'insensitive' } },
-          { product_sku:    { contains: s, mode: 'insensitive' } },
-        ],
-      });
-    }
-
-    /* ---------------- BUSINESS UNIT FILTER ---------------- */
-    const buConditions: any[] = [];
-    if (query.business_unit_id) {
-      buConditions.push({
-        product_business_unit_id: Number(query.business_unit_id),
-      });
-    }
-
-    /* ---------------- STEP 0: RESERVATIONS WITH GIFT CARD APPLIED ---------------- */
-    const giftCardReservations = await prisma.reservation.findMany({
-      where: {
-        gift_card_applied: true,
-        is_deleted:        false,
-      },
-      select: { id: true },
-    });
-
-    const giftCardReservationIds = giftCardReservations.map(r => r.id);
-
-    /* ---------------- FILTER OPTIONS (always needed for UI) ---------------- */
+    /* ---------------- FILTER OPTIONS -------------------------------------- */
     const [filterBusinessUnits, filterPosUsers] = await Promise.all([
       prisma.business_unit.findMany({
         where:  { organization_id: organization, is_deleted: false, is_active: true },
@@ -89,41 +27,40 @@ export class GiftCardRedeemReportService {
       }),
     ]);
 
-    /* ---------------- TABLE HEADERS ---------------- */
+    /* ---------------- TABLE HEADERS --------------------------------------- */
     const tableHeader = [
-      { key: 'transaction_id',          title: 'Transaction ID',   sortable: true  },
-      { key: 'reservation_id',          title: 'Reservation ID',   sortable: true  },
-      { key: 'giftcard_number',         title: 'Card Number',      sortable: true  },
-      { key: 'giftcard_balance_before', title: 'Balance Before',   sortable: true  },
-      { key: 'amount_applied',          title: 'Amount Applied',   sortable: true  },
-      { key: 'giftcard_balance',        title: 'Balance After',    sortable: true  },
-      { key: 'transaction_date',        title: 'Transaction Date', sortable: true  },
-      { key: 'transaction_time',        title: 'Transaction Time', sortable: false },
-      { key: 'visit_date',              title: 'Visit Date',       sortable: true  },
-      { key: 'visit_time',              title: 'Visit Time',       sortable: false },
-      { key: 'customer_name',           title: 'Customer Name',    sortable: true  },
-      { key: 'customer_email',          title: 'Customer Email',   sortable: false },
-      { key: 'product_name',            title: 'Product Name',     sortable: true  },
-      { key: 'sku',                     title: 'SKU',              sortable: true  },
-      { key: 'ticket_class',            title: 'Ticket Class',     sortable: true  },
-      { key: 'addons',                  title: 'AddOns',           sortable: false },
-      { key: 'quantity',                title: 'Quantity',         sortable: true  },
-      { key: 'sold_price',              title: 'Sold Price',       sortable: true  },
-      { key: 'discount_name',           title: 'Discount Name',    sortable: false },
-      { key: 'discount_type',           title: 'Discount Type',    sortable: false },
-      { key: 'discount_amount',         title: 'Discount Amount',  sortable: true  },
-      { key: 'gross_amount',            title: 'Gross Amount',     sortable: true  },
-      { key: 'tax_amount',              title: 'Tax Amount',       sortable: true  },
-      { key: 'addon_amount',            title: 'Addon Amount',     sortable: true  },
-      { key: 'net_price',               title: 'Net Amount',       sortable: true  },
-      { key: 'mode_of_payment',         title: 'Payment Mode',     sortable: true  },
-      { key: 'source',                  title: 'Source',           sortable: true  },
-      { key: 'terminal_name',           title: 'Terminal',         sortable: false },
-      { key: 'cashier_name',            title: 'Cashier',          sortable: true  },
-      { key: 'business_unit',           title: 'Business Unit',    sortable: true  },
-      { key: 'location',                title: 'Location',         sortable: true  },
-      { key: 'sub_location',            title: 'Sub-Location',     sortable: true  },
-      { key: 'transaction_status',      title: 'Status',           sortable: true  },
+      { key: 'transaction_id',          title: 'Transaction ID',      sortable: true  },
+      { key: 'reservation_id',          title: 'Reservation ID',      sortable: true  },
+      { key: 'external_booking_id',     title: 'External Booking ID', sortable: true  },
+      { key: 'giftcard_number',         title: 'Card Number',         sortable: true  },
+      { key: 'giftcard_balance_before', title: 'Balance Before',      sortable: true  },
+      { key: 'amount_applied',          title: 'Amount Redeemed',     sortable: true  },
+      { key: 'giftcard_balance',        title: 'Balance After',       sortable: true  },
+      { key: 'transaction_date',        title: 'Transaction Date',    sortable: true  },
+      { key: 'transaction_time',        title: 'Transaction Time',    sortable: false },
+      { key: 'visit_date',              title: 'Visit Date',          sortable: true  },
+      { key: 'visit_time',              title: 'Visit Time',          sortable: false },
+      { key: 'customer_name',           title: 'Customer Name',       sortable: true  },
+      { key: 'customer_email',          title: 'Customer Email',      sortable: false },
+      { key: 'product_name',            title: 'Event Name',          sortable: true  },
+      { key: 'sku',                     title: 'SKU',                 sortable: true  },
+      { key: 'ticket_class',            title: 'Ticket Class',        sortable: true  },
+      { key: 'addons',                  title: 'AddOns',              sortable: false },
+      { key: 'quantity',                title: 'Quantity',            sortable: true  },
+      { key: 'sold_price',              title: 'Sold Price',          sortable: true  },
+      { key: 'discount_name',           title: 'Discount Name',       sortable: false },
+      { key: 'discount_type',           title: 'Discount Type',       sortable: false },
+      { key: 'discount_amount',         title: 'Discount Amount',     sortable: true  },
+      { key: 'gross_amount',            title: 'Gross Amount',        sortable: true  },
+      { key: 'tax_amount',              title: 'Tax Amount',          sortable: true  },
+      { key: 'addon_amount',            title: 'Addon Amount',        sortable: true  },
+      { key: 'net_price',               title: 'Net Amount',          sortable: true  },
+      { key: 'mode_of_payment',         title: 'Payment Mode',        sortable: true  },
+      { key: 'source',                  title: 'Source',              sortable: true  },
+      { key: 'terminal_name',           title: 'Terminal',            sortable: false },
+      { key: 'cashier_name',            title: 'Cashier',             sortable: true  },
+      { key: 'business_unit',           title: 'Business Unit',       sortable: true  },
+      { key: 'transaction_status',      title: 'Status',              sortable: true  },
     ];
 
     const buildPageHeader = () => ({
@@ -155,253 +92,287 @@ export class GiftCardRedeemReportService {
     });
 
     const emptyResponse = {
-      rows: {
-        pageHeader: buildPageHeader(),
-        tableHeader,
-        data: [],
-      },
+      rows: { pageHeader: buildPageHeader(), tableHeader, data: [] },
       total: 0,
     };
 
-    // early return if no reservations with gift card found
-    if (giftCardReservationIds.length === 0) return emptyResponse;
+    /* ---------------- BUILD PARAMS ---------------------------------------- */
+    const sharedParams: any[] = [];
+    let idx = 1;
 
-    /* ---------------- BUILD WHERE ---------------- */
-    const bookingWhere: any = {
-      AND: [
-        ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
-        ...additionalConditions,
-        ...searchConditions,
-        ...buConditions,
-        { is_deleted:     false                          },
-        { booking_status: 'CONVERTED'                    },
-        { reservation_id: { in: giftCardReservationIds } },
-      ],
-    };
-
-    /* ---------------- STEP 1: FETCH BOOKING RECORDS ---------------- */
-    const bookingRecords = await prisma.booking_record.findMany({
-      where: bookingWhere,
-      select: {
-        id:                         true,
-        reservation_id:             true,
-        transaction_id:             true,
-        product_name:               true,
-        product_sku:                true,
-        customer_name:              true,
-        customer_email:             true,
-        user_name:                  true,
-        terminal_name:              true,
-        payment_mode_name:          true,
-        payment_date:               true,
-        payment_status:             true,
-        payment_notes:              true,
-        source:                     true,
-        tax_amount:                 true,
-        discount_amount:            true,
-        addon_amount:               true,
-        voucher_name:               true,
-        voucher_type:               true,
-        ticket_class_name:          true,
-        quantity:                   true,
-        unit_price:                 true,
-        total_price:                true,
-        schedule_date:              true,
-        schedule_start:             true,
-        addon_names:                true,
-        product_business_unit_name: true,
-        product_location_name:      true,
-        product_sub_location_name:  true,
-      },
-      orderBy: { payment_date: 'desc' },
-    });
-
-    if (bookingRecords.length === 0) return emptyResponse;
-
-    /* ---------------- STEP 2: FETCH CASH CARD TRANSACTIONS (DEBIT) ---------------- */
-    const reservationIds = [
-      ...new Set(
-        bookingRecords
-          .map(r => r.reservation_id)
-          .filter((id): id is number => id !== null),
-      ),
+    const conditions: string[] = [
+      `br.is_deleted        = false`,
+      `br.booking_status    = 'CONVERTED'`,
+      `br.gift_card_applied = true`,
     ];
 
-    const cashCardTxns = reservationIds.length
-      ? await prisma.cash_card_transaction.findMany({
-          where: {
-            reservation_id:   { in: reservationIds },
-            transaction_type: 'DEBIT',
-            is_deleted:       false,
-          },
-          select: {
-            reservation_id: true,
-            amount:         true,
-            balance_before: true,
-            balance_after:  true,
-            cash_card: {
-              select: {
-                card_number: true,
-                card_type:   true,
-                balance:     true,
-              },
-            },
-          },
-        })
-      : [];
-
-    // group by reservation_id → deduplicated (one entry per unique card_number per reservation)
-    const cashCardMap = new Map<
-      number,
-      Array<{
-        amount:         any;
-        balance_before: any;
-        balance_after:  any;
-        cash_card: { card_number: string | null; card_type: string; balance: any };
-      }>
-    >();
-
-    for (const t of cashCardTxns) {
-      if (t.reservation_id === null) continue;
-
-      if (!cashCardMap.has(t.reservation_id)) cashCardMap.set(t.reservation_id, []);
-
-      const existing = cashCardMap.get(t.reservation_id)!;
-
-      // ✅ deduplicate: skip if same card_number already added for this reservation
-      const alreadyAdded = existing.some(
-        e => e.cash_card.card_number === t.cash_card.card_number,
-      );
-      if (!alreadyAdded) existing.push(t);
+    if (isOrganizationUser(user.data_scope)) {
+      conditions.push(`br.organization_id = $${idx++}`);
+      sharedParams.push(organization);
     }
 
-    /* ---------------- TRANSFORM TO ROWS ---------------- */
-    // track reservations whose gift card rows have already been emitted
-    const emittedReservations = new Set<number>();
+    if (isBusinessUnitUser(user.data_scope)) {
+      const placeholders = (business_unit as number[]).map(() => `$${idx++}`).join(', ');
+      conditions.push(`br.product_business_unit_id IN (${placeholders})`);
+      sharedParams.push(...(business_unit as number[]));
+    }
 
-    const rows: GiftCardRedeemReportRow[] = bookingRecords
-      .filter(record => record.payment_date)
-      .flatMap(record => {
-        const txnDate    = record.payment_date!;
-        const addonNames = record.addon_names?.length ? record.addon_names.join(', ') : '-';
+    if (query.business_unit_id) {
+      conditions.push(`br.product_business_unit_id = $${idx++}`);
+      sharedParams.push(Number(query.business_unit_id));
+    }
 
-        const amount         = Number(record.unit_price      ?? 0);
-        const taxAmount      = Number(record.tax_amount      ?? 0);
-        const discountAmount = Number(record.discount_amount ?? 0);
-        const addonAmount    = Number(record.addon_amount    ?? 0);
-        const grossAmount    = Number((amount - discountAmount).toFixed(2));
-        const netPrice       = Number((grossAmount + taxAmount + addonAmount).toFixed(2));
+    if (query.user_id) {
+      conditions.push(`br.user_id = $${idx++}`);
+      sharedParams.push(Number(query.user_id));
+    }
 
-        const baseRow = {
-          reservation_id:     record.reservation_id,
-          transaction_date:   txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
-          transaction_time:   txnDate.toTimeString().slice(0, 8),
-          visit_date:         record.schedule_date?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
-          visit_time:         record.schedule_start?.toTimeString().slice(0, 8),
-          customer_name:      record.customer_name              ?? '—',
-          customer_email:     record.customer_email             ?? '—',
-          product_name:       record.product_name               ?? '—',
-          sku:                record.product_sku                ?? '—',
-          ticket_class:       record.ticket_class_name          ?? '—',
-          addons:             addonNames,
-          business_unit:      record.product_business_unit_name ?? '—',
-          location:           record.product_location_name      ?? '—',
-          sub_location:       record.product_sub_location_name  ?? '—',
-          quantity:           record.quantity,
-          sold_price:         amount,
-          discount_name:      record.voucher_name               ?? '—',
-          discount_type:      record.voucher_type               ?? '—',
-          discount_amount:    discountAmount,
-          gross_amount:       grossAmount,
-          tax_amount:         taxAmount,
-          addon_amount:       addonAmount,
-          net_price:          netPrice,
-          mode_of_payment:    record.payment_mode_name          ?? '—',
-          source:             record.source                     ?? 'DIRECT',
-          terminal_name:      record.terminal_name              ?? '—',
-          cashier_name:       record.user_name                  ?? '—',
-          payment_notes:      record.payment_notes              ?? '—',
-          transaction_status: record.payment_status             ?? 'UNKNOWN',
-        };
+    if (query.created_at_min) {
+      conditions.push(`br.payment_date >= $${idx++}`);
+      sharedParams.push(new Date(query.created_at_min));
+    }
 
-        const resId = record.reservation_id;
+    if (query.created_at_max) {
+      conditions.push(`br.payment_date <= $${idx++}`);
+      sharedParams.push(new Date(query.created_at_max));
+    }
 
-        // skip entirely if this reservation was already processed
-        const isFirstForReservation = resId != null && !emittedReservations.has(resId);
-        if (resId != null) emittedReservations.add(resId);
+    let searchSnippet = '';
+    if (query.search) {
+      const s = `%${query.search.trim()}%`;
+      searchSnippet = `
+        AND (
+            br.customer_name  ILIKE $${idx}
+         OR br.customer_email ILIKE $${idx}
+         OR br.product_name   ILIKE $${idx}
+         OR br.product_sku    ILIKE $${idx}
+         OR gc.card_number    ILIKE $${idx}
+        )
+      `;
+      sharedParams.push(s);
+      idx++;
+    }
 
-        // completely skip subsequent booking records of the same reservation
-        if (!isFirstForReservation) return [];
+    const whereClause = conditions.map(c => `(${c})`).join(' AND ');
 
-        const cashCardTxnsForRes = cashCardMap.get(resId!) ?? [];
+    /* ---------------- SORT ------------------------------------------------ */
+    const sortableColumns: Record<string, string> = {
+      transaction_id:          'base.transaction_id',
+      reservation_id:          'base.reservation_id',
+      external_booking_id:     'base.det_status',
+      giftcard_number:         'base.card_number',
+      giftcard_balance_before: 'base.balance_before',
+      amount_applied:          'base.applied_amount',
+      giftcard_balance:        'base.balance_after',
+      transaction_date:        'base.payment_date',
+      visit_date:              'base.schedule_date',
+      customer_name:           'base.customer_name',
+      product_name:            'base.product_name',
+      sku:                     'base.product_sku',
+      ticket_class:            'base.ticket_class_name',
+      quantity:                'base.quantity',
+      sold_price:              'base.unit_price',
+      discount_amount:         'base.discount_amount',
+      gross_amount:            'base.unit_price',
+      tax_amount:              'base.tax_amount',
+      addon_amount:            'base.addon_amount',
+      net_price:               'base.total_price',
+      mode_of_payment:         'base.payment_mode_name',
+      source:                  'base.source',
+      cashier_name:            'base.user_name',
+      business_unit:           'base.product_business_unit_name',
+      transaction_status:      'base.payment_status',
+    };
 
-        if (cashCardTxnsForRes.length === 0) {
-          return [{
-            transaction_id:          record.transaction_id ?? record.id,
-            giftcard_name:           '—',
-            giftcard_number:         '—',
-            giftcard_balance:        0,
-            giftcard_balance_before: 0,
-            amount_applied:          0,
-            ...baseRow,
-          }];
-        }
-
-        return cashCardTxnsForRes.map(ct => ({
-          transaction_id:          record.transaction_id ?? record.id,
-          giftcard_name:           record.product_name      ?? '—',
-          giftcard_number:         ct.cash_card.card_number ?? '—',
-          giftcard_balance:        Number(ct.balance_after  ?? ct.cash_card.balance ?? 0),
-          giftcard_balance_before: Number(ct.balance_before ?? 0),
-          amount_applied:          Number(ct.amount         ?? 0),
-          ...baseRow,
-        }));
-      });
-
-    /* ---------------- SORTING ---------------- */
+    let orderByClause = 'base.payment_date DESC';
     if (query.sort) {
       const parts     = query.sort.split(':');
-      const sortKey   = parts[0];
-      const sortOrder = parts[1];
-      const isDesc    = sortOrder === 'desc';
-
-      if (sortKey) {
-        rows.sort((a: any, b: any) => {
-          const valA = a[sortKey];
-          const valB = b[sortKey];
-
-          if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1  : -1;
-          if (valB == null) return isDesc ? -1 : 1;
-
-          if (typeof valA === 'string' && typeof valB === 'string') {
-            if (sortKey === 'transaction_date') {
-              const isoA = valA.split('-').reverse().join('-');
-              const isoB = valB.split('-').reverse().join('-');
-              return isDesc ? isoB.localeCompare(isoA) : isoA.localeCompare(isoB);
-            }
-            return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
-          }
-
-          return isDesc ? valB - valA : valA - valB;
-        });
+      const sortKey   = parts[0] ?? '';
+      const sortOrder = (parts[1] ?? 'desc').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+      if (sortKey && sortableColumns[sortKey]) {
+        orderByClause = `${sortableColumns[sortKey]} ${sortOrder}`;
       }
     }
 
-    /* ---------------- PAGINATION ---------------- */
-    const total         = rows.length;
-    const isAll         = String(query.is_all).toLowerCase() === 'true';
-    const limit         = query.limit ? Number(query.limit) : 10;
-    const page          = query.page  ? Number(query.page)  : 1;
-    const offset        = (page - 1) * limit;
-    const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
+    /* -----------------------------------------------------------------------
+     * INNER SQL
+     * -----------------------------------------------------------------------
+     * One booking_record row = one reservation item.
+     * UNNEST expands per-item gift card arrays → one output row per card.
+     * No DISTINCT ON needed — each booking_record is already unique per item.
+     * total_gc_applied = SUM of all applied amounts on this booking_record row
+     *   (used for net amount calculation in transform).
+     * --------------------------------------------------------------------- */
+    const innerSql = `
+      WITH expanded AS (
+        SELECT
+          br.id                             AS booking_id,
+          br.reservation_id,
+          br.transaction_id,
+          br.det_status,
+          br.product_name,
+          br.product_sku,
+          br.customer_name,
+          br.customer_email,
+          br.user_name,
+          br.terminal_name,
+          br.payment_mode_name,
+          br.payment_date,
+          br.payment_status,
+          br.payment_notes,
+          br.source,
+          br.tax_amount,
+          br.discount_amount,
+          br.addon_amount,
+          br.voucher_name,
+          br.voucher_type,
+          br.ticket_class_name,
+          br.quantity,
+          br.unit_price,
+          br.total_price,
+          br.schedule_date,
+          br.schedule_start,
+          br.addon_names,
+          br.product_business_unit_name,
+          (
+            SELECT COALESCE(SUM(v::numeric), 0)
+            FROM UNNEST(br.gift_card_applied_amounts::numeric[]) AS v
+          )                                 AS total_gc_applied,
+          gc.card_number,
+          gc.applied_amount,
+          gc.balance_before,
+          gc.balance_after,
+          ROW_NUMBER() OVER (
+            PARTITION BY br.id, gc.card_number
+            ORDER BY br.payment_date DESC
+          )                                 AS rn
+        FROM booking_record br
+        CROSS JOIN LATERAL (
+          SELECT
+            t.card_number,
+            t.applied_amount,
+            t.balance_before,
+            t.balance_after
+          FROM UNNEST(
+            COALESCE(br.gift_card_numbers,                    ARRAY[]::text[]),
+            COALESCE(br.gift_card_applied_amounts::numeric[], ARRAY[]::numeric[]),
+            COALESCE(br.gift_card_amounts::numeric[],         ARRAY[]::numeric[]),
+            COALESCE(br.gift_card_balances::numeric[],        ARRAY[]::numeric[])
+          ) AS t(card_number, applied_amount, balance_before, balance_after)
+          UNION ALL
+          SELECT NULL::text, NULL::numeric, NULL::numeric, NULL::numeric
+          WHERE COALESCE(array_length(br.gift_card_numbers, 1), 0) = 0
+        ) AS gc
+        WHERE ${whereClause}
+        ${searchSnippet}
+      )
+      SELECT * FROM expanded WHERE rn = 1
+    `;
 
-    /* ---------------- RESPONSE ---------------- */
+    /* ---------------- COUNT ----------------------------------------------- */
+    const countSql = `SELECT COUNT(*) AS total FROM (${innerSql}) AS counted`;
+
+    /* ---------------- PAGINATION ------------------------------------------ */
+    const isAll  = String(query.is_all).toLowerCase() === 'true';
+    const limit  = query.limit ? Number(query.limit) : 10;
+    const page   = query.page  ? Number(query.page)  : 1;
+    const offset = (page - 1) * limit;
+
+    const limitIdx  = idx++;
+    const offsetIdx = idx++;
+
+    const paginationClause = isAll ? '' : `LIMIT $${limitIdx} OFFSET $${offsetIdx}`;
+
+    /* ---------------- DATA ------------------------------------------------ */
+    const dataSql = `
+      SELECT * FROM (${innerSql}) AS base
+      ORDER BY ${orderByClause}
+      ${paginationClause}
+    `;
+
+    const dataParams = isAll
+      ? [...sharedParams]
+      : [...sharedParams, limit, offset];
+
+    /* ---------------- EXECUTE --------------------------------------------- */
+    const [countResult, rawRows] = await Promise.all([
+      prisma.$queryRawUnsafe(countSql, ...sharedParams) as Promise<{ total: bigint }[]>,
+      prisma.$queryRawUnsafe(dataSql, ...dataParams)    as Promise<any[]>,
+    ]);
+
+    const total = Number(countResult[0]?.total ?? 0);
+    if (rawRows.length === 0) return emptyResponse;
+
+    /* ---------------- TRANSFORM ROWS -------------------------------------- */
+    const rows: GiftCardRedeemReportRow[] = rawRows.map((record: any) => {
+      const txnDate    = new Date(record.payment_date);
+      const addonNames = Array.isArray(record.addon_names) && record.addon_names.length
+        ? record.addon_names.join(', ')
+        : '-';
+
+      const unitPrice      = Number(record.unit_price      ?? 0);
+      const discountAmount = Number(record.discount_amount ?? 0);
+      const taxAmount      = Number(record.tax_amount      ?? 0);
+      const addonAmount    = Number(record.addon_amount    ?? 0);
+      const totalGcApplied = Number(record.total_gc_applied ?? 0);
+
+      // Gift card = payment method, deducted from net only
+      const grossAmount = Number((unitPrice - discountAmount).toFixed(2));
+      const netBeforeGc = Number((grossAmount + taxAmount + addonAmount).toFixed(2));
+      const netPrice    = Math.max(0, Number((netBeforeGc - totalGcApplied).toFixed(2)));
+
+      const externalBookingId =
+        record.det_status !== null && !['1', '2', '3'].includes(String(record.det_status))
+          ? record.det_status
+          : null;
+
+      return {
+        reservation_id:          record.reservation_id,
+        transaction_id:          record.transaction_id ?? record.booking_id,
+        external_booking_id:     externalBookingId,
+        giftcard_number:         record.card_number             ?? '—',
+        giftcard_balance_before: Number(record.balance_before   ?? 0),
+        amount_applied:          Number(record.applied_amount   ?? 0),
+        giftcard_balance:        Number(record.balance_after    ?? 0),
+        transaction_date:        txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
+        transaction_time:        txnDate.toTimeString().slice(0, 8),
+        visit_date:              record.schedule_date
+          ? new Date(record.schedule_date).toISOString().split('T')[0]?.split('-').reverse().join('-')
+          : '',
+        visit_time:              record.schedule_start
+          ? new Date(record.schedule_start).toTimeString().slice(0, 8)
+          : '',
+        customer_name:           record.customer_name              ?? '—',
+        customer_email:          record.customer_email             ?? '—',
+        product_name:            record.product_name               ?? '—',
+        sku:                     record.product_sku                ?? '—',
+        ticket_class:            record.ticket_class_name          ?? '—',
+        addons:                  addonNames,
+        business_unit:           record.product_business_unit_name ?? '—',
+        quantity:                Number(record.quantity             ?? 0),
+        sold_price:              unitPrice,
+        discount_name:           record.voucher_name               ?? '—',
+        discount_type:           record.voucher_type               ?? '—',
+        discount_amount:         discountAmount,
+        gross_amount:            grossAmount,
+        tax_amount:              taxAmount,
+        addon_amount:            addonAmount,
+        net_price:               netPrice,
+        mode_of_payment:         record.payment_mode_name          ?? '—',
+        source:                  record.source                     ?? 'DIRECT',
+        terminal_name:           record.terminal_name              ?? '—',
+        cashier_name:            record.user_name                  ?? '—',
+        payment_notes:           record.payment_notes              ?? '—',
+        transaction_status:      record.payment_status             ?? 'UNKNOWN',
+      };
+    });
+
+    /* ---------------- RESPONSE -------------------------------------------- */
     return {
       rows: {
         pageHeader: buildPageHeader(),
         tableHeader,
-        data: paginatedRows,
+        data: rows,
       },
       total,
     };
@@ -459,7 +430,7 @@ export class GiftCardRedeemReportService {
     const headers = [
       'Transaction ID',      // A
       'Reservation ID',      // B
-      'Gift Card Name',      // C
+      'External Booking ID', // C
       'Card Number',         // D
       'Balance Before',      // E
       'Amount Applied',      // F
@@ -488,8 +459,6 @@ export class GiftCardRedeemReportService {
       'Terminal',            // AC
       'Cashier',             // AD
       'Business Unit',       // AE
-      'Location',            // AF
-      'Sub-Location',        // AG
       'Status',              // AH
     ];
 
@@ -511,7 +480,7 @@ export class GiftCardRedeemReportService {
       sheet.addRow([
         row.transaction_id,
         row.reservation_id,
-        row.giftcard_name,
+        row.external_booking_id,
         row.giftcard_number,
         row.giftcard_balance_before,
         row.amount_applied,
@@ -540,8 +509,6 @@ export class GiftCardRedeemReportService {
         row.terminal_name,
         row.cashier_name,
         row.business_unit,
-        row.location,
-        row.sub_location,
         row.transaction_status,
       ]);
     }
@@ -550,7 +517,7 @@ export class GiftCardRedeemReportService {
     sheet.columns = [
       { width: 16 }, // Transaction ID
       { width: 16 }, // Reservation ID
-      { width: 24 }, // Gift Card Name
+      { width: 20 }, // External Booking ID
       { width: 20 }, // Card Number
       { width: 16 }, // Balance Before
       { width: 16 }, // Amount Applied
@@ -579,8 +546,6 @@ export class GiftCardRedeemReportService {
       { width: 18 }, // Terminal
       { width: 20 }, // Cashier
       { width: 22 }, // Business Unit
-      { width: 18 }, // Location
-      { width: 20 }, // Sub-Location
       { width: 16 }, // Status
     ];
 

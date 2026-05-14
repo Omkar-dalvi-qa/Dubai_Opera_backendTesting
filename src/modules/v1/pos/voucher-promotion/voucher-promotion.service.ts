@@ -129,6 +129,8 @@ export class VoucherPromotionService {
             product: { select: { id: true, name: true } },
             ticket_class: { select: { id: true, name: true } },
             ticket_type: { select: { id: true, name: true } },
+            sale_channel_type: { select: { id: true, name: true, code: true } },
+            price_card: { select: { id: true, name: true } },
           },
         },
         voucherBankOffers: {
@@ -260,6 +262,8 @@ export class VoucherPromotionService {
             product: { select: { id: true, name: true } },
             ticket_class: { select: { id: true, name: true } },
             ticket_type: { select: { id: true, name: true } },
+            sale_channel_type: { select: { id: true, name: true, code: true } },
+            price_card: { select: { id: true, name: true } },
           },
         },
         voucherBankOffers: { select: { bank_id: true } },
@@ -297,6 +301,122 @@ export class VoucherPromotionService {
 
     const offers = validVouchers.map(v => this.mapVoucherToOffer(v, dayOfWeek.toUpperCase()));
     return this.groupOffersByType(offers);
+  }
+
+  /**
+   * GET /pos/voucher-promotion/offers/by-product/:product_id?schedule_id=
+   * Fetch all active vouchers applicable to a specific product + schedule context.
+   * Response is grouped by voucher type.
+   */
+  async getOffersByProduct(
+    params: { product_id: number; schedule_id: number },
+    user: AuthenticatedRequest['user'],
+  ): Promise<{ amount_discounts: Offer[]; bxgy: Offer[]; bank_offers: Offer[] }> {
+    await this.cleanupExpiredLocks(prisma);
+
+    const productId = Number(params.product_id);
+    const scheduleId = Number(params.schedule_id);
+    if (!Number.isFinite(productId) || productId <= 0) throw new Error('product_id is required');
+    if (!Number.isFinite(scheduleId) || scheduleId <= 0) throw new Error('schedule_id is required');
+
+    const { organization } = user.data_scope;
+
+    const schedule = await prisma.schedule.findFirst({
+      where: { id: scheduleId, is_deleted: false, is_active: true, product_id: productId },
+      select: {
+        id: true,
+        date: true,
+        days_of_week: true,
+        sale_channel_id: true,
+        price_card_id: true,
+        product: { select: { id: true, business_unit_id: true } },
+      },
+    });
+    if (!schedule) throw new Error('Schedule was not found for this product');
+
+    const at = new Date(schedule.date);
+    const dayOfWeek = dateToDayOfWeek(at);
+    const currentDay = at.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+
+    const vouchers = await prisma.voucher.findMany({
+      where: {
+        is_deleted: false,
+        voucher_status: 'ACTIVE',
+        business_unit_id: Number(schedule.product?.business_unit_id),
+        OR: [
+          { voucherApplicabilities: { some: { organization_id: organization } } },
+          { voucherApplicabilities: { none: {} } },
+        ],
+      },
+      include: {
+        voucherApplicabilities: {
+          where: { organization_id: organization },
+          include: {
+            product: { select: { id: true, name: true } },
+            ticket_class: { select: { id: true, name: true } },
+            ticket_type: { select: { id: true, name: true } },
+            sale_channel_type: { select: { id: true, name: true, code: true } },
+            price_card: { select: { id: true, name: true } },
+          },
+        },
+        voucherBankOffers: { select: { bank_id: true } },
+      },
+      orderBy: [{ id: 'desc' }],
+    });
+
+    const eligible: Offer[] = [];
+    for (const voucher of vouchers) {
+      if (!this.isVoucherTemporallyEligible(voucher, at, dayOfWeek)) continue;
+
+      const apps = voucher.voucherApplicabilities ?? [];
+      const orgApps = apps.filter((a: any) => a.organization_id === organization);
+      const skipPc = Boolean(voucher.is_price_card_based);
+
+      // Listing behavior: include voucher if at least one org-scoped applicability row
+      // matches the *schedule context* (product + sale channel + price card).
+      //
+      // NOTE: we intentionally do NOT require a selected ticket_class/ticket_type yet.
+      // If the voucher is scoped to a specific class/type, it will still appear here.
+      const passesApplicability =
+        apps.length === 0
+          ? true
+          : orgApps.length > 0 &&
+            orgApps.some((app: any) =>
+              this.reservationItemMatchesApplicability(
+                {
+                  product_id: productId,
+                  ticket_class_id: app.ticket_class_id ?? null,
+                  ticket_type_id: app.ticket_type_id ?? null,
+                  schedule: {
+                    sale_channel_id: schedule.sale_channel_id,
+                    price_card_id: schedule.price_card_id,
+                  },
+                },
+                app,
+                { skipSchedulePriceCardMatch: skipPc },
+              ),
+            );
+
+      if (!passesApplicability) continue;
+
+      const mapped = this.mapVoucherToOffer(voucher, currentDay);
+
+      // For /by-product response, only show applicability rules relevant to this product.
+      // If a voucher has explicit product-scoped rules, prefer those; otherwise fall back to
+      // global (product_id = null) rules so UI still shows "where it applies".
+      const appsAll = Array.isArray(mapped.applicability) ? mapped.applicability : [];
+      const appsForProduct = appsAll.filter((a: any) => Number(a?.product_id) === productId);
+      const appsGlobal = appsAll.filter((a: any) => a?.product_id == null);
+      mapped.applicability = appsForProduct.length > 0 ? appsForProduct : appsGlobal;
+
+      eligible.push(mapped);
+    }
+
+    return {
+      amount_discounts: eligible.filter(o => o.voucher_type === 'AMOUNT'),
+      bxgy: eligible.filter(o => o.voucher_type === 'BXGY'),
+      bank_offers: eligible.filter(o => o.voucher_type === 'BANK_OFFER'),
+    };
   }
 
   async applyVoucher(
@@ -579,7 +699,10 @@ export class VoucherPromotionService {
         organization,
         saleChannelId
       );
-      const eligibleBasisAmount = this.sumEligibleLineTotals(eligibleForOffer);
+      const eligibleBasisAmount =
+        voucher.voucher_type === 'BANK_OFFER'
+          ? this.sumEligibleLineSubtotals(eligibleForOffer)
+          : this.sumEligibleLineTotals(eligibleForOffer);
 
       // --- Compute discount amount (eligible lines only; full cart sub_total unchanged in reservation_info) ---
       const discountAmount = this.computeDiscountAmount(voucher, itemsForDiscount, organization, saleChannelId);
@@ -926,6 +1049,10 @@ export class VoucherPromotionService {
         ticket_type_name: app.ticket_type?.name ?? null,
         business_unit_id: app.business_unit_id,
         sale_channel_type_id: app.sale_channel_id,
+        sale_channel_type_name: app.sale_channel_type?.name ?? null,
+        sale_channel_type_code: app.sale_channel_type?.code ?? null,
+        price_card_id: app.price_card_id ?? null,
+        price_card_name: app.price_card?.name ?? null,
       }),
     );
 
@@ -1029,20 +1156,40 @@ export class VoucherPromotionService {
    */
   private cardMatchesBankBins(
     cardFirst6: string,
-    cardLast4: string,
+    _cardLast4: string,
     voucherBankOffers: any[],
   ): boolean {
+    // BIN validation uses only the first 6 digits (IIN/BIN6).
+    // Some older data modeled a "start + end" as (first6 + last4); we now treat it as a 6-digit range.
+    const toBin6 = (v: unknown): string => String(v ?? '').replace(/\D/g, '').slice(0, 6);
+    const bin6 = toBin6(cardFirst6);
+    if (bin6.length !== 6) return false;
+    const bin6Num = Number(bin6);
+    if (!Number.isFinite(bin6Num)) return false;
+
     for (const offer of voucherBankOffers) {
       for (const rel of offer.bin_ranges ?? []) {
         if (!rel.is_active || rel.is_deleted) continue;
         const bin = rel.bin_range;
         if (!bin?.is_active || bin.is_deleted || !bin.bin_start) continue;
 
-        if (!bin.bin_end) {
-          if (cardFirst6 === bin.bin_start) return true;
-        } else {
-          if (cardFirst6 === bin.bin_start && cardLast4 === bin.bin_end) return true;
+        const startStr = toBin6(bin.bin_start);
+        const endStr = toBin6(bin.bin_end);
+
+        // Exact BIN match when no end is configured.
+        if (!endStr) {
+          if (bin6 === startStr) return true;
+          continue;
         }
+
+        // Range match (inclusive): start <= bin6 <= end
+        const startNum = Number(startStr);
+        const endNum = Number(endStr);
+        if (!Number.isFinite(startNum) || !Number.isFinite(endNum)) continue;
+
+        const min = Math.min(startNum, endNum);
+        const max = Math.max(startNum, endNum);
+        if (min <= bin6Num && bin6Num <= max) return true;
       }
     }
     return false;
@@ -1552,8 +1699,20 @@ export class VoucherPromotionService {
     return unit * qty + addons;
   }
 
+  /** Line subtotal amount (pre-tax) for bank-offer discount basis. */
+  private lineSubtotalForDiscount(item: any): number {
+    const qty = Number(item.quantity) || 0;
+    const unit = Number(item.unit_price ?? 0);
+    const addons = Number(item.addon_amount ?? 0);
+    return unit * qty + addons;
+  }
+
   private sumEligibleLineTotals(eligibleItems: any[]): number {
     return eligibleItems.reduce((s, i) => s + this.lineTotalForDiscount(i), 0);
+  }
+
+  private sumEligibleLineSubtotals(eligibleItems: any[]): number {
+    return eligibleItems.reduce((s, i) => s + this.lineSubtotalForDiscount(i), 0);
   }
 
   private getPerUnitAmountsForItem(item: any): number[] {
@@ -1663,7 +1822,10 @@ export class VoucherPromotionService {
       organizationId,
       saleChannelId
     );
-    const eligibleSubtotal = this.sumEligibleLineTotals(eligibleItems);
+    const eligibleSubtotal =
+      voucher.voucher_type === 'BANK_OFFER'
+        ? this.sumEligibleLineSubtotals(eligibleItems) // BANK_OFFER applies on subtotal (pre-tax)
+        : this.sumEligibleLineTotals(eligibleItems);
 
     const applyPercentageOrFixed = (vt: string, value: number): number => {
       if (vt === 'FIXED_AMOUNT') return Math.min(value, eligibleSubtotal);

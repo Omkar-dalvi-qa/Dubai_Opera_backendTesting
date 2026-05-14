@@ -23,6 +23,10 @@ export interface ProductApplicability {
   ticket_type_name?: string | null;
   business_unit_id: number | null;
   sale_channel_type_id: number | null;
+  sale_channel_type_name?: string | null;
+  sale_channel_type_code?: string | null;
+  price_card_id?: number | null;
+  price_card_name?: string | null;
 }
 
 export interface Offer {
