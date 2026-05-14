@@ -23,10 +23,6 @@ export class SeatLayoutService {
       },
       select: {
         id: true,
-        product_id: true,
-        product: {
-          select: {},
-        },
       },
     });
 
