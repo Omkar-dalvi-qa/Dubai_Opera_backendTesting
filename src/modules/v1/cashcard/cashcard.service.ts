@@ -341,10 +341,27 @@ export class CashCardService {
           description: 'Initial balance on card issue',
           processed_by: user?.id, // Set the user who processed this transaction
           transaction_id: payload.transaction_id,
+          reservation_id: payload.reservation_id,
         },
       });
+      if (payload.reservation_id) {
+        await prisma.booking_record.updateMany({
+          where: {
+            reservation_id: payload.reservation_id,
+            is_deleted: false,
+            ...(payload.transaction_id
+              ? { transaction_id: payload.transaction_id }
+              : {}),
+          },
+          data: {
+            gift_card_ids:      { push: card.id },
+            gift_card_numbers:  { push: card.card_number },
+            gift_card_amounts:  { push: initialBalance.toFixed(2) },
+            gift_card_balances: { push: initialBalance.toFixed(2) },
+          },
+        });
+      }
     }
-
     return card;
   }
 

@@ -49,6 +49,7 @@ export interface CreateCashCardPayload {
   expires_at?: Date;
   notes?: string;
   transaction_id: number;
+  reservation_id: number | null;
 }
 
 export interface UpdateCashCardPayload {

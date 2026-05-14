@@ -6,6 +6,8 @@ export interface RegisterSplitPaymentPayload {
   payment_mode_id: number;
   /** Amount collected for this split leg (must not exceed remaining reservation balance). */
   amount: number;
+  /** Manual POS reference / slip transaction number (optional). */
+  transaction_number?: string;
   payment_notes?: string;
   receiver_notes?: string;
   sale_notes?: string;
@@ -19,6 +21,8 @@ export interface CreateTransactionPayload {
   phone: string;
   payment_mode_id: number;
   terminal_id: number;
+  /** Manual POS reference / slip transaction number (optional). */
+  transaction_number?: string;
   payment_notes: string;
   receiver_notes: string;
   sale_notes: string;

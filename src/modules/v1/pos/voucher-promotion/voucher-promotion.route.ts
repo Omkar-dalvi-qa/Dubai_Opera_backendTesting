@@ -5,6 +5,8 @@ import { validateRequest } from '@/middleware/validateRequest';
 import {
   getOffersParamsSchema,
   getOffersByBankCardBodySchema,
+  // getOffersByProductParamsSchema,
+  // getOffersByProductQuerySchema,
   applyVoucherSchema,
 } from './voucher-promotion.validator';
 import { requireActivePosSession } from '@/middleware/requireActivePosSession';
@@ -24,6 +26,17 @@ router.post(
   }),
   voucherPromotionController.getOffersByBankAndCard,
 );
+
+// router.get(
+//   '/offers/by-product/:product_id',
+//   verifyUserToken,
+//   requireActivePosSession,
+//   validateRequest({
+//     params: getOffersByProductParamsSchema,
+//     query: getOffersByProductQuerySchema,
+//   }),
+//   voucherPromotionController.getOffersByProduct,
+// );
 
 router.get(
   '/offers/:reservation_id',
