@@ -35,25 +35,25 @@ export function errorHandler(
       ? err.message
       : 'Internal Server Error';
 
-  logger.error(
-    {
-      type: 'GENERAL_ERROR',
-      message: err.message,
-      stack: isDevelopment ? err.stack : undefined,
-      statusCode,
-      request: {
-        method: req.method,
-        url: req.url,
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
-        body: isDevelopment ? req.body : undefined,
-      },
-    },
-    'Application error occurred',
-  );
+  // logger.error(
+  //   {
+  //     type: 'GENERAL_ERROR',
+  //     message: err.message,
+  //     // stack: isDevelopment ? err.stack : undefined,
+  //     statusCode,
+  //     request: {
+  //       method: req.method,
+  //       url: req.url,
+  //       ip: req.ip,
+  //       userAgent: req.get('User-Agent'),
+  //       // body: isDevelopment ? req.body : undefined,
+  //     },
+  //   },
+  //   'Application error occurred',
+  // );
 
   res.fail(message, statusCode, {
     type: 'GENERAL_ERROR',
-    ...(isDevelopment && { stack: err.stack }),
+    // ...(isDevelopment && { stack: err.stack }),
   });
 }

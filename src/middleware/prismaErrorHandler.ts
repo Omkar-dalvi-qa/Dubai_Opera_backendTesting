@@ -15,22 +15,22 @@ export function prismaErrorHandler(
   next: NextFunction,
 ): void {
   if (err instanceof Prisma.PrismaClientInitializationError) {
-    logger.error(
-      {
-        error: {
-          message: err.message,
-          code: err.errorCode ?? 'INIT_ERROR',
-          type: 'PRISMA_INIT_ERROR',
-          timestamp: new Date().toISOString(),
-        },
-        request: {
-          method: req.method,
-          url: req.url,
-          ip: req.ip,
-        },
-      },
-      'Prisma initialization error occurred',
-    );
+    // logger.error(
+    //   {
+    //     error: {
+    //       message: err.message,
+    //       code: err.errorCode ?? 'INIT_ERROR',
+    //       type: 'PRISMA_INIT_ERROR',
+    //       timestamp: new Date().toISOString(),
+    //     },
+    //     request: {
+    //       method: req.method,
+    //       url: req.url,
+    //       ip: req.ip,
+    //     },
+    //   },
+    //   'Prisma initialization error occurred',
+    // );
 
     // Map init error codes
     let message = 'Database initialization error.';
@@ -249,25 +249,25 @@ export function prismaErrorHandler(
         message = `Unhandled Prisma error [${err.code}].`;
     }
 
-    logger.error(
-      {
-        error: {
-          message,
-          code: err.code,
-          target,
-          type: 'PRISMA_ERROR',
-          timestamp: new Date().toISOString(),
-        },
-        request: {
-          method: req.method,
-          url: req.url,
-          ip: req.ip,
-          userAgent: req.get('User-Agent'),
-          body: config.IS_DEVELOPMENT ? req.body : undefined,
-        },
-      },
-      'Prisma error occurred',
-    );
+    // logger.error(
+    //   {
+    //     error: {
+    //       message,
+    //       code: err.code,
+    //       target,
+    //       type: 'PRISMA_ERROR',
+    //       timestamp: new Date().toISOString(),
+    //     },
+    //     request: {
+    //       method: req.method,
+    //       url: req.url,
+    //       ip: req.ip,
+    //       userAgent: req.get('User-Agent'),
+    //       // body: config.IS_DEVELOPMENT ? req.body : undefined,
+    //     },
+    //   },
+    //   'Prisma error occurred',
+    // );
 
     // Use appropriate status codes: 400 for constraint violations (P2004), 409 for conflicts (P2002), etc.
     const statusCode =

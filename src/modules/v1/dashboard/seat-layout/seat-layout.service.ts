@@ -1,8 +1,4 @@
-import {
-  Prisma,
-  type Prisma as PrismaTypes,
-  reservation_item_seat_status,
-} from '@prisma/client';
+import { Prisma, type Prisma as PrismaTypes, reservation_item_seat_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { SaveSeatLayoutBody } from './seat-layout.types';
@@ -598,13 +594,12 @@ export class SeatLayoutService {
                 is_deleted: false,
                 is_active: true,
               },
-          
             },
             eventPricingVouchers: {
-              none:{
+              none: {
                 is_deleted: false,
                 is_active: true,
-              }
+              },
             },
             ...(saleChannelId != null
               ? {
@@ -848,7 +843,10 @@ export class SeatLayoutService {
         sst_seat_color_code: this.fallbackSeatTypeColor(id),
         sst_order: idx + 1,
         sst_is_active: 'Y',
-        seat_price: seatPricingForClassId(id).length > 0 ? seatPricingForClassId(id).reduce((acc, t) => (t.price > acc ? t.price : acc), 0) : 0,
+        seat_price:
+          seatPricingForClassId(id).length > 0
+            ? seatPricingForClassId(id).reduce((acc, t) => (t.price > acc ? t.price : acc), 0)
+            : 0,
         all_seat_prices: seatPricingForClassId(id),
       }));
 
@@ -1649,10 +1647,43 @@ export class SeatLayoutService {
 
     await prisma.$transaction(capacityUpserts);
 
-    return prisma.screen_layout.update({
-      where: { id: layoutId },
-      data: layoutPayload,
+    const seats = await prisma.$transaction(async tx => {
+      await tx.seats.deleteMany({
+        where: {
+          screen_layout_id: layoutId,
+        },
+      });
+
+      await tx.seats.createMany({
+        data: layoutSeats.map(seat => ({
+          screen_layout_id: layoutId,
+          row: seat.sl_row_num,
+          name: seat.sl_seat_name,
+          col: seat.sl_col_num,
+          ticket_class_id: seat.screen_seat_type_id,
+          status: Number(seat.sl_seat_status),
+          group_id: seat.sl_group_id,
+          reserve_type_id: seat.seat_reserve_type_id,
+          seat_id: seat.sl_meta_data.id,
+          Xposition: seat.sl_meta_data.Xposition,
+          Yposition: seat.sl_meta_data.Yposition,
+          rotation: seat.sl_meta_data.rotation,
+          is_table_seat: seat.sl_meta_data.isTableSeat,
+          is_round: seat.sl_meta_data.is_round,
+          sst_seat_type: seat.sl_meta_data.sst_seat_type,
+          zone_id: seat.sl_meta_data.zone_id,
+          is_wheelchair: seat.sl_meta_data.is_wheelchair,
+        })),
+      });
+      const updatedLayout = await tx.screen_layout.update({
+        where: { id: layoutId },
+        data: layoutPayload,
+      });
+
+      return updatedLayout;
     });
+
+    return seats;
   }
 
   /**

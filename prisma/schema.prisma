@@ -1099,23 +1099,23 @@ model seats {
   screen_layout_id Int
   screen           screen_layout @relation(fields: [screen_layout_id], references: [id])
 
-  row             Int //sl_row_num
-  name            String //sl_seat_name
-  col             Int //sl_col_num
-  ticket_class_id Int //screen_seat_type_id
-  class           ticket_class @relation(fields: [ticket_class_id], references: [id])
-  status          Int //sl_seat_status
-  group_id        Int //sl_group_id
-  reserve_type_id Int //seat_reserve_type_id
+  row             Int? //sl_row_num
+  name            String? //sl_seat_name
+  col             Int? //sl_col_num
+  ticket_class_id Int? //screen_seat_type_id
+  class           ticket_class? @relation(fields: [ticket_class_id], references: [id])
+  status          Int? //sl_seat_status
+  group_id        Int? //sl_group_id
+  reserve_type_id Int? //seat_reserve_type_id
   seat_id         String //sl_meta_data.id
-  Xposition       Float //sl_meta_data.Xposition
-  Yposition       Float //sl_meta_data.Yposition
-  rotation        Int //sl_meta_data.rotation
-  is_table_seat   Boolean //sl_meta_data.isTableSeat
-  is_round        Boolean //sl_meta_data.is_round
-  sst_seat_type   String //sl_meta_data.sst_seat_type
-  zone_id         String //sl_meta_data.zone_id
-  is_wheelchair   Boolean //sl_meta_data.is_wheelchair
+  Xposition       Float? //sl_meta_data.Xposition
+  Yposition       Float? //sl_meta_data.Yposition
+  rotation        Int? //sl_meta_data.rotation
+  is_table_seat   Boolean? //sl_meta_data.isTableSeat
+  is_round        Boolean? //sl_meta_data.is_round
+  sst_seat_type   String? //sl_meta_data.sst_seat_type
+  zone_id         String? //sl_meta_data.zone_id
+  is_wheelchair   Boolean? //sl_meta_data.is_wheelchair
 }
 
 model event_seat {

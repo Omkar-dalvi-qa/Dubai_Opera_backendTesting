@@ -203,6 +203,7 @@ export class SeatLayoutController {
       const layout = await seatLayoutService.saveLayoutByLayoutId(layoutId, body);
       res.success(layout, 'Seat layout saved successfully');
     } catch (error) {
+      console.error("Error saving seat layout", (error as Error).message);
       next(error);
     }
   }
