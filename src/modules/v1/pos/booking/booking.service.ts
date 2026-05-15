@@ -21,6 +21,7 @@ import {
   CreateTransactionPayload,
   RegisterSplitPaymentPayload,
   UpsertReservationPayload,
+  UpsertReservationOptions,
 } from './booking.types';
 import { bookingUpsertApplyVoucher, bookingUpsertRemoveVoucher } from './booking-upsert-voucher';
 import { getPaginationOptions } from '@/utils/pagination';
@@ -1274,6 +1275,7 @@ export class BookingService {
   async upsertReservation(
     user: AuthenticatedRequest['user'] | null,
     data: UpsertReservationPayload,
+    options?: UpsertReservationOptions,
   ): Promise<any> {
     const currentDate = new Date();
     const organization = user?.data_scope?.organization;
@@ -1564,13 +1566,20 @@ export class BookingService {
         const complimentaryPartnerUpsert =
           data.partner_id != null && Number(data.partner_id) > 0;
 
-        if (!complimentaryPartnerUpsert && user) {
+        const voucherCtx =
+          options?.sale_channel_id != null &&
+          options?.organization_id != null &&
+          Number(options.sale_channel_id) > 0
+            ? options
+            : null;
+
+        if (!complimentaryPartnerUpsert && voucherCtx) {
           if (data.voucher?.voucher_code != null && String(data.voucher.voucher_code).trim() !== '') {
             const voucherResult = await this.applyVoucher(
               tx,
-              user,
               final_reservation_id,
               data.voucher,
+              voucherCtx,
             );
             sub_total = voucherResult.sub_total;
             tax_amount = voucherResult.tax_amount;
@@ -1579,7 +1588,7 @@ export class BookingService {
             summaryDiscountEntries = voucherResult.discounts;
             totalsAlreadyGiftAdjusted = true;
           } else if (data.reservation_id != null && Number(data.reservation_id) > 0) {
-            const cleared = await this.removeVoucher(tx, user, final_reservation_id);
+            const cleared = await this.removeVoucher(tx, final_reservation_id);
             if (cleared) {
               sub_total = cleared.sub_total;
               tax_amount = cleared.tax_amount;
@@ -10412,23 +10421,18 @@ export class BookingService {
   }
 
   /** POS reservation upsert — voucher removal (no imports from voucher-promotion). */
-  private async removeVoucher(
-    tx: Prisma.TransactionClient,
-    user: AuthenticatedRequest['user'],
-    reservation_id: number,
-  ) {
-    void user;
+  private async removeVoucher(tx: Prisma.TransactionClient, reservation_id: number) {
     return bookingUpsertRemoveVoucher(this, tx, reservation_id);
   }
 
-  /** POS reservation upsert — voucher apply (no imports from voucher-promotion). */
+  /** Reservation upsert — voucher apply (no imports from voucher-promotion). */
   private async applyVoucher(
     tx: Prisma.TransactionClient,
-    user: AuthenticatedRequest['user'],
     reservation_id: number,
     payload: NonNullable<UpsertReservationPayload['voucher']>,
+    ctx: UpsertReservationOptions,
   ) {
-    return bookingUpsertApplyVoucher(this, tx, user, reservation_id, payload);
+    return bookingUpsertApplyVoucher(this, tx, reservation_id, payload, ctx);
   }
 
   async getVoidReason(): Promise<any> {

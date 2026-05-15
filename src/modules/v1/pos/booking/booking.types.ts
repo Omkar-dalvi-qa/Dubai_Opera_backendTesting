@@ -70,6 +70,14 @@ export interface VoucherPayload {
   card_number?: string;
 }
 
+/** Sale channel + org for voucher apply on upsert (POS session or external distributor). */
+export interface UpsertReservationOptions {
+  sale_channel_id: number;
+  organization_id: number;
+  pos_user_id?: number | null;
+  pos_user_name?: string;
+}
+
 export interface Addon {
   id: number;
   name: string;

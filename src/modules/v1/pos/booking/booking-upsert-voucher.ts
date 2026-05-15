@@ -12,9 +12,7 @@ import {
 } from '@prisma/client';
 import moment from 'moment-timezone';
 
-import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-
-import type { VoucherPayload } from './booking.types';
+import type { UpsertReservationOptions, VoucherPayload } from './booking.types';
 
 /** Avoid circular imports with {@link BookingService}. */
 export type BookingTaxProvider = {
@@ -129,7 +127,8 @@ function inferSaleChannelFromScheduleRow(schedule: any): number | null {
   return null;
 }
 
-async function inferSaleChannelId(
+/** Fallback for rollback/reprice when metadata has no sale channel (schedule price cards). */
+async function inferSaleChannelIdFromSchedule(
   tx: Prisma.TransactionClient,
   reservationId: number,
 ): Promise<number | null> {
@@ -153,6 +152,65 @@ async function inferSaleChannelId(
     if (sc != null) return sc;
   }
   return null;
+}
+
+/**
+ * Ensures each line is priced for the request sale channel:
+ * EVENT → `event_pricing_sale_channel`, other scheduled products → `schedule_price_card`.
+ */
+async function assertReservationItemsOnSaleChannel(
+  tx: Prisma.TransactionClient,
+  items: any[],
+  saleChannelId: number,
+): Promise<void> {
+  for (const item of items) {
+    const scheduleId = Number(item.schedule_id);
+    if (!Number.isFinite(scheduleId) || scheduleId <= 0) continue;
+
+    if (lineIsEvent(item)) {
+      const ticketClassId = Number(item.ticket_class_id ?? item.ticket_class?.id);
+      const ticketTypeId = Number(item.ticket_type_id ?? item.ticket_type?.id);
+      const productId = Number(item.product_id);
+      if (!ticketClassId || !ticketTypeId || !productId) continue;
+
+      const pricing = await tx.event_pricing.findFirst({
+        where: {
+          product_id: productId,
+          ticket_class_id: ticketClassId,
+          ticket_type_id: ticketTypeId,
+          is_deleted: false,
+          is_active: true,
+          eventPricingSchedules: {
+            some: { schedule_id: scheduleId, is_deleted: false, is_active: true },
+          },
+          eventPricingSaleChannels: {
+            some: { sale_channel_id: saleChannelId, is_deleted: false, is_active: true },
+          },
+        },
+        select: { id: true },
+      });
+      if (!pricing) {
+        throw new Error(
+          `Event tickets are not available on this sale channel for schedule ${scheduleId}`,
+        );
+      }
+      continue;
+    }
+
+    const priceCardRow = await tx.schedule_price_card.findFirst({
+      where: {
+        schedule_id: scheduleId,
+        is_deleted: false,
+        is_active: true,
+        sale_channel_id: saleChannelId,
+      },
+      select: { id: true },
+      orderBy: [{ is_default: 'desc' }, { updated_at: 'desc' }],
+    });
+    if (!priceCardRow) {
+      throw new Error(`No price card is configured for this sale channel on schedule ${scheduleId}`);
+    }
+  }
 }
 
 async function aggregateTotals(tx: Prisma.TransactionClient, reservationId: number) {
@@ -786,7 +844,8 @@ export async function bookingUpsertRemoveVoucher(
   if (rollbackSnapshot?.lines?.length) {
     ({ sub_total: subTotal, tax_amount: taxAmount } = await restoreRollback(tx, reservation_id, rollbackSnapshot));
   } else if (Boolean(voucherRow.is_price_card_based)) {
-    const saleHint = rollbackSnapshot?.sale_channel_id ?? (await inferSaleChannelId(tx, reservation_id));
+    const saleHint =
+      rollbackSnapshot?.sale_channel_id ?? (await inferSaleChannelIdFromSchedule(tx, reservation_id));
     ({ sub_total: subTotal, tax_amount: taxAmount } = await repriceLinesNatural(booking, tx, reservation_id, saleHint));
   } else {
     subTotal = Number(reservationRow.sub_total);
@@ -1034,10 +1093,14 @@ async function validateVoucher(
     if (!orgApps.length) throw new Error('This voucher is not applicable for this organization');
 
     const allowedSaleIds = orgApps.map((a: any) => a.sale_channel_id).filter((x: any) => x != null).map(Number);
-    if (allowedSaleIds.length > 0) {
-      if (params.saleChannelId == null || !allowedSaleIds.includes(Number(params.saleChannelId))) {
+    if (allowedSaleIds.length > 0 && params.saleChannelId != null) {
+      if (!allowedSaleIds.includes(Number(params.saleChannelId))) {
         throw new Error('This voucher is not applicable for this sale channel');
       }
+    }
+
+    if (params.saleChannelId != null) {
+      await assertReservationItemsOnSaleChannel(prismaClient, reservationItems, Number(params.saleChannelId));
     }
 
     const skipPc = Boolean(voucher.is_price_card_based) || hasEv(voucher);
@@ -1332,11 +1395,15 @@ async function bankOfferSnap(
 export async function bookingUpsertApplyVoucher(
   booking: BookingTaxProvider,
   tx: Prisma.TransactionClient,
-  user: AuthenticatedRequest['user'],
   reservation_id: number,
   voucherPayload: VoucherPayload,
+  ctx: UpsertReservationOptions,
 ): Promise<BookingApplyVoucherResult> {
-  const organization = user.data_scope.organization;
+  const organization = ctx.organization_id;
+  const saleChannelId = Number(ctx.sale_channel_id);
+  if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
+    throw new Error('Sale channel is required to apply a voucher');
+  }
 
   const trimmedCode = voucherPayload.voucher_code?.trim();
   if (!trimmedCode) throw new Error('voucher_code is required');
@@ -1401,9 +1468,6 @@ export async function bookingUpsertApplyVoucher(
   }));
 
   if (!reservationItems.length) throw new Error('This reservation has no items');
-
-  const saleChannelIdNum = await inferSaleChannelId(tx, reservation_id);
-  const saleChannelId = saleChannelIdNum != null && saleChannelIdNum > 0 ? saleChannelIdNum : undefined;
 
   const voucher = await tx.voucher.findFirst({
     where: { is_deleted: false, voucher_status: 'ACTIVE', code: trimmedCode },
@@ -1477,6 +1541,19 @@ export async function bookingUpsertApplyVoucher(
   const productIdForLog = productIds.length === 1 ? productIds[0] : null;
 
   let subTotal = Number(reservation.sub_total);
+
+  let posUserId = ctx.pos_user_id != null && Number(ctx.pos_user_id) > 0 ? Number(ctx.pos_user_id) : null;
+  if (posUserId == null) {
+    const fallbackPosUser = await tx.users.findFirst({
+      where: { is_deleted: false, is_active: true, is_pos_user: true },
+      select: { id: true },
+    });
+    if (!fallbackPosUser) {
+      throw new Error('No POS user is available to record voucher application');
+    }
+    posUserId = fallbackPosUser.id;
+  }
+
   const lockEntry = await tx.offers_log.create({
     data: {
       reservation_id,
@@ -1485,8 +1562,8 @@ export async function bookingUpsertApplyVoucher(
       customer_name: reservation.customer_name,
       email: reservation.email,
       phone: reservation.phone,
-      pos_user_id: user.id,
-      pos_user_name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
+      pos_user_id: posUserId,
+      pos_user_name: ctx.pos_user_name ?? '',
       offer_code: voucher.code,
       offer_name: voucher.name,
       booking_status: 'LOCKED',

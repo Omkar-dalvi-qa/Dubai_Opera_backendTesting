@@ -59,6 +59,7 @@ export class BookingService {
         is_active: true,
       },
       select: {
+        organization_id: true,
         country: {
           select: {
             currency_id: true,
@@ -190,7 +191,21 @@ export class BookingService {
       reservation_payload.reservation_id = Number(data.reservation_id);
     }
 
-    const reservation = await bookingService.upsertReservation(null, reservation_payload);
+    const saleChannelId = Number(req.distributor.sale_channel.id);
+    const organizationId = business_unit?.organization_id;
+    if (!organizationId) {
+      throw new Error('Organization was not found for this distributor');
+    }
+    if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
+      throw new Error('Sale channel was not found for this distributor');
+    }
+
+    const reservation = await bookingService.upsertReservation(null, reservation_payload, {
+      sale_channel_id: saleChannelId,
+      organization_id: organizationId,
+      pos_user_id: null,
+      pos_user_name: req.distributor.name,
+    });
 
     return reservation;
   }
