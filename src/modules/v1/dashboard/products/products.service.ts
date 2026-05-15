@@ -669,8 +669,8 @@ export class ProductService {
     });
 
     const staleIds = existingForSelectedAddons
-      .filter(row => !desiredKeys.has(`${row.addon_id}:${row.schedule_id}`))
-      .map(row => row.id);
+      .filter((row: { addon_id: number, schedule_id: number }) => !desiredKeys.has(`${row.addon_id}:${row.schedule_id}`))
+      .map((row: { id: number }) => row.id);
 
     if (staleIds.length > 0) {
       await tx.addon_schedule_stock.updateMany({
