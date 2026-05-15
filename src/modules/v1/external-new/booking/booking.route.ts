@@ -13,14 +13,12 @@ import {
 const bookingController = new BookingController();
 const router = Router();
 
-router.get('/health', bookingController.getHealth.bind(bookingController));
-
 // Reserve
 router.post(
   '/reserve',
   validateRequest({ body: reserveBodySchema }),
   bookingController.reserve.bind(bookingController),
-);
+)
 
 // Get reservation details
 router.get(

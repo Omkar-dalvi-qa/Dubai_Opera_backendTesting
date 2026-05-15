@@ -13,13 +13,6 @@ import { generateTicketPdf } from '@/utils/generateTicketPdf';
 const bookingService = new PosBookingService();
 
 export class BookingService {
-  async getHealth() {
-    return {
-      module: 'booking',
-      status: 'ok',
-    };
-  }
-
   async reserve(req: ExternalRequest, data: ReservePayload) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');

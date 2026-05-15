@@ -9,14 +9,6 @@ const bookingService = new BookingService();
 const paymentService = new PaymentService();
 
 export class BookingController {
-  async getHealth(_req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const data = await bookingService.getHealth();
-      res.success(data, 'Booking external module is healthy');
-    } catch (error) {
-      next(error);
-    }
-  }
 
   async reserve(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {

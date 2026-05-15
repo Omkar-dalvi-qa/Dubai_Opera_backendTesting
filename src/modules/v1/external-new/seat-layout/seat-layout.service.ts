@@ -2,6 +2,7 @@ import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
+import { resolveScheduleAccess } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 import { reservation_item_seat_status } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 import moment from 'moment';
@@ -101,6 +102,21 @@ export class SeatLayoutService {
       }
     }
 
+    const accessCtx = {
+      saleChannelId: req.distributor.sale_channel.id,
+      distributorId: req.distributor.id,
+    };
+    const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
+      [scheduleId],
+      accessCtx,
+    );
+
+    if (!allowedScheduleIds.has(scheduleId)) {
+      throw new AppError('Schedule not available for this distributor', 404);
+    }
+
+    const usesScheduleSaleChannelOverrides = scheduleIdsUsingOverrides.has(scheduleId);
+
     const eventConfigRecord = await prisma.event_config.findFirst({
       where: {
         schedule_id: scheduleId,
@@ -191,6 +207,7 @@ export class SeatLayoutService {
         is_active: true,
         is_deleted: false,
         product_id: eventConfigRecord.product_id,
+        eventPricingVouchers: { none: {} },
         eventPricingSchedules: {
           some: {
             schedule_id: scheduleId,
@@ -198,13 +215,16 @@ export class SeatLayoutService {
             is_deleted: false,
           },
         },
-        eventPricingSaleChannels: {
-          some: {
-            sale_channel_id: req.distributor.sale_channel.id,
-            is_active: true,
-            is_deleted: false,
+        ...(!usesScheduleSaleChannelOverrides && {
+          eventPricingSaleChannels: {
+            some: {
+              sale_channel_id: accessCtx.saleChannelId,
+              is_active: true,
+              is_deleted: false,
+              distributor_ids: { has: accessCtx.distributorId },
+            },
           },
-        },
+        }),
       },
       select: {
         id: true,
