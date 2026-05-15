@@ -951,6 +951,52 @@ function lineSub(item: any): number {
   return Number(item.unit_price ?? 0) * qty + Number(item.addon_amount ?? 0);
 }
 
+function parseRollbackSnapshot(metadata: unknown): PriceCardVoucherRollback | undefined {
+  if (metadata == null || typeof metadata !== 'object' || Array.isArray(metadata)) return undefined;
+  const raw = (metadata as Record<string, unknown>)['price_card_voucher_rollback'];
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const snap = raw as PriceCardVoucherRollback;
+  if (snap.version !== 1 || !Array.isArray(snap.lines)) return undefined;
+  return snap;
+}
+
+/** EVENT lines: discount = pre-voucher line total − current (voucher) line total. */
+function computeEventLineRepricingDiscount(
+  rollbackSnapshot: PriceCardVoucherRollback | undefined,
+  currentItems: any[],
+): number {
+  if (!rollbackSnapshot?.lines?.length || !currentItems?.length) return 0;
+
+  const snapById = new Map(rollbackSnapshot.lines.map(l => [l.reservation_item_id, l]));
+  let total = 0;
+
+  for (const item of currentItems) {
+    if (item?.is_deleted) continue;
+    if (!lineIsEvent(item)) continue;
+
+    const snap = snapById.get(Number(item.id));
+    if (!snap) continue;
+
+    const existingTotal = Number(snap.total_price ?? 0);
+    const currentTotal = lineTotal(item);
+    if (!Number.isFinite(existingTotal) || !Number.isFinite(currentTotal)) continue;
+
+    total += Math.max(0, ruRound(existingTotal - currentTotal));
+  }
+
+  return ruRound(total);
+}
+
+function resolveSummaryDiscountAmount(
+  storedDiscount: number,
+  rollbackSnapshot: PriceCardVoucherRollback | undefined,
+  currentItems: any[],
+): number {
+  const eventDelta = computeEventLineRepricingDiscount(rollbackSnapshot, currentItems);
+  if (eventDelta > 0) return eventDelta;
+  return ruRound(storedDiscount);
+}
+
 function sumTotals(eligibleItems: any[]) {
   return eligibleItems.reduce((s, i) => s + lineTotal(i), 0);
 }
@@ -1737,7 +1783,8 @@ export async function bookingUpsertApplyVoucher(
 
   const subOut = Number(refreshed?.sub_total ?? subTotal);
   const taxOut = Number(refreshed?.tax_amount ?? taxAmount);
-  const discOut = Number(refreshed?.discount_amount ?? discountAmount);
+  const storedDisc = Number(refreshed?.discount_amount ?? discountAmount);
+  const discOut = resolveSummaryDiscountAmount(storedDisc, priceCardRollbackMeta, itemsForDiscount);
   const grandOut = Number(refreshed?.grand_total ?? grandAfterGift(reservation as any, preGiftGrand));
 
   const discountEntry = {
@@ -1776,6 +1823,7 @@ export function buildVoucherDiscountSummaryForReservation(
     offer_name: string;
     discount_amount: unknown;
     value_type: string | null;
+    metadata?: unknown;
     voucher: {
       code: string;
       name: string;
@@ -1789,11 +1837,14 @@ export function buildVoucherDiscountSummaryForReservation(
       eventPricingVouchers?: { id: number }[];
     };
   } | null,
+  reservationItems: any[] = [],
 ): Record<string, unknown>[] {
   if (!appliedOffer?.voucher) return [];
 
   const voucher = appliedOffer.voucher;
-  const discOut = Number(appliedOffer.discount_amount ?? reservation.discount_amount ?? 0);
+  const storedDisc = Number(appliedOffer.discount_amount ?? reservation.discount_amount ?? 0);
+  const rollbackSnapshot = parseRollbackSnapshot(appliedOffer.metadata);
+  const discOut = resolveSummaryDiscountAmount(storedDisc, rollbackSnapshot, reservationItems);
 
   return [
     {

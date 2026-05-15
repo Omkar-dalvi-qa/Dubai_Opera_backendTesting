@@ -10048,6 +10048,7 @@ export class BookingService {
             offer_name: true,
             discount_amount: true,
             value_type: true,
+            metadata: true,
             voucher: {
               select: {
                 code: true,
@@ -10109,6 +10110,8 @@ export class BookingService {
             is_deleted: true,
             schedule_id: true,
             unit_price: true,
+            total_price: true,
+            addon_amount: true,
             date: true,
             product_type: true,
             seat_slot_key: true,
@@ -10239,11 +10242,14 @@ export class BookingService {
       }
     }
 
-    const rawReservationItems = existingReservation.reservation_items as any[];
+    const rawReservationItems = (existingReservation.reservation_items as any[]).filter(
+      (item: any) => !item.is_deleted,
+    );
     const appliedOffer = (existingReservation as any).offers_logs?.[0] ?? null;
     const summaryDiscounts = buildVoucherDiscountSummaryForReservation(
       existingReservation,
       appliedOffer,
+      rawReservationItems,
     );
 
     const transformedReservation = {
