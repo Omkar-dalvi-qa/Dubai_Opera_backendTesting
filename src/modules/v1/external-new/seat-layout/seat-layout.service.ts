@@ -28,16 +28,8 @@ function buildSeatSlotKeyFromSeat(
   const rawLabel = String(seat.name ?? '').trim();
   const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
   const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : seat.row != null
-      ? String(seat.row)
-      : '';
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : seat.col != null
-      ? String(seat.col)
-      : rawLabel;
+  const seat_row = m?.[1] ? String(m[1]).toUpperCase() : seat.row != null ? String(seat.row) : '';
+  const seat_number = m?.[2] ? String(m[2]) : seat.col != null ? String(seat.col) : rawLabel;
   const zone_id = String(seat.zone_id ?? '').trim();
   const layout_seat_id = String(seat.seat_id ?? '').trim();
   return layout_seat_id
@@ -144,11 +136,36 @@ export class SeatLayoutService {
         is_deleted: false,
         is_active: true,
       },
-      include: {
+      select: {
+        id: true,
         seats: {
           where: {
             is_deleted: false,
             is_active: true,
+          },
+          select: {
+            id: true,
+            row: true,
+            name: true,
+            col: true,
+            ticket_class_id: true,
+            status: true,
+            group_id: true,
+            reserve_type_id: true,
+            seat_id: true,
+            Xposition: true,
+            Yposition: true,
+            rotation: true,
+            is_table_seat: true,
+            is_round: true,
+            zone_id: true,
+            zone_name: true,
+            gate_id: true,
+            gate_name: true,
+            seat_type: true,
+            is_standing_section: true,
+            standing_id: true,
+            standing_name: true,
           },
         },
       },
