@@ -134,10 +134,8 @@ export class BookingService {
 
     const reservation_items: ReservationItem[] = items.map(item => {
       const pid = Number(item.product_id);
-      const addonInput =
-        Array.isArray(item.selected_addons) && item.selected_addons.length
-          ? item.selected_addons
-          : [];
+      const addonFromPayload = item.selected_addons || item.addons || []
+      const addonInput = Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
       const selected_addons = addonInput.map(a => {
         const aid = Number(a.id);
         if (!productAddonAllowed.has(`${pid}:${aid}`)) {
@@ -182,6 +180,7 @@ export class BookingService {
         quantity: Number(item.quantity),
         is_deleted: Boolean(item.is_deleted),
         selected_addons,
+
       };
       return row;
     });
