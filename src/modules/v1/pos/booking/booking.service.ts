@@ -22,6 +22,7 @@ import {
   RegisterSplitPaymentPayload,
   UpsertReservationPayload,
 } from './booking.types';
+import { bookingUpsertApplyVoucher, bookingUpsertRemoveVoucher } from './booking-upsert-voucher';
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
@@ -1555,11 +1556,49 @@ export class BookingService {
         discount_amount = 0;
         grand_total = sub_total + tax_amount - discount_amount;
 
+        // ----------------- voucher code handling -----------------
+
+        let summaryDiscountEntries: unknown[] = [];
+        let totalsAlreadyGiftAdjusted = false;
+
+        const complimentaryPartnerUpsert =
+          data.partner_id != null && Number(data.partner_id) > 0;
+
+        if (!complimentaryPartnerUpsert && user) {
+          if (data.voucher?.voucher_code != null && String(data.voucher.voucher_code).trim() !== '') {
+            const voucherResult = await this.applyVoucher(
+              tx,
+              user,
+              final_reservation_id,
+              data.voucher,
+            );
+            sub_total = voucherResult.sub_total;
+            tax_amount = voucherResult.tax_amount;
+            discount_amount = voucherResult.discount_amount;
+            grand_total = voucherResult.grand_total;
+            summaryDiscountEntries = voucherResult.discounts;
+            totalsAlreadyGiftAdjusted = true;
+          } else if (data.reservation_id != null && Number(data.reservation_id) > 0) {
+            const cleared = await this.removeVoucher(tx, user, final_reservation_id);
+            if (cleared) {
+              sub_total = cleared.sub_total;
+              tax_amount = cleared.tax_amount;
+              discount_amount = cleared.discount_amount;
+              grand_total = cleared.grand_total;
+              summaryDiscountEntries = cleared.discounts;
+              totalsAlreadyGiftAdjusted = true;
+            }
+          }
+        }
+
+        // ----------------- gift card handling -----------------
+
         const giftSnap = await tx.reservation.findFirst({
           where: { id: final_reservation_id },
           select: { gift_card_applied: true, gift_card_amount: true },
         });
-        if (giftSnap?.gift_card_applied) {
+        // if (giftSnap?.gift_card_applied) {
+          if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
           const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
           if (Number.isFinite(giftRaw) && giftRaw > 0.001) {
             const applied = Math.min(giftRaw, Math.max(grand_total, 0));
@@ -1702,7 +1741,8 @@ export class BookingService {
           summary: {
             sub_total,
             taxes: taxesSummaryFinalList,
-            discounts: [],
+            // discounts: [],
+            discounts: summaryDiscountEntries,
             grand_total,
           },
         };
@@ -10369,6 +10409,26 @@ export class BookingService {
     return {
       message: 'Transaction voided successfully',
     };
+  }
+
+  /** POS reservation upsert — voucher removal (no imports from voucher-promotion). */
+  private async removeVoucher(
+    tx: Prisma.TransactionClient,
+    user: AuthenticatedRequest['user'],
+    reservation_id: number,
+  ) {
+    void user;
+    return bookingUpsertRemoveVoucher(this, tx, reservation_id);
+  }
+
+  /** POS reservation upsert — voucher apply (no imports from voucher-promotion). */
+  private async applyVoucher(
+    tx: Prisma.TransactionClient,
+    user: AuthenticatedRequest['user'],
+    reservation_id: number,
+    payload: NonNullable<UpsertReservationPayload['voucher']>,
+  ) {
+    return bookingUpsertApplyVoucher(this, tx, user, reservation_id, payload);
   }
 
   async getVoidReason(): Promise<any> {

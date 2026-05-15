@@ -9,7 +9,7 @@ export interface ReserveItem {
   ticket_type_id: number;
   quantity: number;
   /** Event seat pricing path in POS; send when required by your catalog. */
-//   base_price_card_id?: number | null;
+  //   base_price_card_id?: number | null;
   /** Soft-remove this line when upserting an existing reservation. */
   is_deleted?: boolean;
   /** Add-ons for this line item (`selected_addons` is accepted as an alias). */
@@ -49,6 +49,12 @@ export interface ReservePayload {
   phone: string;
   items: ReserveItem[];
   selected_seats?: ReserveSeat[];
+  voucher?: VoucherPayload;
+}
+
+export interface VoucherPayload {
+  voucher_code: string;
+  card_number?: string;
 }
 
 export interface CheckoutPayload {
@@ -58,7 +64,6 @@ export interface CheckoutPayload {
   email: string;
   phone: string;
   payment_mode_id: number;
-
   payment_notes?: string;
 }
 

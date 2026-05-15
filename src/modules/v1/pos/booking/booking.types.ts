@@ -62,6 +62,12 @@ export interface UpsertReservationPayload {
    * Per-seat EVENT lines on `reservation_item` (with `seat_slot_key`); also used to mark `event_seat` rows RESERVED.
    */
   selected_seats?: any[];
+  voucher?: VoucherPayload;
+}
+
+export interface VoucherPayload {
+  voucher_code: string;
+  card_number?: string;
 }
 
 export interface Addon {

@@ -183,6 +183,7 @@ export class BookingService {
       source: 'EXTERNAL',
       external_distributor_id: distributorId,
       selected_seats: data.selected_seats,
+      voucher: data.voucher ?? undefined,
     };
 
     if (data.reservation_id != null && data.reservation_id > 0) {
@@ -202,9 +203,7 @@ export class BookingService {
     const payload = req.body as CheckoutPayload;
 
     const distributorId = Number(req.distributor.id);
-    const allowedBusinessUnitIds = [
-      ...new Set(req.distributor.business_unit_ids.map(Number)),
-    ];
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
 
     const businessUnit = await prisma.business_unit.findFirst({
       where: {
