@@ -443,6 +443,18 @@ const eventConfigSchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
   }),
+  schedule_sale_channel_overrides: Joi.array()
+    .items(
+      Joi.object({
+        sale_channel_id: Joi.number().integer().positive().required(),
+        distributor_ids: Joi.array()
+          .items(Joi.number().integer().positive())
+          .optional()
+          .default([]),
+      }),
+    )
+    .optional()
+    .allow(null),
 })
   .custom((value, helpers) => {
     const start = value.start_datetime ? new Date(value.start_datetime) : null;
@@ -589,6 +601,21 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'Category ID must be a number',
   }),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  addon_schedule_stocks: Joi.array()
+    .items(
+      Joi.object({
+        addon_id: Joi.number().integer().positive().required(),
+        schedule_stocks: Joi.array()
+          .items(
+            Joi.object({
+              schedule_id: Joi.number().integer().positive().required(),
+              stock: Joi.number().integer().min(0).required(),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
   product_prices: Joi.array().items(productPriceSchema).min(0).optional(),
@@ -1055,6 +1082,21 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'Category ID must be a number',
   }),
   addons: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
+  addon_schedule_stocks: Joi.array()
+    .items(
+      Joi.object({
+        addon_id: Joi.number().integer().positive().required(),
+        schedule_stocks: Joi.array()
+          .items(
+            Joi.object({
+              schedule_id: Joi.number().integer().positive().required(),
+              stock: Joi.number().integer().min(0).required(),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .optional(),
   attributes: Joi.array().items(Joi.number().integer().positive()).min(0).optional(),
   bundle_items: Joi.array().items(bundleItemSchema).min(0).optional(),
   product_prices: Joi.array().items(productPriceSchema).min(0).optional(),

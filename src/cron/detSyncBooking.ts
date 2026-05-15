@@ -223,7 +223,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
       await prisma.booking_record.update({
         where: { id: bookingRecord.id },
-        data: { det_status: "3" },
+        data: { det_status: "1" },
       });
     }
   }

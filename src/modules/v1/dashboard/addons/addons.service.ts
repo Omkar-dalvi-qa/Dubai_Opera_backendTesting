@@ -37,15 +37,16 @@ function convertTimeStringToDateTime(timeString: string | Date): Date {
 
 export class AddonService {
   async getAllAddons(params: GetAllAddonsParams) {
-    const { page, limit, search, sort, is_all, is_active, is_required, created_at_min, created_at_max } = params;
+    const { page, limit, search, sort, is_all, is_active, is_required, product_type, created_at_min, created_at_max } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
     console.log(params)
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort, is_active, is_required, created_at_min, created_at_max },
+      query: { search, sort, is_active, is_required, product_type, created_at_min, created_at_max },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_required', field: 'is_required', type: 'boolean' },
         { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'product_type', field: 'product_type', type: 'enum' },
         { key: 'created_at_min', field: 'valid_from', type: 'date' },
         { key: 'created_at_max', field: 'valid_to', type: 'date' },
         // { key: 'valid_from_min', field: 'valid_from', type: 'date' },
@@ -229,6 +230,7 @@ export class AddonService {
     const {
       name,
       description,
+      product_type = 'SINGLE',
       is_required = false,
       image_url,
       price = 0,
@@ -237,7 +239,7 @@ export class AddonService {
       valid_to,
       days_of_week = [],
       is_active = true,
-      availability,
+      availability = [],
     } = payload;
 
     // Check for duplicate name
@@ -272,12 +274,13 @@ export class AddonService {
       data: {
         name,
         description: description ?? null,
+        product_type,
         is_required,
         image_url: image_url ?? null,
         price: toDecimal(price),
         sort_order,
-        valid_from: valid_from ? new Date(valid_from) : null,
-        valid_to: valid_to ? new Date(valid_to) : null,
+        valid_from: product_type === 'EVENT' ? null : valid_from ? new Date(valid_from) : null,
+        valid_to: product_type === 'EVENT' ? null : valid_to ? new Date(valid_to) : null,
         days_of_week: days_of_week || [],
         is_active,
         is_deleted: false,
@@ -339,6 +342,13 @@ export class AddonService {
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
+    }
+    if (payload.product_type !== undefined) {
+      updateData.product_type = payload.product_type;
+      if (payload.product_type === 'EVENT') {
+        updateData.valid_from = null;
+        updateData.valid_to = null;
+      }
     }
     if (payload.is_required !== undefined) {
       updateData.is_required = payload.is_required;
