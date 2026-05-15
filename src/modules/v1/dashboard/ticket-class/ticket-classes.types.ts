@@ -3,6 +3,7 @@ export interface TicketClass {
   business_unit_id: number | null;
   name: string;
   description: string | null;
+  color: string | null;
   is_active: boolean;
   is_deleted: boolean;
   created_at: Date;
@@ -24,6 +25,7 @@ export interface TicketClassPayload {
   business_unit_id?: number | null;
   name: string;
   description?: string | null;
+  color?: string | null;
   is_active?: boolean;
 }
 

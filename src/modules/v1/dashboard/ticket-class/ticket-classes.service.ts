@@ -129,6 +129,7 @@ export class TicketClassService {
           id: true,
           name: true,
           description: true,
+          color: true,
           is_active: true,
           created_at: true,
           updated_at: true,
@@ -187,6 +188,13 @@ export class TicketClassService {
           sortable: false,
         },
         {
+          key: 'color',
+          title: 'Color',
+          type: 'color',
+          width: 80,
+          sortable: false,
+        },
+        {
           key: 'is_active',
           title: 'Active',
           type: 'boolean',
@@ -232,7 +240,7 @@ export class TicketClassService {
   }
 
   async createTicketClass(payload: TicketClassPayload, organization_id: number) {
-    const { business_unit_id, name, description, is_active = true } = payload;
+    const { business_unit_id, name, description, color, is_active = true } = payload;
 
     if (business_unit_id) {
       const businessUnit = await prisma.business_unit.findFirst({
@@ -264,6 +272,7 @@ export class TicketClassService {
       data: {
         name,
         description: description ?? null,
+        color: color ?? null,
         is_active,
         is_deleted: false,
         organization_id: organization_id,
@@ -332,6 +341,9 @@ export class TicketClassService {
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
+    }
+    if (payload.color !== undefined) {
+      updateData.color = payload.color ?? null;
     }
     if (payload.is_active !== undefined) {
       updateData.is_active = payload.is_active;
