@@ -71,6 +71,14 @@ export const reserveBodySchema = Joi.object({
             }),
           )
           .optional(),
+          addons: Joi.array()
+          .items(
+            Joi.object({
+              id: Joi.number().integer().positive().required(),
+              quantity: Joi.number().integer().min(1).required(),
+            }),
+          )
+          .optional(),
       }),
     )
     .min(1)

@@ -14,6 +14,7 @@ export interface ReserveItem {
   is_deleted?: boolean;
   /** Add-ons for this line item (`selected_addons` is accepted as an alias). */
   selected_addons?: ReserveAddon[];
+  addons?: ReserveAddon[];
 }
 
 export interface ReserveSeat {

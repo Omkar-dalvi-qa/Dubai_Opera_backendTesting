@@ -77,9 +77,12 @@ export class BookingService {
     const items = filtereditems ?? [];
     const tcIds = [...new Set(items.map(i => Number(i.ticket_class_id)).filter(id => id > 0))];
     const ttIds = [...new Set(items.map(i => Number(i.ticket_type_id)).filter(id => id > 0))];
+
+    
     const rawAddonRows = items.flatMap(i => {
+      const addonFromPayload = i.selected_addons || i.addons || []
       const list =
-        Array.isArray(i.selected_addons) && i.selected_addons.length ? i.selected_addons : [];
+        Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
       return list;
     });
     const addonIds = [
