@@ -81,13 +81,21 @@ export class BookingService {
     
     const rawAddonRows = items.flatMap(i => {
       const addonFromPayload = i.selected_addons || i.addons || []
+      console.log('addonFromPayload===>', addonFromPayload);
       const list =
         Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
       return list;
     });
+
+    console.log('rawAddonRows===>', rawAddonRows);
+
+
     const addonIds = [
       ...new Set(rawAddonRows.map(a => Number(a.id)).filter(id => Number.isFinite(id) && id > 0)),
     ];
+
+    console.log('addonIds===>', addonIds);
+
     const productIds = [...new Set(items.map(i => Number(i.product_id)).filter(id => id > 0))];
 
     const [ticketClasses, ticketTypes, addonRows, productAddonLinks] = await Promise.all([
@@ -178,6 +186,8 @@ export class BookingService {
       return row;
     });
 
+
+
     const reservation_payload: UpsertReservationPayload = {
       customer_id: null,
       customer_name: data.customer_name,
@@ -203,6 +213,10 @@ export class BookingService {
       throw new Error('Sale channel was not found for this distributor');
     }
 
+    // console.log('saleChannelId===>', saleChannelId);
+    // console.log('organizationId===>', organizationId);
+    console.log('reservation_payload===>', reservation_payload);
+
     const reservation = await bookingService.upsertReservation(null, reservation_payload, {
       sale_channel_id: saleChannelId,
       organization_id: organizationId,
@@ -210,6 +224,8 @@ export class BookingService {
       pos_user_name: req.distributor.name,
       is_pos: false,
     });
+
+    console.log('reservation===>', reservation);
 
     return reservation;
   }
