@@ -1571,8 +1571,12 @@ export class BookingService {
           data.partner_id != null && Number(data.partner_id) > 0;
 
         const voucherCtx =
-          options?.sale_channel_id != null &&
-          options?.organization_id != null &&
+        // options?.sale_channel_id != null &&
+        //   options?.organization_id != null &&
+          options &&
+          options.is_pos !== true &&
+          options.sale_channel_id != null &&
+          options.organization_id != null &&
           Number(options.sale_channel_id) > 0
             ? options
             : null;

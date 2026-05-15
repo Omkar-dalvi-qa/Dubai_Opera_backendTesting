@@ -70,12 +70,14 @@ export interface VoucherPayload {
   card_number?: string;
 }
 
-/** Sale channel + org for voucher apply on upsert (POS session or external distributor). */
+/** Sale channel + org for voucher apply on upsert (external distributor only when `is_pos` is not true). */
 export interface UpsertReservationOptions {
   sale_channel_id: number;
   organization_id: number;
   pos_user_id?: number | null;
   pos_user_name?: string;
+  /** Temporary: when true, skip voucher apply/remove on upsert (POS uses dedicated voucher APIs). */
+  is_pos?: boolean;
 }
 
 export interface Addon {

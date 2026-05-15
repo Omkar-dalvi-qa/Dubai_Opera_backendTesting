@@ -14,19 +14,20 @@ export class BookingController {
   ): Promise<void> {
     try {
       const payload = req.body;
-      const saleChannelId = req.posSession?.sale_channel_id;
-      if (saleChannelId == null || !Number.isFinite(Number(saleChannelId)) || Number(saleChannelId) <= 0) {
-        res.fail('POS sale channel not found. Contact administrator.', 403, {
-          code: 'POS_SALE_CHANNEL_NOT_FOUND',
-        });
-        return;
-      }
-      const reservation = await bookingService.upsertReservation(req.user, payload, {
-        sale_channel_id: Number(saleChannelId),
-        organization_id: req.user!.data_scope.organization,
-        pos_user_id: req.user!.id,
-        pos_user_name: `${req.user!.first_name || ''} ${req.user!.last_name || ''}`.trim(),
-      });
+      // const saleChannelId = req.posSession?.sale_channel_id;
+      // if (saleChannelId == null || !Number.isFinite(Number(saleChannelId)) || Number(saleChannelId) <= 0) {
+      //   res.fail('POS sale channel not found. Contact administrator.', 403, {
+      //     code: 'POS_SALE_CHANNEL_NOT_FOUND',
+      //   });
+      //   return;
+      // }
+      // const reservation = await bookingService.upsertReservation(req.user, payload, {
+      //   sale_channel_id: Number(saleChannelId),
+      //   organization_id: req.user!.data_scope.organization,
+      //   pos_user_id: req.user!.id,
+      //   pos_user_name: `${req.user!.first_name || ''} ${req.user!.last_name || ''}`.trim(),
+      // });
+      const reservation = await bookingService.upsertReservation(req.user, payload);
       res.success(reservation, 'Reservation created successfully');
     } catch (error) {
       console.log('upsertReservation error:', error);

@@ -205,6 +205,7 @@ export class BookingService {
       organization_id: organizationId,
       pos_user_id: null,
       pos_user_name: req.distributor.name,
+      is_pos: false,
     });
 
     return reservation;
