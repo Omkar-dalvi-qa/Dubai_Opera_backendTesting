@@ -23,7 +23,11 @@ import {
   UpsertReservationPayload,
   UpsertReservationOptions,
 } from './booking.types';
-import { bookingUpsertApplyVoucher, bookingUpsertRemoveVoucher } from './booking-upsert-voucher';
+import {
+  bookingUpsertApplyVoucher,
+  bookingUpsertRemoveVoucher,
+  buildVoucherDiscountSummaryForReservation,
+} from './booking-upsert-voucher';
 import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
@@ -10028,9 +10032,41 @@ export class BookingService {
         expires_at: true,
         sub_total: true,
         tax_amount: true,
+        discount_amount: true,
         gift_card_applied: true,
         gift_card_amount: true,
         grand_total: true,
+        offers_logs: {
+          where: {
+            is_deleted: false,
+            booking_status: { in: ['LOCKED', 'APPLIED'] },
+          },
+          orderBy: { updated_at: 'desc' },
+          take: 1,
+          select: {
+            offer_code: true,
+            offer_name: true,
+            discount_amount: true,
+            value_type: true,
+            voucher: {
+              select: {
+                code: true,
+                name: true,
+                value_type: true,
+                value: true,
+                voucher_type: true,
+                bxgy_type: true,
+                is_price_card_based: true,
+                max_discount_amount: true,
+                min_transaction_amount: true,
+                eventPricingVouchers: {
+                  where: { is_deleted: false, is_active: true },
+                  select: { id: true },
+                },
+              },
+            },
+          },
+        },
         terminal: {
           select: {
             business_unit: {
@@ -10204,7 +10240,11 @@ export class BookingService {
     }
 
     const rawReservationItems = existingReservation.reservation_items as any[];
-    // const reservationCurrency = existingReservation.terminal?.business_unit?.country?.currency ?? null;
+    const appliedOffer = (existingReservation as any).offers_logs?.[0] ?? null;
+    const summaryDiscounts = buildVoucherDiscountSummaryForReservation(
+      existingReservation,
+      appliedOffer,
+    );
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -10289,11 +10329,13 @@ export class BookingService {
       }),
       summary: {
         sub_total: Number(existingReservation.sub_total),
+        tax_amount: Number(existingReservation.tax_amount ?? 0),
         taxes: existingReservation.reservationItemTaxes.map(tax => ({
           tax_name: tax.tax_type?.name ?? '',
           tax_amount: Number(tax.tax_amount ?? 0),
         })),
-        discount: [],
+        discounts: summaryDiscounts,
+        // discount_amount: Number(existingReservation.discount_amount ?? 0),
         grand_total: Number(existingReservation.grand_total),
       },
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),

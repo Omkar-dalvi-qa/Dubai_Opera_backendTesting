@@ -727,7 +727,11 @@ async function snapshotRollback(tx: Prisma.TransactionClient, reservationId: num
   };
 }
 
-async function restoreRollback(tx: Prisma.TransactionClient, reservationId: number, snapshot: PriceCardVoucherRollback) {
+async function restoreRollback(
+  tx: Prisma.TransactionClient,
+  reservationId: number,
+  snapshot: PriceCardVoucherRollback,
+): Promise<void> {
   for (const line of snapshot.lines) {
     await tx.reservation_item.update({
       where: { id: line.reservation_item_id },
@@ -782,8 +786,6 @@ async function restoreRollback(tx: Prisma.TransactionClient, reservationId: numb
       });
     }
   }
-
-  return { sub_total: ruRound(snapshot.reservation_sub_total), tax_amount: ruRound(snapshot.reservation_tax_amount) };
 }
 
 function grandAfterGift(
@@ -814,7 +816,20 @@ export async function bookingUpsertRemoveVoucher(
       booking_status: { in: ['LOCKED', 'APPLIED', 'COMPLETED'] },
       is_deleted: false,
     },
-    include: { voucher: { select: { id: true, code: true, name: true, is_price_card_based: true } } },
+    include: {
+      voucher: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          is_price_card_based: true,
+          eventPricingVouchers: {
+            where: { is_deleted: false, is_active: true },
+            select: { id: true },
+          },
+        },
+      },
+    },
   });
   if (!appliedOffer?.voucher) return null;
 
@@ -838,21 +853,24 @@ export async function bookingUpsertRemoveVoucher(
       ? (metaObj['price_card_voucher_rollback'] as PriceCardVoucherRollback)
       : undefined;
 
-  let subTotal = 0;
-  let taxAmount = 0;
+  const hadLineRepricing = Boolean(voucherRow.is_price_card_based) || hasEv(voucherRow);
 
   if (rollbackSnapshot?.lines?.length) {
-    ({ sub_total: subTotal, tax_amount: taxAmount } = await restoreRollback(tx, reservation_id, rollbackSnapshot));
-  } else if (Boolean(voucherRow.is_price_card_based)) {
+    await restoreRollback(tx, reservation_id, rollbackSnapshot);
+  } else if (hadLineRepricing) {
     const saleHint =
       rollbackSnapshot?.sale_channel_id ?? (await inferSaleChannelIdFromSchedule(tx, reservation_id));
-    ({ sub_total: subTotal, tax_amount: taxAmount } = await repriceLinesNatural(booking, tx, reservation_id, saleHint));
-  } else {
-    subTotal = Number(reservationRow.sub_total);
-    taxAmount = Number(reservationRow.tax_amount);
+    await repriceLinesNatural(booking, tx, reservation_id, saleHint);
   }
 
+  const { sub_total: subTotal, tax_amount: taxAmount } = await aggregateTotals(tx, reservation_id);
   const baseAfterRemove = ruRound(subTotal + taxAmount);
+
+  const reservationGiftSnap = await tx.reservation.findFirst({
+    where: { id: reservation_id },
+    select: { gift_card_applied: true, gift_card_amount: true },
+  });
+  const gt = grandAfterGift(reservationGiftSnap as any, baseAfterRemove);
 
   await tx.reservation.update({
     where: { id: reservation_id },
@@ -860,7 +878,7 @@ export async function bookingUpsertRemoveVoucher(
       sub_total: new Prisma.Decimal(subTotal),
       tax_amount: new Prisma.Decimal(taxAmount),
       discount_amount: new Prisma.Decimal(0),
-      grand_total: new Prisma.Decimal(grandAfterGift(reservationRow as any, baseAfterRemove)),
+      grand_total: new Prisma.Decimal(gt),
     },
   });
 
@@ -868,8 +886,6 @@ export async function bookingUpsertRemoveVoucher(
     where: { id: appliedOffer.id },
     data: { booking_status: 'CANCELLED' },
   });
-
-  const gt = grandAfterGift(reservationRow as any, baseAfterRemove);
 
   return {
     sub_total: subTotal,
@@ -1750,4 +1766,51 @@ export async function bookingUpsertApplyVoucher(
     grand_total: grandOut,
     discounts: [discountEntry],
   };
+}
+
+/** Build `summary.discounts` for get-reservation when an offer is applied (no repricing). */
+export function buildVoucherDiscountSummaryForReservation(
+  reservation: { discount_amount?: unknown },
+  appliedOffer: {
+    offer_code: string;
+    offer_name: string;
+    discount_amount: unknown;
+    value_type: string | null;
+    voucher: {
+      code: string;
+      name: string;
+      value_type: string | null;
+      value: unknown;
+      voucher_type: string | null;
+      bxgy_type: string | null;
+      is_price_card_based: boolean | null;
+      max_discount_amount: unknown;
+      min_transaction_amount: unknown;
+      eventPricingVouchers?: { id: number }[];
+    };
+  } | null,
+): Record<string, unknown>[] {
+  if (!appliedOffer?.voucher) return [];
+
+  const voucher = appliedOffer.voucher;
+  const discOut = Number(appliedOffer.discount_amount ?? reservation.discount_amount ?? 0);
+
+  return [
+    {
+      voucher_code: appliedOffer.offer_code || voucher.code,
+      voucher_name: appliedOffer.offer_name || voucher.name,
+      discount_amount: discOut,
+      value_type: appliedOffer.value_type ?? voucher.value_type ?? (voucher.is_price_card_based ? 'PRICE_CARD' : ''),
+      discount_basis: resolveDiscountBasisLabel(voucher),
+      percentage:
+        voucher.value_type === 'PERCENTAGE' && voucher.value != null ? Number(voucher.value) : undefined,
+      fixed_amount:
+        voucher.value_type === 'FIXED_AMOUNT' && voucher.value != null ? Number(voucher.value) : undefined,
+      max_discount_cap:
+        voucher.max_discount_amount != null ? Number(voucher.max_discount_amount) : undefined,
+      min_transaction_amount:
+        voucher.min_transaction_amount != null ? Number(voucher.min_transaction_amount) : undefined,
+      is_price_card_based: Boolean(voucher.is_price_card_based),
+    },
+  ];
 }
