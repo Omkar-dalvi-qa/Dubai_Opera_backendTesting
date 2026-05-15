@@ -386,7 +386,7 @@ export class ProductService {
     const activePricingKeys = new Set<string>();
     const allDistributorIds = new Set<number>();
 
-    // console.log(payload);
+    console.log("payload===>", JSON.stringify(payload,null,2));
 
     //get Type
     let ticketType = await prisma.ticket_type.findFirst({
@@ -487,6 +487,7 @@ export class ProductService {
       const normalizedClassLabel = rawClassLabel === '' ? null : rawClassLabel;
 
       for (const data of item.data) {
+        console.log("data===>", JSON.stringify(data,null,2));
         activePricingKeys.add(`${ticketClass.id}::${data.code}`);
         const numericPrice = Number(data.price);
         const normalizedPrice = Number.isFinite(numericPrice) ? numericPrice : 0;

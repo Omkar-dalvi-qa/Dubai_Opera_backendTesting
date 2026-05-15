@@ -47,20 +47,25 @@ export class VoucherPromotionService {
       return [];
     }
 
-    const classRecord = await prisma.det_event_category.findFirst({
-      where:{
-        det_category_id: ticket_class_id,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        ticket_class_id: true,
-      }
-    })
+    console.log("ticket_class_id===>", ticket_class_id);
+    console.log("sale_channel_ids===>", sale_channel_ids);
 
-    if (!classRecord) {
-      return [];
-    }
+    // const classRecord = await prisma.det_event_category.findFirst({
+    //   where:{
+    //     det_category_id: ticket_class_id,
+    //     is_deleted: false,
+    //     is_active: true,
+    //   },
+    //   select: {
+    //     ticket_class_id: true,
+    //   }
+    // })
+
+    // console.log("classRecord===>", JSON.stringify(classRecord,null,2));
+
+    // if (!classRecord) {
+    //   return [];
+    // }
 
     const vouchers = await prisma.voucher.findMany({
       where: {
@@ -72,7 +77,7 @@ export class VoucherPromotionService {
             organization_id: organizationId,
             AND: [
               { OR: [{ product_id: null }, { product_id: productId }] },
-              { OR: [{ ticket_class_id: null }, { ticket_class_id: classRecord.ticket_class_id }] },
+              { OR: [{ ticket_class_id: null }, { ticket_class_id: ticket_class_id }] },
               ...(sale_channel_ids.length > 0
                 ? [
                     {

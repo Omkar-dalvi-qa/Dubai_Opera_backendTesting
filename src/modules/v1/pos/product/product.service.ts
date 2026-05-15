@@ -30,6 +30,8 @@ async function getBasePriceCardObjForEvent(eventId: number) {
     },
   });
 
+  console.log("pricing===>", JSON.stringify(pricing,null,2));
+
   const basePriceCard = {
     price_on_class: true,
     priceCardClasses: pricing.map(p => ({
@@ -487,6 +489,8 @@ export class ProductService {
       if (product.product_type === 'EVENT') {
         basePriceCard = await getBasePriceCardObjForEvent(id);
       }
+
+      console.log("basePriceCard===>", JSON.stringify(basePriceCard,null,2));
 
       if (!basePriceCard) continue;
 
