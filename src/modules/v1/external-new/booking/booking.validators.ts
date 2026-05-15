@@ -22,7 +22,7 @@ export const reserveBodySchema = Joi.object({
     'string.empty': 'Phone is required',
   }),
   voucher: Joi.object({
-    voucher_code: Joi.string().required().messages({
+    voucher_code: Joi.string().allow(null, '').required().messages({
       'any.required': 'Voucher code is required',
       'string.base': 'Voucher code must be a string',
       'string.empty': 'Voucher code is required',
