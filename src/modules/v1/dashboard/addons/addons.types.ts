@@ -2,6 +2,7 @@ export interface Addon {
   id: number;
   name: string;
   description: string | null;
+  product_type: 'SINGLE' | 'EVENT';
   is_required: boolean;
   image_url: string | null;
   price: number;
@@ -24,6 +25,7 @@ export interface GetAllAddonsParams {
   is_limited: boolean;
   is_active?: boolean;
   is_required?: boolean;
+  product_type?: 'SINGLE' | 'EVENT';
   created_at_min?: string;
   created_at_max?: string;
 }
@@ -31,6 +33,7 @@ export interface GetAllAddonsParams {
 export interface CreateAddonPayload {
   name: string;
   description?: string | null;
+  product_type?: 'SINGLE' | 'EVENT';
   is_required?: boolean;
   image_url?: string | null;
   price?: number;
@@ -51,6 +54,7 @@ interface AddonAvailability {
 export interface UpdateAddonPayload {
   name?: string;
   description?: string | null;
+  product_type?: 'SINGLE' | 'EVENT';
   is_required?: boolean;
   image_url?: string | null;
   price?: number;

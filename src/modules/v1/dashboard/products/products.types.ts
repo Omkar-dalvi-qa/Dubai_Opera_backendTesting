@@ -52,6 +52,16 @@ export interface BundleItem {
   quantity?: number;
 }
 
+export interface ProductAddonScheduleStockItem {
+  schedule_id: number;
+  stock: number;
+}
+
+export interface ProductAddonScheduleStockEntry {
+  addon_id: number;
+  schedule_stocks: ProductAddonScheduleStockItem[];
+}
+
 export interface ProductPrice {
   sale_channel_id: number;
   price_card_id: number;
@@ -91,6 +101,7 @@ export interface CreateProductPayload {
   images?: ProductImage[];
   category_id?: number;
   addons?: number[];
+  addon_schedule_stocks?: ProductAddonScheduleStockEntry[];
   attributes?: number[];
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
@@ -179,6 +190,7 @@ export interface UpdateProductPayload {
   images?: ProductImage[];
   category_id?: number;
   addons?: number[];
+  addon_schedule_stocks?: ProductAddonScheduleStockEntry[];
   attributes?: number[];
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
@@ -297,6 +309,11 @@ export interface PrivateSessionConfig {
   min_duration_unit?: 'HOURS' | 'MINUTES' | null;
 }
 
+export interface ScheduleSaleChannelOverridePayload {
+  sale_channel_id: number;
+  distributor_ids?: number[];
+}
+
 export interface EventConfigPayload {
   id?: number;
   schedule_id?: number | null;
@@ -313,6 +330,8 @@ export interface EventConfigPayload {
   registration_start_date?: Date | string | null;
   registration_end_date?: Date | string | null;
   is_active?: boolean;
+  /** When present, replaces `schedule_sale_channel_override` rows for this occurrence's schedule. */
+  schedule_sale_channel_overrides?: ScheduleSaleChannelOverridePayload[] | null;
 }
 
 export interface EventCastAndCrewPayload {

@@ -14,7 +14,7 @@ export class AddonController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited, is_active, is_required, created_at_min = '', created_at_max = '' } = req.query;
+      const { page = 1, limit, search, is_all, sort = 'sort_order:asc', is_limited, is_active, is_required, product_type, created_at_min = '', created_at_max = '' } = req.query;
 
       const { addons, total } = await addonService.getAllAddons({
         page: Number(page),
@@ -25,6 +25,7 @@ export class AddonController {
         is_limited: Boolean(is_limited),
         is_active: parseBoolean(is_active),
         is_required: parseBoolean(is_required),
+        product_type: product_type ? String(product_type) as 'SINGLE' | 'EVENT' : undefined,
         created_at_min: String(created_at_min),
         created_at_max: String(created_at_max),
       });

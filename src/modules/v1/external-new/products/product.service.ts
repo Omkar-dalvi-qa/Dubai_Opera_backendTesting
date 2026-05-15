@@ -455,7 +455,7 @@ export class ProductService {
             : thumbEn;
 
         return {
-          // id: row.id,
+          id: row.id,
           name,
           slug: row.slug,
           product_type: row.product_type,

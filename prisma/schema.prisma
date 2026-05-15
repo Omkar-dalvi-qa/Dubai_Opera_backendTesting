@@ -1662,6 +1662,7 @@ model schedule {
 
   schedulePriceCards    schedule_price_card[]
   eventPricingSchedules event_pricing_schedule[]
+  addonScheduleStocks   addon_schedule_stock[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1669,6 +1670,24 @@ model schedule {
   @@index([end_datetime])
   @@index([product_id, is_deleted])
   @@index([time_slots])
+  scheduleSaleChannelOverrides schedule_sale_channel_override[]
+}
+
+model schedule_sale_channel_override {
+  id               Int           @id @default(autoincrement())
+  schedule_id      Int
+  schedule         schedule      @relation(fields: [schedule_id], references: [id])
+  sale_channel_id  Int
+  sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
+  distributor_ids  Int[]         @default([])
+  is_active        Boolean       @default(true)
+  is_deleted       Boolean       @default(false)
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+
+  @@unique([schedule_id, sale_channel_id], name: "schedule_sale_channel_override_unique")
+  @@index([schedule_id])
+  @@index([sale_channel_id])
 }
 
 model schedule_price_card {
@@ -1852,6 +1871,7 @@ model product {
   sub_location                    sub_location?                  @relation(fields: [sub_location_id], references: [id])
   voucher                         voucher?                       @relation(fields: [voucher_id], references: [id])
   product_addon                   product_addon[]
+  addonScheduleStocks             addon_schedule_stock[]
   product_attribute_value         product_attribute_value[]
   productDistributionChannels     product_distribution_channel[]
   images                          product_image[]
@@ -2026,6 +2046,7 @@ model addon {
   id                    Int                       @id @default(autoincrement())
   name                  String
   description           String?
+  product_type          product_type              @default(SINGLE)
   is_required           Boolean                   @default(false)
   image_url             String?
   price                 Decimal                   @default(0) @db.Decimal(10, 2)
@@ -2039,6 +2060,7 @@ model addon {
   valid_to              DateTime?
   addonAvailabilities   addon_availability[]
   productAddons         product_addon[]
+  addonScheduleStocks   addon_schedule_stock[]
   reservationItemAddons reservation_item_addons[]
 
   @@index([is_deleted, is_active])
@@ -2056,6 +2078,28 @@ model addon_availability {
   addon      addon    @relation(fields: [addon_id], references: [id])
 
   @@index([addon_id])
+}
+
+
+model addon_schedule_stock {
+  id          Int      @id @default(autoincrement())
+  product_id  Int
+  addon_id    Int
+  schedule_id Int
+  stock       Int      @default(0)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  addon       addon    @relation(fields: [addon_id], references: [id])
+  product     product  @relation(fields: [product_id], references: [id])
+  schedule    schedule @relation(fields: [schedule_id], references: [id])
+
+  is_active Boolean @default(true)
+  is_deleted Boolean @default(false)
+
+  @@unique([product_id, addon_id, schedule_id], name: "addon_schedule_stock_unique")
+  @@index([product_id])
+  @@index([addon_id])
+  @@index([schedule_id])
 }
 
 model product_addon {
@@ -3210,6 +3254,8 @@ model sale_channel {
   // priceCardScheduleMappers        product_det_price_mapper[]
   schedulePriceCards              schedule_price_card[]
   eventPricingSaleChannels        event_pricing_sale_channel[]
+
+  scheduleSaleChannelOverrides schedule_sale_channel_override[]
 }
 
 model distributor {
