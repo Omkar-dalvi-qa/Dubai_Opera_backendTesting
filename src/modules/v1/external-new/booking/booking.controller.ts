@@ -19,6 +19,15 @@ export class BookingController {
     }
   }
 
+  async extendTime(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await bookingService.extendTime(req, Number(req.params['reservation_id']));
+      res.success(data, 'Extend time completed');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async checkout(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await bookingService.checkout(req);

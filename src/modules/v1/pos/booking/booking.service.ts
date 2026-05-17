@@ -9030,6 +9030,7 @@ export class BookingService {
         is_active: true,
       },
       select: {
+        det_status: true, 
         id: true,
         sub_total: true,
         tax_amount: true,
@@ -9254,6 +9255,8 @@ export class BookingService {
       : [];
 
     const transformedTransaction = {
+      det_status: existingTransaction.det_status,
+      det_order_id: existingTransaction.det_order_id,
       transaction_id: existingTransaction.id,
       customer:
         existingTransaction.customer ??
@@ -9330,6 +9333,7 @@ export class BookingService {
         date: item.date ?? null,
         start_time: item.start_time ?? null,
         end_time: item.end_time ?? null,
+        
       })),
     };
 
@@ -9492,6 +9496,11 @@ export class BookingService {
         event_config_id: null,
         layout_chart_id: null,
       };
+    }
+
+    if (existingTransaction.det_status !="0"){
+      transformedTransaction.det_status = existingTransaction.det_status=="1"?"DET Booking Pending":"DET Booking Success";
+      transformedTransaction.det_order_id = existingTransaction.det_status;
     }
 
     return transformedTransaction;

@@ -2776,6 +2776,7 @@ model booking_record {
   card_network_id                 Int?
   card_network_name               String?
   det_status                      String?
+  det_barcode                     String?
   event_organiser_id              Int[]                       @default([])
   event_organiser_name            String[]                    @default([])
   event_thumbnail_url             String?

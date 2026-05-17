@@ -15,6 +15,13 @@ import { booking_record } from '@prisma/client';
 const bookingService = new PosBookingService();
 
 export class BookingService {
+
+  async extendTime(req: ExternalRequest, reservationId: number) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+  }
+
   async reserve(req: ExternalRequest, data: ReservePayload) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
