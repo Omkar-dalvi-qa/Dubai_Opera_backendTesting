@@ -10,6 +10,30 @@ import { JsonObject } from '@prisma/client/runtime/client';
 import type { Prisma } from '@prisma/client';
 
 export class DistributerService {
+  private async isDetIntegrationActive(organizationId: number): Promise<boolean> {
+    const integration = await prisma.integration.findFirst({
+      where: {
+        organization_id: organizationId,
+        is_deleted: false,
+        title: { equals: 'DET', mode: 'insensitive' },
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    return Boolean(integration);
+  }
+
+  private normalizeDetSellerCode(
+    detSellerCode: string | null | undefined,
+    detActive: boolean,
+  ): string | null {
+    if (!detActive) {
+      return null;
+    }
+    const trimmed = detSellerCode?.trim();
+    return trimmed ? trimmed : null;
+  }
+
   // private ensureIntegrationGroupId(settings: any | null | undefined): {
   //   groupId: string;
   //   settings: any;
@@ -276,6 +300,7 @@ export class DistributerService {
       contact_phone_country_code: distributor.contact_phone_country_code ?? undefined,
       is_active: distributor.is_active,
       notes: distributor.notes ?? undefined,
+      det_seller_code: distributor.det_seller_code ?? null,
 
       business_unit_ids: distributor.distributorBusinessUnits.map(bu => bu.business_unit_id),
       product_ids: distributor.distributorProducts.map(p => p.product_id),
@@ -304,6 +329,7 @@ export class DistributerService {
       contact_phone,
       contact_phone_country_code,
       notes,
+      det_seller_code,
       is_active,
       business_unit_ids,
       product_ids: productIdsRaw,
@@ -325,6 +351,12 @@ export class DistributerService {
       throw new Error('Distributor already exists');
     }
 
+    const detActive = await this.isDetIntegrationActive(organization_id);
+    const resolvedDetSellerCode = this.normalizeDetSellerCode(
+      det_seller_code,
+      detActive,
+    );
+
     const product_ids = productIdsRaw ?? [];
 
     const create = await prisma.$transaction(async tx => {
@@ -337,6 +369,7 @@ export class DistributerService {
           contact_phone: contact_phone ?? null,
           contact_phone_country_code: contact_phone_country_code ?? null,
           notes: notes ?? null,
+          det_seller_code: resolvedDetSellerCode,
           is_active: is_active ?? true,
           is_deleted: false,
           organization_id: organization_id,
@@ -459,6 +492,15 @@ export class DistributerService {
       if (!existing) throw new Error('Distributor was not found');
 
       const shouldRefreshToken = payload.refresh_token === true;
+      const organizationId = existing.organization_id;
+      const detActive =
+        organizationId != null
+          ? await this.isDetIntegrationActive(organizationId)
+          : false;
+      const resolvedDetSellerCode = this.normalizeDetSellerCode(
+        payload.det_seller_code,
+        detActive,
+      );
 
       const update = await prisma.$transaction(async tx => {
         const distributor = await tx.distributor.update({
@@ -471,6 +513,7 @@ export class DistributerService {
             contact_phone: payload.contact_phone ?? null,
             contact_phone_country_code: payload.contact_phone_country_code ?? null,
             notes: payload.notes ?? null,
+            det_seller_code: resolvedDetSellerCode,
             is_active: payload.is_active ?? true,
             start_date: payload.start_date ? new Date(payload.start_date) : null,
             end_date: payload.end_date ? new Date(payload.end_date) : null,

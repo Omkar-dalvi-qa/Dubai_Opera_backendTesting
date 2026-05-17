@@ -635,6 +635,7 @@ export class ProductService {
       addon_id: number;
       schedule_id: number;
       stock: number;
+      is_active: boolean;
     }> = [];
 
     for (const entry of stocksPayload) {
@@ -647,11 +648,13 @@ export class ProductService {
           continue;
         }
 
+        const isActive = stockRow.is_active !== false;
         rows.push({
           product_id: productId,
           addon_id: entry.addon_id,
           schedule_id: stockRow.schedule_id,
-          stock: Math.max(0, Number(stockRow.stock) || 0),
+          stock: isActive ? Math.max(0, Number(stockRow.stock) || 0) : 0,
+          is_active: isActive,
         });
       }
     }
@@ -693,12 +696,12 @@ export class ProductService {
           addon_id: row.addon_id,
           schedule_id: row.schedule_id,
           stock: row.stock,
-          is_active: true,
+          is_active: row.is_active,
           is_deleted: false,
         },
         update: {
           stock: row.stock,
-          is_active: true,
+          is_active: row.is_active,
           is_deleted: false,
         },
       });
@@ -1029,6 +1032,7 @@ export class ProductService {
           event_dress_code_description: row.event_dress_code_description ?? null,
           event_timeline_heading: row.event_timeline_heading ?? null,
           event_timeline_subheading: row.event_timeline_subheading ?? null,
+          event_timeline_programme: row.event_timeline_programme ?? null,
           event_cast_and_crew_description: row.event_cast_and_crew_description ?? null,
           event_thumbnail_url: row.event_thumbnail_url ?? null,
           event_media_url: row.event_media_url ?? null,
@@ -1046,6 +1050,7 @@ export class ProductService {
           event_dress_code_description: row.event_dress_code_description ?? null,
           event_timeline_heading: row.event_timeline_heading ?? null,
           event_timeline_subheading: row.event_timeline_subheading ?? null,
+          event_timeline_programme: row.event_timeline_programme ?? null,
           event_cast_and_crew_description: row.event_cast_and_crew_description ?? null,
           event_thumbnail_url: row.event_thumbnail_url ?? null,
           event_media_url: row.event_media_url ?? null,
@@ -2749,6 +2754,7 @@ export class ProductService {
         event_dress_code_description: t.event_dress_code_description ?? null,
         event_timeline_heading: t.event_timeline_heading ?? null,
         event_timeline_subheading: t.event_timeline_subheading ?? null,
+        event_timeline_programme: t.event_timeline_programme ?? null,
         event_cast_and_crew_description: t.event_cast_and_crew_description ?? null,
         event_thumbnail_url: t.event_thumbnail_url ?? null,
         event_media_url: t.event_media_url ?? null,
@@ -2920,6 +2926,7 @@ export class ProductService {
       product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
       product.event_timeline_heading = productDataAny.event_timeline_heading ?? null;
       product.event_timeline_subheading = productDataAny.event_timeline_subheading ?? null;
+      product.event_timeline_programme = productDataAny.event_timeline_programme ?? null;
       product.event_cast_and_crew_description =
         productDataAny.event_cast_and_crew_description ?? null;
       product.event_thumbnail_url = productDataAny.event_thumbnail_url ?? null;
@@ -3012,15 +3019,21 @@ export class ProductService {
       const addonScheduleStocks = await prisma.addon_schedule_stock.findMany({
         where: {
           product_id: productDataAny.id,
-          is_active: true,
           is_deleted: false,
         },
         orderBy: [{ addon_id: 'asc' }, { schedule_id: 'asc' }],
       });
-      const stocksByAddon = new Map<number, Array<{ schedule_id: number; stock: number }>>();
+      const stocksByAddon = new Map<
+        number,
+        Array<{ schedule_id: number; stock: number; is_active: boolean }>
+      >();
       for (const row of addonScheduleStocks) {
         const current = stocksByAddon.get(row.addon_id) ?? [];
-        current.push({ schedule_id: row.schedule_id, stock: row.stock });
+        current.push({
+          schedule_id: row.schedule_id,
+          stock: row.stock,
+          is_active: row.is_active,
+        });
         stocksByAddon.set(row.addon_id, current);
       }
       product.addon_schedule_stocks = Array.from(stocksByAddon.entries()).map(
@@ -3324,6 +3337,7 @@ export class ProductService {
       baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
       baseProductData.event_timeline_heading = payload.event_timeline_heading ?? null;
       baseProductData.event_timeline_subheading = payload.event_timeline_subheading ?? null;
+      baseProductData.event_timeline_programme = payload.event_timeline_programme ?? null;
       baseProductData.event_cast_and_crew_description =
         payload.event_cast_and_crew_description ?? null;
       baseProductData.event_thumbnail_url = payload.event_thumbnail_url ?? null;
@@ -3784,6 +3798,9 @@ export class ProductService {
       if (payload.event_timeline_subheading !== undefined) {
         updateData.event_timeline_subheading = payload.event_timeline_subheading;
       }
+      if (payload.event_timeline_programme !== undefined) {
+        updateData.event_timeline_programme = payload.event_timeline_programme;
+      }
       if (payload.event_cast_and_crew_description !== undefined) {
         updateData.event_cast_and_crew_description = payload.event_cast_and_crew_description;
       }
@@ -3822,6 +3839,7 @@ export class ProductService {
       updateData.event_dress_code_image_url = null;
       updateData.event_timeline_heading = null;
       updateData.event_timeline_subheading = null;
+      updateData.event_timeline_programme = null;
       updateData.event_cast_and_crew_description = null;
       updateData.event_thumbnail_url = null;
       updateData.event_media_url = null;

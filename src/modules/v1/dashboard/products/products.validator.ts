@@ -524,6 +524,7 @@ const productTranslationItemSchema = Joi.object({
   event_dress_code_description: stringOrNull(50000).optional(),
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
+  event_timeline_programme: stringOrNull(50000).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),
@@ -611,6 +612,7 @@ export const createProductBodySchema = Joi.object({
             Joi.object({
               schedule_id: Joi.number().integer().positive().required(),
               stock: Joi.number().integer().min(0).required(),
+              is_active: Joi.boolean().optional(),
             }),
           )
           .default([]),
@@ -914,6 +916,7 @@ export const createProductBodySchema = Joi.object({
   event_dress_code_image_url: stringOrNull(2000).optional(),
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
+  event_timeline_programme: stringOrNull(50000).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),
@@ -1092,6 +1095,7 @@ export const updateProductBodySchema = Joi.object({
             Joi.object({
               schedule_id: Joi.number().integer().positive().required(),
               stock: Joi.number().integer().min(0).required(),
+              is_active: Joi.boolean().optional(),
             }),
           )
           .default([]),
@@ -1394,6 +1398,7 @@ export const updateProductBodySchema = Joi.object({
   event_dress_code_image_url: stringOrNull(2000).optional(),
   event_timeline_heading: stringOrNull(500).optional(),
   event_timeline_subheading: stringOrNull(500).optional(),
+  event_timeline_programme: stringOrNull(50000).optional(),
   event_cast_and_crew_description: stringOrNull(50000).optional(),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),

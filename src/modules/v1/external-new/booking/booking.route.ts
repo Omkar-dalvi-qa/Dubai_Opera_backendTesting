@@ -23,9 +23,9 @@ router.post(
 // Extend Time
 router.put(
   '/extend/:reservation_id',
-  validateRequest({ body: reserveBodySchema }),
+  validateRequest({ params: reservationIdParamsSchema }),
   bookingController.extendTime.bind(bookingController),
-)
+);
 
 // Get reservation details
 router.get(

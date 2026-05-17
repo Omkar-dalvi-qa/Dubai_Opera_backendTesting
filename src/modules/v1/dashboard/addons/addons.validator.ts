@@ -101,6 +101,14 @@ export const createAddonBodySchema = Joi.object({
   is_required: Joi.boolean().default(false).messages({
     'boolean.base': 'Is required must be a boolean',
   }),
+  quantity_equals_ticket_count: Joi.boolean().default(false).messages({
+    'boolean.base': 'Quantity equals ticket count must be a boolean',
+  }),
+  default_stock_quantity: Joi.number().integer().min(0).default(0).messages({
+    'number.base': 'Default stock quantity must be a number',
+    'number.integer': 'Default stock quantity must be an integer',
+    'number.min': 'Default stock quantity must be at least 0',
+  }),
   image_url: stringOrNull(500).optional(),
   price: Joi.number().min(0).precision(2).default(0).messages({
     'number.base': 'Price must be a number',
@@ -225,6 +233,14 @@ export const updateAddonBodySchema = Joi.object({
   }),
   is_required: Joi.boolean().optional().messages({
     'boolean.base': 'Is required must be a boolean',
+  }),
+  quantity_equals_ticket_count: Joi.boolean().optional().messages({
+    'boolean.base': 'Quantity equals ticket count must be a boolean',
+  }),
+  default_stock_quantity: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'Default stock quantity must be a number',
+    'number.integer': 'Default stock quantity must be an integer',
+    'number.min': 'Default stock quantity must be at least 0',
   }),
   image_url: stringOrNull(500).optional(),
   price: Joi.number().min(0).precision(2).optional().messages({

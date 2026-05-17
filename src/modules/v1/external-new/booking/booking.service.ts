@@ -20,6 +20,83 @@ export class BookingService {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
+
+    const distributorId = Number(req.distributor.id);
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+
+    if (!allowedBusinessUnitIds.length) {
+      throw new Error('No allowed business units are configured for this distributor');
+    }
+
+    const currentDate = new Date();
+
+    const existingReservation = await prisma.reservation.findFirst({
+      where: {
+        id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        expires_at: { gt: currentDate },
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+      },
+      select: {
+        id: true,
+        expires_at: true,
+      },
+    });
+
+    if (!existingReservation) {
+      throw new Error(
+        'Reservation was not found, has expired, or does not belong to this distributor',
+      );
+    }
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { organization_id: true },
+    });
+
+    const organizationId = businessUnit?.organization_id;
+    if (!organizationId) {
+      throw new Error('Organization was not found for this distributor');
+    }
+
+    const orgRecord = await prisma.organization.findFirst({
+      where: {
+        id: organizationId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { reservation_expire_duration_mins: true },
+    });
+
+    if (!orgRecord) {
+      throw new Error('Organization was not found');
+    }
+
+    const extensionMins = orgRecord.reservation_expire_duration_mins ?? 0;
+    const baseExpiresAt = existingReservation.expires_at ?? currentDate;
+    const newExpiresAt = new Date(baseExpiresAt.getTime() + extensionMins * 60_000);
+
+    const updatedReservation = await prisma.reservation.update({
+      where: { id: existingReservation.id },
+      data: { expires_at: newExpiresAt },
+      select: {
+        id: true,
+        expires_at: true,
+        order_number: true,
+      },
+    });
+
+    return {
+      reservation_id: updatedReservation.id,
+      order_number: updatedReservation.order_number,
+      expire_date: updatedReservation.expires_at,
+      extended_by_mins: extensionMins,
+    };
   }
 
   async reserve(req: ExternalRequest, data: ReservePayload) {

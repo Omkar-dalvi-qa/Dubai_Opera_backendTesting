@@ -22,6 +22,7 @@ export interface DistributorPayload {
   contact_phone_country_code?: string;
   is_active?: boolean;
   notes?: string;
+  det_seller_code?: string | null;
   refresh_token?: boolean;
   // integrations: DistributorIntegration[];
   business_unit_ids: number[];

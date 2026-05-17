@@ -1828,6 +1828,7 @@ model product {
   event_terms_and_conditions      String?
   event_timeline_heading          String?
   event_timeline_subheading       String?
+  event_timeline_programme        String?
   event_media_url                 String?
   event_thumbnail_url             String?
   event_seo_description           String?
@@ -1913,6 +1914,7 @@ model product_translation {
   event_dress_code_description    String?
   event_timeline_heading          String?
   event_timeline_subheading       String?
+  event_timeline_programme        String?
   event_cast_and_crew_description String?
   event_thumbnail_url             String?
   event_media_url                 String?
@@ -2049,6 +2051,8 @@ model addon {
   description           String?
   product_type          product_type              @default(SINGLE)
   is_required           Boolean                   @default(false)
+  quantity_equals_ticket_count Boolean            @default(false)
+  default_stock_quantity Int                     @default(0)
   image_url             String?
   price                 Decimal                   @default(0) @db.Decimal(10, 2)
   sort_order            Int                       @default(0)
@@ -3279,10 +3283,11 @@ model distributor {
   organization               organization? @relation(fields: [organization_id], references: [id])
 
   // api_key       String
-  api_secret    String?
-  start_date    DateTime?
-  end_date      DateTime?
-  settings_json Json?
+  api_secret       String?
+  det_seller_code  String?
+  start_date       DateTime?
+  end_date         DateTime?
+  settings_json    Json?
 
   // settings                   distributor_setting[]
   reservations             reservation[]

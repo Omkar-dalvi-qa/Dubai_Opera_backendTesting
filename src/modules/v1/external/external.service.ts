@@ -4206,6 +4206,7 @@ export class ExternalService {
       event_dress_code_image_url: true,
       event_timeline_heading: true,
       event_timeline_subheading: true,
+      event_timeline_programme: true,
       event_thumbnail_url: true,
       event_media_url: true,
       event_seo_title: true,
@@ -4319,6 +4320,7 @@ export class ExternalService {
           event_dress_code_description: true,
           event_timeline_heading: true,
           event_timeline_subheading: true,
+          event_timeline_programme: true,
           event_cast_and_crew_description: true,
           event_seo_title: true,
           event_seo_description: true,
@@ -4460,6 +4462,10 @@ export class ExternalService {
       tr?.event_timeline_subheading,
       product.event_timeline_subheading,
     );
+    const timelineProgramme = pickStr(
+      tr?.event_timeline_programme,
+      product.event_timeline_programme,
+    );
     const castSectionDescription = pickStr(
       tr?.event_cast_and_crew_description,
       product.event_cast_and_crew_description,
@@ -4485,6 +4491,7 @@ export class ExternalService {
       timeline: {
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
+        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             id: timeline.id,

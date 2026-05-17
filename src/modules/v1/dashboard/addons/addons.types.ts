@@ -4,6 +4,8 @@ export interface Addon {
   description: string | null;
   product_type: 'SINGLE' | 'EVENT';
   is_required: boolean;
+  quantity_equals_ticket_count: boolean;
+  default_stock_quantity: number;
   image_url: string | null;
   price: number;
   sort_order: number;
@@ -35,6 +37,8 @@ export interface CreateAddonPayload {
   description?: string | null;
   product_type?: 'SINGLE' | 'EVENT';
   is_required?: boolean;
+  quantity_equals_ticket_count?: boolean;
+  default_stock_quantity?: number;
   image_url?: string | null;
   price?: number;
   sort_order?: number;
@@ -56,6 +60,8 @@ export interface UpdateAddonPayload {
   description?: string | null;
   product_type?: 'SINGLE' | 'EVENT';
   is_required?: boolean;
+  quantity_equals_ticket_count?: boolean;
+  default_stock_quantity?: number;
   image_url?: string | null;
   price?: number;
   sort_order?: number;

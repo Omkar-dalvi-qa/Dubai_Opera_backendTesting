@@ -55,6 +55,7 @@ export interface BundleItem {
 export interface ProductAddonScheduleStockItem {
   schedule_id: number;
   stock: number;
+  is_active?: boolean;
 }
 
 export interface ProductAddonScheduleStockEntry {
@@ -160,6 +161,7 @@ export interface CreateProductPayload {
   event_dress_code_image_url?: string | null;
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
+  event_timeline_programme?: string | null;
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
@@ -248,6 +250,7 @@ export interface UpdateProductPayload {
   event_dress_code_image_url?: string | null;
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
+  event_timeline_programme?: string | null;
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
@@ -374,6 +377,7 @@ export interface ProductTranslationPayload {
   event_dress_code_description?: string | null;
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
+  event_timeline_programme?: string | null;
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;

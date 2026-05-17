@@ -232,6 +232,8 @@ export class AddonService {
       description,
       product_type = 'SINGLE',
       is_required = false,
+      quantity_equals_ticket_count = false,
+      default_stock_quantity = 0,
       image_url,
       price = 0,
       sort_order = 0,
@@ -276,6 +278,8 @@ export class AddonService {
         description: description ?? null,
         product_type,
         is_required,
+        quantity_equals_ticket_count,
+        default_stock_quantity,
         image_url: image_url ?? null,
         price: toDecimal(price),
         sort_order,
@@ -352,6 +356,12 @@ export class AddonService {
     }
     if (payload.is_required !== undefined) {
       updateData.is_required = payload.is_required;
+    }
+    if (payload.quantity_equals_ticket_count !== undefined) {
+      updateData.quantity_equals_ticket_count = payload.quantity_equals_ticket_count;
+    }
+    if (payload.default_stock_quantity !== undefined) {
+      updateData.default_stock_quantity = payload.default_stock_quantity;
     }
     if (payload.image_url !== undefined) {
       updateData.image_url = payload.image_url ?? null;
