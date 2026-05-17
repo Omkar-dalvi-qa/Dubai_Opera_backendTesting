@@ -2778,6 +2778,8 @@ model booking_record {
   event_organiser_id              Int[]                       @default([])
   event_organiser_name            String[]                    @default([])
   event_thumbnail_url             String?
+  event_season_name               String?
+  event_series_name               String?
   screen_name                     String?
   zone_type                       reservation_seat_zone_type?
   seat_chart_id                   String?

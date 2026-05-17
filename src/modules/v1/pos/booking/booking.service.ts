@@ -4840,7 +4840,7 @@ export class BookingService {
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
 
       // Create booking record
-      await this.createBookingRecord(tx, transaction.id, reservationId);
+      const bookingRecord =  await this.createBookingRecord(tx, transaction.id, reservationId);
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
@@ -4856,6 +4856,7 @@ export class BookingService {
         transaction,
         cashCardItems,
         customerData,
+        bookingRecord,
         appliedGiftCards: [
           ...giftCardDeduction.applied_cards,
           ...reservationGiftCardDeduction.applied_cards,
@@ -4877,6 +4878,7 @@ export class BookingService {
 
     return {
       ...transactionResult.transaction,
+      bookingRecord: transactionResult.bookingRecord,
       created_cash_cards: createdCashCards.created_cards,
       recharged_cash_cards: createdCashCards.recharged_cards,
       applied_gift_cards: transactionResult.appliedGiftCards,
