@@ -1333,6 +1333,7 @@ model ticket_class {
   organization_id            Int
   name                       String
   description                String?
+  color                      String?
   is_active                  Boolean                       @default(true)
   is_deleted                 Boolean                       @default(false)
   created_at                 DateTime                      @default(now())

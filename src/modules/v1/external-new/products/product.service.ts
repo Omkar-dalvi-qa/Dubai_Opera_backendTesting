@@ -1,6 +1,12 @@
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import type { GetProductsQuery } from './product.types';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
+import {
+  buildScheduleDistributorAccessWhere,
+  loadEventPricingsByScheduleId,
+  mapEventPricingsToTickets,
+  resolveScheduleAccess,
+} from '../utils/schedule-sale-channel-access';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
@@ -127,19 +133,11 @@ export class ProductService {
           }),
       ...(product_type === 'EVENT'
         ? {
-            eventPricings: {
-              some: {
-                eventPricingSaleChannels: {
-                  some: {
-                    sale_channel_id: req.distributor.sale_channel.id,
-                    is_deleted: false,
-                    is_active: true,
-                    distributor_ids: {
-                      has: req.distributor.id,
-                    },
-                  },
-                },
-              },
+            schedules: {
+              some: buildScheduleDistributorAccessWhere(
+                req.distributor.sale_channel.id,
+                req.distributor.id,
+              ),
             },
           }
         : {
@@ -234,14 +232,16 @@ export class ProductService {
             ? {
                 eventPricings: {
                   where: {
-                    eventPricingSaleChannels: {
+                    is_deleted: false,
+                    is_active: true,
+                    eventPricingSchedules: {
                       some: {
-                        sale_channel_id: req.distributor.sale_channel.id,
                         is_deleted: false,
                         is_active: true,
-                        distributor_ids: {
-                          has: req.distributor.id,
-                        },
+                        schedule: buildScheduleDistributorAccessWhere(
+                          req.distributor.sale_channel.id,
+                          req.distributor.id,
+                        ),
                       },
                     },
                   },
@@ -339,7 +339,9 @@ export class ProductService {
       let validate = false;
       switch (p.product_type) {
         case 'EVENT': {
-          const hasSaleChannel = p.eventPricings && p.eventPricings.length > 0;
+          const hasSaleChannel =
+            (p.eventPricings && p.eventPricings.length > 0) ||
+            (p.eventConfigs && p.eventConfigs.length > 0);
           validate = hasSaleChannel;
           break;
         }
@@ -658,40 +660,6 @@ export class ProductService {
             },
           },
         }),
-        eventPricings: {
-          where: {
-            is_deleted: false,
-            is_active: true,
-            eventPricingSaleChannels: {
-              some: {
-                sale_channel_id: req.distributor.sale_channel.id,
-                is_deleted: false,
-                is_active: true,
-                distributor_ids: {
-                  has: req.distributor.id,
-                },
-              },
-            },
-          },
-          select: {
-            ticket_class: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            ticket_type: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            price: true,
-          },
-          orderBy: {
-            price: 'asc',
-          },
-        },
         schedules: {
           where: {
             schedulePriceCards: {
@@ -742,24 +710,47 @@ export class ProductService {
       throw new AppError('Product not found', 404);
     }
 
-    let saleChannelValidate = true;
-    switch (product.product_type) {
-      case 'EVENT': {
-        if (!product.eventPricings || product.eventPricings.length === 0) {
-          saleChannelValidate = false;
-        }
-        break;
-      }
-      default: {
-        if (!product.schedules || product.schedules.length === 0) {
-          saleChannelValidate = false;
-        }
-        break;
-      }
-    }
+    const accessCtx = {
+      saleChannelId: req.distributor.sale_channel.id,
+      distributorId: req.distributor.id,
+    };
 
-    if (!saleChannelValidate) {
-      throw new AppError('Product not available for this distributor', 404);
+    let eventPricingsForProduct: Awaited<ReturnType<typeof loadEventPricingsByScheduleId>> | null =
+      null;
+
+    if (product.product_type === 'EVENT') {
+      const eventSchedules = await prisma.schedule.findMany({
+        where: {
+          product_id: product.id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      const scheduleIds = eventSchedules.map(s => s.id);
+      const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
+        scheduleIds,
+        accessCtx,
+      );
+
+      if (allowedScheduleIds.size === 0) {
+        throw new AppError('Product not available for this distributor', 404);
+      }
+
+      eventPricingsForProduct = await loadEventPricingsByScheduleId(
+        product.id,
+        [...allowedScheduleIds],
+        accessCtx,
+        scheduleIdsUsingOverrides,
+      );
+    } else {
+      let saleChannelValidate = true;
+      if (!product.schedules || product.schedules.length === 0) {
+        saleChannelValidate = false;
+      }
+      if (!saleChannelValidate) {
+        throw new AppError('Product not available for this distributor', 404);
+      }
     }
 
     if (product.status === product_status.DRAFT) {
@@ -994,10 +985,21 @@ export class ProductService {
     // }
 
     const minFromEventPricings = (): number | null => {
-      const prices = (product.eventPricings ?? [])
+      if (eventPricingsForProduct) {
+        const prices: number[] = [];
+        for (const rows of eventPricingsForProduct.values()) {
+          for (const row of rows) {
+            const n = Number(row.price);
+            if (Number.isFinite(n)) prices.push(n);
+          }
+        }
+        return prices.length > 0 ? Math.min(...prices) : null;
+      }
+      const prices = (product as { eventPricings?: { price?: unknown }[] }).eventPricings ?? [];
+      const nums = prices
         .map((ep: { price?: unknown }) => Number(ep.price))
         .filter((n: number) => Number.isFinite(n));
-      return prices.length > 0 ? Math.min(...prices) : null;
+      return nums.length > 0 ? Math.min(...nums) : null;
     };
 
     const minFromSchedulePriceCards = (): number | null => {
@@ -1164,43 +1166,6 @@ export class ProductService {
         id: true,
         product_type: true,
         slug: true,
-        eventPricings: {
-          where: {
-            is_deleted: false,
-            is_active: true,
-            eventPricingSaleChannels: {
-              some: {
-                sale_channel_id: req.distributor.sale_channel.id,
-                is_deleted: false,
-                is_active: true,
-                distributor_ids: {
-                  has: req.distributor.id,
-                },
-              },
-            },
-            eventPricingVouchers: {
-              none: {},
-            },
-          },
-          select: {
-            ticket_class: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            ticket_type: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            price: true,
-          },
-          orderBy: {
-            price: 'asc',
-          },
-        },
         schedules: {
           where: {
             schedulePriceCards: {
@@ -1222,25 +1187,10 @@ export class ProductService {
       throw new AppError('Product not found', 404);
     }
 
-    let saleChannelValidate = true;
-    switch (product.product_type) {
-      case 'EVENT': {
-        if (!product.eventPricings || product.eventPricings.length === 0) {
-          saleChannelValidate = false;
-        }
-        break;
-      }
-      default: {
-        if (!product.schedules || product.schedules.length === 0) {
-          saleChannelValidate = false;
-        }
-        break;
-      }
-    }
-
-    if (!saleChannelValidate) {
-      throw new AppError('Product not available for this distributor', 404);
-    }
+    const accessCtx = {
+      saleChannelId: req.distributor.sale_channel.id,
+      distributorId: req.distributor.id,
+    };
 
     const schedulesRaw = await prisma.schedule.findMany({
       where: {
@@ -1327,7 +1277,7 @@ export class ProductService {
     const allowedDaysSet = new Set(
       (req.distributor.allowed_days_of_week ?? []).map(d => String(d).trim().toUpperCase()),
     );
-    const schedules =
+    let schedules =
       allowedDaysSet.size > 0
         ? schedulesRaw.filter(s => {
             const ref = s?.start_datetime ?? s?.product_time_slot?.time_slot_range?.start_time;
@@ -1336,6 +1286,31 @@ export class ProductService {
             return allowedDaysSet.has(day);
           })
         : schedulesRaw;
+
+    let eventPricingsByScheduleId: Awaited<ReturnType<typeof loadEventPricingsByScheduleId>> | null =
+      null;
+
+    if (product.product_type === 'EVENT') {
+      const scheduleIds = schedules.map(s => s.id);
+      const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
+        scheduleIds,
+        accessCtx,
+      );
+
+      if (allowedScheduleIds.size === 0) {
+        throw new AppError('Product not available for this distributor', 404);
+      }
+
+      schedules = schedules.filter(s => allowedScheduleIds.has(s.id));
+      eventPricingsByScheduleId = await loadEventPricingsByScheduleId(
+        product.id,
+        schedules.map(s => s.id),
+        accessCtx,
+        scheduleIdsUsingOverrides,
+      );
+    } else if (!product.schedules || product.schedules.length === 0) {
+      throw new AppError('Product not available for this distributor', 404);
+    }
 
     const finalSchedules = [];
 
@@ -1374,7 +1349,7 @@ export class ProductService {
 
     switch (product.product_type) {
       case 'EVENT': {
-        if (!product.eventPricings || product.eventPricings.length === 0) {
+        if (!eventPricingsByScheduleId) {
           break;
         }
         const eventSchedules = (schedules || [])
@@ -1390,13 +1365,12 @@ export class ProductService {
             updateDurationRange(startTime, endTime);
 
             const ec0 = schedule.eventConfigs?.[0];
+            const schedulePricings = eventPricingsByScheduleId.get(schedule.id) ?? [];
 
             return {
-              // event_config_id: ec0?.id || null,
               schedule_id: schedule.id,
               date: startTime ? moment(startTime).format('YYYY-MM-DD') : '',
               time_slot: {
-                // time_slot_id: schedule.product_time_slot?.time_slot_range?.id || null,
                 start_time: startTime ? moment(startTime).format('HH:mm') : null,
                 end_time: endTime ? moment(endTime).format('HH:mm') : null,
               },
@@ -1405,28 +1379,10 @@ export class ProductService {
               registration_start_date: ec0?.registration_start_date ?? null,
               registration_end_date: ec0?.registration_end_date ?? null,
               chart_id: ec0?.layout?.chart_id ?? null,
-              tickets:
-                product.eventPricings?.map(pricing => {
-                  const price = Number(pricing.price ?? 0);
-
-                  updatePriceRange(price);
-
-                  return {
-                    class_id: pricing.ticket_class?.id,
-                    class_name: pricing.ticket_class?.name,
-                    types: pricing.ticket_type
-                      ? [
-                          {
-                            type_id: pricing.ticket_type.id,
-                            type_name: pricing.ticket_type.name,
-                            price,
-                          },
-                        ]
-                      : [],
-                  };
-                }) ?? [],
+              tickets: mapEventPricingsToTickets(schedulePricings, updatePriceRange),
             };
           })
+          .filter(schedule => schedule.tickets.length > 0)
           .sort((a, b) => a.date.localeCompare(b.date));
 
         finalSchedules.push(...eventSchedules);

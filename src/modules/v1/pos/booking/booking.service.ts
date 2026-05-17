@@ -2068,6 +2068,16 @@ export class BookingService {
             }))
           : [{ slotKey: '', seat: null, lineAddon: addonAmount }];
 
+    if (item.selected_addons?.length > 0 && effectiveScheduleId > 0) {
+      await this.validateEventAddonScheduleStock(tx, {
+        productId: item.product_id,
+        scheduleId: effectiveScheduleId,
+        reservationId: final_reservation_id,
+        excludeReservationItemSlotKey: seatPlans[0]?.slotKey ?? '',
+        selectedAddons: item.selected_addons,
+      });
+    }
+
     if (effectiveScheduleId > 0) {
       if (effectiveMatchingEventSeats.length > 0) {
         const compositeOr: Prisma.reservation_itemWhereInput[] = [];
@@ -9557,6 +9567,174 @@ export class BookingService {
     return transformedTransaction;
   }
 
+  /** Sold addon qty per product/schedule/addon from active reservation lines (not EXPIRED/CANCELLED). */
+  private async getEventAddonSoldQuantitiesByKey(
+    productIds: number[],
+    scheduleIds: number[],
+    excludeReservationId?: number,
+  ): Promise<Map<string, number>> {
+    return this.getEventAddonSoldQuantitiesByKeyTx(
+      prisma,
+      productIds,
+      scheduleIds,
+      excludeReservationId,
+    );
+  }
+
+  private async getEventAddonSoldQuantitiesByKeyTx(
+    tx: Prisma.TransactionClient,
+    productIds: number[],
+    scheduleIds: number[],
+    excludeReservationId?: number,
+  ): Promise<Map<string, number>> {
+    if (productIds.length === 0 || scheduleIds.length === 0) {
+      return new Map();
+    }
+
+    const currentDate = new Date();
+    const soldRows = await tx.reservation_item_addons.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        product_id: { in: productIds },
+        reservation_item: {
+          is_deleted: false,
+          is_active: true,
+          schedule_id: { in: scheduleIds },
+          reservation: {
+            is_deleted: false,
+            ...(excludeReservationId != null && excludeReservationId > 0
+              ? { id: { not: excludeReservationId } }
+              : {}),
+            status: { notIn: [reservation_status.EXPIRED, reservation_status.CANCELLED] },
+            OR: [
+              { status: { not: reservation_status.ACTIVE } },
+              { expires_at: { gte: currentDate } },
+            ],
+          },
+        },
+      },
+      select: {
+        addon_id: true,
+        product_id: true,
+        quantity: true,
+        reservation_item: { select: { schedule_id: true } },
+      },
+    });
+
+    const soldByKey = new Map<string, number>();
+    for (const row of soldRows) {
+      const key = `${row.product_id}:${row.reservation_item.schedule_id}:${row.addon_id}`;
+      soldByKey.set(key, (soldByKey.get(key) ?? 0) + Number(row.quantity ?? 0));
+    }
+    return soldByKey;
+  }
+
+  /** EVENT: ensure requested addon qty does not exceed schedule stock (stock - sold elsewhere - same cart). */
+  private async validateEventAddonScheduleStock(
+    tx: Prisma.TransactionClient,
+    params: {
+      productId: number;
+      scheduleId: number;
+      reservationId: number;
+      /** When re-upserting a line, exclude its existing addon rows from same-cart usage. */
+      excludeReservationItemSlotKey?: string;
+      selectedAddons: Array<{ id: number; quantity?: number }>;
+    },
+  ): Promise<void> {
+    const { productId, scheduleId, reservationId, selectedAddons } = params;
+    const excludeSlotKey = String(params.excludeReservationItemSlotKey ?? '').trim();
+
+    const requestedByAddonId = new Map<number, number>();
+    for (const sel of selectedAddons) {
+      const addonId = Number(sel.id);
+      const qty = Number(sel.quantity ?? 0);
+      if (!Number.isFinite(addonId) || addonId <= 0 || !Number.isFinite(qty) || qty <= 0) {
+        continue;
+      }
+      requestedByAddonId.set(addonId, (requestedByAddonId.get(addonId) ?? 0) + qty);
+    }
+
+    if (requestedByAddonId.size === 0) {
+      return;
+    }
+
+    const addonIds = [...requestedByAddonId.keys()];
+
+    const addonNameRows = await tx.addon.findMany({
+      where: { id: { in: addonIds }, is_deleted: false },
+      select: { id: true, name: true },
+    });
+    const addonNameById = new Map(
+      addonNameRows.map(row => [row.id, String(row.name ?? '').trim() || `Addon #${row.id}`]),
+    );
+
+    const stocks = await tx.addon_schedule_stock.findMany({
+      where: {
+        product_id: productId,
+        schedule_id: scheduleId,
+        addon_id: { in: addonIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: { addon_id: true, stock: true },
+    });
+    const stockByAddonId = new Map(stocks.map(row => [row.addon_id, row.stock]));
+
+    const soldOthers = await this.getEventAddonSoldQuantitiesByKeyTx(
+      tx,
+      [productId],
+      [scheduleId],
+      reservationId,
+    );
+
+    const sameReservationRows = await tx.reservation_item_addons.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        product_id: productId,
+        addon_id: { in: addonIds },
+        reservation_id: reservationId,
+        reservation_item: {
+          is_deleted: false,
+          is_active: true,
+          schedule_id: scheduleId,
+          ...(excludeSlotKey !== ''
+            ? { NOT: { seat_slot_key: excludeSlotKey } }
+            : {}),
+        },
+      },
+      select: { addon_id: true, quantity: true },
+    });
+
+    const sameReservationByAddonId = new Map<number, number>();
+    for (const row of sameReservationRows) {
+      sameReservationByAddonId.set(
+        row.addon_id,
+        (sameReservationByAddonId.get(row.addon_id) ?? 0) + Number(row.quantity ?? 0),
+      );
+    }
+
+    for (const [addonId, requested] of requestedByAddonId) {
+      const addonName = addonNameById.get(addonId) ?? `Addon #${addonId}`;
+      const stock = stockByAddonId.get(addonId);
+      if (stock === undefined) {
+        throw new Error(`Addon "${addonName}" is not available for this schedule`);
+      }
+
+      const key = `${productId}:${scheduleId}:${addonId}`;
+      const soldOtherReservations = soldOthers.get(key) ?? 0;
+      const sameCartOtherLines = sameReservationByAddonId.get(addonId) ?? 0;
+      const available = stock - soldOtherReservations - sameCartOtherLines;
+
+      if (requested > available) {
+        throw new Error(
+          `Insufficient addon stock for "${addonName}" on this schedule. Requested ${requested}, available ${Math.max(0, available)}.`,
+        );
+      }
+    }
+  }
+
   async getAddons(reservation_id: number): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
@@ -9595,6 +9773,7 @@ export class BookingService {
         ticket_type_id: true,
         product: {
           select: {
+            product_type: true,
             product_addon: {
               select: {
                 addon: {
@@ -9616,6 +9795,44 @@ export class BookingService {
         },
       },
     });
+
+    const eventReservationItems = existingReservationItems.filter(
+      item => item.product.product_type === product_type.EVENT,
+    );
+
+    const eventAddonAvailableQtyByKey = new Map<string, number>();
+
+    if (eventReservationItems.length > 0) {
+      const eventScheduleIds = [
+        ...new Set(eventReservationItems.map(item => item.schedule_id)),
+      ];
+      const eventProductIds = [...new Set(eventReservationItems.map(item => item.product_id))];
+
+      const [addonScheduleStocks, soldByKey] = await Promise.all([
+        prisma.addon_schedule_stock.findMany({
+          where: {
+            is_deleted: false,
+            is_active: true,
+            schedule_id: { in: eventScheduleIds },
+            product_id: { in: eventProductIds },
+          },
+          select: {
+            product_id: true,
+            addon_id: true,
+            schedule_id: true,
+            stock: true,
+          },
+        }),
+        this.getEventAddonSoldQuantitiesByKey(eventProductIds, eventScheduleIds, reservation_id),
+      ]);
+
+      for (const row of addonScheduleStocks) {
+        const key = `${row.product_id}:${row.schedule_id}:${row.addon_id}`;
+        const sold = soldByKey.get(key) ?? 0;
+        const available = Math.max(0, row.stock - sold);
+        eventAddonAvailableQtyByKey.set(key, available);
+      }
+    }
 
     const transformedAddons = existingReservationItems.map(item => {
       const scheduleDate = item.schedule?.start_datetime
@@ -9652,6 +9869,14 @@ export class BookingService {
             }
           }
 
+          // EVENT: schedule stock minus sold qty from reservation_item_addons must be > 0
+          if (item.product.product_type === product_type.EVENT) {
+            const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
+            if ((eventAddonAvailableQtyByKey.get(stockKey) ?? 0) <= 0) {
+              return false;
+            }
+          }
+
           return true;
         });
       // ─────────────────────────────────────────────────────────────────────
@@ -9665,13 +9890,20 @@ export class BookingService {
         product_id: item.product_id,
         ticket_class_id: item.ticket_class_id,
         ticket_type_id: item.ticket_type_id,
-        addons: validAddons.map(addon => ({
-          id: addon.id,
-          name: addon.name,
-          image_url: addon.image_url,
-          price: addon.price,
-          is_required: addon.is_required,
-        })),
+        addons: validAddons.map(addon => {
+          const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
+          return {
+            id: addon.id,
+            name: addon.name,
+            image_url: addon.image_url,
+            price: addon.price,
+            is_required: addon.is_required,
+            available_quantity:
+              item.product.product_type === product_type.EVENT
+                ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
+                : null,
+          };
+        }),
       };
     });
 

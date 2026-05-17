@@ -5,13 +5,6 @@ import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 const bookingService = new BookingService();
 
 export class AddonService {
-  async getHealth() {
-    return {
-      module: 'addons',
-      status: 'ok',
-    };
-  }
-
   async getValidReservationAddons(req: ExternalRequest) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');

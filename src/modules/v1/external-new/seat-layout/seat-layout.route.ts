@@ -3,8 +3,8 @@ import { SeatLayoutController } from './seat-layout.controller';
 import { validateRequest } from '@/middleware/validateRequest';
 import {
   getSeatLayoutPublicParamsSchema,
-  seatLayoutSocketPolicyParamsSchema,
-  seatLayoutSocketPolicyQuerySchema,
+  // seatLayoutSocketPolicyParamsSchema,
+  // seatLayoutSocketPolicyQuerySchema,
   getSeatPriceBodySchema,
   getSeatLayoutByScheduleParamsSchema,
 } from './seat-layout.validators';
@@ -40,14 +40,14 @@ router.get(
   seatLayoutController.getSeatLayoutPublic.bind(seatLayoutController),
 );
 
-router.get(
-  '/business-units/:business_unit_id/seat-layout-socket-policy',
-  validateRequest({
-    params: seatLayoutSocketPolicyParamsSchema,
-    query: seatLayoutSocketPolicyQuerySchema,
-  }),
-  seatLayoutController.getSeatLayoutSocketPolicy.bind(seatLayoutController),
-);
+// router.get(
+//   '/business-units/:business_unit_id/seat-layout-socket-policy',
+//   validateRequest({
+//     params: seatLayoutSocketPolicyParamsSchema,
+//     query: seatLayoutSocketPolicyQuerySchema,
+//   }),
+//   seatLayoutController.getSeatLayoutSocketPolicy.bind(seatLayoutController),
+// );
 
 
 

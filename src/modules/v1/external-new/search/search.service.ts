@@ -1,5 +1,6 @@
 import { ExternalRequest } from '@/middleware/externalAuth';
-import {  resolveTranslationLanguageId } from '../utils/common';
+import { resolveTranslationLanguageId } from '../utils/common';
+import { buildScheduleDistributorAccessWhere } from '../utils/schedule-sale-channel-access';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_type } from '@prisma/client';
 
@@ -90,57 +91,92 @@ export class SearchService {
       query = '';
     }
 
+    const saleChannelId = req.distributor.sale_channel.id;
+    const distributorId = req.distributor.id;
+
+    const andClauses: Prisma.productWhereInput[] = [
+      {
+        OR: [
+          {
+            product_type: product_type.EVENT,
+            schedules: {
+              some: buildScheduleDistributorAccessWhere(saleChannelId, distributorId),
+            },
+          },
+          {
+            product_type: {
+              in: [product_type.COURSE, product_type.SINGLE, product_type.CASH_CARD],
+            },
+            schedules: {
+              some: {
+                is_deleted: false,
+                is_active: true,
+                schedulePriceCards: {
+                  some: {
+                    sale_channel_id: saleChannelId,
+                    is_deleted: false,
+                    is_active: true,
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    ];
+
+    if (query) {
+      andClauses.push({
+        OR: [
+          { name: { contains: query, mode: 'insensitive' } },
+          { short_description: { contains: query, mode: 'insensitive' } },
+          { event_seo_title: { contains: query, mode: 'insensitive' } },
+          { event_seo_description: { contains: query, mode: 'insensitive' } },
+          { event_seo_keywords: { has: query } },
+          {
+            eventCastAndCrews: {
+              some: {
+                is_deleted: false,
+                cast_and_crew: {
+                  is_deleted: false,
+                  name: { contains: query, mode: 'insensitive' },
+                },
+              },
+            },
+          },
+          {
+            category: {
+              is_deleted: false,
+              name: { contains: query, mode: 'insensitive' },
+            },
+          },
+          {
+            event_series: {
+              is_deleted: false,
+              name: { contains: query, mode: 'insensitive' },
+            },
+          },
+          {
+            event_season: {
+              is_deleted: false,
+              name: { contains: query, mode: 'insensitive' },
+            },
+          },
+        ],
+      });
+    }
+
     const where: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
-      // ...(productTypeFilter && { product_type: { in: productTypeFilter } }),
       product_type: {
         in: [product_type.EVENT, product_type.COURSE, product_type.SINGLE, product_type.CASH_CARD],
       },
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
       eventConfigs: { some: eventConfigWhere },
+      AND: andClauses,
     };
-
-    if (query) {
-      where.OR = [
-        { name: { contains: query, mode: 'insensitive' } },
-        { short_description: { contains: query, mode: 'insensitive' } },
-        { event_seo_title: { contains: query, mode: 'insensitive' } },
-        { event_seo_description: { contains: query, mode: 'insensitive' } },
-        // Exact keyword match inside the keywords array (most reliable without raw SQL).
-        { event_seo_keywords: { has: query } },
-        {
-          eventCastAndCrews: {
-            some: {
-              is_deleted: false,
-              cast_and_crew: {
-                is_deleted: false,
-                name: { contains: query, mode: 'insensitive' },
-              },
-            },
-          },
-        },
-        {
-          category: {
-            is_deleted: false,
-            name: { contains: query, mode: 'insensitive' },
-          },
-        },
-        {
-          event_series: {
-            is_deleted: false,
-            name: { contains: query, mode: 'insensitive' },
-          },
-        },
-        {
-          event_season: {
-            is_deleted: false,
-            name: { contains: query, mode: 'insensitive' },
-          },
-        },
-      ];
-    }
 
     // const includeEventPricings = !product_type || product_type === 'EVENT';
 
@@ -201,12 +237,13 @@ export class SearchService {
       },
       eventPricings: {
         where: {
-          eventPricingSaleChannels: {
+          is_deleted: false,
+          is_active: true,
+          eventPricingSchedules: {
             some: {
-              sale_channel_id: req.distributor.sale_channel.id,
               is_deleted: false,
               is_active: true,
-              distributor_ids: { has: req.distributor.id },
+              schedule: buildScheduleDistributorAccessWhere(saleChannelId, distributorId),
             },
           },
         },
@@ -215,9 +252,11 @@ export class SearchService {
       },
       schedules: {
         where: {
+          is_deleted: false,
+          is_active: true,
           schedulePriceCards: {
             some: {
-              sale_channel_id: req.distributor.sale_channel.id,
+              sale_channel_id: saleChannelId,
               is_deleted: false,
               is_active: true,
             },
@@ -229,7 +268,7 @@ export class SearchService {
           end_datetime: true,
           schedulePriceCards: {
             where: {
-              sale_channel_id: req.distributor.sale_channel.id,
+              sale_channel_id: saleChannelId,
               is_deleted: false,
               is_active: true,
             },
@@ -283,7 +322,9 @@ export class SearchService {
       let validate = false;
       switch (p.product_type) {
         case 'EVENT': {
-          const hasSaleChannel = p.eventPricings && p.eventPricings.length > 0;
+          const hasSaleChannel =
+            (p.eventPricings && p.eventPricings.length > 0) ||
+            (p.eventConfigs && p.eventConfigs.length > 0);
           validate = hasSaleChannel;
           break;
         }
