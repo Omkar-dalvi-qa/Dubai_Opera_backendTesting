@@ -1,6 +1,14 @@
 import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
-import { CheckoutPayload, RedeemBookingsPayload, ReservePayload } from './booking.types';
+import {
+  CheckoutPayload,
+  RedeemBookingsPayload,
+  ReserveNewItem,
+  ReserveNewPayload,
+  ReservePayload,
+  ReserveSeat,
+} from './booking.types';
+import { product_type } from '@prisma/client';
 import type {
   CreateTransactionPayload,
   // CreateTransactionPayload,
@@ -14,8 +22,131 @@ import { booking_record } from '@prisma/client';
 
 const bookingService = new PosBookingService();
 
-export class BookingService {
+function validateReserveNewItemsByProductType(
+  items: ReserveNewItem[],
+  productTypeById: Map<number, product_type>,
+): void {
+  items.forEach((item, index) => {
+    if (item.is_deleted) {
+      return;
+    }
 
+    const pid = Number(item.product_id);
+    const productType = productTypeById.get(pid);
+    const itemLabel = `items[${index}]`;
+
+    if (!productType) {
+      throw new Error(`${itemLabel}: product ${pid} was not found`);
+    }
+
+    if (productType === product_type.SINGLE) {
+      const tcId = Number(item.ticket_class_id);
+      if (!Number.isInteger(tcId) || tcId <= 0) {
+        throw new Error(`${itemLabel}: ticket_class_id is required for products`);
+      }
+
+      const ttId = Number(item.ticket_type_id);
+      if (!Number.isInteger(ttId) || ttId <= 0) {
+        throw new Error(`${itemLabel}: ticket_type_id is required for products`);
+      }
+
+      const qty = Number(item.quantity);
+      if (!Number.isInteger(qty) || qty < 1) {
+        throw new Error(`${itemLabel}: quantity is required and must be at least 1 for products`);
+      }
+      return;
+    }
+
+    if (productType === product_type.EVENT) {
+      const seatId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+      if (!seatId) {
+        throw new Error(`${itemLabel}: seat_id is required for events`);
+      }
+    }
+  });
+}
+
+type LayoutSeatRow = {
+  seat_id: string;
+  row: number | null;
+  col: number | null;
+  name: string | null;
+  ticket_class_id: number | null;
+  zone_id: string | null;
+  zone_name: string | null;
+};
+
+/** POS upsert expects `product_id` / `schedule_id` / `sl_meta_data` on each seat (not on ReserveSeat). */
+type SelectedSeatPayload = ReserveSeat & {
+  product_id: number;
+  schedule_id: number;
+  sl_meta_data: { id: string };
+};
+
+function layoutSeatToReserveSeat(
+  seat: LayoutSeatRow,
+  item: { product_id: number; schedule_id: number },
+  chartId: string,
+): SelectedSeatPayload {
+  const ticketClassId = seat.ticket_class_id ?? undefined;
+  return {
+    sl_row_num: seat.row ?? undefined,
+    row: seat.row ?? undefined,
+    sl_col_num: seat.col ?? undefined,
+    col: seat.col ?? undefined,
+    sl_seat_name: seat.name ?? undefined,
+    seat_number: seat.name ?? undefined,
+    label: seat.name ?? undefined,
+    seat_class_id: ticketClassId,
+    ticket_class_id: ticketClassId,
+    ticket_class: ticketClassId ? { id: ticketClassId } : undefined,
+    zone_id: seat.zone_id ?? undefined,
+    zoneId: seat.zone_id ?? undefined,
+    sl_zone_name: seat.zone_name ?? undefined,
+    zone_name: seat.zone_name ?? undefined,
+    seat_chart_id: chartId || undefined,
+    chart_id: chartId || undefined,
+    product_id: Number(item.product_id),
+    schedule_id: Number(item.schedule_id),
+    sl_meta_data: { id: seat.seat_id },
+  };
+}
+
+function buildSelectedSeatsFromEventItems(
+  items: ReserveNewItem[],
+  productTypeById: Map<number, product_type>,
+  seatByMetaId: Map<string, LayoutSeatRow>,
+  chartIdByScheduleId: Map<number, string>,
+): SelectedSeatPayload[] {
+  const selectedSeats: SelectedSeatPayload[] = [];
+
+  for (const item of items) {
+    // if (item.is_deleted) {
+    //   continue;
+    // }
+
+    const pid = Number(item.product_id);
+    if (productTypeById.get(pid) !== product_type.EVENT) {
+      continue;
+    }
+
+    const seatMetaId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+    const seat = seatByMetaId.get(seatMetaId);
+    if (!seat) {
+      continue;
+    }
+
+    const scheduleId = Number(item.schedule_id);
+    const chartId = chartIdByScheduleId.get(scheduleId) ?? '';
+    selectedSeats.push(
+      layoutSeatToReserveSeat(seat, { product_id: pid, schedule_id: scheduleId }, chartId),
+    );
+  }
+
+  return selectedSeats;
+}
+
+export class BookingService {
   async extendTime(req: ExternalRequest, reservationId: number) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -157,9 +288,8 @@ export class BookingService {
     const tcIds = [...new Set(items.map(i => Number(i.ticket_class_id)).filter(id => id > 0))];
     const ttIds = [...new Set(items.map(i => Number(i.ticket_type_id)).filter(id => id > 0))];
 
-    
     const rawAddonRows = items.flatMap(i => {
-      const addonFromPayload = i.selected_addons || i.addons || []
+      const addonFromPayload = i.selected_addons || i.addons || [];
       console.log('addonFromPayload===>', addonFromPayload);
       const list =
         Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
@@ -167,7 +297,6 @@ export class BookingService {
     });
 
     console.log('rawAddonRows===>', rawAddonRows);
-
 
     const addonIds = [
       ...new Set(rawAddonRows.map(a => Number(a.id)).filter(id => Number.isFinite(id) && id > 0)),
@@ -192,8 +321,12 @@ export class BookingService {
         : Promise.resolve([]),
       addonIds.length
         ? prisma.addon.findMany({
-            where: { id: { in: addonIds }, is_deleted: false, is_active: true,
-            show_on_product_page:true },
+            where: {
+              id: { in: addonIds },
+              is_deleted: false,
+              is_active: true,
+              show_on_product_page: true,
+            },
             select: { id: true, name: true, price: true },
           })
         : Promise.resolve([]),
@@ -214,8 +347,9 @@ export class BookingService {
 
     const reservation_items: ReservationItem[] = items.map(item => {
       const pid = Number(item.product_id);
-      const addonFromPayload = item.selected_addons || item.addons || []
-      const addonInput = Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
+      const addonFromPayload = item.selected_addons || item.addons || [];
+      const addonInput =
+        Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
       const selected_addons = addonInput.map(a => {
         const aid = Number(a.id);
         if (!productAddonAllowed.has(`${pid}:${aid}`)) {
@@ -260,12 +394,9 @@ export class BookingService {
         quantity: Number(item.quantity),
         is_deleted: Boolean(item.is_deleted),
         selected_addons,
-
       };
       return row;
     });
-
-
 
     const reservation_payload: UpsertReservationPayload = {
       customer_id: null,
@@ -288,6 +419,330 @@ export class BookingService {
     if (!organizationId) {
       throw new Error('Organization was not found for this distributor');
     }
+    if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
+      throw new Error('Sale channel was not found for this distributor');
+    }
+
+    // console.log('saleChannelId===>', saleChannelId);
+    // console.log('organizationId===>', organizationId);
+    console.log('reservation_payload===>', reservation_payload);
+
+    const reservation = await bookingService.upsertReservation(null, reservation_payload, {
+      sale_channel_id: saleChannelId,
+      organization_id: organizationId,
+      pos_user_id: null,
+      pos_user_name: req.distributor.name,
+      is_pos: false,
+    });
+
+    console.log('reservation===>', reservation);
+
+    return reservation;
+  }
+
+  async reserveNew(req: ExternalRequest, data: ReserveNewPayload) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    // console.log('allowedBusinessUnitIds===>', allowedBusinessUnitIds);
+    console.log('allowedProductIds===>', allowedProductIds);
+    console.log('data===>', data);
+
+    const filtereditems = data.items?.filter(item => {
+      const pid = Number(item.product_id);
+      return allowedProductIds.includes(pid);
+    });
+
+    if (!filtereditems?.length) {
+      throw new Error('No items are allowed for this distributor');
+    }
+
+    data = {
+      ...data,
+      items: filtereditems ?? [],
+    };
+
+    const business_unit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        organization_id: true,
+        country: {
+          select: {
+            currency_id: true,
+          },
+        },
+      },
+    });
+
+    const currency_id = business_unit?.country?.currency_id;
+    const organizationId = business_unit?.organization_id;
+
+    if (!currency_id) {
+      throw new Error('Currency not found');
+    }
+    if (!organizationId) {
+      throw new Error('Organization was not found for this distributor');
+    }
+
+    const items = filtereditems ?? [];
+    const productIds = [...new Set(items.map(i => Number(i.product_id)).filter(id => id > 0))];
+    const tcIds = [
+      ...new Set(items.map(i => Number(i.ticket_class_id)).filter(id => id && id > 0)),
+    ];
+    const ttIds = [...new Set(items.map(i => Number(i.ticket_type_id)).filter(id => id && id > 0))];
+    const seatIds = [
+      ...new Set(
+        items
+          .map(i => (typeof i.seat_id === 'string' ? i.seat_id.trim() : ''))
+          .filter(id => id !== ''),
+      ),
+    ];
+    const eventScheduleIds = [
+      ...new Set(
+        items
+          .filter(i => typeof i.seat_id === 'string' && i.seat_id.trim() !== '')
+          .map(i => Number(i.schedule_id))
+          .filter(id => id > 0),
+      ),
+    ];
+
+    const rawAddonRows = items.flatMap(i => {
+      const addonFromPayload = i.selected_addons || i.addons || [];
+      const list =
+        Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
+      return list;
+    });
+
+    const addonIds = [
+      ...new Set(rawAddonRows.map(a => Number(a.id)).filter(id => Number.isFinite(id) && id > 0)),
+    ];
+
+    const [
+      ticketClasses,
+      ticketTypes,
+      addonRows,
+      productAddonLinks,
+      products,
+      seats,
+      adultTicketType,
+      eventConfigs,
+    ] = await Promise.all([
+      tcIds.length
+        ? prisma.ticket_class.findMany({
+            where: { id: { in: tcIds }, is_deleted: false },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      ttIds.length
+        ? prisma.ticket_type.findMany({
+            where: { id: { in: ttIds }, is_deleted: false },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      addonIds.length
+        ? prisma.addon.findMany({
+            where: {
+              id: { in: addonIds },
+              is_deleted: false,
+              is_active: true,
+              show_on_product_page: true,
+            },
+            select: { id: true, name: true, price: true },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? prisma.product_addon.findMany({
+            where: { product_id: { in: productIds } },
+            select: { product_id: true, addon_id: true },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? prisma.product.findMany({
+            where: { id: { in: productIds }, is_deleted: false },
+            select: { id: true, product_type: true },
+          })
+        : Promise.resolve([]),
+      seatIds.length
+        ? prisma.seats.findMany({
+            where: { seat_id: { in: seatIds }, is_deleted: false, is_active: true },
+            select: {
+              seat_id: true,
+              row: true,
+              col: true,
+              name: true,
+              ticket_class_id: true,
+              zone_id: true,
+              zone_name: true,
+              class: { select: { id: true, name: true } },
+            },
+          })
+        : Promise.resolve([]),
+      prisma.ticket_type.findFirst({
+        where: {
+          organization_id: organizationId,
+          is_deleted: false,
+          is_active: true,
+          name: { equals: 'Adult', mode: 'insensitive' },
+        },
+        select: { id: true, name: true },
+      }),
+      eventScheduleIds.length
+        ? prisma.event_config.findMany({
+            where: { schedule_id: { in: eventScheduleIds }, is_deleted: false },
+            select: {
+              schedule_id: true,
+              layout: { select: { chart_id: true } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const productTypeById = new Map(products.map(p => [p.id, p.product_type]));
+    validateReserveNewItemsByProductType(items, productTypeById);
+
+    const chartIdByScheduleId = new Map<number, string>();
+    for (const ec of eventConfigs) {
+      if (ec.schedule_id != null) {
+        chartIdByScheduleId.set(ec.schedule_id, String(ec.layout?.chart_id ?? '').trim());
+      }
+    }
+
+    const tcNameById = new Map(ticketClasses.map(t => [t.id, t.name]));
+    const ttNameById = new Map(ticketTypes.map(t => [t.id, t.name]));
+    const seatByMetaId = new Map(seats.map(s => [s.seat_id, s]));
+    for (const seat of seats) {
+      const tcId = seat.ticket_class_id;
+      const tcName = seat.class?.name;
+      if (tcId && tcName) {
+        tcNameById.set(tcId, tcName);
+      }
+    }
+    const addonById = new Map(addonRows.map(a => [a.id, { price: Number(a.price), name: a.name }]));
+    const productAddonAllowed = new Set(
+      productAddonLinks.map(l => `${l.product_id}:${l.addon_id}`),
+    );
+
+    const reservation_items: ReservationItem[] = items.map((item, index) => {
+      const pid = Number(item.product_id);
+      const addonFromPayload = item.selected_addons || item.addons || [];
+      const addonInput =
+        Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
+      const selected_addons = addonInput.map(a => {
+        const aid = Number(a.id);
+        if (!productAddonAllowed.has(`${pid}:${aid}`)) {
+          throw new Error(`Addon ${aid} is not configured for product ${pid}`);
+        }
+        const row = addonById.get(aid);
+        if (!row) {
+          throw new Error(`Addon ${aid} was not found or is inactive`);
+        }
+        return {
+          id: aid,
+          quantity: Number(a.quantity),
+          price: row.price,
+        };
+      });
+
+      const productType = productTypeById.get(pid);
+      let tcId: number;
+      let ttId: number;
+      let quantity: number;
+
+      if (productType === product_type.EVENT) {
+        if (!adultTicketType) {
+          throw new Error('Adult ticket type was not found for this organization');
+        }
+
+        const seatMetaId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+        const seat = seatByMetaId.get(seatMetaId);
+        if (!seat) {
+          throw new Error(`items[${index}]: seat ${seatMetaId || '(empty)'} was not found`);
+        }
+
+        tcId = Number(seat.ticket_class_id);
+        if (!Number.isInteger(tcId) || tcId <= 0) {
+          throw new Error(`items[${index}]: seat ${seatMetaId} has no ticket class configured`);
+        }
+
+        ttId = adultTicketType.id;
+        quantity = 1;
+      } else {
+        tcId = Number(item.ticket_class_id);
+        ttId = Number(item.ticket_type_id);
+        quantity = Number(item.quantity);
+      }
+
+      const row: ReservationItem = {
+        product_id: pid,
+        schedule_id: Number(item.schedule_id),
+        name: '',
+        description: null,
+        short_description: null,
+        ticket_class: {
+          id: tcId,
+          name: tcNameById.get(tcId) ?? `Class #${tcId}`,
+        },
+        ticket_type: {
+          id: ttId,
+          name:
+            productType === product_type.EVENT
+              ? adultTicketType!.name
+              : (ttNameById.get(ttId) ?? `Type #${ttId}`),
+        },
+        price: 0,
+        images: [],
+        currency: {
+          id: currency_id,
+          name: '',
+          code: '',
+          symbol: '',
+        },
+        quantity,
+        is_deleted: Boolean(item.is_deleted),
+        selected_addons,
+      };
+      return row;
+    });
+
+    const hasEventItems = items.some(
+      item =>
+        !item.is_deleted && productTypeById.get(Number(item.product_id)) === product_type.EVENT,
+    );
+    const selected_seats = hasEventItems
+      ? buildSelectedSeatsFromEventItems(items, productTypeById, seatByMetaId, chartIdByScheduleId)
+      : [];
+
+    const reservation_payload: UpsertReservationPayload = {
+      customer_id: null,
+      customer_name: data.customer_name,
+      email: data.email,
+      phone: data.phone,
+      reservation_items,
+      source: 'EXTERNAL',
+      external_distributor_id: distributorId,
+      selected_seats,
+      voucher: data.voucher ?? undefined,
+    };
+
+    if (data.reservation_id != null && data.reservation_id > 0) {
+      reservation_payload.reservation_id = Number(data.reservation_id);
+    }
+
+    const saleChannelId = Number(req.distributor.sale_channel.id);
     if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
       throw new Error('Sale channel was not found for this distributor');
     }
@@ -413,7 +868,8 @@ export class BookingService {
       createTransactionPayload,
     );
 
-    if (config.WEBSITE_CMS_URL && distributorId === 1) { //assuming id 1 for Dubai opera website 
+    if (config.WEBSITE_CMS_URL && distributorId === 1) {
+      //assuming id 1 for Dubai opera website
       try {
         const bookingRecords = transaction.bookingRecord;
 
@@ -426,22 +882,22 @@ export class BookingService {
               },
               body: JSON.stringify({
                 externalUserId: record.customer_id,
-                eventId:        record.product_id,
-                eventName:      record.product_name,
-                eventDate:      record.schedule_date,
-                eventTime:      record.schedule_start,
-                eventVenue:     record.screen_name,
-                eventCategory:  record.product_category,
-                eventSeason:    null,
-                seatInfo:       `${record.seat_name} ${record.seat_number}`,
-                totalAmount:    Number(record.total_price),
-                paymentStatus:  record.payment_status,
-                paymentMethod:  record.payment_mode_name,
-                ticketURL:      null,
-                status:         record.booking_status,
+                eventId: record.product_id,
+                eventName: record.product_name,
+                eventDate: record.schedule_date,
+                eventTime: record.schedule_start,
+                eventVenue: record.screen_name,
+                eventCategory: record.product_category,
+                eventSeason: null,
+                seatInfo: `${record.seat_name} ${record.seat_number}`,
+                totalAmount: Number(record.total_price),
+                paymentStatus: record.payment_status,
+                paymentMethod: record.payment_mode_name,
+                ticketURL: null,
+                status: record.booking_status,
               }),
-            })
-          )
+            }),
+          ),
         );
       } catch (err) {
         console.error('Website CMS booking API call failed:', err);
