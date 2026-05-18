@@ -32,11 +32,14 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import {
+  resolveScheduleAccess,
+  scheduleUsesSaleChannelOverrides,
+} from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
+import { getCourierAddonPrice } from '@/modules/v1/external-new/booking/courier-addon.helper';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
-import { resolveShowCourierAddonFromEventDates } from '@/modules/v1/external-new/booking/courier-addon.helper';
-
 import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
@@ -915,7 +918,14 @@ const getPriceForEvent = async (
   ticketTypeId: number,
   saleChannelId: number,
   tag: EventPricingCompTicket = 'REGULAR',
+  distributorId?: number | null,
 ) => {
+  const emptyPrice = {
+    unit_price: null,
+    venue_type: null,
+    is_tax_inclusive: null,
+  } as const;
+
   const schedule = await prisma.schedule.findFirst({
     where: {
       id: scheduleId,
@@ -934,24 +944,65 @@ const getPriceForEvent = async (
     },
   });
 
+  if (!schedule?.product_id) {
+    return { ...emptyPrice };
+  }
+
+  const usesScheduleSaleChannelOverrides = await scheduleUsesSaleChannelOverrides(scheduleId);
+
+  if (usesScheduleSaleChannelOverrides) {
+    if (distributorId != null && distributorId > 0) {
+      const { allowedScheduleIds } = await resolveScheduleAccess([scheduleId], {
+        saleChannelId,
+        distributorId,
+      });
+      if (!allowedScheduleIds.has(scheduleId)) {
+        return { ...emptyPrice };
+      }
+    } else {
+      const overrideForChannel = await prisma.schedule_sale_channel_override.findFirst({
+        where: {
+          schedule_id: scheduleId,
+          sale_channel_id: saleChannelId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (!overrideForChannel) {
+        return { ...emptyPrice };
+      }
+    }
+  }
+
   const pricing = await prisma.event_pricing.findFirst({
     where: {
-      product_id: schedule?.product_id,
+      product_id: schedule.product_id,
       ticket_class_id: ticketClassId,
       ticket_type_id: ticketTypeId,
       is_deleted: false,
       is_active: true,
       pricing_tag: tag,
+      eventPricingVouchers: { none: {} },
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,
+          is_deleted: false,
+          is_active: true,
         },
       },
-      eventPricingSaleChannels: {
-        some: {
-          sale_channel_id: saleChannelId,
+      ...(!usesScheduleSaleChannelOverrides && {
+        eventPricingSaleChannels: {
+          some: {
+            sale_channel_id: saleChannelId,
+            is_deleted: false,
+            is_active: true,
+            ...(distributorId != null && distributorId > 0
+              ? { distributor_ids: { has: distributorId } }
+              : {}),
+          },
         },
-      },
+      }),
     },
     select: {
       id: true,
@@ -962,13 +1013,6 @@ const getPriceForEvent = async (
           name: true,
         },
       },
-      // ticket_type_id: true,
-      // ticket_type: {
-      //   select: {
-      //     id: true,
-      //     name: true,
-      //   },
-      // },
       price: true,
     },
   });
@@ -986,26 +1030,18 @@ const getPriceForEvent = async (
   );
 
   if (!leafVenue.id || !leafVenue.type) {
-    return {
-      unit_price: null,
-      venue_type: null,
-      is_tax_inclusive: null,
-    };
+    return { ...emptyPrice };
   }
 
   if (!pricing) {
-    return {
-      unit_price: null,
-      venue_type: null,
-      is_tax_inclusive: null,
-    };
+    return { ...emptyPrice };
   }
 
   return {
     event_pricing_id: pricing.id,
     unit_price: parseFloat(pricing.price.toString()),
     venue: leafVenue,
-    is_tax_inclusive: schedule?.product?.is_tax_inclusive,
+    is_tax_inclusive: schedule.product?.is_tax_inclusive,
   };
 };
 
@@ -1286,6 +1322,14 @@ export class BookingService {
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
 
+    const saleChannelId = data.sale_channel_id;
+
+    if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
+      throw new Error('Sale channel was not found');
+    }
+
+    console.log('saleChannelId===>', saleChannelId);
+
     return prisma
       .$transaction(async tx => {
         let final_reservation_id: number;
@@ -1409,10 +1453,15 @@ export class BookingService {
         /* ITEMS PROCESSING                                                    */
         /* ------------------------------------------------------------------ */
 
+
         if (data.reservation_items?.length) {
           const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
             ? ((data as any).selected_seats as any[])
             : [];
+          const externalDistributorId =
+            data.source === 'EXTERNAL' && data.external_distributor_id != null
+              ? Number(data.external_distributor_id)
+              : null;
 
           for (const item of data.reservation_items) {
             const productRecord = await tx.product.findFirst({
@@ -1437,6 +1486,8 @@ export class BookingService {
                   item,
                   selectedSeatsGlobal,
                   final_reservation_id,
+                  saleChannelId,
+                  externalDistributorId,
                 );
                 taxesSummaryFinalList.push(...eventTaxesSummary);
                 break;
@@ -1568,12 +1619,11 @@ export class BookingService {
         let summaryDiscountEntries: unknown[] = [];
         let totalsAlreadyGiftAdjusted = false;
 
-        const complimentaryPartnerUpsert =
-          data.partner_id != null && Number(data.partner_id) > 0;
+        const complimentaryPartnerUpsert = data.partner_id != null && Number(data.partner_id) > 0;
 
         const voucherCtx =
-        // options?.sale_channel_id != null &&
-        //   options?.organization_id != null &&
+          // options?.sale_channel_id != null &&
+          //   options?.organization_id != null &&
           options &&
           options.is_pos !== true &&
           options.sale_channel_id != null &&
@@ -1583,7 +1633,10 @@ export class BookingService {
             : null;
 
         if (!complimentaryPartnerUpsert && voucherCtx) {
-          if (data.voucher?.voucher_code != null && String(data.voucher.voucher_code).trim() !== '') {
+          if (
+            data.voucher?.voucher_code != null &&
+            String(data.voucher.voucher_code).trim() !== ''
+          ) {
             const voucherResult = await this.applyVoucher(
               tx,
               final_reservation_id,
@@ -1616,7 +1669,7 @@ export class BookingService {
           select: { gift_card_applied: true, gift_card_amount: true },
         });
         // if (giftSnap?.gift_card_applied) {
-          if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
+        if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
           const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
           if (Number.isFinite(giftRaw) && giftRaw > 0.001) {
             const applied = Math.min(giftRaw, Math.max(grand_total, 0));
@@ -1889,6 +1942,8 @@ export class BookingService {
     item: any,
     selectedSeatsGlobal: any[],
     final_reservation_id: number,
+    saleChannelId: number,
+    distributorId?: number | null,
   ): Promise<any> {
     let unit_price: number | null = null;
     let venue: any = null;
@@ -1908,8 +1963,9 @@ export class BookingService {
       item.schedule_id ?? 0,
       item.ticket_class.id,
       item.ticket_type.id,
-      item.sale_channel_id,
+      saleChannelId,
       'REGULAR',
+      distributorId,
     );
 
     unit_price = priceResult.unit_price ?? null;
@@ -1918,7 +1974,7 @@ export class BookingService {
     event_pricing_id = priceResult.event_pricing_id ?? null;
 
     if (unit_price === null || unit_price === 0) {
-      throw new Error('Price was not found for this product with the selected price card123');
+      throw new Error('Price was not found for this event');
     }
 
     let baseItemPrice = unit_price * item.quantity;
@@ -1926,7 +1982,10 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
+        where: {
+          id: { in: item.selected_addons.map((a: any) => a.id) },
+          show_on_product_page: true,
+        },
       });
 
       addonAmount = addons.reduce((sum, addon) => {
@@ -2681,7 +2740,10 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
+        where: {
+          id: { in: item.selected_addons.map((a: any) => a.id) },
+          show_on_product_page: true,
+        },
       });
 
       addonAmount = addons.reduce((sum: any, addon: any) => {
@@ -3016,7 +3078,10 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
+        where: {
+          id: { in: item.selected_addons.map((a: any) => a.id) },
+          show_on_product_page: true,
+        },
       });
 
       addonAmount = addons.reduce((sum: any, addon: any) => {
@@ -3318,12 +3383,7 @@ export class BookingService {
 
           scheduleStartTime = new Date(startBaseDate);
 
-          scheduleStartTime.setHours(
-            start.getHours(),
-            start.getMinutes(),
-            start.getSeconds(),
-            0
-          );
+          scheduleStartTime.setHours(start.getHours(), start.getMinutes(), start.getSeconds(), 0);
         } else {
           scheduleStartTime = startBaseDate;
         }
@@ -3334,12 +3394,7 @@ export class BookingService {
 
           scheduleEndTime = new Date(endBaseDate);
 
-          scheduleEndTime.setHours(
-            end.getHours(),
-            end.getMinutes(),
-            end.getSeconds(),
-            0
-          );
+          scheduleEndTime.setHours(end.getHours(), end.getMinutes(), end.getSeconds(), 0);
         } else if (schedule.end_datetime) {
           scheduleEndTime = endBaseDate;
         }
@@ -3350,7 +3405,10 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
+        where: {
+          id: { in: item.selected_addons.map((a: any) => a.id) },
+          show_on_product_page: true,
+        },
       });
 
       addonAmount = addons.reduce((sum: any, addon: any) => {
@@ -3633,7 +3691,10 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true   },
+        where: {
+          id: { in: item.selected_addons.map((a: any) => a.id) },
+          show_on_product_page: true,
+        },
       });
       addonAmount = addons.reduce((sum: any, addon: any) => {
         const qty = item.selected_addons.find((a: any) => a.id === addon.id)?.quantity ?? 0;
@@ -4851,7 +4912,7 @@ export class BookingService {
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
 
       // Create booking record
-      const bookingRecord =  await this.createBookingRecord(tx, transaction.id, reservationId);
+      const bookingRecord = await this.createBookingRecord(tx, transaction.id, reservationId);
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
@@ -7557,18 +7618,18 @@ export class BookingService {
       if (!transaction || !transaction.reservation) return [];
 
       const reservation = transaction.reservation;
-      const items       = reservation.reservation_items || [];
+      const items = reservation.reservation_items || [];
 
       const organizationId = transaction.user?.organization_id;
-      const organization   = organizationId
+      const organization = organizationId
         ? await tx.organization.findFirst({
-            where:  { id: organizationId, is_deleted: false },
+            where: { id: organizationId, is_deleted: false },
             select: { name: true },
           })
         : null;
 
-      const offerLog      = reservation.offers_logs?.[0];
-      const voucher       = offerLog?.voucher;
+      const offerLog = reservation.offers_logs?.[0];
+      const voucher = offerLog?.voucher;
       const bankOfferSnap =
         voucher?.voucher_type === 'BANK_OFFER'
           ? parseBankOfferCheckoutMeta(offerLog?.metadata)
@@ -7576,7 +7637,7 @@ export class BookingService {
 
       let offerAlreadyApplied = false;
       const existingOfferRecord = await tx.booking_record.findFirst({
-        where:  { transaction_id: transactionId, offer_applied: true, is_deleted: false },
+        where: { transaction_id: transactionId, offer_applied: true, is_deleted: false },
         select: { id: true },
       });
       if (existingOfferRecord) offerAlreadyApplied = true;
@@ -7589,11 +7650,11 @@ export class BookingService {
       const giftCardApplied = reservation.gift_card_applied === true;
 
       interface GcPoolEntry {
-        id:             number;
-        cardNumber:     string;
-        appliedAmount:  number;
-        remaining:      number;  // unallocated portion of appliedAmount
-        runningBalance: number;  // live card balance, decremented per slice
+        id: number;
+        cardNumber: string;
+        appliedAmount: number;
+        remaining: number; // unallocated portion of appliedAmount
+        runningBalance: number; // live card balance, decremented per slice
       }
 
       const gcPool: GcPoolEntry[] = [];
@@ -7603,10 +7664,10 @@ export class BookingService {
           if (!cct.cash_card) continue;
           const applied = Number(cct.amount ?? 0);
           gcPool.push({
-            id:             cct.cash_card.id,
-            cardNumber:     cct.cash_card.card_number ?? '',
-            appliedAmount:  applied,
-            remaining:      applied,
+            id: cct.cash_card.id,
+            cardNumber: cct.cash_card.card_number ?? '',
+            appliedAmount: applied,
+            remaining: applied,
             runningBalance: Number(cct.balance_before ?? 0), // starts at balance_before
           });
         }
@@ -7617,19 +7678,21 @@ export class BookingService {
        * balanceBefore / balanceAfter are computed dynamically from runningBalance
        * so split-card rows show the correct per-slice before/after values.
        * --------------------------------------------------------------------- */
-      const allocateGiftCards = (productTotal: number): {
-        hasAllocation:  boolean;
-        ids:            number[];
-        numbers:        string[];
+      const allocateGiftCards = (
+        productTotal: number,
+      ): {
+        hasAllocation: boolean;
+        ids: number[];
+        numbers: string[];
         appliedAmounts: number[];
         balancesBefore: number[];
-        balancesAfter:  number[];
+        balancesAfter: number[];
       } => {
-        const ids:            number[] = [];
-        const numbers:        string[] = [];
+        const ids: number[] = [];
+        const numbers: string[] = [];
         const appliedAmounts: number[] = [];
         const balancesBefore: number[] = [];
-        const balancesAfter:  number[] = [];
+        const balancesAfter: number[] = [];
 
         let needed = productTotal;
 
@@ -7640,7 +7703,7 @@ export class BookingService {
           const allocate = Math.min(card.remaining, needed);
 
           const sliceBalanceBefore = card.runningBalance;
-          const sliceBalanceAfter  = Number((card.runningBalance - allocate).toFixed(2));
+          const sliceBalanceAfter = Number((card.runningBalance - allocate).toFixed(2));
 
           ids.push(card.id);
           numbers.push(card.cardNumber);
@@ -7648,9 +7711,9 @@ export class BookingService {
           balancesBefore.push(sliceBalanceBefore);
           balancesAfter.push(sliceBalanceAfter);
 
-          card.remaining      -= allocate;
-          card.runningBalance  = sliceBalanceAfter; // update for next product
-          needed              -= allocate;
+          card.remaining -= allocate;
+          card.runningBalance = sliceBalanceAfter; // update for next product
+          needed -= allocate;
         }
 
         return {
@@ -7666,17 +7729,17 @@ export class BookingService {
       /* ---------------- ITERATE RESERVATION ITEMS ------------------------- */
       for (const item of items) {
         const existingBr = await tx.booking_record.findFirst({
-          where:  { reservation_item_id: item.id, transaction_id: transactionId, is_deleted: false },
+          where: { reservation_item_id: item.id, transaction_id: transactionId, is_deleted: false },
           select: { id: true },
         });
         if (existingBr) continue;
 
         /* ---------------- ADDONS ----------------------------------------- */
-        const addonIds:         number[] = [];
-        const addonNames:       string[] = [];
-        const addonQuantities:  number[] = [];
-        const addonUnitPrices:  any[]    = [];
-        const addonTotalPrices: any[]    = [];
+        const addonIds: number[] = [];
+        const addonNames: string[] = [];
+        const addonQuantities: number[] = [];
+        const addonUnitPrices: any[] = [];
+        const addonTotalPrices: any[] = [];
 
         for (const addon of item.reservationItemAddons || []) {
           if (!addon.addon) continue;
@@ -7688,31 +7751,31 @@ export class BookingService {
         }
 
         /* ---------------- TAXES ------------------------------------------ */
-        const taxTypeIds:   number[] = [];
+        const taxTypeIds: number[] = [];
         const taxTypeNames: string[] = [];
-        const taxNatures:   string[] = [];
-        const taxValues:    any[]    = [];
-        const taxAmounts:   any[]    = [];
+        const taxNatures: string[] = [];
+        const taxValues: any[] = [];
+        const taxAmounts: any[] = [];
 
         for (const tax of item.reservationItemTaxes || []) {
           if (!tax.tax_type) continue;
           taxTypeIds.push(tax.tax_type.id);
           taxTypeNames.push(tax.tax_type.name);
           taxNatures.push(tax.tax_nature ?? '');
-          taxValues.push(tax.tax_value   ?? 0);
+          taxValues.push(tax.tax_value ?? 0);
           taxAmounts.push(tax.tax_amount ?? 0);
         }
 
         /* ---------------- PAYMENTS --------------------------------------- */
-        const paymentReferenceNumbers:      string[] = [];
-        const paymentAmounts:               any[]    = [];
-        const paymentGatewayNames:          string[] = [];
+        const paymentReferenceNumbers: string[] = [];
+        const paymentAmounts: any[] = [];
+        const paymentGatewayNames: string[] = [];
         const paymentGatewayTransactionIds: string[] = [];
 
         for (const payment of transaction.payments || []) {
-          paymentReferenceNumbers.push(payment.reference_number         ?? '');
-          paymentAmounts.push(payment.amount                            ?? 0);
-          paymentGatewayNames.push(payment.gateway_name                 ?? '');
+          paymentReferenceNumbers.push(payment.reference_number ?? '');
+          paymentAmounts.push(payment.amount ?? 0);
+          paymentGatewayNames.push(payment.gateway_name ?? '');
           paymentGatewayTransactionIds.push(payment.gateway_transaction_id ?? '');
         }
 
@@ -7739,7 +7802,7 @@ export class BookingService {
 
         const eventConfig = item.schedule?.id
           ? await tx.event_config.findFirst({
-              where:  { schedule_id: item.schedule.id, is_deleted: false },
+              where: { schedule_id: item.schedule.id, is_deleted: false },
               select: { screen: { select: { name: true } } },
             })
           : null;
@@ -7758,7 +7821,7 @@ export class BookingService {
          * no gc fields written for this row.
          * ---------------------------------------------------------------- */
         const productTotal = Number(item.total_price ?? 0);
-        const gc           = giftCardApplied
+        const gc = giftCardApplied
           ? allocateGiftCards(productTotal)
           : { hasAllocation: false as const };
 
@@ -7770,137 +7833,135 @@ export class BookingService {
             transaction_id: transactionId,
             reservation_item_id: item.id,
 
-            organization_id:    organizationId,
-            organization_name:  organization?.name              ?? null,
-            business_unit_id:   transaction.terminal?.business_unit_id   ?? null,
+            organization_id: organizationId,
+            organization_name: organization?.name ?? null,
+            business_unit_id: transaction.terminal?.business_unit_id ?? null,
             business_unit_name: transaction.terminal?.business_unit?.name ?? null,
-            location_id:        transaction.terminal?.location_id         ?? null,
-            location_name:      transaction.terminal?.location?.name      ?? null,
-            sub_location_id:    transaction.terminal?.sub_location_id     ?? null,
-            sub_location_name:  transaction.terminal?.sub_location?.name  ?? null,
+            location_id: transaction.terminal?.location_id ?? null,
+            location_name: transaction.terminal?.location?.name ?? null,
+            sub_location_id: transaction.terminal?.sub_location_id ?? null,
+            sub_location_name: transaction.terminal?.sub_location?.name ?? null,
 
-            customer_id:    transaction.customer_id,
-            customer_name:  transaction.customer?.name  ?? reservation.customer_name ?? null,
-            customer_email: transaction.customer?.email ?? reservation.email          ?? null,
-            customer_phone: transaction.customer?.phone ?? reservation.phone          ?? null,
+            customer_id: transaction.customer_id,
+            customer_name: transaction.customer?.name ?? reservation.customer_name ?? null,
+            customer_email: transaction.customer?.email ?? reservation.email ?? null,
+            customer_phone: transaction.customer?.phone ?? reservation.phone ?? null,
 
-            user_id:       transaction.user_id,
-            user_name:     transaction.user
+            user_id: transaction.user_id,
+            user_name: transaction.user
               ? `${transaction.user.first_name ?? ''} ${transaction.user.last_name ?? ''}`.trim()
               : null,
             user_username: transaction.user?.username ?? null,
-            user_email:    transaction.user?.email    ?? null,
+            user_email: transaction.user?.email ?? null,
 
-            terminal_id:   transaction.terminal_id,
-            terminal_name: transaction.terminal?.name          ?? null,
-            terminal_code: transaction.terminal?.code          ?? null,
+            terminal_id: transaction.terminal_id,
+            terminal_name: transaction.terminal?.name ?? null,
+            terminal_code: transaction.terminal?.code ?? null,
             terminal_type: transaction.terminal?.terminal_type ?? null,
 
             /* PRODUCT */
-            product_id:                 item.product!.id,
-            product_name:               item.product!.name,
-            product_sku:                item.product?.sku            ?? null,
-            product_type:               item.product?.product_type   ?? null,
-            product_category:           item.product?.category?.name  ?? null,
-            product_business_unit_id:   item.product?.business_unit_id    ?? null,
+            product_id: item.product!.id,
+            product_name: item.product!.name,
+            product_sku: item.product?.sku ?? null,
+            product_type: item.product?.product_type ?? null,
+            product_category: item.product?.category?.name ?? null,
+            product_business_unit_id: item.product?.business_unit_id ?? null,
             product_business_unit_name: item.product?.business_unit?.name ?? null,
-            product_location_id:        item.product?.location_id         ?? null,
-            product_location_name:      item.product?.location?.name      ?? null,
-            product_sub_location_id:    item.product?.sub_location_id     ?? null,
-            product_sub_location_name:  item.product?.sub_location?.name  ?? null,
-            price_card_id:              item.product?.base_price_card_id   ?? null,
-            price_card_name:            item.product?.base_price_card?.name ?? null,
-            event_thumbnail_url:        item.product?.event_thumbnail_url  ?? null,
+            product_location_id: item.product?.location_id ?? null,
+            product_location_name: item.product?.location?.name ?? null,
+            product_sub_location_id: item.product?.sub_location_id ?? null,
+            product_sub_location_name: item.product?.sub_location?.name ?? null,
+            price_card_id: item.product?.base_price_card_id ?? null,
+            price_card_name: item.product?.base_price_card?.name ?? null,
+            event_thumbnail_url: item.product?.event_thumbnail_url ?? null,
 
             /* SCHEDULE */
-            schedule_id:   item.schedule?.id           ?? null,
-            schedule_date: item.schedule?.date         ?? null,
-            schedule_day:  item.schedule?.days_of_week ?? null,
+            schedule_id: item.schedule?.id ?? null,
+            schedule_date: item.schedule?.date ?? null,
+            schedule_day: item.schedule?.days_of_week ?? null,
             schedule_start:
               item.start_time ??
               item.schedule?.product_time_slot?.time_slot_range?.start_time ??
               null,
             schedule_end:
-              item.end_time ??
-              item.schedule?.product_time_slot?.time_slot_range?.end_time ??
-              null,
+              item.end_time ?? item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
 
             /* TICKETS */
-            ticket_class_id:     item.ticket_class?.id   ?? null,
-            ticket_class_name:   item.ticket_class?.name ?? null,
-            ticket_type_id:      item.ticket_type?.id    ?? null,
-            ticket_type_name:    item.ticket_type?.name  ?? null,
-            event_organiser_id:  eventOrganiserId,
+            ticket_class_id: item.ticket_class?.id ?? null,
+            ticket_class_name: item.ticket_class?.name ?? null,
+            ticket_type_id: item.ticket_type?.id ?? null,
+            ticket_type_name: item.ticket_type?.name ?? null,
+            event_organiser_id: eventOrganiserId,
             event_organiser_name: eventOrganiserName,
-            screen_name:         eventConfig?.screen?.name ?? null,
+            screen_name: eventConfig?.screen?.name ?? null,
 
             /* SEAT */
-            seat_id:      item.layout_seat_id ?? null,
-            seat_name:    item.seat_row_name  ?? null,
-            seat_number:  item.seat_number    ?? null,
-            zone_type:    item.zone_type      ?? null,
-            zone_name:    item.zone_name      ?? null,
-            gate_name:    item.gate_name      ?? null,
+            seat_id: item.layout_seat_id ?? null,
+            seat_name: item.seat_row_name ?? null,
+            seat_number: item.seat_number ?? null,
+            zone_type: item.zone_type ?? null,
+            zone_name: item.zone_name ?? null,
+            gate_name: item.gate_name ?? null,
             seat_chart_id: item.seat_chart_id ?? null,
 
             /* ITEM PRICING */
-            quantity:        item.quantity,
-            unit_price:      item.unit_price,
-            sub_total:       item.quantity * Number(item.unit_price),
-            addon_amount:    item.addon_amount ?? 0,
-            tax_amount:      item.tax_amount   ?? 0,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            sub_total: item.quantity * Number(item.unit_price),
+            addon_amount: item.addon_amount ?? 0,
+            tax_amount: item.tax_amount ?? 0,
             discount_amount: currentDiscountAmount,
-            total_price:     Number(item.total_price ?? 0) - currentDiscountAmount,
+            total_price: Number(item.total_price ?? 0) - currentDiscountAmount,
 
             /* ADDONS */
-            addon_ids:          addonIds,
-            addon_names:        addonNames,
-            addon_quantities:   addonQuantities,
-            addon_unit_prices:  addonUnitPrices,
+            addon_ids: addonIds,
+            addon_names: addonNames,
+            addon_quantities: addonQuantities,
+            addon_unit_prices: addonUnitPrices,
             addon_total_prices: addonTotalPrices,
 
             /* TAXES */
-            tax_type_ids:   taxTypeIds,
+            tax_type_ids: taxTypeIds,
             tax_type_names: taxTypeNames,
-            tax_natures:    taxNatures,
-            tax_values:     taxValues,
-            tax_amounts:    taxAmounts,
+            tax_natures: taxNatures,
+            tax_values: taxValues,
+            tax_amounts: taxAmounts,
 
             /* PAYMENT */
-            payment_mode_id:                 transaction.payment_mode_id,
-            payment_mode_name:               transaction.payment_mode?.name ?? null,
-            payment_mode_code:               transaction.payment_mode?.code ?? null,
-            payment_status:                  transaction.payment_status     ?? null,
-            payment_date:                    transaction.payment_date,
-            payment_reference_numbers:       paymentReferenceNumbers,
-            payment_amounts:                 paymentAmounts,
-            payment_gateway_names:           paymentGatewayNames,
+            payment_mode_id: transaction.payment_mode_id,
+            payment_mode_name: transaction.payment_mode?.name ?? null,
+            payment_mode_code: transaction.payment_mode?.code ?? null,
+            payment_status: transaction.payment_status ?? null,
+            payment_date: transaction.payment_date,
+            payment_reference_numbers: paymentReferenceNumbers,
+            payment_amounts: paymentAmounts,
+            payment_gateway_names: paymentGatewayNames,
             payment_gateway_transaction_ids: paymentGatewayTransactionIds,
-            payment_notes:                   transaction.payment_notes ?? null,
+            payment_notes: transaction.payment_notes ?? null,
 
             /* CURRENCY */
-            currency_id:     transaction.currency_id,
-            currency_code:   transaction.currency?.code   ?? null,
-            currency_name:   transaction.currency?.name   ?? null,
+            currency_id: transaction.currency_id,
+            currency_code: transaction.currency?.code ?? null,
+            currency_name: transaction.currency?.name ?? null,
             currency_symbol: transaction.currency?.symbol ?? null,
 
             /* VOUCHER */
-            voucher_id:            voucher?.id           ?? null,
-            voucher_code:          voucher?.code         ?? null,
-            voucher_name:          voucher?.name         ?? null,
-            voucher_type:          voucher?.voucher_type ?? null,
-            offer_applied:         !!currentOfferLog,
+            voucher_id: voucher?.id ?? null,
+            voucher_code: voucher?.code ?? null,
+            voucher_name: voucher?.name ?? null,
+            voucher_type: voucher?.voucher_type ?? null,
+            offer_applied: !!currentOfferLog,
             offer_discount_amount: currentOfferLog?.discount_amount ?? null,
             ...(voucher?.voucher_type === 'BANK_OFFER'
               ? {
-                  bank_id:                      bankOfferSnap?.bank_id           ?? null,
-                  bank_name:                    bankOfferSnap?.bank_name         ?? null,
-                  card_network_id:              bankOfferSnap?.card_network_id   ?? null,
-                  card_network_name:            bankOfferSnap?.card_network_name ?? null,
-                  bin_range_id:                 bankOfferSnap?.bin_range_id      ?? null,
-                  bin_range_name:               bankOfferSnap?.bin_range_name    ?? null,
-                  bin_range_start:              bankOfferSnap?.bin_range_start   ?? null,
-                  bin_range_end:                bankOfferSnap?.bin_range_end     ?? null,
+                  bank_id: bankOfferSnap?.bank_id ?? null,
+                  bank_name: bankOfferSnap?.bank_name ?? null,
+                  card_network_id: bankOfferSnap?.card_network_id ?? null,
+                  card_network_name: bankOfferSnap?.card_network_name ?? null,
+                  bin_range_id: bankOfferSnap?.bin_range_id ?? null,
+                  bin_range_name: bankOfferSnap?.bin_range_name ?? null,
+                  bin_range_start: bankOfferSnap?.bin_range_start ?? null,
+                  bin_range_end: bankOfferSnap?.bin_range_end ?? null,
                   amount_collectable_from_bank: currentOfferLog?.discount_amount ?? null,
                 }
               : {}),
@@ -7913,25 +7974,25 @@ export class BookingService {
              * ------------------------------------------------------------ */
             ...(gc.hasAllocation
               ? {
-                  gift_card_applied:         true,
-                  gift_card_ids:             gc.ids,
-                  gift_card_numbers:         gc.numbers,
+                  gift_card_applied: true,
+                  gift_card_ids: gc.ids,
+                  gift_card_numbers: gc.numbers,
                   gift_card_applied_amounts: gc.appliedAmounts,
-                  gift_card_amounts:         gc.balancesBefore,  // balance_before per slice
-                  gift_card_balances:        gc.balancesAfter,   // balance_after per slice
+                  gift_card_amounts: gc.balancesBefore, // balance_before per slice
+                  gift_card_balances: gc.balancesAfter, // balance_after per slice
                 }
               : {
                   gift_card_applied: false,
                 }),
 
-            partner_id:   transaction.partner_id   ?? reservation.partner_id   ?? null,
+            partner_id: transaction.partner_id ?? reservation.partner_id ?? null,
             partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
 
             /* STATUS */
-            booking_status:         transaction.reservation?.status     ?? null,
+            booking_status: transaction.reservation?.status ?? null,
             reservation_hold_count: transaction.reservation?.hold_count ?? null,
             reservation_expires_at: transaction.reservation?.expires_at ?? null,
-            booking_date:           new Date(),
+            booking_date: new Date(),
 
             meta: transaction.meta as any,
           },
@@ -9260,9 +9321,9 @@ export class BookingService {
       : [];
 
     const transformedTransaction = {
-      det_barcode: "",
-      det_status: "",
-      det_order_id: "",
+      det_barcode: '',
+      det_status: '',
+      det_order_id: '',
       transaction_id: existingTransaction.id,
       customer:
         existingTransaction.customer ??
@@ -9339,7 +9400,6 @@ export class BookingService {
         date: item.date ?? null,
         start_time: item.start_time ?? null,
         end_time: item.end_time ?? null,
-        
       })),
     };
 
@@ -9504,11 +9564,11 @@ export class BookingService {
       };
     }
 
-    if (booking_record && booking_record.det_status !="0"){
-
-      transformedTransaction.det_status = booking_record.det_status=="1"?"DET Booking Pending":"DET Booking Success";
-      transformedTransaction.det_barcode = "-";
-      transformedTransaction.det_order_id = booking_record.det_status ?? "";
+    if (booking_record && booking_record.det_status != '0') {
+      transformedTransaction.det_status =
+        booking_record.det_status == '1' ? 'DET Booking Pending' : 'DET Booking Success';
+      transformedTransaction.det_barcode = '-';
+      transformedTransaction.det_order_id = booking_record.det_status ?? '';
     }
 
     return transformedTransaction;
@@ -9679,7 +9739,7 @@ export class BookingService {
     const addonIds = [...requestedByAddonId.keys()];
 
     const addonNameRows = await tx.addon.findMany({
-      where: { id: { in: addonIds }, is_deleted: false, show_on_product_page:true },
+      where: { id: { in: addonIds }, is_deleted: false, show_on_product_page: true },
       select: { id: true, name: true },
     });
     const addonNameById = new Map(
@@ -9716,9 +9776,7 @@ export class BookingService {
           is_deleted: false,
           is_active: true,
           schedule_id: scheduleId,
-          ...(excludeSlotKey !== ''
-            ? { NOT: { seat_slot_key: excludeSlotKey } }
-            : {}),
+          ...(excludeSlotKey !== '' ? { NOT: { seat_slot_key: excludeSlotKey } } : {}),
         },
       },
       select: { addon_id: true, quantity: true },
@@ -9804,6 +9862,7 @@ export class BookingService {
                     days_of_week: true,
                     valid_from: true,
                     valid_to: true,
+                    quantity_equals_ticket_count: true,
                   },
                 },
               },
@@ -9820,9 +9879,7 @@ export class BookingService {
     const eventAddonAvailableQtyByKey = new Map<string, number>();
 
     if (eventReservationItems.length > 0) {
-      const eventScheduleIds = [
-        ...new Set(eventReservationItems.map(item => item.schedule_id)),
-      ];
+      const eventScheduleIds = [...new Set(eventReservationItems.map(item => item.schedule_id))];
       const eventProductIds = [...new Set(eventReservationItems.map(item => item.product_id))];
 
       const [addonScheduleStocks, soldByKey] = await Promise.all([
@@ -9913,8 +9970,10 @@ export class BookingService {
             id: addon.id,
             name: addon.name,
             image_url: addon.image_url,
+            description: addon.description,
             price: addon.price,
             is_required: addon.is_required,
+            quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
             available_quantity:
               item.product.product_type === product_type.EVENT
                 ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
@@ -10291,6 +10350,11 @@ export class BookingService {
         gift_card_applied: true,
         gift_card_amount: true,
         grand_total: true,
+        // schedule: {
+        //   select: {
+        //     start_datetime: true,
+        //   },
+        // },
         offers_logs: {
           where: {
             is_deleted: false,
@@ -10381,6 +10445,7 @@ export class BookingService {
             layout_seat_id: true,
             schedule: {
               select: {
+                id:true,
                 start_datetime: true,
                 product_time_slot: {
                   select: {
@@ -10507,12 +10572,33 @@ export class BookingService {
       rawReservationItems,
     );
 
-    const showCourierAddon = resolveShowCourierAddonFromEventDates(
-      rawReservationItems.map(
-        (item: { schedule?: { start_datetime?: Date | null } | null; date?: Date | null }) =>
-          item.schedule?.start_datetime ?? item.date ?? null,
-      ),
-    );
+    const msPerDay = 1000 * 60 * 60 * 24;
+    const nowMs = currentDate.getTime();
+    let showCourierAddon = false;
+    console.log('rawReservationItems===>', JSON.stringify(rawReservationItems, null, 2));
+    for (const item of rawReservationItems) {
+      const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
+      if (startRaw == null) {
+        continue;
+      }
+
+      console.log('startRaw===>', item.schedule?.start_datetime ,startRaw);
+      const eventStartDate = new Date(startRaw);
+      if (Number.isNaN(eventStartDate.getTime())) {
+        continue;
+      }
+      console.log('eventStartDate===>', eventStartDate);
+      const remainingDays = Math.ceil(
+        (eventStartDate.getTime() - nowMs) / msPerDay,
+      );
+      console.log('remainingDays===>', remainingDays);
+      if (remainingDays >= 7) {
+        showCourierAddon = true;
+        break;
+      }
+    }
+
+    const courierPrice = showCourierAddon ? await getCourierAddonPrice() : null;
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -10609,6 +10695,7 @@ export class BookingService {
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
       show_courier_addon: showCourierAddon,
+      ...(showCourierAddon ? { courier_price: courierPrice ?? 0 } : {}),
     };
 
     return transformedReservation;

@@ -18,6 +18,18 @@ const activeOverrideWhere = {
   is_active: true,
 } as const;
 
+/** True when the schedule has any active `schedule_sale_channel_override` row. */
+export async function scheduleUsesSaleChannelOverrides(scheduleId: number): Promise<boolean> {
+  const row = await prisma.schedule_sale_channel_override.findFirst({
+    where: {
+      schedule_id: scheduleId,
+      ...activeOverrideWhere,
+    },
+    select: { id: true },
+  });
+  return row != null;
+}
+
 /**
  * Prisma filter: schedule is visible to distributor.
  * If the schedule has any active override rows, only overrides apply; otherwise event_pricing_sale_channel.
@@ -74,6 +86,7 @@ export async function resolveScheduleAccess(
   scheduleIdsUsingOverrides: Set<number>;
   allowedScheduleIds: Set<number>;
 }> {
+  console.log('scheduleIds===>', scheduleIds);
   const scheduleIdsUsingOverrides = new Set<number>();
   const allowedScheduleIds = new Set<number>();
 
@@ -108,8 +121,7 @@ export async function resolveScheduleAccess(
       scheduleIdsUsingOverrides.add(scheduleId);
       const allowed = rows.some(
         r =>
-          r.sale_channel_id === ctx.saleChannelId &&
-          r.distributor_ids.includes(ctx.distributorId),
+          r.sale_channel_id === ctx.saleChannelId && r.distributor_ids.includes(ctx.distributorId),
       );
       if (allowed) {
         allowedScheduleIds.add(scheduleId);
@@ -212,6 +224,8 @@ export async function loadEventPricingsByScheduleId(
       channel.distributor_ids.includes(ctx.distributorId),
     );
 
+  // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);
+
   for (const scheduleId of scheduleIds) {
     const usesOverride = scheduleIdsUsingOverrides.has(scheduleId);
     const rows: EventPricingTicketRow[] = [];
@@ -220,8 +234,9 @@ export async function loadEventPricingsByScheduleId(
       const linkedToSchedule = pricing.eventPricingSchedules.some(
         link => link.schedule_id === scheduleId,
       );
-      if (!linkedToSchedule) continue;
-      if (!usesOverride && !matchesEventPricingSaleChannel(pricing)) continue;
+
+      if (!linkedToSchedule || !usesOverride) continue;
+      if ((!usesOverride && !matchesEventPricingSaleChannel(pricing)) || !usesOverride) continue;
 
       rows.push({
         ticket_class: pricing.ticket_class,

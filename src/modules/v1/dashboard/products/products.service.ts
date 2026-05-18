@@ -19,6 +19,7 @@ import {
   ScheduleSaleChannelOverridePayload,
   EventGalleryPayload,
   EventOrganiserPayload,
+  EventPresenterPayload,
   EventTimelinePayload,
   ProductAddonScheduleStockEntry,
   ProductTranslationPayload,
@@ -30,6 +31,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { detService } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import moment from 'moment';
+import { getEventAddonSoldQuantitiesByKey } from '@/utils/event-addon-sold-quantity.helper';
 
 export class ProductService {
   private assertPublishRequirements(input: {
@@ -242,6 +244,96 @@ export class ProductService {
           data: {
             product_id: productId,
             organiser_id: row.organiser_id,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
+  private async syncEventPresenters(
+    tx: any,
+    productId: number,
+    items: EventPresenterPayload[] | undefined | null,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const seen = new Set<number>();
+    const deduped: EventPresenterPayload[] = [];
+    for (const row of items) {
+      if (!row?.presenter_id || seen.has(row.presenter_id)) {
+        continue;
+      }
+      seen.add(row.presenter_id);
+      deduped.push(row);
+    }
+
+    if (deduped.length > 0) {
+      const found = await tx.event_presenter.findMany({
+        where: {
+          id: { in: deduped.map(r => r.presenter_id) },
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (found.length !== deduped.length) {
+        throw new Error('One or more event presenters were not found or are inactive');
+      }
+    }
+
+    const existingRecords = await tx.product_event_presenter.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = deduped
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.product_event_presenter.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.product_event_presenter.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (const row of deduped) {
+      if (row.id) {
+        const existing = await tx.product_event_presenter.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event presenter row ${row.id} was not found for this product`);
+        }
+        await tx.product_event_presenter.update({
+          where: { id: row.id },
+          data: {
+            presenter_id: row.presenter_id,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.product_event_presenter.create({
+          data: {
+            product_id: productId,
+            presenter_id: row.presenter_id,
             is_deleted: false,
           },
         });
@@ -2652,6 +2744,22 @@ export class ProductService {
             },
           },
         },
+        productEventPresenters: {
+          where: { is_deleted: false },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            presenter_id: true,
+            presenter: {
+              select: {
+                id: true,
+                name: true,
+                sort_order: true,
+                is_active: true,
+              },
+            },
+          },
+        },
         productTranslations: {
           include: {
             language: {
@@ -2919,6 +3027,13 @@ export class ProductService {
             email: eo.organiser?.email ?? null,
           }))
         : [];
+      product.event_presenters = productDataAny.productEventPresenters?.length
+        ? productDataAny.productEventPresenters.map((ep: any) => ({
+            id: ep.id,
+            presenter_id: ep.presenter_id,
+            name: ep.presenter?.name ?? `Presenter #${ep.presenter_id}`,
+          }))
+        : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.screen_id = productDataAny.screen_id ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
@@ -3016,6 +3131,22 @@ export class ProductService {
     }
 
     if ((productDataAny.product_type as string) === 'EVENT') {
+      const eventScheduleIds: number[] = [];
+      const seenEventScheduleIds = new Set<number>();
+      for (const ec of (product.event_configs || []) as Array<{
+        schedule_id?: number | null;
+      }>) {
+        const scheduleId = ec.schedule_id;
+        if (
+          typeof scheduleId === 'number' &&
+          scheduleId > 0 &&
+          !seenEventScheduleIds.has(scheduleId)
+        ) {
+          seenEventScheduleIds.add(scheduleId);
+          eventScheduleIds.push(scheduleId);
+        }
+      }
+
       const addonScheduleStocks = await prisma.addon_schedule_stock.findMany({
         where: {
           product_id: productDataAny.id,
@@ -3023,19 +3154,50 @@ export class ProductService {
         },
         orderBy: [{ addon_id: 'asc' }, { schedule_id: 'asc' }],
       });
+
+      const soldByKey =
+        eventScheduleIds.length > 0
+          ? await getEventAddonSoldQuantitiesByKey(
+              prisma,
+              [productDataAny.id],
+              eventScheduleIds,
+            )
+          : new Map<string, number>();
+
       const stocksByAddon = new Map<
         number,
-        Array<{ schedule_id: number; stock: number; is_active: boolean }>
+        Array<{
+          schedule_id: number;
+          stock: number;
+          is_active: boolean;
+          sold_quantity: number;
+          available_quantity: number;
+        }>
       >();
       for (const row of addonScheduleStocks) {
+        const stockKey = `${row.product_id}:${row.schedule_id}:${row.addon_id}`;
+        const sold = soldByKey.get(stockKey) ?? 0;
+        const isActive = row.is_active !== false;
+        const available = isActive ? Math.max(0, row.stock - sold) : 0;
         const current = stocksByAddon.get(row.addon_id) ?? [];
         current.push({
           schedule_id: row.schedule_id,
           stock: row.stock,
           is_active: row.is_active,
+          sold_quantity: sold,
+          available_quantity: available,
         });
         stocksByAddon.set(row.addon_id, current);
       }
+      const addonScheduleSold: Record<string, number> = {};
+      for (const [key, qty] of soldByKey) {
+        const [, scheduleId, addonId] = key.split(':');
+        if (scheduleId && addonId) {
+          addonScheduleSold[`${addonId}:${scheduleId}`] = qty;
+        }
+      }
+      product.addon_schedule_sold = addonScheduleSold;
+
       product.addon_schedule_stocks = Array.from(stocksByAddon.entries()).map(
         ([addon_id, schedule_stocks]) => ({
           addon_id,
@@ -3574,6 +3736,9 @@ export class ProductService {
               payload.event_organisers,
               organization_id,
             );
+          }
+          if (product_type === 'EVENT' && payload.event_presenters !== undefined) {
+            await this.syncEventPresenters(tx, newProduct.id, payload.event_presenters);
           }
           if (product_type === 'EVENT' && payload.event_timeline !== undefined) {
             await this.syncEventTimelines(tx, newProduct.id, payload.event_timeline);
@@ -4587,6 +4752,9 @@ export class ProductService {
           payload.event_organisers,
           existingProduct.organization_id,
         );
+      }
+      if (targetProductType === 'EVENT' && payload.event_presenters !== undefined) {
+        await this.syncEventPresenters(tx, productId, payload.event_presenters);
       }
       if (targetProductType === 'EVENT' && payload.event_timeline !== undefined) {
         await this.syncEventTimelines(tx, productId, payload.event_timeline);

@@ -5,15 +5,24 @@ export const COURIER_ADDON_NAME = 'Courier';
 const SHOW_COURIER_LEAD_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function getCourierAddonId(): Promise<number | null> {
-  const row = await prisma.addon.findFirst({
+  const row = await getCourierAddonRow();
+  return row?.id ?? null;
+}
+
+export async function getCourierAddonPrice(): Promise<number | null> {
+  const row = await getCourierAddonRow();
+  return row != null ? Number(row.price) : null;
+}
+
+async function getCourierAddonRow(): Promise<{ id: number; price: unknown } | null> {
+  return prisma.addon.findFirst({
     where: {
       name: COURIER_ADDON_NAME,
       is_deleted: false,
       is_active: true,
     },
-    select: { id: true },
+    select: { id: true, price: true },
   });
-  return row?.id ?? null;
 }
 
 /** True when any schedule/event date is on or after today (calendar day). */
@@ -33,6 +42,23 @@ export function resolveShowCourierAddonFromEventDates(
     }
     eventDate.setHours(0, 0, 0, 0);
     return eventDate.getTime() >= todayStart.getTime();
+  });
+}
+
+/** True when any event start is at least 7 days in the future (courier addon window). */
+export function resolveShowCourierAddonMoreThanSevenDays(
+  eventDates: Array<Date | string | null | undefined>,
+): boolean {
+  const threshold = Date.now() + SHOW_COURIER_LEAD_MS;
+  return eventDates.some(raw => {
+    if (raw == null) {
+      return false;
+    }
+    const eventDate = new Date(raw);
+    if (Number.isNaN(eventDate.getTime())) {
+      return false;
+    }
+    return eventDate.getTime() >= threshold;
   });
 }
 

@@ -3,7 +3,7 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from './booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
-import { ReservePayload } from './booking.types';
+import { ReserveNewPayload, ReservePayload } from './booking.types';
 
 const bookingService = new BookingService();
 const paymentService = new PaymentService();
@@ -13,6 +13,15 @@ export class BookingController {
   async reserve(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await bookingService.reserve(req, req.body as ReservePayload);
+      res.success(data, 'Reserve completed');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async reserveNew(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await bookingService.reserveNew(req, req.body as ReserveNewPayload);
       res.success(data, 'Reserve completed');
     } catch (error) {
       next(error);

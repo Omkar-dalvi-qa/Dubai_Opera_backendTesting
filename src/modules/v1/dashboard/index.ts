@@ -74,6 +74,7 @@ import eventSchedulerRoutes from '@/modules/v1/dashboard/event-scheduler/event-s
 import eventSeasonRoutes from '@/modules/v1/dashboard/event-season/event-season.route';
 import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.route';
 import eventPartnersRoutes from '@/modules/v1/dashboard/event-partners/event-partners.route';
+import eventPresentersRoutes from '@/modules/v1/dashboard/event-presenters/event-presenters.route';
 import dashboardRoutes from '@/modules/v1/dashboard/dashboard/dashboard.route';
 
 const router = Router();
@@ -149,6 +150,7 @@ router.use('/event-scheduler', eventSchedulerRoutes);
 router.use('/event-season', eventSeasonRoutes);
 router.use('/event-series', eventSeriesRoutes);
 router.use('/event-partners', eventPartnersRoutes);
+router.use('/event-presenters', eventPresentersRoutes);
 router.use('/occupancy-report', occupancyRoute);
 router.use('/refund-report', refundRoute);
 router.use('/giftcard-buy-report', giftCardBuyReportRoute);

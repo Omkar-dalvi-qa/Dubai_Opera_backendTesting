@@ -56,6 +56,10 @@ export interface ProductAddonScheduleStockItem {
   schedule_id: number;
   stock: number;
   is_active?: boolean;
+  /** Units already sold/reserved on this schedule (excludes expired/cancelled reservations). */
+  sold_quantity?: number;
+  /** Remaining sellable units: max(0, stock - sold_quantity) when active. */
+  available_quantity?: number;
 }
 
 export interface ProductAddonScheduleStockEntry {
@@ -151,6 +155,7 @@ export interface CreateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
+  event_presenters?: EventPresenterPayload[];
   event_default_duration?: number | null;
   event_season_id?: number | null;
   /** Default venue screen for this event product (optional). */
@@ -240,6 +245,7 @@ export interface UpdateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
+  event_presenters?: EventPresenterPayload[];
   event_default_duration?: number | null;
   event_season_id?: number | null;
   /** Default venue screen for this event product (optional). */
@@ -348,6 +354,11 @@ export interface EventCastAndCrewPayload {
 export interface EventOrganiserPayload {
   id?: number;
   organiser_id: number;
+}
+
+export interface EventPresenterPayload {
+  id?: number;
+  presenter_id: number;
 }
 
 export interface EventTimelinePayload {

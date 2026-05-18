@@ -1858,6 +1858,7 @@ model product {
   eventConfigs                    event_config[]
   eventGalleries                  event_gallery[]
   eventOrganisers                 event_organiser[]
+  productEventPresenters          product_event_presenter[]
   eventTimelines                  event_timeline[]
   offersLogs                      offers_log[]
   pricingRuleTemplates            pricing_rule_template[]
@@ -1943,6 +1944,20 @@ model event_organiser {
   product      product  @relation(fields: [product_id], references: [id])
 
   @@index([organiser_id])
+  @@index([product_id])
+}
+
+model product_event_presenter {
+  id           Int             @id @default(autoincrement())
+  product_id   Int
+  presenter_id Int
+  is_deleted   Boolean         @default(false)
+  created_at   DateTime        @default(now())
+  updated_at   DateTime        @updatedAt
+  presenter    event_presenter @relation(fields: [presenter_id], references: [id])
+  product      product         @relation(fields: [product_id], references: [id])
+
+  @@index([presenter_id])
   @@index([product_id])
 }
 
@@ -2512,6 +2527,7 @@ model reservation {
   created_at              DateTime           @default(now())
   updated_at              DateTime           @updatedAt
   partner_id              Int?
+  presenter_id      Int?
   is_pay_later            Boolean            @default(false)
   gift_card_applied       Boolean            @default(false)
   gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
@@ -2524,6 +2540,7 @@ model reservation {
   customer               customer?                 @relation(fields: [customer_id], references: [id])
   external_distributor   distributor?              @relation(fields: [external_distributor_id], references: [id])
   partner                event_partner?            @relation(fields: [partner_id], references: [id])
+  presenter              event_presenter?            @relation(fields: [presenter_id], references: [id])
   terminal               terminal?                 @relation(fields: [terminal_id], references: [id])
   user                   users?                    @relation(fields: [user_id], references: [id])
   reservation_items      reservation_item[]
@@ -2891,6 +2908,7 @@ model transaction_master {
   is_swapped                       Boolean                           @default(false)
   is_refunded                      Boolean                           @default(false)
   partner_id                       Int?
+  presenter_id                     Int?
   request                          Json?
   response                         Json?
   email_sent                       Boolean                           @default(false)
@@ -2907,6 +2925,7 @@ model transaction_master {
   currency                         currency?                         @relation(fields: [currency_id], references: [id])
   customer                         customer?                         @relation(fields: [customer_id], references: [id])
   partner                          event_partner?                    @relation(fields: [partner_id], references: [id])
+  presenter                        event_presenter?                  @relation(fields: [presenter_id], references: [id])
   payment_mode                     payment_mode                      @relation(fields: [payment_mode_id], references: [id])
   refund_approved_by_user          users?                            @relation("TransactionMasterRefundApproved", fields: [refund_approved_by_user_id], references: [id])
   reservation                      reservation?                      @relation(fields: [reservation_id], references: [id])
@@ -3889,6 +3908,21 @@ model event_partner {
   updated_at         DateTime             @updatedAt
   reservations       reservation[]
   transactionMasters transaction_master[]
+}
+
+model event_presenter {
+  id                     Int                       @id @default(autoincrement())
+  name                   String
+  description            String?
+  image_url              String?
+  sort_order             Int                       @default(0)
+  is_active              Boolean                   @default(true)
+  is_deleted             Boolean                   @default(false)
+  created_at             DateTime                  @default(now())
+  updated_at             DateTime                  @updatedAt
+  productEventPresenters product_event_presenter[]
+  reservations           reservation[]
+  transactionMasters     transaction_master[]
 }
 
 model det_logs {

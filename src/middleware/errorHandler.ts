@@ -20,6 +20,18 @@ export class AppError extends Error {
  * General application error handler
  * Should be the last error middleware
  */
+function isInvalidJsonBodyError(err: Error): boolean {
+  if (!(err instanceof SyntaxError)) {
+    return false;
+  }
+  const parseErr = err as SyntaxError & { status?: number; type?: string };
+  return (
+    parseErr.type === 'entity.parse.failed' ||
+    parseErr.status === 400 ||
+    /json/i.test(err.message)
+  );
+}
+
 export function errorHandler(
   err: Error | AppError,
   req: Request,
@@ -27,6 +39,12 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   const isDevelopment = config.IS_DEVELOPMENT;
+
+  if (isInvalidJsonBodyError(err)) {
+    res.fail('Invalid JSON in request body', 400, { type: 'INVALID_JSON' });
+    return;
+  }
+
   const statusCode = err instanceof AppError ? err.statusCode : 500;
   // Always expose a non-empty `message` in JSON (clients rely on it in every environment).
   // Stack traces stay development-only below.
