@@ -9256,7 +9256,7 @@ export class BookingService {
       : [];
 
     const transformedTransaction = {
-      // det_info: "",
+      det_barcode: "",
       det_status: "",
       det_order_id: "",
       transaction_id: existingTransaction.id,
@@ -9503,6 +9503,7 @@ export class BookingService {
     if (existingTransaction.det_status !="0"){
 
       transformedTransaction.det_status = existingTransaction.det_status=="1"?"DET Booking Pending":"DET Booking Success";
+      transformedTransaction.det_barcode = "-";
       transformedTransaction.det_order_id = existingTransaction.det_status;
     }
 
