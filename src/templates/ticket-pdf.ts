@@ -65,7 +65,9 @@ async function fetchImageBuffer(url: string): Promise<Buffer | null> {
 
     const arrayBuffer = await response.arrayBuffer();
 
-    let buffer = Buffer.from(arrayBuffer);
+    let buffer: Buffer = Buffer.from(
+      new Uint8Array(arrayBuffer),
+    );
 
     const contentType = response.headers.get('content-type');
 
@@ -104,7 +106,7 @@ async function loadQrBuffer(text: string): Promise<Buffer> {
 /* -------------------------------------------------------------------------- */
 
 async function drawTicketBody(
-  doc: PDFKit.PDFDocument,
+  doc: any,
   product: TicketProductInfo,
   qrBuffer: Buffer,
   bookingRef: string,
@@ -529,8 +531,12 @@ async function drawPartnerCol(
 
   for (let i = 0; i < logoUrls.length; i++) {
     try {
+      const logoUrl = logoUrls[i];
+
+      if (!logoUrl) continue;
+
       const buf = await fetchImageBuffer(
-        logoUrls[i],
+        logoUrl,
       );
 
       if (!buf) continue;
