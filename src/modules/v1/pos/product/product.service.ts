@@ -30,7 +30,7 @@ async function getBasePriceCardObjForEvent(eventId: number) {
     },
   });
 
-  console.log("pricing===>", JSON.stringify(pricing,null,2));
+  console.log('pricing===>', JSON.stringify(pricing, null, 2));
 
   const basePriceCard = {
     price_on_class: true,
@@ -40,13 +40,17 @@ async function getBasePriceCardObjForEvent(eventId: number) {
         name: p.ticket_class.name,
       },
       price: p.price,
-      priceCardTicketTypes: p.ticket_type_id ? [{
-        ticket_type: {
-          id: p.ticket_type.id,
-          name: p.ticket_type.name,
-        },
-        price: p.price,
-      }] : [],
+      priceCardTicketTypes: p.ticket_type_id
+        ? [
+            {
+              ticket_type: {
+                id: p.ticket_type.id,
+                name: p.ticket_type.name,
+              },
+              price: p.price,
+            },
+          ]
+        : [],
       for_event: true,
     })),
   };
@@ -104,9 +108,9 @@ export class ProductService {
                 start_datetime: {
                   gte: moment(date).startOf('day').toDate(),
                 },
-                end_datetime: {
-                  lte: moment(date).endOf('day').toDate(),
-                },
+                // end_datetime: {
+                //   lte: moment(date).endOf('day').toDate(),
+                // },
 
                 product: {
                   is_deleted: false,
@@ -141,7 +145,7 @@ export class ProductService {
                 )
             `;
 
-    console.log('schedules====>', schedules, date,product_type,formattedDate);
+    console.log('schedules====>', schedules, date, product_type, formattedDate);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
@@ -490,13 +494,14 @@ export class ProductService {
         basePriceCard = await getBasePriceCardObjForEvent(id);
       }
 
-      console.log("basePriceCard===>", JSON.stringify(basePriceCard,null,2));
+      console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
 
       if (!basePriceCard) continue;
 
-      console.log("basePriceCard===>", JSON.stringify(basePriceCard,null,2));
+      console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
 
-      const hasTimeSlots = product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);
+      const hasTimeSlots =
+        product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);
       const usesClassPricing = Boolean(basePriceCard.price_on_class);
 
       const priceCardClasses = basePriceCard?.priceCardClasses;
