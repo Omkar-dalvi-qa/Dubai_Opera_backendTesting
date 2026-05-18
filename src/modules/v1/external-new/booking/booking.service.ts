@@ -19,6 +19,10 @@ import { BookingService as PosBookingService } from '@/modules/v1/pos/booking/bo
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { config } from '@/config';
 import { booking_record } from '@prisma/client';
+import {
+  fetchAddonsForReservation,
+  mapPayloadAddonsToReservationSelected,
+} from '@/utils/booking-addon-bypass.helper';
 
 const bookingService = new PosBookingService();
 
@@ -319,17 +323,7 @@ export class BookingService {
             select: { id: true, name: true },
           })
         : Promise.resolve([]),
-      addonIds.length
-        ? prisma.addon.findMany({
-            where: {
-              id: { in: addonIds },
-              is_deleted: false,
-              is_active: true,
-              show_on_product_page: true,
-            },
-            select: { id: true, name: true, price: true },
-          })
-        : Promise.resolve([]),
+      addonIds.length ? fetchAddonsForReservation(addonIds) : Promise.resolve([]),
       productIds.length
         ? prisma.product_addon.findMany({
             where: { product_id: { in: productIds } },
@@ -350,21 +344,12 @@ export class BookingService {
       const addonFromPayload = item.selected_addons || item.addons || [];
       const addonInput =
         Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
-      const selected_addons = addonInput.map(a => {
-        const aid = Number(a.id);
-        if (!productAddonAllowed.has(`${pid}:${aid}`)) {
-          throw new Error(`Addon ${aid} is not configured for product ${pid}`);
-        }
-        const row = addonById.get(aid);
-        if (!row) {
-          throw new Error(`Addon ${aid} was not found or is inactive`);
-        }
-        return {
-          id: aid,
-          quantity: Number(a.quantity),
-          price: row.price,
-        };
-      });
+      const selected_addons = mapPayloadAddonsToReservationSelected(
+        pid,
+        addonInput,
+        productAddonAllowed,
+        addonById,
+      );
 
       const tcId = Number(item.ticket_class_id);
       const ttId = Number(item.ticket_type_id);
@@ -558,17 +543,7 @@ export class BookingService {
             select: { id: true, name: true },
           })
         : Promise.resolve([]),
-      addonIds.length
-        ? prisma.addon.findMany({
-            where: {
-              id: { in: addonIds },
-              is_deleted: false,
-              is_active: true,
-              show_on_product_page: true,
-            },
-            select: { id: true, name: true, price: true },
-          })
-        : Promise.resolve([]),
+      addonIds.length ? fetchAddonsForReservation(addonIds) : Promise.resolve([]),
       productIds.length
         ? prisma.product_addon.findMany({
             where: { product_id: { in: productIds } },
@@ -646,21 +621,12 @@ export class BookingService {
       const addonFromPayload = item.selected_addons || item.addons || [];
       const addonInput =
         Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
-      const selected_addons = addonInput.map(a => {
-        const aid = Number(a.id);
-        if (!productAddonAllowed.has(`${pid}:${aid}`)) {
-          throw new Error(`Addon ${aid} is not configured for product ${pid}`);
-        }
-        const row = addonById.get(aid);
-        if (!row) {
-          throw new Error(`Addon ${aid} was not found or is inactive`);
-        }
-        return {
-          id: aid,
-          quantity: Number(a.quantity),
-          price: row.price,
-        };
-      });
+      const selected_addons = mapPayloadAddonsToReservationSelected(
+        pid,
+        addonInput,
+        productAddonAllowed,
+        addonById,
+      );
 
       const productType = productTypeById.get(pid);
       let tcId: number;
