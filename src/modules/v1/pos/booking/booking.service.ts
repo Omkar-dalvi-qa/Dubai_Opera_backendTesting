@@ -9031,7 +9031,6 @@ export class BookingService {
         is_active: true,
       },
       select: {
-        det_status: true, 
         id: true,
         sub_total: true,
         tax_amount: true,
@@ -9147,6 +9146,11 @@ export class BookingService {
           },
         },
       },
+    });
+
+    const booking_record = await prisma.booking_record.findFirst({
+      where: { transaction_id: transaction_id },
+      select: { det_status: true, det_barcode: true },
     });
 
     if (!existingTransaction) {
@@ -9500,11 +9504,11 @@ export class BookingService {
       };
     }
 
-    if (existingTransaction.det_status !="0"){
+    if (booking_record && booking_record.det_status !="0"){
 
-      transformedTransaction.det_status = existingTransaction.det_status=="1"?"DET Booking Pending":"DET Booking Success";
+      transformedTransaction.det_status = booking_record.det_status=="1"?"DET Booking Pending":"DET Booking Success";
       transformedTransaction.det_barcode = "-";
-      transformedTransaction.det_order_id = existingTransaction.det_status;
+      transformedTransaction.det_order_id = booking_record.det_status ?? "";
     }
 
     return transformedTransaction;
