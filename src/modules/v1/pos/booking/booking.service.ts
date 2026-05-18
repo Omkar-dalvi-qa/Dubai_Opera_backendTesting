@@ -916,6 +916,11 @@ const getPriceForEvent = async (
   saleChannelId: number,
   tag: EventPricingCompTicket = 'REGULAR',
 ) => {
+  console.log('scheduleId===>', scheduleId);
+  console.log('ticketClassId===>', ticketClassId);
+  console.log('ticketTypeId===>', ticketTypeId);
+  console.log('saleChannelId===>', saleChannelId);
+  console.log('tag===>', tag);
   const schedule = await prisma.schedule.findFirst({
     where: {
       id: scheduleId,
@@ -933,6 +938,8 @@ const getPriceForEvent = async (
       },
     },
   });
+
+  console.log('schedule===>', schedule);
 
   const pricing = await prisma.event_pricing.findFirst({
     where: {
@@ -1286,6 +1293,14 @@ export class BookingService {
     const organization = user?.data_scope?.organization;
     const terminal_id = user?.token_record?.terminal_id;
 
+    const saleChannelId = data.sale_channel_id;
+
+    if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
+      throw new Error('Sale channel was not found');
+    }
+
+    console.log('saleChannelId===>', saleChannelId);
+
     return prisma
       .$transaction(async tx => {
         let final_reservation_id: number;
@@ -1409,6 +1424,7 @@ export class BookingService {
         /* ITEMS PROCESSING                                                    */
         /* ------------------------------------------------------------------ */
 
+
         if (data.reservation_items?.length) {
           const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
             ? ((data as any).selected_seats as any[])
@@ -1437,6 +1453,7 @@ export class BookingService {
                   item,
                   selectedSeatsGlobal,
                   final_reservation_id,
+                  saleChannelId,
                 );
                 taxesSummaryFinalList.push(...eventTaxesSummary);
                 break;
@@ -1889,6 +1906,7 @@ export class BookingService {
     item: any,
     selectedSeatsGlobal: any[],
     final_reservation_id: number,
+    saleChannelId: number,
   ): Promise<any> {
     let unit_price: number | null = null;
     let venue: any = null;
@@ -1908,9 +1926,11 @@ export class BookingService {
       item.schedule_id ?? 0,
       item.ticket_class.id,
       item.ticket_type.id,
-      item.sale_channel_id,
+      saleChannelId,
       'REGULAR',
     );
+
+    console.log('priceResult===>', priceResult);
 
     unit_price = priceResult.unit_price ?? null;
     venue = priceResult.venue;
@@ -1918,7 +1938,7 @@ export class BookingService {
     event_pricing_id = priceResult.event_pricing_id ?? null;
 
     if (unit_price === null || unit_price === 0) {
-      throw new Error('Price was not found for this product with the selected price card123');
+      throw new Error('Price was not found for this event');
     }
 
     let baseItemPrice = unit_price * item.quantity;

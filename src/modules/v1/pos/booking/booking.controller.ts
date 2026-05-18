@@ -27,7 +27,11 @@ export class BookingController {
       //   pos_user_id: req.user!.id,
       //   pos_user_name: `${req.user!.first_name || ''} ${req.user!.last_name || ''}`.trim(),
       // });
-      const reservation = await bookingService.upsertReservation(req.user, payload);
+      const finalPayload = {
+        ...payload,
+        sale_channel_id: Number(req.posSession?.sale_channel_id),
+      };
+      const reservation = await bookingService.upsertReservation(req.user, finalPayload);
       res.success(reservation, 'Reservation created successfully');
     } catch (error) {
       console.log('upsertReservation error:', error);

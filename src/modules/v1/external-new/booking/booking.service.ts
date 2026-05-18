@@ -406,6 +406,7 @@ export class BookingService {
       reservation_items,
       source: 'EXTERNAL',
       external_distributor_id: distributorId,
+      sale_channel_id: Number(req.distributor.sale_channel.id),
       selected_seats: data.selected_seats,
       voucher: data.voucher ?? undefined,
     };
@@ -441,9 +442,13 @@ export class BookingService {
   }
 
   async reserveNew(req: ExternalRequest, data: ReserveNewPayload) {
+    console.log('reserveNew===>', req.distributor);
+    console.log('data===>', data);
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
+
+    console.log('req.distributor===>', JSON.stringify(req.distributor, null, 2));
 
     const distributorId = Number(req.distributor.id);
 
@@ -735,8 +740,10 @@ export class BookingService {
       source: 'EXTERNAL',
       external_distributor_id: distributorId,
       selected_seats,
+      sale_channel_id: Number(req.distributor.sale_channel.id),
       voucher: data.voucher ?? undefined,
     };
+
 
     if (data.reservation_id != null && data.reservation_id > 0) {
       reservation_payload.reservation_id = Number(data.reservation_id);
@@ -749,7 +756,7 @@ export class BookingService {
 
     // console.log('saleChannelId===>', saleChannelId);
     // console.log('organizationId===>', organizationId);
-    console.log('reservation_payload===>', reservation_payload);
+    console.log('reservation_payload===>', JSON.stringify(reservation_payload, null, 2));
 
     const reservation = await bookingService.upsertReservation(null, reservation_payload, {
       sale_channel_id: saleChannelId,
