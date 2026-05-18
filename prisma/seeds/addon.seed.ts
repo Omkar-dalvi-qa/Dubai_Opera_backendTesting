@@ -75,6 +75,7 @@ export async function seedAddons() {
         where: {
           name: addon.name,
           is_deleted: false,
+          show_on_product_page:true
         },
       });
 

@@ -73,6 +73,8 @@ export class AddonService {
     const where: any = {
       ...queryWhere,
       is_deleted: false,
+
+      show_on_product_page:true
     };
 
     const [addons, total] = await Promise.all([
@@ -249,6 +251,8 @@ export class AddonService {
       where: {
         name,
         is_deleted: false,
+
+        show_on_product_page:true
       },
     });
 
@@ -320,6 +324,7 @@ export class AddonService {
       where: {
         id: id,
         is_deleted: false,
+        show_on_product_page:true
       },
     });
 
@@ -336,6 +341,7 @@ export class AddonService {
           id: { not: id },
           name: payload.name,
           is_deleted: false,
+          show_on_product_page:true
         },
       });
 
@@ -468,6 +474,7 @@ export class AddonService {
       where: {
         id: id,
         is_deleted: false,
+        show_on_product_page:true
       },
     });
 
@@ -510,6 +517,7 @@ export class AddonService {
       where: {
         id: { in: ids },
         is_deleted: false,
+        show_on_product_page:true
       },
       select: { id: true },
     });

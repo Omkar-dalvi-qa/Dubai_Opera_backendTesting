@@ -35,6 +35,7 @@ import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
+import { resolveShowCourierAddonFromEventDates } from '@/modules/v1/external-new/booking/courier-addon.helper';
 
 import crypto from 'crypto';
 
@@ -1925,7 +1926,7 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
       });
 
       addonAmount = addons.reduce((sum, addon) => {
@@ -2680,7 +2681,7 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
       });
 
       addonAmount = addons.reduce((sum: any, addon: any) => {
@@ -3015,7 +3016,7 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
       });
 
       addonAmount = addons.reduce((sum: any, addon: any) => {
@@ -3349,7 +3350,7 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true },
       });
 
       addonAmount = addons.reduce((sum: any, addon: any) => {
@@ -3632,7 +3633,7 @@ export class BookingService {
 
     if (item.selected_addons?.length) {
       const addons = await tx.addon.findMany({
-        where: { id: { in: item.selected_addons.map((a: any) => a.id) } },
+        where: { id: { in: item.selected_addons.map((a: any) => a.id) }, show_on_product_page:true   },
       });
       addonAmount = addons.reduce((sum: any, addon: any) => {
         const qty = item.selected_addons.find((a: any) => a.id === addon.id)?.quantity ?? 0;
@@ -9255,8 +9256,9 @@ export class BookingService {
       : [];
 
     const transformedTransaction = {
-      det_status: existingTransaction.det_status,
-      det_order_id: existingTransaction.det_order_id,
+      // det_info: "",
+      det_status: "",
+      det_order_id: "",
       transaction_id: existingTransaction.id,
       customer:
         existingTransaction.customer ??
@@ -9499,6 +9501,7 @@ export class BookingService {
     }
 
     if (existingTransaction.det_status !="0"){
+
       transformedTransaction.det_status = existingTransaction.det_status=="1"?"DET Booking Pending":"DET Booking Success";
       transformedTransaction.det_order_id = existingTransaction.det_status;
     }
@@ -9671,7 +9674,7 @@ export class BookingService {
     const addonIds = [...requestedByAddonId.keys()];
 
     const addonNameRows = await tx.addon.findMany({
-      where: { id: { in: addonIds }, is_deleted: false },
+      where: { id: { in: addonIds }, is_deleted: false, show_on_product_page:true },
       select: { id: true, name: true },
     });
     const addonNameById = new Map(
@@ -10499,6 +10502,13 @@ export class BookingService {
       rawReservationItems,
     );
 
+    const showCourierAddon = resolveShowCourierAddonFromEventDates(
+      rawReservationItems.map(
+        (item: { schedule?: { start_datetime?: Date | null } | null; date?: Date | null }) =>
+          item.schedule?.start_datetime ?? item.date ?? null,
+      ),
+    );
+
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
@@ -10593,6 +10603,7 @@ export class BookingService {
       },
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
+      show_courier_addon: showCourierAddon,
     };
 
     return transformedReservation;

@@ -192,7 +192,8 @@ export class BookingService {
         : Promise.resolve([]),
       addonIds.length
         ? prisma.addon.findMany({
-            where: { id: { in: addonIds }, is_deleted: false, is_active: true },
+            where: { id: { in: addonIds }, is_deleted: false, is_active: true,
+            show_on_product_page:true },
             select: { id: true, name: true, price: true },
           })
         : Promise.resolve([]),

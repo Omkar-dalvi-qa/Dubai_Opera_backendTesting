@@ -2060,6 +2060,7 @@ model addon {
   is_deleted            Boolean                   @default(false)
   created_at            DateTime                  @default(now())
   updated_at            DateTime                  @updatedAt
+  show_on_product_page  Boolean                   @default(true)
   days_of_week          String[]
   valid_from            DateTime?
   valid_to              DateTime?
