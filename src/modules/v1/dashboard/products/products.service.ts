@@ -19,6 +19,7 @@ import {
   ScheduleSaleChannelOverridePayload,
   EventGalleryPayload,
   EventOrganiserPayload,
+  EventPresenterPayload,
   EventTimelinePayload,
   ProductAddonScheduleStockEntry,
   ProductTranslationPayload,
@@ -242,6 +243,96 @@ export class ProductService {
           data: {
             product_id: productId,
             organiser_id: row.organiser_id,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
+  private async syncEventPresenters(
+    tx: any,
+    productId: number,
+    items: EventPresenterPayload[] | undefined | null,
+  ) {
+    if (items === undefined || items === null) {
+      return;
+    }
+
+    const seen = new Set<number>();
+    const deduped: EventPresenterPayload[] = [];
+    for (const row of items) {
+      if (!row?.presenter_id || seen.has(row.presenter_id)) {
+        continue;
+      }
+      seen.add(row.presenter_id);
+      deduped.push(row);
+    }
+
+    if (deduped.length > 0) {
+      const found = await tx.event_presenter.findMany({
+        where: {
+          id: { in: deduped.map(r => r.presenter_id) },
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (found.length !== deduped.length) {
+        throw new Error('One or more event presenters were not found or are inactive');
+      }
+    }
+
+    const existingRecords = await tx.product_event_presenter.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true },
+    });
+
+    const existingIds = deduped
+      .map(i => i.id)
+      .filter((id): id is number => id !== undefined && id !== null && id > 0);
+
+    if (existingIds.length > 0) {
+      const idsToDelete = existingRecords
+        .map((r: { id: number }) => r.id)
+        .filter((id: number) => !existingIds.includes(id));
+      if (idsToDelete.length > 0) {
+        await tx.product_event_presenter.updateMany({
+          where: {
+            product_id: productId,
+            id: { in: idsToDelete },
+            is_deleted: false,
+          },
+          data: { is_deleted: true },
+        });
+      }
+    } else if (existingRecords.length > 0) {
+      await tx.product_event_presenter.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: { is_deleted: true },
+      });
+    }
+
+    for (const row of deduped) {
+      if (row.id) {
+        const existing = await tx.product_event_presenter.findFirst({
+          where: { id: row.id, product_id: productId },
+        });
+        if (!existing) {
+          throw new Error(`Event presenter row ${row.id} was not found for this product`);
+        }
+        await tx.product_event_presenter.update({
+          where: { id: row.id },
+          data: {
+            presenter_id: row.presenter_id,
+            is_deleted: false,
+          },
+        });
+      } else {
+        await tx.product_event_presenter.create({
+          data: {
+            product_id: productId,
+            presenter_id: row.presenter_id,
             is_deleted: false,
           },
         });
@@ -2652,6 +2743,22 @@ export class ProductService {
             },
           },
         },
+        productEventPresenters: {
+          where: { is_deleted: false },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            presenter_id: true,
+            presenter: {
+              select: {
+                id: true,
+                name: true,
+                sort_order: true,
+                is_active: true,
+              },
+            },
+          },
+        },
         productTranslations: {
           include: {
             language: {
@@ -2917,6 +3024,13 @@ export class ProductService {
               : `User #${eo.organiser_id}`,
             username: eo.organiser?.username ?? null,
             email: eo.organiser?.email ?? null,
+          }))
+        : [];
+      product.event_presenters = productDataAny.productEventPresenters?.length
+        ? productDataAny.productEventPresenters.map((ep: any) => ({
+            id: ep.id,
+            presenter_id: ep.presenter_id,
+            name: ep.presenter?.name ?? `Presenter #${ep.presenter_id}`,
           }))
         : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
@@ -3574,6 +3688,9 @@ export class ProductService {
               payload.event_organisers,
               organization_id,
             );
+          }
+          if (product_type === 'EVENT' && payload.event_presenters !== undefined) {
+            await this.syncEventPresenters(tx, newProduct.id, payload.event_presenters);
           }
           if (product_type === 'EVENT' && payload.event_timeline !== undefined) {
             await this.syncEventTimelines(tx, newProduct.id, payload.event_timeline);
@@ -4587,6 +4704,9 @@ export class ProductService {
           payload.event_organisers,
           existingProduct.organization_id,
         );
+      }
+      if (targetProductType === 'EVENT' && payload.event_presenters !== undefined) {
+        await this.syncEventPresenters(tx, productId, payload.event_presenters);
       }
       if (targetProductType === 'EVENT' && payload.event_timeline !== undefined) {
         await this.syncEventTimelines(tx, productId, payload.event_timeline);

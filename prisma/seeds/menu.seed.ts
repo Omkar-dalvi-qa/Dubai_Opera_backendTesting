@@ -238,6 +238,19 @@ const menuSeed: MenuGroup[] = [
           create: true,
           update: true,
           delete: true,
+        }
+      },
+      {
+        key: '/event-presenters',
+        label: 'Event Presenters',
+        icon: 'Users',
+        sort_order: 7,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
         },
       },
     ],
