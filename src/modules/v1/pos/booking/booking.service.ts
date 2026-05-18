@@ -44,6 +44,13 @@ import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
+/** Addon id that skips product linkage and schedule stock checks (e.g. courier). */
+const BYPASS_PRODUCT_ADDON_VALIDATION_ID = 99;
+
+function isBypassProductAddonValidation(addonId: number): boolean {
+  return addonId === BYPASS_PRODUCT_ADDON_VALIDATION_ID;
+}
+
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
   const raw =
     seat?.seat_class_id ??
@@ -1981,16 +1988,51 @@ export class BookingService {
     let finalUnitPrice = unit_price;
 
     if (item.selected_addons?.length) {
-      const addons = await tx.addon.findMany({
-        where: {
-          id: { in: item.selected_addons.map((a: any) => a.id) },
-          show_on_product_page: true,
-        },
-      });
+      const regularAddonIds = item.selected_addons
+        .map((a: any) => Number(a.id))
+        .filter(
+          (id: number) =>
+            Number.isFinite(id) && id > 0 && !isBypassProductAddonValidation(id),
+        );
+      const bypassAddonIds = item.selected_addons
+        .map((a: any) => Number(a.id))
+        .filter(
+          (id: number) => Number.isFinite(id) && id > 0 && isBypassProductAddonValidation(id),
+        );
 
-      addonAmount = addons.reduce((sum, addon) => {
-        const qty = item.selected_addons.find((a: any) => a.id === addon.id)?.quantity ?? 0;
-        return sum + Number(addon.price) * qty;
+      const [regularAddons, bypassAddons] = await Promise.all([
+        regularAddonIds.length > 0
+          ? tx.addon.findMany({
+              where: {
+                id: { in: regularAddonIds },
+                show_on_product_page: true,
+              },
+            })
+          : Promise.resolve([]),
+        bypassAddonIds.length > 0
+          ? tx.addon.findMany({
+              where: {
+                id: { in: bypassAddonIds },
+                is_deleted: false,
+              },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const addons = [...regularAddons, ...bypassAddons];
+      addonAmount = item.selected_addons.reduce((sum: number, sel: any) => {
+        const qty = Number(sel.quantity ?? 0);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          return sum;
+        }
+        const dbAddon = addons.find(a => a.id === Number(sel.id));
+        if (!dbAddon && !isBypassProductAddonValidation(Number(sel.id))) {
+          return sum;
+        }
+        const unitPrice = dbAddon
+          ? Number(dbAddon.price)
+          : Number(sel.price ?? 0);
+        return sum + unitPrice * qty;
       }, 0);
     }
 
@@ -2128,13 +2170,16 @@ export class BookingService {
             }))
           : [{ slotKey: '', seat: null, lineAddon: addonAmount }];
 
-    if (item.selected_addons?.length > 0 && effectiveScheduleId > 0) {
+    const addonsForStockCheck = (item.selected_addons ?? []).filter(
+      (a: any) => !isBypassProductAddonValidation(Number(a.id)),
+    );
+    if (addonsForStockCheck.length > 0 && effectiveScheduleId > 0) {
       await this.validateEventAddonScheduleStock(tx, {
         productId: item.product_id,
         scheduleId: effectiveScheduleId,
         reservationId: final_reservation_id,
         excludeReservationItemSlotKey: seatPlans[0]?.slotKey ?? '',
-        selectedAddons: item.selected_addons,
+        selectedAddons: addonsForStockCheck,
       });
     }
 
@@ -2519,8 +2564,70 @@ export class BookingService {
         });
       }
 
-      if (item.selected_addons?.length > 0 && planIdx === 0) {
-        for (const addon of item.selected_addons) {
+      if (planIdx === 0) {
+        const bypassAddonId = BYPASS_PRODUCT_ADDON_VALIDATION_ID;
+        const bypassSel = (item.selected_addons ?? []).find(
+          (a: any) => Number(a.id) === bypassAddonId,
+        );
+        const bypassQty = Number(bypassSel?.quantity ?? 0);
+
+        if (bypassSel && Number.isFinite(bypassQty) && bypassQty > 0) {
+          let bypassUnitPrice = Number(bypassSel.price ?? 0);
+          if (!Number.isFinite(bypassUnitPrice) || bypassUnitPrice < 0) {
+            const bypassRow = await tx.addon.findFirst({
+              where: { id: bypassAddonId, is_deleted: false },
+              select: { price: true },
+            });
+            bypassUnitPrice = Number(bypassRow?.price ?? 0);
+          }
+
+          await tx.reservation_item_addons.upsert({
+            where: {
+              reservation_item_addons_unique: {
+                reservation_item_id: reservationItem.id,
+                addon_id: bypassAddonId,
+              },
+            },
+            update: {
+              reservation_id: final_reservation_id,
+              reservation_item_id: reservationItem.id,
+              addon_id: bypassAddonId,
+              unit_price: bypassUnitPrice,
+              quantity: bypassQty,
+              total_price: bypassUnitPrice * bypassQty,
+              is_deleted: false,
+              is_active: true,
+            },
+            create: {
+              reservation_id: final_reservation_id,
+              reservation_item_id: reservationItem.id,
+              addon_id: bypassAddonId,
+              unit_price: bypassUnitPrice,
+              quantity: bypassQty,
+              total_price: bypassUnitPrice * bypassQty,
+              product_id: item.product_id,
+            },
+          });
+        } else {
+          await tx.reservation_item_addons.updateMany({
+            where: {
+              reservation_item_id: reservationItem.id,
+              addon_id: bypassAddonId,
+              is_deleted: false,
+            },
+            data: { is_deleted: true, is_active: false },
+          });
+        }
+
+        for (const addon of item.selected_addons ?? []) {
+          if (isBypassProductAddonValidation(Number(addon.id))) {
+            continue;
+          }
+          const qty = Number(addon.quantity ?? 0);
+          if (!Number.isFinite(qty) || qty <= 0) {
+            continue;
+          }
+
           await tx.reservation_item_addons.upsert({
             where: {
               reservation_item_addons_unique: {
@@ -9726,7 +9833,13 @@ export class BookingService {
     for (const sel of selectedAddons) {
       const addonId = Number(sel.id);
       const qty = Number(sel.quantity ?? 0);
-      if (!Number.isFinite(addonId) || addonId <= 0 || !Number.isFinite(qty) || qty <= 0) {
+      if (
+        !Number.isFinite(addonId) ||
+        addonId <= 0 ||
+        isBypassProductAddonValidation(addonId) ||
+        !Number.isFinite(qty) ||
+        qty <= 0
+      ) {
         continue;
       }
       requestedByAddonId.set(addonId, (requestedByAddonId.get(addonId) ?? 0) + qty);
