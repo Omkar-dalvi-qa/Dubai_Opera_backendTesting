@@ -7,6 +7,7 @@ import {
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
   reserveBodySchema,
+  reserveNewBodySchema,
   ticketPdfParamsSchema,
 } from './booking.validators';
 
@@ -18,6 +19,12 @@ router.post(
   '/reserve',
   validateRequest({ body: reserveBodySchema }),
   bookingController.reserve.bind(bookingController),
+)
+
+router.post(
+  '/reserve-new',
+  validateRequest({ body: reserveNewBodySchema }),
+  bookingController.reserveNew.bind(bookingController),
 )
 
 // Extend Time
