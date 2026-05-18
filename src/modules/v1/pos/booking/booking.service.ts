@@ -9970,6 +9970,7 @@ export class BookingService {
             id: addon.id,
             name: addon.name,
             image_url: addon.image_url,
+            description: addon.description,
             price: addon.price,
             is_required: addon.is_required,
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
