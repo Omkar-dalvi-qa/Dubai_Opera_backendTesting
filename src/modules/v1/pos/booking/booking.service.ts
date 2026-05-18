@@ -32,6 +32,10 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import {
+  resolveScheduleAccess,
+  scheduleUsesSaleChannelOverrides,
+} from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -913,12 +917,14 @@ const getPriceForEvent = async (
   ticketTypeId: number,
   saleChannelId: number,
   tag: EventPricingCompTicket = 'REGULAR',
+  distributorId?: number | null,
 ) => {
-  console.log('scheduleId===>', scheduleId);
-  console.log('ticketClassId===>', ticketClassId);
-  console.log('ticketTypeId===>', ticketTypeId);
-  console.log('saleChannelId===>', saleChannelId);
-  console.log('tag===>', tag);
+  const emptyPrice = {
+    unit_price: null,
+    venue_type: null,
+    is_tax_inclusive: null,
+  } as const;
+
   const schedule = await prisma.schedule.findFirst({
     where: {
       id: scheduleId,
@@ -937,26 +943,65 @@ const getPriceForEvent = async (
     },
   });
 
-  console.log('schedule===>', schedule);
+  if (!schedule?.product_id) {
+    return { ...emptyPrice };
+  }
+
+  const usesScheduleSaleChannelOverrides = await scheduleUsesSaleChannelOverrides(scheduleId);
+
+  if (usesScheduleSaleChannelOverrides) {
+    if (distributorId != null && distributorId > 0) {
+      const { allowedScheduleIds } = await resolveScheduleAccess([scheduleId], {
+        saleChannelId,
+        distributorId,
+      });
+      if (!allowedScheduleIds.has(scheduleId)) {
+        return { ...emptyPrice };
+      }
+    } else {
+      const overrideForChannel = await prisma.schedule_sale_channel_override.findFirst({
+        where: {
+          schedule_id: scheduleId,
+          sale_channel_id: saleChannelId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (!overrideForChannel) {
+        return { ...emptyPrice };
+      }
+    }
+  }
 
   const pricing = await prisma.event_pricing.findFirst({
     where: {
-      product_id: schedule?.product_id,
+      product_id: schedule.product_id,
       ticket_class_id: ticketClassId,
       ticket_type_id: ticketTypeId,
       is_deleted: false,
       is_active: true,
       pricing_tag: tag,
+      eventPricingVouchers: { none: {} },
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,
+          is_deleted: false,
+          is_active: true,
         },
       },
-      eventPricingSaleChannels: {
-        some: {
-          sale_channel_id: saleChannelId,
+      ...(!usesScheduleSaleChannelOverrides && {
+        eventPricingSaleChannels: {
+          some: {
+            sale_channel_id: saleChannelId,
+            is_deleted: false,
+            is_active: true,
+            ...(distributorId != null && distributorId > 0
+              ? { distributor_ids: { has: distributorId } }
+              : {}),
+          },
         },
-      },
+      }),
     },
     select: {
       id: true,
@@ -967,13 +1012,6 @@ const getPriceForEvent = async (
           name: true,
         },
       },
-      // ticket_type_id: true,
-      // ticket_type: {
-      //   select: {
-      //     id: true,
-      //     name: true,
-      //   },
-      // },
       price: true,
     },
   });
@@ -991,26 +1029,18 @@ const getPriceForEvent = async (
   );
 
   if (!leafVenue.id || !leafVenue.type) {
-    return {
-      unit_price: null,
-      venue_type: null,
-      is_tax_inclusive: null,
-    };
+    return { ...emptyPrice };
   }
 
   if (!pricing) {
-    return {
-      unit_price: null,
-      venue_type: null,
-      is_tax_inclusive: null,
-    };
+    return { ...emptyPrice };
   }
 
   return {
     event_pricing_id: pricing.id,
     unit_price: parseFloat(pricing.price.toString()),
     venue: leafVenue,
-    is_tax_inclusive: schedule?.product?.is_tax_inclusive,
+    is_tax_inclusive: schedule.product?.is_tax_inclusive,
   };
 };
 
@@ -1427,6 +1457,10 @@ export class BookingService {
           const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
             ? ((data as any).selected_seats as any[])
             : [];
+          const externalDistributorId =
+            data.source === 'EXTERNAL' && data.external_distributor_id != null
+              ? Number(data.external_distributor_id)
+              : null;
 
           for (const item of data.reservation_items) {
             const productRecord = await tx.product.findFirst({
@@ -1452,6 +1486,7 @@ export class BookingService {
                   selectedSeatsGlobal,
                   final_reservation_id,
                   saleChannelId,
+                  externalDistributorId,
                 );
                 taxesSummaryFinalList.push(...eventTaxesSummary);
                 break;
@@ -1907,6 +1942,7 @@ export class BookingService {
     selectedSeatsGlobal: any[],
     final_reservation_id: number,
     saleChannelId: number,
+    distributorId?: number | null,
   ): Promise<any> {
     let unit_price: number | null = null;
     let venue: any = null;
@@ -1928,9 +1964,8 @@ export class BookingService {
       item.ticket_type.id,
       saleChannelId,
       'REGULAR',
+      distributorId,
     );
-
-    console.log('priceResult===>', priceResult);
 
     unit_price = priceResult.unit_price ?? null;
     venue = priceResult.venue;
@@ -10311,11 +10346,11 @@ export class BookingService {
         gift_card_applied: true,
         gift_card_amount: true,
         grand_total: true,
-        schedule: {
-          select: {
-            start_datetime: true,
-          },
-        },
+        // schedule: {
+        //   select: {
+        //     start_datetime: true,
+        //   },
+        // },
         offers_logs: {
           where: {
             is_deleted: false,
@@ -10406,6 +10441,7 @@ export class BookingService {
             layout_seat_id: true,
             schedule: {
               select: {
+                id:true,
                 start_datetime: true,
                 product_time_slot: {
                   select: {
@@ -10535,19 +10571,24 @@ export class BookingService {
     const msPerDay = 1000 * 60 * 60 * 24;
     const nowMs = currentDate.getTime();
     let showCourierAddon = false;
+    console.log('rawReservationItems===>', JSON.stringify(rawReservationItems, null, 2));
     for (const item of rawReservationItems) {
       const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
       if (startRaw == null) {
         continue;
       }
+
+      console.log('startRaw===>', item.schedule?.start_datetime ,startRaw);
       const eventStartDate = new Date(startRaw);
       if (Number.isNaN(eventStartDate.getTime())) {
         continue;
       }
+      console.log('eventStartDate===>', eventStartDate);
       const remainingDays = Math.ceil(
         (eventStartDate.getTime() - nowMs) / msPerDay,
       );
-      if (remainingDays <= 7) {
+      console.log('remainingDays===>', remainingDays);
+      if (remainingDays >= 7) {
         showCourierAddon = true;
         break;
       }
