@@ -36,6 +36,23 @@ export function resolveShowCourierAddonFromEventDates(
   });
 }
 
+/** True when any event start is at least 7 days in the future (courier addon window). */
+export function resolveShowCourierAddonMoreThanSevenDays(
+  eventDates: Array<Date | string | null | undefined>,
+): boolean {
+  const threshold = Date.now() + SHOW_COURIER_LEAD_MS;
+  return eventDates.some(raw => {
+    if (raw == null) {
+      return false;
+    }
+    const eventDate = new Date(raw);
+    if (Number.isNaN(eventDate.getTime())) {
+      return false;
+    }
+    return eventDate.getTime() >= threshold;
+  });
+}
+
 export async function resolveShowCourierFromScheduleIds(
   scheduleIds: number[],
 ): Promise<boolean> {
