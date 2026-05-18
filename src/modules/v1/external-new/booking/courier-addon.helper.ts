@@ -5,15 +5,24 @@ export const COURIER_ADDON_NAME = 'Courier';
 const SHOW_COURIER_LEAD_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function getCourierAddonId(): Promise<number | null> {
-  const row = await prisma.addon.findFirst({
+  const row = await getCourierAddonRow();
+  return row?.id ?? null;
+}
+
+export async function getCourierAddonPrice(): Promise<number | null> {
+  const row = await getCourierAddonRow();
+  return row != null ? Number(row.price) : null;
+}
+
+async function getCourierAddonRow(): Promise<{ id: number; price: unknown } | null> {
+  return prisma.addon.findFirst({
     where: {
       name: COURIER_ADDON_NAME,
       is_deleted: false,
       is_active: true,
     },
-    select: { id: true },
+    select: { id: true, price: true },
   });
-  return row?.id ?? null;
 }
 
 /** True when any schedule/event date is on or after today (calendar day). */

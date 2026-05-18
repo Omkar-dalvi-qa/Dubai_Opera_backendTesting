@@ -36,6 +36,7 @@ import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
+import { getCourierAddonPrice } from '@/modules/v1/external-new/booking/courier-addon.helper';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -10594,6 +10595,8 @@ export class BookingService {
       }
     }
 
+    const courierPrice = showCourierAddon ? await getCourierAddonPrice() : null;
+
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
@@ -10689,6 +10692,7 @@ export class BookingService {
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
       show_courier_addon: showCourierAddon,
+      ...(showCourierAddon ? { courier_price: courierPrice ?? 0 } : {}),
     };
 
     return transformedReservation;
