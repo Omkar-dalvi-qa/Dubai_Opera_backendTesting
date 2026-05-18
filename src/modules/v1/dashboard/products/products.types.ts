@@ -56,6 +56,10 @@ export interface ProductAddonScheduleStockItem {
   schedule_id: number;
   stock: number;
   is_active?: boolean;
+  /** Units already sold/reserved on this schedule (excludes expired/cancelled reservations). */
+  sold_quantity?: number;
+  /** Remaining sellable units: max(0, stock - sold_quantity) when active. */
+  available_quantity?: number;
 }
 
 export interface ProductAddonScheduleStockEntry {
