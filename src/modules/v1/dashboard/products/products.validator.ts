@@ -890,6 +890,19 @@ export const createProductBodySchema = Joi.object({
     .messages({
       'array.base': 'Event organisers must be an array',
     }),
+  event_presenters: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional(),
+        presenter_id: Joi.number().integer().positive().required(),
+      }),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'Event presenters must be an array',
+    }),
   event_default_duration: Joi.number()
     .integer()
     .min(0)
@@ -1371,6 +1384,19 @@ export const updateProductBodySchema = Joi.object({
     .allow(null)
     .messages({
       'array.base': 'Event organisers must be an array',
+    }),
+  event_presenters: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().integer().positive().optional(),
+        presenter_id: Joi.number().integer().positive().required(),
+      }),
+    )
+    .min(0)
+    .optional()
+    .allow(null)
+    .messages({
+      'array.base': 'Event presenters must be an array',
     }),
   event_default_duration: Joi.number()
     .integer()
