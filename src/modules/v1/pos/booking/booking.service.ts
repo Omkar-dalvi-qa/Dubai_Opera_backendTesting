@@ -9862,6 +9862,7 @@ export class BookingService {
                     days_of_week: true,
                     valid_from: true,
                     valid_to: true,
+                    quantity_equals_ticket_count: true,
                   },
                 },
               },
@@ -9971,6 +9972,7 @@ export class BookingService {
             image_url: addon.image_url,
             price: addon.price,
             is_required: addon.is_required,
+            quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
             available_quantity:
               item.product.product_type === product_type.EVENT
                 ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
