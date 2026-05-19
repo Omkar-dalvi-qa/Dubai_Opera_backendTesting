@@ -109,7 +109,7 @@ const priceCardClassSchema = Joi.object({
 });
 
 export const createPriceCardBodySchema = Joi.object({
-  name: Joi.string().min(3).max(255).required().messages({
+  name: Joi.string().trim().uppercase().min(3).max(255).required().messages({
     'string.base': 'Price card name must be a string',
     'string.min': 'Price card name must be at least 3 characters long',
     'string.max': 'Price card name must not exceed 255 characters',
@@ -166,7 +166,7 @@ export const createPriceCardBodySchema = Joi.object({
   .options({ abortEarly: false });
 
 export const updatePriceCardBodySchema = Joi.object({
-  name: Joi.string().min(3).max(255).optional().messages({
+  name: Joi.string().trim().uppercase().min(3).max(255).optional().messages({
     'string.base': 'Price card name must be a string',
     'string.min': 'Price card name must be at least 3 characters long',
     'string.max': 'Price card name must not exceed 255 characters',

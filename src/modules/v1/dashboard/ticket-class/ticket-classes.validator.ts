@@ -102,7 +102,7 @@ export const createTicketClassBodySchema = Joi.object({
   business_unit_id: numberSchema.optional().messages({
     'number.base': 'Business unit ID must be a number',
   }),
-  name: Joi.string().min(3).max(255).required().messages({
+  name: Joi.string().trim().uppercase().min(3).max(255).required().messages({
     'string.base': 'Name must be a string',
     'string.min': 'Name must be at least 3 characters',
     'string.max': 'Name must not exceed 255 characters',
@@ -120,7 +120,7 @@ export const updateTicketClassBodySchema = Joi.object({
   business_unit_id: numberSchema.optional().messages({
     'number.base': 'Business unit ID must be a number',
   }),
-  name: Joi.string().min(3).max(255).optional().messages({
+  name: Joi.string().trim().uppercase().min(3).max(255).optional().messages({
     'string.base': 'Name must be a string',
     'string.min': 'Name must be at least 3 characters',
     'string.max': 'Name must not exceed 255 characters',

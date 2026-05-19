@@ -202,8 +202,8 @@ export class TicketTypeService {
   }
 
   async createTicketType(payload: TicketTypePayload, organization_id: number) {
+    const name = payload.name.trim().toUpperCase();
     const {
-      name,
       description,
       valid_from,
       refundable = false,
@@ -266,11 +266,16 @@ export class TicketTypeService {
       throw new Error('Ticket type was not found');
     }
 
-    if (payload.name !== undefined && payload.name !== existingTicketType.name) {
+    const nextName =
+      payload.name !== undefined
+        ? payload.name.trim().toUpperCase()
+        : existingTicketType.name;
+
+    if (payload.name !== undefined && nextName !== existingTicketType.name) {
       const duplicateName = await prisma.ticket_type.findFirst({
         where: {
           id: { not: id },
-          name: payload.name,
+          name: nextName,
           is_deleted: false,
           organization_id: organization_id,
         },
@@ -284,7 +289,7 @@ export class TicketTypeService {
     const updateData: any = {};
 
     if (payload.name !== undefined) {
-      updateData.name = payload.name;
+      updateData.name = nextName;
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;

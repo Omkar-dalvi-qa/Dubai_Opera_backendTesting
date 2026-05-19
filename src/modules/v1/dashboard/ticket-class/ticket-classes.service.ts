@@ -240,7 +240,8 @@ export class TicketClassService {
   }
 
   async createTicketClass(payload: TicketClassPayload, organization_id: number) {
-    const { business_unit_id, name, description, color, is_active = true } = payload;
+    const { business_unit_id, description, color, is_active = true } = payload;
+    const name = payload.name.trim().toUpperCase();
 
     if (business_unit_id) {
       const businessUnit = await prisma.business_unit.findFirst({
@@ -258,7 +259,7 @@ export class TicketClassService {
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
-        name: name.toUpperCase(),
+        name,
         is_deleted: false,
         organization_id: organization_id,
       },
@@ -316,7 +317,10 @@ export class TicketClassService {
       }
     }
 
-    const nextName = payload.name ?? existingTicketClass.name;
+    const nextName =
+      payload.name !== undefined
+        ? payload.name.trim().toUpperCase()
+        : existingTicketClass.name;
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
@@ -337,7 +341,7 @@ export class TicketClassService {
       updateData.business_unit_id = nextBusinessUnitId;
     }
     if (payload.name !== undefined) {
-      updateData.name = payload.name;
+      updateData.name = nextName;
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
