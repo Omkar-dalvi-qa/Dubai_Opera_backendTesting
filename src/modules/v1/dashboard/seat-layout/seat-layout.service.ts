@@ -8,6 +8,10 @@ import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
 import type { SaveSeatLayoutBody } from './seat-layout.types';
 import { computeWorldBoundsFromScreenMeta } from './layout-geometry-bounds';
+import {
+  resolveScheduleAccess,
+  scheduleUsesSaleChannelOverrides,
+} from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 import crypto from 'crypto';
 
 /** Mirrors booking `buildEventSeatSlotKey` so overlay matches stored `reservation_item.seat_slot_key`. */
@@ -291,9 +295,9 @@ export class SeatLayoutService {
    * - `layout_chart_id` resolves to a `screen_layout` row via `chart_id`
    * - `event_config_id` is used to pick the `price_card_id` for seat pricing
    * - Pricing source: `event_pricing` rows joined to the schedule via
-   *   `event_pricing_schedule` and (when `saleChannelId` is set) to the channel via
-   *   `event_pricing_sale_channel`. When `distributorId` is set, rows are filtered to
-   *   those whose `event_pricing_sale_channel.distributor_ids` contains the id.
+   *   `event_pricing_schedule`. If the schedule has active `schedule_sale_channel_override`
+   *   rows, sale-channel access uses overrides only; otherwise `event_pricing_sale_channel`
+   *   (and `distributor_ids` when `distributorId` is set).
    * - `screen_layout[].seat_price`: single max price (number) across that class's tiers.
    * - `screen_seat_type[].seat_price`: array of `{ name, price }` tiers
    *   (`name` = `event_pricing.det_section`, falling back to `det_section_code`).
@@ -573,46 +577,78 @@ export class SeatLayoutService {
     }
 
     // Resolve per-class pricing tiers from `event_pricing` (name = `det_section`),
-    // scoped to the current schedule and sale channel. When `distributorId` is set,
-    // only rows whose linked `event_pricing_sale_channel` includes that distributor
-    // in `distributor_ids` are kept.
+    // scoped to the current schedule and sale channel / override rules.
     const pricingTiersByClassId = new Map<number, { name: string; price: number }[]>();
     const emptySeatPricing: { name: string; price: number }[] = [];
 
     if (seatTypeIds.length > 0 && scheduleIdForEventConfig != null) {
+      const scheduleIdNum = Number(scheduleIdForEventConfig);
       const productRow = await prisma.schedule.findFirst({
-        where: { id: Number(scheduleIdForEventConfig), is_deleted: false },
+        where: { id: scheduleIdNum, is_deleted: false },
         select: { product_id: true },
       });
       const productIdForPricing = productRow?.product_id ?? null;
 
-      if (productIdForPricing != null) {
+      let usesScheduleSaleChannelOverrides = false;
+      let allowEventPricingFetch = true;
+
+      if (saleChannelId != null && Number.isFinite(scheduleIdNum) && scheduleIdNum > 0) {
+        usesScheduleSaleChannelOverrides =
+          await scheduleUsesSaleChannelOverrides(scheduleIdNum);
+
+        if (usesScheduleSaleChannelOverrides) {
+          if (
+            distributorId != null &&
+            Number.isFinite(Number(distributorId)) &&
+            Number(distributorId) > 0
+          ) {
+            const { allowedScheduleIds } = await resolveScheduleAccess([scheduleIdNum], {
+              saleChannelId,
+              distributorId: Number(distributorId),
+            });
+            allowEventPricingFetch = allowedScheduleIds.has(scheduleIdNum);
+          } else {
+            const overrideForChannel = await prisma.schedule_sale_channel_override.findFirst({
+              where: {
+                schedule_id: scheduleIdNum,
+                sale_channel_id: saleChannelId,
+                is_deleted: false,
+                is_active: true,
+              },
+              select: { id: true },
+            });
+            allowEventPricingFetch = Boolean(overrideForChannel);
+          }
+        }
+      }
+
+      if (productIdForPricing != null && allowEventPricingFetch) {
         const eventPricings = await prisma.event_pricing.findMany({
           where: {
             product_id: productIdForPricing,
             ticket_class_id: { in: seatTypeIds },
             is_deleted: false,
             is_active: true,
+            eventPricingVouchers: { none: {} },
             eventPricingSchedules: {
               some: {
-                schedule_id: Number(scheduleIdForEventConfig),
+                schedule_id: scheduleIdNum,
                 is_deleted: false,
                 is_active: true,
               },
             },
-            eventPricingVouchers: {
-              none: {
-                is_deleted: false,
-                is_active: true,
-              },
-            },
-            ...(saleChannelId != null
+            ...(!usesScheduleSaleChannelOverrides && saleChannelId != null
               ? {
                   eventPricingSaleChannels: {
                     some: {
                       sale_channel_id: saleChannelId,
                       is_deleted: false,
                       is_active: true,
+                      ...(distributorId != null &&
+                      Number.isFinite(Number(distributorId)) &&
+                      Number(distributorId) > 0
+                        ? { distributor_ids: { has: Number(distributorId) } }
+                        : {}),
                     },
                   },
                 }
@@ -634,19 +670,23 @@ export class SeatLayoutService {
         });
 
         for (const ep of eventPricings) {
-          const channels = ep.eventPricingSaleChannels ?? [];
-          const relevant =
-            saleChannelId != null
-              ? channels.filter(c => c.sale_channel_id === saleChannelId)
-              : channels;
-          const flatDistributorIds = relevant.flatMap(c => c.distributor_ids ?? []).map(Number);
+          if (!usesScheduleSaleChannelOverrides) {
+            const channels = ep.eventPricingSaleChannels ?? [];
+            const relevant =
+              saleChannelId != null
+                ? channels.filter(c => c.sale_channel_id === saleChannelId)
+                : channels;
+            const flatDistributorIds = relevant
+              .flatMap(c => c.distributor_ids ?? [])
+              .map(Number);
 
-          if (
-            distributorId != null &&
-            Number.isFinite(Number(distributorId)) &&
-            Number(distributorId) > 0
-          ) {
-            if (!flatDistributorIds.includes(Number(distributorId))) continue;
+            if (
+              distributorId != null &&
+              Number.isFinite(Number(distributorId)) &&
+              Number(distributorId) > 0
+            ) {
+              if (!flatDistributorIds.includes(Number(distributorId))) continue;
+            }
           }
 
           const classId = Number(ep.ticket_class_id);

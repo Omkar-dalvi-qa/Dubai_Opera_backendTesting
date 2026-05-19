@@ -1279,6 +1279,8 @@ export class ProductService {
       },
     });
 
+    console.log('transformedProduct===>', JSON.stringify(schedulesRaw, null, 2));
+
     // Apply distributor's allowed_days_of_week (from settings_json, set on req in
     // verifyExternalAccessKey). Empty list = no day-of-week restriction.
     const allowedDaysSet = new Set(
@@ -1298,11 +1300,14 @@ export class ProductService {
       null;
 
     if (product.product_type === 'EVENT') {
+
       const scheduleIds = schedules.map(s => s.id);
       const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
         scheduleIds,
         accessCtx,
       );
+
+      console.log('allowedScheduleIds===>1', allowedScheduleIds,scheduleIdsUsingOverrides);
 
       if (allowedScheduleIds.size === 0) {
         throw new AppError('Product not available for this distributor', 404);
@@ -1356,6 +1361,7 @@ export class ProductService {
 
     switch (product.product_type) {
       case 'EVENT': {
+        console.log('eventPricingsByScheduleId===>', eventPricingsByScheduleId);
         if (!eventPricingsByScheduleId) {
           break;
         }

@@ -31,6 +31,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { detService } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import moment from 'moment';
+import { getEventAddonSoldQuantitiesByKey } from '@/utils/event-addon-sold-quantity.helper';
 
 export class ProductService {
   private assertPublishRequirements(input: {
@@ -3130,6 +3131,22 @@ export class ProductService {
     }
 
     if ((productDataAny.product_type as string) === 'EVENT') {
+      const eventScheduleIds: number[] = [];
+      const seenEventScheduleIds = new Set<number>();
+      for (const ec of (product.event_configs || []) as Array<{
+        schedule_id?: number | null;
+      }>) {
+        const scheduleId = ec.schedule_id;
+        if (
+          typeof scheduleId === 'number' &&
+          scheduleId > 0 &&
+          !seenEventScheduleIds.has(scheduleId)
+        ) {
+          seenEventScheduleIds.add(scheduleId);
+          eventScheduleIds.push(scheduleId);
+        }
+      }
+
       const addonScheduleStocks = await prisma.addon_schedule_stock.findMany({
         where: {
           product_id: productDataAny.id,
@@ -3137,19 +3154,50 @@ export class ProductService {
         },
         orderBy: [{ addon_id: 'asc' }, { schedule_id: 'asc' }],
       });
+
+      const soldByKey =
+        eventScheduleIds.length > 0
+          ? await getEventAddonSoldQuantitiesByKey(
+              prisma,
+              [productDataAny.id],
+              eventScheduleIds,
+            )
+          : new Map<string, number>();
+
       const stocksByAddon = new Map<
         number,
-        Array<{ schedule_id: number; stock: number; is_active: boolean }>
+        Array<{
+          schedule_id: number;
+          stock: number;
+          is_active: boolean;
+          sold_quantity: number;
+          available_quantity: number;
+        }>
       >();
       for (const row of addonScheduleStocks) {
+        const stockKey = `${row.product_id}:${row.schedule_id}:${row.addon_id}`;
+        const sold = soldByKey.get(stockKey) ?? 0;
+        const isActive = row.is_active !== false;
+        const available = isActive ? Math.max(0, row.stock - sold) : 0;
         const current = stocksByAddon.get(row.addon_id) ?? [];
         current.push({
           schedule_id: row.schedule_id,
           stock: row.stock,
           is_active: row.is_active,
+          sold_quantity: sold,
+          available_quantity: available,
         });
         stocksByAddon.set(row.addon_id, current);
       }
+      const addonScheduleSold: Record<string, number> = {};
+      for (const [key, qty] of soldByKey) {
+        const [, scheduleId, addonId] = key.split(':');
+        if (scheduleId && addonId) {
+          addonScheduleSold[`${addonId}:${scheduleId}`] = qty;
+        }
+      }
+      product.addon_schedule_sold = addonScheduleSold;
+
       product.addon_schedule_stocks = Array.from(stocksByAddon.entries()).map(
         ([addon_id, schedule_stocks]) => ({
           addon_id,
