@@ -1,5 +1,7 @@
 import type { Prisma, VoucherType, VoucherValueType } from '@prisma/client';
+import { product_type } from '@prisma/client';
 import { prisma } from '@/config/prisma';
+import { ProductService as ProductDetService } from '../products/product-det.services';
 import {
   CreateVoucherPromotionPayload,
   UpdateVoucherPromotionPayload,
@@ -21,11 +23,14 @@ import {
   computeVoucherValueDecimal,
   parseValidDays,
   toDecimalOrNull,
+  normalizeVoucherProductType,
 } from './voucher-promotion.mapper';
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { isOrganizationUser } from '@/utils/commonFunctions';
+
+const productDetService = new ProductDetService();
 
 function resolvePayloadVoucherType(payload: { voucher_type?: string; type?: string }): string {
   return String(payload.voucher_type || payload.type || '').trim();
@@ -372,6 +377,19 @@ export class VoucherPromotionService {
     const valueType = voucher.value_type;
     const valueStr = voucher.value?.toString() ?? null;
 
+    const applicabilityProductIds = voucher.voucherApplicabilities
+      .map(app => app.product_id)
+      .filter((pid): pid is number => pid != null && pid > 0);
+
+    let product_ids = applicabilityProductIds;
+    if (voucher.product_type === product_type.EVENT) {
+      const linkedEventProductIds =
+        await productDetService.getVoucherLinkedEventProductIds(id);
+      product_ids = Array.from(
+        new Set([...applicabilityProductIds, ...linkedEventProductIds]),
+      ).sort((a, b) => a - b);
+    }
+
     const transformedVoucher = {
       ...voucher,
       start_date: voucher.valid_from.toISOString().split('T')[0],
@@ -411,9 +429,40 @@ export class VoucherPromotionService {
         card_networks: vbo.card_networks?.map(cn => cn.card_network_id) || [],
         bin_range_ids: vbo.bin_ranges?.map(br => br.bin_range_id) || [],
       })),
+      product_type: voucher.product_type,
+      product_ids,
     };
 
     return transformedVoucher;
+  }
+
+  private buildApplicabilityForCreate(
+    payload: CreateVoucherPromotionPayload,
+    organizationId: number,
+  ) {
+    const productType = normalizeVoucherProductType(payload.product_type);
+    let rules = payload.applicability ?? [];
+
+    if (
+      productType === 'EVENT' &&
+      Array.isArray(payload.product_ids) &&
+      payload.product_ids.length > 0 &&
+      !rules.some(rule => rule.product_id != null && Number(rule.product_id) > 0)
+    ) {
+      rules = payload.product_ids
+        .map(id => Number(id))
+        .filter(id => Number.isFinite(id) && id > 0)
+        .map(product_id => ({
+          business_unit_id: payload.business_unit_id ?? null,
+          product_id,
+          ticket_type_id: null,
+          ticket_class_id: null,
+          sale_channel_id: null,
+          price_card_id: null,
+        }));
+    }
+
+    return mapApplicabilityRules(rules, organizationId);
   }
 
   private transformApplicability(
@@ -673,6 +722,7 @@ export class VoucherPromotionService {
       notifications,
       bank_offers,
       business_unit_id,
+      product_type,
       min_transaction_amount,
       min_cart_items,
       max_discount_amount,
@@ -759,7 +809,8 @@ export class VoucherPromotionService {
     const time_start = wallClockToDateTime(start_time ?? null);
     const time_end = wallClockToDateTime(end_time ?? null);
 
-    const mappedApplicability = mapApplicabilityRules(applicability || [], organizationId);
+    const normalizedProductType = normalizeVoucherProductType(product_type);
+    const mappedApplicability = this.buildApplicabilityForCreate(payload, organizationId);
     await this.validateApplicabilityPriceCards(
       flagPriceCardBased,
       mappedApplicability,
@@ -772,6 +823,7 @@ export class VoucherPromotionService {
         data: {
           code,
           name,
+          product_type: normalizedProductType,
           business_unit_id: business_unit_id ?? null,
           description: description || null,
           voucher_type,
@@ -1094,6 +1146,9 @@ export class VoucherPromotionService {
       if (payload.business_unit_id !== undefined) {
         updateData.business_unit_id = payload.business_unit_id;
       }
+      if (payload.product_type !== undefined) {
+        updateData.product_type = normalizeVoucherProductType(payload.product_type);
+      }
       if (payload.description !== undefined) {
         updateData.description = payload.description || null;
       }
@@ -1270,8 +1325,32 @@ export class VoucherPromotionService {
         data: updateData,
       });
 
-      if (payload.applicability !== undefined) {
-        const rules = mapApplicabilityRules(payload.applicability || [], organizationId);
+      const effectiveProductType =
+        payload.product_type !== undefined
+          ? normalizeVoucherProductType(payload.product_type)
+          : existingVoucher.product_type;
+
+      const shouldSyncEventProductIds =
+        effectiveProductType === 'EVENT' && Array.isArray(payload.product_ids);
+
+      if (payload.applicability !== undefined || shouldSyncEventProductIds) {
+        let applicabilityInput = payload.applicability;
+        if (applicabilityInput === undefined && shouldSyncEventProductIds) {
+          applicabilityInput = payload.product_ids
+            .map(id => Number(id))
+            .filter(id => Number.isFinite(id) && id > 0)
+            .map(product_id => ({
+              business_unit_id:
+                payload.business_unit_id ?? existingVoucher.business_unit_id ?? null,
+              product_id,
+              ticket_type_id: null,
+              ticket_class_id: null,
+              sale_channel_id: null,
+              price_card_id: null,
+            }));
+        }
+
+        const rules = mapApplicabilityRules(applicabilityInput || [], organizationId);
         await this.validateApplicabilityPriceCards(nextIsPriceCardBased, rules, organizationId);
         await tx.voucher_applicability_scope.deleteMany({ where: { voucher_id: id } });
         if (rules.length > 0) {

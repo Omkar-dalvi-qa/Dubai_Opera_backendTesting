@@ -1661,9 +1661,10 @@ model schedule {
   detEventTicketPrices    det_event_ticket_price[]
   detEvents               det_event[]
 
-  schedulePriceCards    schedule_price_card[]
-  eventPricingSchedules event_pricing_schedule[]
-  addonScheduleStocks   addon_schedule_stock[]
+  schedulePriceCards           schedule_price_card[]
+  eventPricingSchedules        event_pricing_schedule[]
+  addonScheduleStocks          addon_schedule_stock[]
+  scheduleSaleChannelOverrides schedule_sale_channel_override[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1671,20 +1672,19 @@ model schedule {
   @@index([end_datetime])
   @@index([product_id, is_deleted])
   @@index([time_slots])
-  scheduleSaleChannelOverrides schedule_sale_channel_override[]
 }
 
 model schedule_sale_channel_override {
-  id               Int           @id @default(autoincrement())
-  schedule_id      Int
-  schedule         schedule      @relation(fields: [schedule_id], references: [id])
-  sale_channel_id  Int
-  sale_channel     sale_channel  @relation(fields: [sale_channel_id], references: [id])
-  distributor_ids  Int[]         @default([])
-  is_active        Boolean       @default(true)
-  is_deleted       Boolean       @default(false)
-  created_at       DateTime      @default(now())
-  updated_at       DateTime      @updatedAt
+  id              Int          @id @default(autoincrement())
+  schedule_id     Int
+  schedule        schedule     @relation(fields: [schedule_id], references: [id])
+  sale_channel_id Int
+  sale_channel    sale_channel @relation(fields: [sale_channel_id], references: [id])
+  distributor_ids Int[]        @default([])
+  is_active       Boolean      @default(true)
+  is_deleted      Boolean      @default(false)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
 
   @@unique([schedule_id, sale_channel_id], name: "schedule_sale_channel_override_unique")
   @@index([schedule_id])
@@ -2061,28 +2061,28 @@ model product_attribute_value {
 }
 
 model addon {
-  id                    Int                       @id @default(autoincrement())
-  name                  String
-  description           String?
-  product_type          product_type              @default(SINGLE)
-  is_required           Boolean                   @default(false)
-  quantity_equals_ticket_count Boolean            @default(false)
-  default_stock_quantity Int                     @default(0)
-  image_url             String?
-  price                 Decimal                   @default(0) @db.Decimal(10, 2)
-  sort_order            Int                       @default(0)
-  is_active             Boolean                   @default(true)
-  is_deleted            Boolean                   @default(false)
-  created_at            DateTime                  @default(now())
-  updated_at            DateTime                  @updatedAt
-  show_on_product_page  Boolean                   @default(true)
-  days_of_week          String[]
-  valid_from            DateTime?
-  valid_to              DateTime?
-  addonAvailabilities   addon_availability[]
-  productAddons         product_addon[]
-  addonScheduleStocks   addon_schedule_stock[]
-  reservationItemAddons reservation_item_addons[]
+  id                           Int                       @id @default(autoincrement())
+  name                         String
+  description                  String?
+  product_type                 product_type              @default(SINGLE)
+  is_required                  Boolean                   @default(false)
+  quantity_equals_ticket_count Boolean                   @default(false)
+  default_stock_quantity       Int                       @default(0)
+  image_url                    String?
+  price                        Decimal                   @default(0) @db.Decimal(10, 2)
+  sort_order                   Int                       @default(0)
+  is_active                    Boolean                   @default(true)
+  is_deleted                   Boolean                   @default(false)
+  created_at                   DateTime                  @default(now())
+  updated_at                   DateTime                  @updatedAt
+  show_on_product_page         Boolean                   @default(true)
+  days_of_week                 String[]
+  valid_from                   DateTime?
+  valid_to                     DateTime?
+  addonAvailabilities          addon_availability[]
+  productAddons                product_addon[]
+  addonScheduleStocks          addon_schedule_stock[]
+  reservationItemAddons        reservation_item_addons[]
 
   @@index([is_deleted, is_active])
 }
@@ -2101,7 +2101,6 @@ model addon_availability {
   @@index([addon_id])
 }
 
-
 model addon_schedule_stock {
   id          Int      @id @default(autoincrement())
   product_id  Int
@@ -2114,7 +2113,7 @@ model addon_schedule_stock {
   product     product  @relation(fields: [product_id], references: [id])
   schedule    schedule @relation(fields: [schedule_id], references: [id])
 
-  is_active Boolean @default(true)
+  is_active  Boolean @default(true)
   is_deleted Boolean @default(false)
 
   @@unique([product_id, addon_id, schedule_id], name: "addon_schedule_stock_unique")
@@ -2527,7 +2526,7 @@ model reservation {
   created_at              DateTime           @default(now())
   updated_at              DateTime           @updatedAt
   partner_id              Int?
-  presenter_id      Int?
+  presenter_id            Int?
   is_pay_later            Boolean            @default(false)
   gift_card_applied       Boolean            @default(false)
   gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
@@ -2540,7 +2539,7 @@ model reservation {
   customer               customer?                 @relation(fields: [customer_id], references: [id])
   external_distributor   distributor?              @relation(fields: [external_distributor_id], references: [id])
   partner                event_partner?            @relation(fields: [partner_id], references: [id])
-  presenter              event_presenter?            @relation(fields: [presenter_id], references: [id])
+  presenter              event_presenter?          @relation(fields: [presenter_id], references: [id])
   terminal               terminal?                 @relation(fields: [terminal_id], references: [id])
   user                   users?                    @relation(fields: [user_id], references: [id])
   reservation_items      reservation_item[]
@@ -3303,11 +3302,11 @@ model distributor {
   organization               organization? @relation(fields: [organization_id], references: [id])
 
   // api_key       String
-  api_secret       String?
-  det_seller_code  String?
-  start_date       DateTime?
-  end_date         DateTime?
-  settings_json    Json?
+  api_secret      String?
+  det_seller_code String?
+  start_date      DateTime?
+  end_date        DateTime?
+  settings_json   Json?
 
   // settings                   distributor_setting[]
   reservations             reservation[]
@@ -3425,6 +3424,7 @@ model bank_card_networks {
 
 model voucher {
   id                            Int                               @id @default(autoincrement())
+  product_type                  product_type                      @default(SINGLE)
   code                          String
   name                          String
   description                   String?

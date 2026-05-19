@@ -28,6 +28,24 @@ export const productIdParamsSchema = Joi.object({
   }),
 });
 
+export const getDetPriceMapperQuerySchema = Joi.object({
+  voucher_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Voucher ID must be a number',
+    'number.integer': 'Voucher ID must be an integer',
+    'number.positive': 'Voucher ID must be a positive number',
+  }),
+});
+
+/** Voucher-only lookup (no product id): linked EVENT products for Applicability1. */
+export const getDetPriceMapperVoucherQuerySchema = Joi.object({
+  voucher_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Voucher ID must be a number',
+    'number.integer': 'Voucher ID must be an integer',
+    'number.positive': 'Voucher ID must be a positive number',
+    'any.required': 'Voucher ID is required',
+  }),
+});
+
 export const detSyncBodySchema = Joi.object({
   performance_code: Joi.string().trim().min(1).max(255).optional().messages({
     'string.base': 'Performance code must be a string',

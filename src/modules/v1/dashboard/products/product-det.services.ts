@@ -2,12 +2,98 @@ import { prisma } from '@/config/prisma';
 // import { VoucherPromotionService } from '../voucherPromotion/voucher-promotion.service';
 import { detService } from '@/utils/det.service';
 // import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
-import { ProductDetPriceMapperResponse } from './products.types';
-import { Prisma } from '@prisma/client';
+import {
+  ProductDetPriceMapperResponse,
+  VoucherEventProductIdsResponse,
+} from './products.types';
+import { Prisma, product_type } from '@prisma/client';
 
 export class ProductService {
+  /**
+   * EVENT product ids this voucher is linked to (event_pricing_vouchers + applicability scopes).
+   */
+  async getVoucherLinkedEventProductIds(voucherId: number): Promise<number[]> {
+    if (!Number.isFinite(voucherId) || voucherId <= 0) {
+      return [];
+    }
+
+    const ids = new Set<number>();
+
+    const pricingLinks = await prisma.event_pricing_vouchers.findMany({
+      where: {
+        voucher_id: voucherId,
+        is_deleted: false,
+      },
+      select: {
+        event_pricing: {
+          select: {
+            product_id: true,
+            is_deleted: true,
+            product: {
+              select: {
+                product_type: true,
+                is_deleted: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    for (const link of pricingLinks) {
+      const pricing = link.event_pricing;
+      if (!pricing || pricing.is_deleted) continue;
+      const product = pricing.product;
+      if (!product || product.is_deleted) continue;
+      if (product.product_type !== product_type.EVENT) continue;
+      if (Number.isFinite(pricing.product_id) && pricing.product_id > 0) {
+        ids.add(pricing.product_id);
+      }
+    }
+
+    const scopeLinks = await prisma.voucher_applicability_scope.findMany({
+      where: {
+        voucher_id: voucherId,
+        product_id: { not: null },
+      },
+      select: {
+        product_id: true,
+        product: {
+          select: {
+            product_type: true,
+            is_deleted: true,
+          },
+        },
+      },
+    });
+
+    for (const scope of scopeLinks) {
+      const productId = scope.product_id;
+      const product = scope.product;
+      if (productId == null || productId <= 0) continue;
+      if (!product || product.is_deleted) continue;
+      if (product.product_type !== product_type.EVENT) continue;
+      ids.add(productId);
+    }
+
+    return Array.from(ids).sort((a, b) => a - b);
+  }
+
+  async getVoucherLinkedEventProductsResponse(
+    voucherId: number,
+  ): Promise<VoucherEventProductIdsResponse> {
+    const voucher_event_product_ids =
+      await this.getVoucherLinkedEventProductIds(voucherId);
+    return {
+      voucher_id: voucherId,
+      voucher_event_product_ids,
+      product_ids: voucher_event_product_ids,
+    };
+  }
+
   async getProductDetPriceMapperByProductId(
     productId: number,
+    options?: { voucherId?: number },
   ): Promise<ProductDetPriceMapperResponse> {
     const allDetEventPerformances = await prisma.det_event.findMany({
       where: {
@@ -366,11 +452,18 @@ export class ProductService {
     }
    }
 
-    return {
+    const response: ProductDetPriceMapperResponse = {
       product_id: productId,
       class_list,
       // combined_performance_json: combinedPerformanceJson,
     };
+
+    if (options?.voucherId != null && options.voucherId > 0) {
+      response.voucher_event_product_ids =
+        await this.getVoucherLinkedEventProductIds(options.voucherId);
+    }
+
+    return response;
   }
 
   async updateProductDetPriceMapperByProductId(

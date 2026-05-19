@@ -108,6 +108,12 @@ export interface CreateVoucherPromotionPayload {
 
   business_unit_id?: number | null;
 
+  /** SINGLE = applicability rules; EVENT = multi-event pricing. */
+  product_type?: 'SINGLE' | 'EVENT' | string;
+
+  /** EVENT vouchers: linked event product ids (also mapped to applicability when empty). */
+  product_ids?: number[];
+
   /** When true, each applicability rule must include `price_card_id`. */
   is_price_card_based?: boolean;
 

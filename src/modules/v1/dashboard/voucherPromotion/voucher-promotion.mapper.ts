@@ -1,5 +1,11 @@
 import { Prisma } from '@prisma/client';
-import type { DayOfWeek, VoucherType, VoucherValueType, BogoType } from '@prisma/client';
+import type {
+  DayOfWeek,
+  VoucherType,
+  VoucherValueType,
+  BogoType,
+  product_type,
+} from '@prisma/client';
 
 export function combineDateAndTime(
   dateStr: string,
@@ -200,4 +206,11 @@ export function parseValidDays(days: string[] | undefined | null): DayOfWeek[] {
   }
   const allowed: DayOfWeek[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
   return days.filter((d): d is DayOfWeek => allowed.includes(d as DayOfWeek));
+}
+
+/** Voucher scope: SINGLE (rules) vs EVENT (multi-event pricing). */
+export function normalizeVoucherProductType(
+  raw: string | null | undefined,
+): product_type {
+  return String(raw ?? '').toUpperCase() === 'EVENT' ? 'EVENT' : 'SINGLE';
 }

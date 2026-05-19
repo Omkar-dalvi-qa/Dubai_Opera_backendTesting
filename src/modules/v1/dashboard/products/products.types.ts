@@ -401,8 +401,18 @@ export interface GetAllTimeSlotRangesParams {
   sub_location_id?: number | null;
 }
 
+/** Event product ids linked to a voucher (event_pricing + applicability). */
+export interface VoucherEventProductIdsResponse {
+  voucher_id: number;
+  /** Alias for Applicability1 auto-select. */
+  product_ids: number[];
+  voucher_event_product_ids: number[];
+}
+
 export interface ProductDetPriceMapperResponse {
   product_id: number;
+  /** Present when `voucher_id` query param is supplied on GET price-mapper. */
+  voucher_event_product_ids?: number[];
   // combined_performance_json: Record<string, unknown>;
   class_list: {
     ticket_class_id: number | null;

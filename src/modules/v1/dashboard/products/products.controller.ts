@@ -327,6 +327,21 @@ export class ProductController {
     }
   }
 
+  async getProductDetPriceMapperByVoucher(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const voucherId = Number(req.query['voucher_id']);
+      const result =
+        await productDetService.getVoucherLinkedEventProductsResponse(voucherId);
+      res.success(result, 'Voucher event products fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getProductDetPriceMapper(
     req: AuthenticatedRequest,
     res: Response,
@@ -334,8 +349,20 @@ export class ProductController {
   ): Promise<void> {
     try {
       const productId = Number(req.params['id']);
-      const result =
-        await productDetService.getProductDetPriceMapperByProductId(productId);
+      const voucherIdRaw = req.query['voucher_id'];
+      const voucherId =
+        voucherIdRaw != null && String(voucherIdRaw).trim() !== ''
+          ? Number(voucherIdRaw)
+          : undefined;
+      const result = await productDetService.getProductDetPriceMapperByProductId(
+        productId,
+        {
+          voucherId:
+            voucherId != null && Number.isFinite(voucherId) && voucherId > 0
+              ? voucherId
+              : undefined,
+        },
+      );
       res.success(result, 'DET price mapper fetched successfully');
     } catch (error) {
       next(error);
