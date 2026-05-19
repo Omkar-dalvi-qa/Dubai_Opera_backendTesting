@@ -2007,7 +2007,7 @@ CREATE TABLE `audit_log` (
     `is_active` BOOLEAN NOT NULL DEFAULT true,
     `is_deleted` BOOLEAN NOT NULL DEFAULT false,
 
-    INDEX `audit_log_entity_entity_id_idx`(`entity`, `entity_id`),
+    INDEX `audit_log_entity_entity_id_idx`(`entity`(100), `entity_id`(100)),
     INDEX `audit_log_user_id_created_at_idx`(`user_id`, `created_at`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -3090,7 +3090,7 @@ CREATE TABLE `reservation_item` (
     INDEX `reservation_item_swap_from_id_idx`(`swap_from_id`),
     INDEX `reservation_item_product_id_idx`(`product_id`),
     INDEX `reservation_item_reservation_id_idx`(`reservation_id`),
-    UNIQUE INDEX `reservation_item_reservation_id_schedule_id_product_id_ticke_key`(`reservation_id`, `schedule_id`, `product_id`, `ticket_class_id`, `ticket_type_id`, `seat_slot_key`),
+    UNIQUE INDEX `reservation_item_reservation_id_schedule_id_product_id_ticke_key`(`reservation_id`, `schedule_id`, `product_id`, `ticket_class_id`, `ticket_type_id`, `seat_slot_key`(191)),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
