@@ -64,6 +64,22 @@ export interface UsageLimits {
   min_tickets_per_redemption?: number | null;
 }
 
+/** Per-schedule redemption cap for EVENT vouchers (`voucher_schedule_usage`). */
+export interface VoucherScheduleUsageRule {
+  product_id: number;
+  schedule_id: number;
+  max_redemptions?: number | null;
+}
+
+export interface EventScheduleOption {
+  product_id: number;
+  product_name: string;
+  schedule_id: number;
+  schedule_name: string | null;
+  start_datetime: string | null;
+  end_datetime: string | null;
+}
+
 export interface Sponsor {
   name: string;
   logo_url?: string | null;
@@ -137,6 +153,9 @@ export interface CreateVoucherPromotionPayload {
   applicability?: ApplicabilityRule[];
 
   usage_limits: UsageLimits;
+
+  /** EVENT vouchers: max redemptions per event schedule. */
+  schedule_usage?: VoucherScheduleUsageRule[];
 
   sponsors?: Sponsor[];
 

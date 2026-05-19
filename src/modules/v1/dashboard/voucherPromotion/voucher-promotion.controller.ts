@@ -109,6 +109,37 @@ export class VoucherPromotionController {
     }
   }
 
+  async getEventScheduleOptions(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const raw = req.query['product_ids'];
+      const productIds: number[] = [];
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          const n = Number(item);
+          if (Number.isFinite(n) && n > 0) productIds.push(n);
+        }
+      } else if (typeof raw === 'string') {
+        for (const part of raw.split(',')) {
+          const n = Number(part.trim());
+          if (Number.isFinite(n) && n > 0) productIds.push(n);
+        }
+      } else if (raw != null) {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n > 0) productIds.push(n);
+      }
+
+      const options =
+        await voucherPromotionService.getEventScheduleOptionsForProducts(productIds);
+      res.success(options, 'Event schedule options fetched successfully');
+    } catch (error: any) {
+      next(error);
+    }
+  }
+
   async getVoucherPromotionById(
     req: AuthenticatedRequest,
     res: Response,

@@ -8,6 +8,7 @@ import {
   deleteBulkVoucherPromotionQuerySchema,
   validatePriceCardApplicabilityBodySchema,
   getValidVouchersForProductQuerySchema,
+  getEventScheduleOptionsQuerySchema,
 } from './voucher-promotion.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
@@ -42,6 +43,15 @@ router.get(
     query: getValidVouchersForProductQuerySchema,
   }),
   voucherPromotionController.getValidVouchersForProduct,
+);
+
+router.get(
+  '/event-schedule-options',
+  verifyUserToken,
+  validateRequest({
+    query: getEventScheduleOptionsQuerySchema,
+  }),
+  voucherPromotionController.getEventScheduleOptions,
 );
 
 router.get(

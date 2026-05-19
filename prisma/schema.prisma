@@ -1665,6 +1665,7 @@ model schedule {
   eventPricingSchedules        event_pricing_schedule[]
   addonScheduleStocks          addon_schedule_stock[]
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
+  voucherScheduleUsages      voucher_schedule_usage[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1893,6 +1894,7 @@ model product {
   detEvents                       det_event[]
   eventPricings                   event_pricing[]
   distributorProducts             distributor_products[]
+  voucherScheduleUsages           voucher_schedule_usage[]
 
   @@unique([organization_id, sku])
   @@index([business_unit_id, is_deleted])
@@ -3468,9 +3470,31 @@ model voucher {
   businessUnit                  business_unit[]                   @relation("business_unitTovoucher")
   schedulePriceCards            schedule_price_card[]
   eventPricingVouchers          event_pricing_vouchers[]
+  voucherScheduleUsages       voucher_schedule_usage[]
 
   @@index([code])
   @@index([is_deleted, voucher_status])
+}
+
+model voucher_schedule_usage {
+  id              Int      @id @default(autoincrement())
+  voucher_id      Int
+  product_id      Int
+  schedule_id     Int
+  max_redemptions Int?
+  is_active       Boolean  @default(true)
+  is_deleted      Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  voucher  voucher  @relation(fields: [voucher_id], references: [id])
+  product  product  @relation(fields: [product_id], references: [id])
+  schedule schedule @relation(fields: [schedule_id], references: [id])
+
+  @@unique([voucher_id, schedule_id])
+  @@index([voucher_id])
+  @@index([product_id])
+  @@index([schedule_id])
 }
 
 model voucher_applicability_scope {
