@@ -168,7 +168,7 @@ export async function drawTicketInfo(
     rightInfoX;
 
   const infoTitleY =
-    infoSectionY + 20;
+    infoSectionY + 15;
 
   /* Circle */
 
@@ -190,8 +190,8 @@ export async function drawTicketInfo(
     .fillColor(maroon)
     .text(
       'i',
-      infoTitleX + 4.7,
-      infoTitleY + 1.8,
+      infoTitleX + 5.2,
+      infoTitleY + 1.9,
       {
         lineBreak: false,
       },
@@ -206,7 +206,7 @@ export async function drawTicketInfo(
     .text(
       'Important Information',
       infoTitleX + 16,
-      infoTitleY + 1.2,
+      infoTitleY,
       {
         lineBreak: false,
       },

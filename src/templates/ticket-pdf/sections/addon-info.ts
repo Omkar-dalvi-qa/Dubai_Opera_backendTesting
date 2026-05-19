@@ -44,14 +44,52 @@ export async function drawAddonInfo(
   /* Title                                                          */
   /* -------------------------------------------------------------- */
 
-  doc
+    const infoTitleX =
+    boxX + 20;
+
+    const infoTitleY =
+    boxY + 18;
+
+    /* Circle */
+
+    doc
+    .circle(
+        infoTitleX + 6,
+        infoTitleY + 8,
+        7.5,
+    )
+    .lineWidth(1)
+    .strokeColor(maroon)
+    .stroke();
+
+    /* i */
+
+    doc
+    .font('Montserrat-Bold')
+    .fontSize(11)
+    .fillColor(maroon)
+    .text(
+        'i',
+        infoTitleX + 4.8,
+        infoTitleY + 1.9,
+        {
+        lineBreak: false,
+        },
+    );
+
+    /* Title */
+
+    doc
     .font('Montserrat-Bold')
     .fontSize(14)
     .fillColor(maroon)
     .text(
-      'Important Information',
-      boxX + 20,
-      boxY + 15,
+        'Important Information',
+        infoTitleX + 18,
+        infoTitleY,
+        {
+        lineBreak: false,
+        },
     );
 
   /* -------------------------------------------------------------- */
