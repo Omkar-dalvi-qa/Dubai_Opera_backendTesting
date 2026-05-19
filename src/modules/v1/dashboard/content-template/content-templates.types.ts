@@ -28,7 +28,7 @@ export interface CreateContentTemplatePayload {
   name: string;
   content_body: string;
   content_type: ContentType;
-  /** Required when `content_type` is `EVENT_DRESS_CODE`. */
+  /** Optional illustration for `EVENT_DRESS_CODE`. */
   image_url?: string | null;
   is_active?: boolean;
 }

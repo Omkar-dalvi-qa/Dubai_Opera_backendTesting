@@ -3304,7 +3304,7 @@ model distributor {
   organization               organization? @relation(fields: [organization_id], references: [id])
 
   // api_key       String
-  api_secret      String?
+  api_secret      String? @db.LongText()
   det_seller_code String?
   start_date      DateTime?
   end_date        DateTime?
