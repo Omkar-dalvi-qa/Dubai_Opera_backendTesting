@@ -2455,6 +2455,9 @@ export class BookingService {
             event_pricing_id != null && event_pricing_id > 0
               ? { connect: { id: event_pricing_id } }
               : { disconnect: true },
+          course_days: [],
+          event_organiser_id: [],
+          event_organiser_name: [],
         },
         create: (() => {
           const createData: any = {
@@ -2498,6 +2501,9 @@ export class BookingService {
             seat_release_time: seatReleaseTime ?? undefined,
             layout_seat_id: seatFieldPayload.layout_seat_id ?? undefined,
             seat_status: plan.seat ? reservation_item_seat_status.HOLD : undefined,
+            course_days: [],
+            event_organiser_id: [],
+            event_organiser_name: [],
           };
 
           if (event_pricing_id != null && event_pricing_id > 0) {
@@ -8038,6 +8044,7 @@ export class BookingService {
             addon_quantities: addonQuantities,
             addon_unit_prices: addonUnitPrices,
             addon_total_prices: addonTotalPrices,
+            addon_unit_taxes: [],
 
             /* TAXES */
             tax_type_ids: taxTypeIds,

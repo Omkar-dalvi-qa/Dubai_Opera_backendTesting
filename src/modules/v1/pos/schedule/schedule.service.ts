@@ -733,33 +733,6 @@ WHERE s.product_id = ${product_id}
         id: true,
         start_datetime: true,
         end_datetime: true,
-        // price_card: {
-        //   select: {
-        //     id: true,
-        //     name: true,
-        //     priceCardClasses: {
-        //       select: {
-        //         ticket_class: {
-        //           select: {
-        //             id: true,
-        //             name: true,
-        //           },
-        //         },
-        //         priceCardTicketTypes: {
-        //           select: {
-        //             price: true,
-        //             ticket_type: {
-        //               select: {
-        //                 id: true,
-        //                 name: true,
-        //               },
-        //             },
-        //           },
-        //         },
-        //       },
-        //     },
-        //   },
-        // },
         product_time_slot: {
           select: {
             time_slot_range: {
@@ -789,6 +762,8 @@ WHERE s.product_id = ${product_id}
       orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
     });
 
+    console.log('schedules====>manav', JSON.stringify(schedules,null,2));
+
     const salesChannels = await prisma.sale_channel.findFirst({
       where: {
         is_deleted: false,
@@ -810,6 +785,8 @@ WHERE s.product_id = ${product_id}
           s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
           s.eventConfigs?.[0] ??
           null;
+
+          console.log('ec====>', s.eventConfigs);
 
         const pricing = await prisma.event_pricing.findMany({
           where: {

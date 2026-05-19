@@ -1046,6 +1046,7 @@ export class SeatLayoutService {
     const created = await prisma.screen_layout.create({
       data: {
         screen_id: screenId,
+        chart_id: chartId,
         label:
           trimmed && trimmed.length > 0
             ? trimmed
@@ -1057,19 +1058,6 @@ export class SeatLayoutService {
         sl_col_num_tot: 0,
       },
     });
-
-    // `chart_id` might not exist in older generated Prisma clients.
-    // Write it via raw SQL so TypeScript builds keep working until Prisma is regenerated.
-    try {
-      await prisma.$executeRawUnsafe(
-        `UPDATE screen_layout SET chart_id = $1 WHERE id = $2`,
-        chartId,
-        created.id,
-      );
-      // Best-effort: do not fail create if chart_id column is missing.
-    } catch {
-      /* ignore */
-    }
 
     await prisma.screen.update({
       where: { id: screenId },
@@ -1588,6 +1576,14 @@ export class SeatLayoutService {
     const layout = await this.getLayoutRow(layoutId);
     if (body.screen_id !== layout.screen_id) {
       throw new AppError('screen_id must match this layout’s screen', 400);
+    }
+
+    // Backfill chart_id for layouts created before chart_id was persisted (legacy raw SQL used PG placeholders on MySQL).
+    if (!layout.chart_id?.trim()) {
+      await prisma.screen_layout.update({
+        where: { id: layoutId },
+        data: { chart_id: crypto.randomUUID() },
+      });
     }
     const incomingMeta = parseScreenMetaValue(body.screen_meta_data);
     const existingOverrides = getEventSeatStatusOverrides(layout.screen_meta_data);
