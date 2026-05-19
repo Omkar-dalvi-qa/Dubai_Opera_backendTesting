@@ -19,8 +19,8 @@ async function startServer(): Promise<void> {
   try {
     await connectDatabase();
     startReleaseSeatsCron();
-    startDetSyncBookingCron();
-    startBookingConfirmedEmailCron();
+    // startDetSyncBookingCron();
+    // startBookingConfirmedEmailCron();
     // Wrap Express app in an HTTP server so Socket.IO can share the port
     const server = http.createServer(app);
 

@@ -927,6 +927,14 @@ const getPriceForEvent = async (
   tag: EventPricingCompTicket = 'REGULAR',
   distributorId?: number | null,
 ) => {
+  console.log('getPriceForEvent', {
+    scheduleId,
+    ticketClassId,
+    ticketTypeId,
+    saleChannelId,
+    tag,
+    distributorId,
+  });
   const emptyPrice = {
     unit_price: null,
     venue_type: null,
@@ -959,14 +967,18 @@ const getPriceForEvent = async (
 
   if (usesScheduleSaleChannelOverrides) {
     if (distributorId != null && distributorId > 0) {
+      console.log('distributorId', distributorId);
       const { allowedScheduleIds } = await resolveScheduleAccess([scheduleId], {
         saleChannelId,
         distributorId,
       });
+      console.log('allowedScheduleIds', allowedScheduleIds);
       if (!allowedScheduleIds.has(scheduleId)) {
         return { ...emptyPrice };
       }
+      console.log('allowedScheduleIds 1');
     } else {
+      console.log('distributorId 2');
       const overrideForChannel = await prisma.schedule_sale_channel_override.findFirst({
         where: {
           schedule_id: scheduleId,
@@ -976,9 +988,11 @@ const getPriceForEvent = async (
         },
         select: { id: true },
       });
+      console.log('overrideForChannel', overrideForChannel);
       if (!overrideForChannel) {
         return { ...emptyPrice };
       }
+      console.log('overrideForChannel 1');
     }
   }
 
@@ -990,7 +1004,6 @@ const getPriceForEvent = async (
       is_deleted: false,
       is_active: true,
       pricing_tag: tag,
-      eventPricingVouchers: { none: {} },
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,

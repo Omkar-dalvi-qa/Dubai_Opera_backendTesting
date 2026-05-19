@@ -400,6 +400,9 @@ export class SeatLayoutService {
       getEventSeatTicketClassOverrides((layout as any).screen_meta_data)[String(eventConfigId)] ??
       {};
 
+    console.log('manualTicketClassBySeatId', manualTicketClassBySeatId);
+    console.log('manualStatusBySeatId', manualStatusBySeatId);
+
     // Overlay seats tied to active reservations for this event (schedule/occurrence).
     // Cart/checkout holds are `reservation_item` rows with `seat_slot_key` set.
     // IMPORTANT: `eventConfigId` is `event_config.id` (not `schedule.id`).
@@ -595,13 +598,16 @@ export class SeatLayoutService {
       if (saleChannelId != null && Number.isFinite(scheduleIdNum) && scheduleIdNum > 0) {
         usesScheduleSaleChannelOverrides =
           await scheduleUsesSaleChannelOverrides(scheduleIdNum);
+        console.log('usesScheduleSaleChannelOverrides', usesScheduleSaleChannelOverrides);
 
         if (usesScheduleSaleChannelOverrides) {
+          console.log('usesScheduleSaleChannelOverrides 1');
           if (
             distributorId != null &&
             Number.isFinite(Number(distributorId)) &&
             Number(distributorId) > 0
           ) {
+            console.log('usesScheduleSaleChannelOverrides 2');
             const { allowedScheduleIds } = await resolveScheduleAccess([scheduleIdNum], {
               saleChannelId,
               distributorId: Number(distributorId),
@@ -618,18 +624,21 @@ export class SeatLayoutService {
               select: { id: true },
             });
             allowEventPricingFetch = Boolean(overrideForChannel);
+            console.log('allowEventPricingFetch', allowEventPricingFetch);
           }
         }
       }
 
       if (productIdForPricing != null && allowEventPricingFetch) {
+        console.log('usesScheduleSaleChannelOverrides 3');
         const eventPricings = await prisma.event_pricing.findMany({
           where: {
             product_id: productIdForPricing,
             ticket_class_id: { in: seatTypeIds },
             is_deleted: false,
             is_active: true,
-            eventPricingVouchers: { none: {} },
+            // eventPricingVouchers: { none: {} },
+            pricing_tag: 'REGULAR',
             eventPricingSchedules: {
               some: {
                 schedule_id: scheduleIdNum,
@@ -668,6 +677,8 @@ export class SeatLayoutService {
           },
           orderBy: [{ price: 'asc' }],
         });
+
+        console.log('eventPricings', eventPricings);
 
         for (const ep of eventPricings) {
           if (!usesScheduleSaleChannelOverrides) {
