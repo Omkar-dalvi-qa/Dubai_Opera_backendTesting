@@ -1324,7 +1324,7 @@ model audit_log {
   is_deleted Boolean  @default(false)
   user       users    @relation(fields: [user_id], references: [id])
 
-  @@index([entity, entity_id])
+  @@index([entity(length: 100), entity_id(length: 100)])
   @@index([user_id, created_at])
 }
 
@@ -2627,7 +2627,7 @@ model reservation_item {
   reservationItemAddons  reservation_item_addons[]
   reservationItemTaxes   reservation_item_tax[]
 
-  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key], name: "reservation_item_unique")
+  @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key(length: 191)], name: "reservation_item_unique")
   @@index([schedule_id, seat_status])
   @@index([schedule_id, seat_chart_id])
   @@index([layout_seat_id])
@@ -3304,7 +3304,7 @@ model distributor {
   organization               organization? @relation(fields: [organization_id], references: [id])
 
   // api_key       String
-  api_secret      String?
+  api_secret      String? @db.LongText()
   det_seller_code String?
   start_date      DateTime?
   end_date        DateTime?

@@ -204,10 +204,6 @@ export class ContentTemplateService {
       nextImage = null;
     }
 
-    if (nextType === 'EVENT_DRESS_CODE' && (!nextImage || nextImage.trim() === '')) {
-      throw new Error('Image is required for dress code content templates');
-    }
-
     const updatedTemplate = await prisma.content_template.update({
       where: { id },
       data: {
