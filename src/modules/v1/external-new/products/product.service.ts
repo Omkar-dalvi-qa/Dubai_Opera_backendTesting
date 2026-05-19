@@ -12,6 +12,7 @@ import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
+import { JsonValue } from '@prisma/client/runtime/client';
 export class ProductService {
   async getAllProducts(req: ExternalRequest) {
     if (!req.distributor) {
@@ -1035,8 +1036,8 @@ export class ProductService {
     const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
       localized != null && String(localized).trim() !== '' ? localized : (en ?? null);
     const pickKeywords = (
-      localized: string[] | null | undefined,
-      en: string[] | null | undefined,
+      localized: JsonValue | string[] | null | undefined,
+      en: JsonValue | string[] | null | undefined,
     ) =>
       Array.isArray(localized) && localized.length > 0 ? localized : Array.isArray(en) ? en : [];
 
@@ -1296,18 +1297,18 @@ export class ProductService {
           })
         : schedulesRaw;
 
-    let eventPricingsByScheduleId: Awaited<ReturnType<typeof loadEventPricingsByScheduleId>> | null =
-      null;
+    let eventPricingsByScheduleId: Awaited<
+      ReturnType<typeof loadEventPricingsByScheduleId>
+    > | null = null;
 
     if (product.product_type === 'EVENT') {
-
       const scheduleIds = schedules.map(s => s.id);
       const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
         scheduleIds,
         accessCtx,
       );
 
-      console.log('allowedScheduleIds===>1', allowedScheduleIds,scheduleIdsUsingOverrides);
+      console.log('allowedScheduleIds===>1', allowedScheduleIds, scheduleIdsUsingOverrides);
 
       if (allowedScheduleIds.size === 0) {
         throw new AppError('Product not available for this distributor', 404);

@@ -52,9 +52,9 @@ export class DETReportService {
     if (searchQuery) {
       additionalConditions.push({
         OR: [
-          { det_status: { contains: searchQuery, mode: 'insensitive' } },
-          { customer_name: { contains: searchQuery, mode: 'insensitive' } },
-          { customer_email: { contains: searchQuery, mode: 'insensitive' } },
+          { det_status: { contains: searchQuery } },
+          { customer_name: { contains: searchQuery } },
+          { customer_email: { contains: searchQuery } },
           ...(numericTransactionId !== null ? [{ transaction_id: numericTransactionId }] : []),
         ],
       });

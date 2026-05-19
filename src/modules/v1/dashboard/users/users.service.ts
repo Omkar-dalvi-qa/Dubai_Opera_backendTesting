@@ -325,7 +325,7 @@ export class UsersService {
       is_active: true,
       role: {
         is: {
-          name: { equals: 'organiser', mode: 'insensitive' },
+          name: { equals: 'organiser' },
           organization_id: organizationId,
           is_deleted: false,
           is_active: true,

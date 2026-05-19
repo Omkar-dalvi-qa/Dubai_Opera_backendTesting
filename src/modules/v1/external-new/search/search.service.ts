@@ -128,18 +128,18 @@ export class SearchService {
     if (query) {
       andClauses.push({
         OR: [
-          { name: { contains: query, mode: 'insensitive' } },
-          { short_description: { contains: query, mode: 'insensitive' } },
-          { event_seo_title: { contains: query, mode: 'insensitive' } },
-          { event_seo_description: { contains: query, mode: 'insensitive' } },
-          { event_seo_keywords: { has: query } },
+          { name: { contains: query } },
+          { short_description: { contains: query } },
+          { event_seo_title: { contains: query } },
+          { event_seo_description: { contains: query } },
+          { event_seo_keywords: { array_contains: [query] } },
           {
             eventCastAndCrews: {
               some: {
                 is_deleted: false,
                 cast_and_crew: {
                   is_deleted: false,
-                  name: { contains: query, mode: 'insensitive' },
+                  name: { contains: query },
                 },
               },
             },
@@ -147,19 +147,19 @@ export class SearchService {
           {
             category: {
               is_deleted: false,
-              name: { contains: query, mode: 'insensitive' },
+              name: { contains: query },
             },
           },
           {
             event_series: {
               is_deleted: false,
-              name: { contains: query, mode: 'insensitive' },
+              name: { contains: query },
             },
           },
           {
             event_season: {
               is_deleted: false,
-              name: { contains: query, mode: 'insensitive' },
+              name: { contains: query },
             },
           },
         ],

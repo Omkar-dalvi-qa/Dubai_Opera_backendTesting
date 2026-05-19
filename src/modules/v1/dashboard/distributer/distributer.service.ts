@@ -15,7 +15,7 @@ export class DistributerService {
       where: {
         organization_id: organizationId,
         is_deleted: false,
-        title: { equals: 'DET', mode: 'insensitive' },
+        title: { equals: 'DET' },
         is_active: true,
       },
       select: { id: true },
@@ -78,7 +78,7 @@ export class DistributerService {
     const rows = await tx.event_pricing_sale_channel.findMany({
       where: {
         is_deleted: false,
-        distributor_ids: { has: distributorId },
+        distributor_ids: { array_contains: [distributorId] },
         event_pricing: {
           is_deleted: false,
           ...(allowedList.length > 0 ? { product_id: { notIn: allowedList } } : {}),
@@ -88,8 +88,11 @@ export class DistributerService {
     });
 
     for (const row of rows) {
-      const next = (row.distributor_ids ?? []).filter(d => d !== distributorId);
-      if (next.length === row.distributor_ids.length) continue;
+      const next = (Array.isArray(row.distributor_ids) ? row.distributor_ids : []).filter(
+        (d): d is number => Number.isFinite(d) && d !== distributorId,
+      );
+      if (next.length === (Array.isArray(row.distributor_ids) ? row.distributor_ids.length : 0))
+        continue;
       await tx.event_pricing_sale_channel.update({
         where: { id: row.id },
         data: { distributor_ids: { set: next } },
@@ -141,71 +144,73 @@ export class DistributerService {
       prisma.distributor.count({ where }),
     ]);
 
-    const dataToSend = query.is_all ? rows : {
-      pageHeader: {
-        title: 'Distributers',
-        key: 'distributers',
-        showSearch: true,
-        showAdd: true,
-        addType: 'page', // drawer,modal,page
-        // showDateRangeFilter: true,
-        filterBy: [
-          {
-            key: 'is_active',
-            label: 'Status',
-            type: 'boolean',
-            options: [
+    const dataToSend = query.is_all
+      ? rows
+      : {
+          pageHeader: {
+            title: 'Distributers',
+            key: 'distributers',
+            showSearch: true,
+            showAdd: true,
+            addType: 'page', // drawer,modal,page
+            // showDateRangeFilter: true,
+            filterBy: [
               {
-                label: 'Active',
-                value: true,
-              },
-              {
-                label: 'Inactive',
-                value: false,
+                key: 'is_active',
+                label: 'Status',
+                type: 'boolean',
+                options: [
+                  {
+                    label: 'Active',
+                    value: true,
+                  },
+                  {
+                    label: 'Inactive',
+                    value: false,
+                  },
+                ],
               },
             ],
           },
-        ],
-      },
-      tableHeader: [
-        {
-          key: 'name',
-          title: 'Name',
-          type: 'text',
-          width: 200,
-          sortable: true,
-        },
-        {
-          key: 'location',
-          title: 'Location',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'contact_phone',
-          title: 'Contact Phone',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'contact_email',
-          title: 'Contact Email',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'is_active',
-          title: 'Active',
-          type: 'boolean',
-          width: 100,
-          sortable: true,
-        },
-      ],
-      data: rows,
-    };
+          tableHeader: [
+            {
+              key: 'name',
+              title: 'Name',
+              type: 'text',
+              width: 200,
+              sortable: true,
+            },
+            {
+              key: 'location',
+              title: 'Location',
+              type: 'text',
+              width: 150,
+              sortable: false,
+            },
+            {
+              key: 'contact_phone',
+              title: 'Contact Phone',
+              type: 'text',
+              width: 150,
+              sortable: false,
+            },
+            {
+              key: 'contact_email',
+              title: 'Contact Email',
+              type: 'text',
+              width: 150,
+              sortable: false,
+            },
+            {
+              key: 'is_active',
+              title: 'Active',
+              type: 'boolean',
+              width: 100,
+              sortable: true,
+            },
+          ],
+          data: rows,
+        };
 
     return { data: dataToSend, total };
   }
@@ -352,10 +357,7 @@ export class DistributerService {
     }
 
     const detActive = await this.isDetIntegrationActive(organization_id);
-    const resolvedDetSellerCode = this.normalizeDetSellerCode(
-      det_seller_code,
-      detActive,
-    );
+    const resolvedDetSellerCode = this.normalizeDetSellerCode(det_seller_code, detActive);
 
     const product_ids = productIdsRaw ?? [];
 
@@ -396,11 +398,7 @@ export class DistributerService {
         });
       }
 
-      await this.stripDistributorFromEventPricingOutsideProducts(
-        tx,
-        distributor.id,
-        product_ids,
-      );
+      await this.stripDistributorFromEventPricingOutsideProducts(tx, distributor.id, product_ids);
 
       const finalSecret =
         api_secret && String(api_secret).trim().length > 0
@@ -494,13 +492,8 @@ export class DistributerService {
       const shouldRefreshToken = payload.refresh_token === true;
       const organizationId = existing.organization_id;
       const detActive =
-        organizationId != null
-          ? await this.isDetIntegrationActive(organizationId)
-          : false;
-      const resolvedDetSellerCode = this.normalizeDetSellerCode(
-        payload.det_seller_code,
-        detActive,
-      );
+        organizationId != null ? await this.isDetIntegrationActive(organizationId) : false;
+      const resolvedDetSellerCode = this.normalizeDetSellerCode(payload.det_seller_code, detActive);
 
       const update = await prisma.$transaction(async tx => {
         const distributor = await tx.distributor.update({

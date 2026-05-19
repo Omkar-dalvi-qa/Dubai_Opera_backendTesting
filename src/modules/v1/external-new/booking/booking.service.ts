@@ -576,7 +576,7 @@ export class BookingService {
           organization_id: organizationId,
           is_deleted: false,
           is_active: true,
-          name: { equals: 'Adult', mode: 'insensitive' },
+          name: { equals: 'Adult' },
         },
         select: { id: true, name: true },
       }),

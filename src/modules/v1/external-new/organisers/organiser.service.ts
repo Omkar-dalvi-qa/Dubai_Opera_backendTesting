@@ -276,7 +276,7 @@ export class OrganiserService {
       searchTerm.length > 0
         ? [
             ...bookingRecordSearchFields.map(field => ({
-              [field]: { contains: searchTrimmed, mode: 'insensitive' as const },
+              [field]: { contains: searchTrimmed },
             })),
             ...(refNumberMatchIds.length > 0 ? [{ id: { in: refNumberMatchIds } }] : []),
           ]

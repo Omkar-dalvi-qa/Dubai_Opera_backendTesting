@@ -349,14 +349,12 @@ export class CashCardService {
           where: {
             reservation_id: payload.reservation_id,
             is_deleted: false,
-            ...(payload.transaction_id
-              ? { transaction_id: payload.transaction_id }
-              : {}),
+            ...(payload.transaction_id ? { transaction_id: payload.transaction_id } : {}),
           },
           data: {
-            gift_card_ids:      { push: card.id },
-            gift_card_numbers:  { push: card.card_number },
-            gift_card_amounts:  { push: initialBalance.toFixed(2) },
+            gift_card_ids: { push: card.id },
+            gift_card_numbers: { push: card.card_number },
+            gift_card_amounts: { push: initialBalance.toFixed(2) },
             gift_card_balances: { push: initialBalance.toFixed(2) },
           },
         });
@@ -1513,19 +1511,16 @@ export class CashCardService {
         {
           card_number: {
             contains: search,
-            mode: 'insensitive',
           },
         },
         {
           holder_name: {
             contains: search,
-            mode: 'insensitive',
           },
         },
         {
           holder_email: {
             contains: search,
-            mode: 'insensitive',
           },
         },
         {

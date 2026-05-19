@@ -31,7 +31,7 @@ export class CustomerService {
 
     const result = await prisma.$transaction(async tx => {
       let customer = await tx.customer.findFirst({
-        where: { email: { equals: email, mode: 'insensitive' }, is_deleted: false },
+        where: { email: { equals: email }, is_deleted: false },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
@@ -101,7 +101,7 @@ export class CustomerService {
         is_deleted: false,
         ...(emaarId
           ? { emaar_pass_global_id: emaarId }
-          : { email: { equals: email, mode: 'insensitive' } }),
+          : { email: { equals: email } }),
       },
       select: { customer_id: true },
       orderBy: { id: 'asc' },

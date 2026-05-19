@@ -72,7 +72,7 @@ export class OccupancyReportService {
         is_active:  true,
         ...(query.search && {
           product: {
-            name: { contains: query.search, mode: 'insensitive' },
+            name: { contains: query.search },
             product_type: 'EVENT',
           },
         }),

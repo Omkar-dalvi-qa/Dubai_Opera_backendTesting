@@ -271,7 +271,7 @@ export class EmaarPaasAuthService {
     const existingCustomer =
       (await prisma.customer.findFirst({
         where: {
-          email: { equals: email, mode: 'insensitive' },
+          email: { equals: email },
           is_deleted: false,
         },
         select: { id: true, name: true, email: true, phone: true },
@@ -298,7 +298,7 @@ export class EmaarPaasAuthService {
 
     const user = await prisma.users.findFirst({
       where: {
-        email: { equals: email, mode: 'insensitive' },
+        email: { equals: email },
         is_deleted: false,
       },
       select: {

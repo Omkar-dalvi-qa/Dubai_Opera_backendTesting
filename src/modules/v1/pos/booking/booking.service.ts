@@ -1018,7 +1018,7 @@ const getPriceForEvent = async (
             is_deleted: false,
             is_active: true,
             ...(distributorId != null && distributorId > 0
-              ? { distributor_ids: { has: distributorId } }
+              ? { distributor_ids: { array_contains: [distributorId] } }
               : {}),
           },
         },
@@ -1472,7 +1472,6 @@ export class BookingService {
         /* ------------------------------------------------------------------ */
         /* ITEMS PROCESSING                                                    */
         /* ------------------------------------------------------------------ */
-
 
         if (data.reservation_items?.length) {
           const selectedSeatsGlobal = Array.isArray((data as any).selected_seats)
@@ -2004,8 +2003,7 @@ export class BookingService {
       const regularAddonIds = item.selected_addons
         .map((a: any) => Number(a.id))
         .filter(
-          (id: number) =>
-            Number.isFinite(id) && id > 0 && !isBypassProductAddonValidation(id),
+          (id: number) => Number.isFinite(id) && id > 0 && !isBypassProductAddonValidation(id),
         );
       const bypassAddonIds = item.selected_addons
         .map((a: any) => Number(a.id))
@@ -2042,9 +2040,7 @@ export class BookingService {
         if (!dbAddon && !isBypassProductAddonValidation(Number(sel.id))) {
           return sum;
         }
-        const unitPrice = dbAddon
-          ? Number(dbAddon.price)
-          : Number(sel.price ?? 0);
+        const unitPrice = dbAddon ? Number(dbAddon.price) : Number(sel.price ?? 0);
         return sum + unitPrice * qty;
       }, 0);
     }
@@ -3902,6 +3898,9 @@ export class BookingService {
         is_deleted: (item as any).is_deleted ?? false,
         is_tax_exclusive: !is_tax_inclusive,
         product_type: productRecord?.product_type ?? undefined,
+        course_days: [],
+        event_organiser_id: [],
+        event_organiser_name: [],
       },
       select: { id: true },
     });
@@ -8707,6 +8706,9 @@ export class BookingService {
             seat_status: reservation_item_seat_status.SOLD,
             seat_release_time: null,
             swap_from_id: old.id,
+            course_days: [],
+            event_organiser_id: [],
+            event_organiser_name: [],
           },
         });
         createdItemIds.push(created.id);
@@ -10048,8 +10050,15 @@ export class BookingService {
         .map(pa => pa.addon)
         .filter(addon => {
           // Check days_of_week — if array is empty, no restriction applies
-          if (addon.days_of_week && addon.days_of_week.length > 0 && scheduleDayName) {
-            const normalizedDays = addon.days_of_week.map(d => d.toUpperCase());
+          if (
+            addon.days_of_week &&
+            Array.isArray(addon.days_of_week) &&
+            addon.days_of_week.length > 0 &&
+            scheduleDayName
+          ) {
+            const normalizedDays = Array.isArray(addon.days_of_week)
+              ? addon.days_of_week.map((d: any) => String(d).toUpperCase())
+              : [];
             if (!normalizedDays.includes(scheduleDayName)) {
               return false;
             }
@@ -10137,9 +10146,9 @@ export class BookingService {
     const searchOr: Record<string, unknown>[] = [];
     if (searchTrim) {
       searchOr.push(
-        { customer_name: { contains: searchTrim, mode: 'insensitive' } },
-        { email: { contains: searchTrim, mode: 'insensitive' } },
-        { phone: { contains: searchTrim, mode: 'insensitive' } },
+        { customer_name: { contains: searchTrim } },
+        { email: { contains: searchTrim } },
+        { phone: { contains: searchTrim } },
       );
       if (/^\d+$/.test(searchTrim)) {
         const idNum = Number.parseInt(searchTrim, 10);
@@ -10276,26 +10285,23 @@ export class BookingService {
     const hasSearch = searchTrimmed.length > 0;
 
     const userRelationTextOr = [
-      { username: { contains: searchTrimmed, mode: 'insensitive' as const } },
-      { email: { contains: searchTrimmed, mode: 'insensitive' as const } },
-      { mobile: { contains: searchTrimmed, mode: 'insensitive' as const } },
-      { first_name: { contains: searchTrimmed, mode: 'insensitive' as const } },
-      { last_name: { contains: searchTrimmed, mode: 'insensitive' as const } },
+      { username: { contains: searchTrimmed } },
+      { email: { contains: searchTrimmed } },
+      { mobile: { contains: searchTrimmed } },
+      { first_name: { contains: searchTrimmed } },
+      { last_name: { contains: searchTrimmed } },
     ];
 
     const searchOr: Record<string, unknown>[] = hasSearch
       ? [
-          { customer: { name: { contains: searchTrimmed, mode: 'insensitive' } } },
-          { customer: { email: { contains: searchTrimmed, mode: 'insensitive' } } },
-          { customer: { phone: { contains: searchTrimmed, mode: 'insensitive' } } },
+          { customer: { name: { contains: searchTrimmed } } },
+          { customer: { email: { contains: searchTrimmed } } },
+          { customer: { phone: { contains: searchTrimmed } } },
           { user: { OR: userRelationTextOr } },
           { refund_approved_by_user: { OR: userRelationTextOr } },
           {
             payment_mode: {
-              OR: [
-                { name: { contains: searchTrimmed, mode: 'insensitive' } },
-                { code: { contains: searchTrimmed, mode: 'insensitive' } },
-              ],
+              OR: [{ name: { contains: searchTrimmed } }, { code: { contains: searchTrimmed } }],
             },
           },
         ]
@@ -10571,7 +10577,7 @@ export class BookingService {
             layout_seat_id: true,
             schedule: {
               select: {
-                id:true,
+                id: true,
                 start_datetime: true,
                 product_time_slot: {
                   select: {
@@ -10708,15 +10714,13 @@ export class BookingService {
         continue;
       }
 
-      console.log('startRaw===>', item.schedule?.start_datetime ,startRaw);
+      console.log('startRaw===>', item.schedule?.start_datetime, startRaw);
       const eventStartDate = new Date(startRaw);
       if (Number.isNaN(eventStartDate.getTime())) {
         continue;
       }
       console.log('eventStartDate===>', eventStartDate);
-      const remainingDays = Math.ceil(
-        (eventStartDate.getTime() - nowMs) / msPerDay,
-      );
+      const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
       console.log('remainingDays===>', remainingDays);
       if (remainingDays >= 7) {
         showCourierAddon = true;

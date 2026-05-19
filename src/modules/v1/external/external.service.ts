@@ -1172,10 +1172,10 @@ export class ExternalService {
     const searchTerm = (search as string | undefined)?.trim();
     if (searchTerm) {
       where.OR = [
-        { name: { contains: searchTerm, mode: 'insensitive' } },
-        { sku: { contains: searchTerm, mode: 'insensitive' } },
-        { description: { contains: searchTerm, mode: 'insensitive' } },
-        { short_description: { contains: searchTerm, mode: 'insensitive' } },
+        { name: { contains: searchTerm } },
+        { sku: { contains: searchTerm } },
+        { description: { contains: searchTerm } },
+        { short_description: { contains: searchTerm } },
       ];
     }
 
@@ -1807,11 +1807,11 @@ export class ExternalService {
     const searchTerm = (search as string | undefined)?.trim();
     if (searchTerm) {
       where.OR = [
-        { name: { contains: searchTerm, mode: 'insensitive' } },
-        { code: { contains: searchTerm, mode: 'insensitive' } },
-        { phone_primary: { contains: searchTerm, mode: 'insensitive' } },
-        { email_primary: { contains: searchTerm, mode: 'insensitive' } },
-        { registration_number: { contains: searchTerm, mode: 'insensitive' } },
+        { name: { contains: searchTerm } },
+        { code: { contains: searchTerm } },
+        { phone_primary: { contains: searchTerm } },
+        { email_primary: { contains: searchTerm } },
+        { registration_number: { contains: searchTerm } },
       ];
     }
 
@@ -2366,7 +2366,7 @@ export class ExternalService {
 
     const result = await prisma.$transaction(async tx => {
       let customer = await tx.customer.findFirst({
-        where: { email: { equals: email, mode: 'insensitive' }, is_deleted: false },
+        where: { email: { equals: email }, is_deleted: false },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
@@ -2436,7 +2436,7 @@ export class ExternalService {
         is_deleted: false,
         ...(emaarId
           ? { emaar_pass_global_id: emaarId }
-          : { email: { equals: email, mode: 'insensitive' } }),
+          : { email: { equals: email } }),
       },
       select: { customer_id: true },
       orderBy: { id: 'asc' },
@@ -3083,7 +3083,7 @@ export class ExternalService {
     }
     const langRow = await prisma.languages.findFirst({
       where: {
-        code: { equals: localeCodeRaw, mode: 'insensitive' },
+        code: { equals: localeCodeRaw },
         is_deleted: false,
         is_active: true,
       },
@@ -3556,10 +3556,10 @@ export class ExternalService {
 
     if (query) {
       where.OR = [
-        { name: { contains: query, mode: 'insensitive' } },
-        { short_description: { contains: query, mode: 'insensitive' } },
-        { event_seo_title: { contains: query, mode: 'insensitive' } },
-        { event_seo_description: { contains: query, mode: 'insensitive' } },
+        { name: { contains: query } },
+        { short_description: { contains: query } },
+        { event_seo_title: { contains: query } },
+        { event_seo_description: { contains: query } },
         // Exact keyword match inside the keywords array (most reliable without raw SQL).
         { event_seo_keywords: { has: query } },
         {
@@ -3568,7 +3568,7 @@ export class ExternalService {
               is_deleted: false,
               cast_and_crew: {
                 is_deleted: false,
-                name: { contains: query, mode: 'insensitive' },
+                name: { contains: query },
               },
             },
           },
@@ -5359,7 +5359,7 @@ export class ExternalService {
 
     const searchTerm = typeof search === 'string' ? search.trim() : '';
     if (searchTerm) {
-      listWhere.name = { contains: searchTerm, mode: 'insensitive' };
+      listWhere.name = { contains: searchTerm };
     }
 
     const [total, events] = await Promise.all([
@@ -5515,7 +5515,7 @@ export class ExternalService {
       searchTerm.length > 0
         ? [
             ...bookingRecordSearchFields.map(field => ({
-              [field]: { contains: searchTerm, mode: 'insensitive' as const },
+              [field]: { contains: searchTerm as const },
             })),
             ...(refNumberMatchIds.length > 0 ? [{ id: { in: refNumberMatchIds } }] : []),
           ]

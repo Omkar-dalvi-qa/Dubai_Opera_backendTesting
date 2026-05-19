@@ -607,7 +607,7 @@ export class ProductService {
           start_date: product.start_date,
           end_date: product.end_date,
           total_days: product.total_days,
-          days_of_week: product.days_of_week,
+          days_of_week: Array.isArray(product.days_of_week) ? product.days_of_week.map((d: any) => String(d)) : [],
           course_type: product.course_type,
           registration_start: product.registration_start,
           registration_end: product.registration_end,
@@ -640,10 +640,10 @@ export class ProductService {
       where: {
         ...(q && {
           OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { description: { contains: q, mode: 'insensitive' } },
-            { short_description: { contains: q, mode: 'insensitive' } },
-            { sku: { contains: q, mode: 'insensitive' } },
+            { name: { contains: q } },
+            { description: { contains: q } },
+            { short_description: { contains: q } },
+            { sku: { contains: q } },
           ],
         }),
         product_type: productTypeFilter,

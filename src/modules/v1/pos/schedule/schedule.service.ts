@@ -264,10 +264,15 @@ export class ScheduleService {
             }
           : null,
         instructor_id: session.instructor_id,
-        session_dates: session.session_dates
-          .map(d => d.toISOString().split('T')[0])
-          .filter((d): d is string => !!d),
-        days_of_week: session.days_of_week,
+        session_dates:
+          session.session_dates && Array.isArray(session.session_dates)
+            ? (session.session_dates.map(
+                d => new Date(d as string).toISOString().split('T')[0],
+              ) as string[])
+            : [],
+        days_of_week: Array.isArray(session.days_of_week)
+          ? session.days_of_week.map((d: any) => String(d).toUpperCase())
+          : [],
         is_active: session.is_active,
       }));
 
@@ -362,11 +367,19 @@ export class ScheduleService {
           min_age: courseProduct.min_age,
           max_age: courseProduct.max_age,
           skill_level: courseProduct.skill_level,
-          prerequisites: courseProduct.prerequisites ?? [],
+          prerequisites: Array.isArray(courseProduct.prerequisites)
+            ? courseProduct.prerequisites.map((d: any) => String(d))
+            : [],
           format: courseProduct.format,
-          learning_objectives: courseProduct.learning_objectives ?? [],
-          materials_included: courseProduct.materials_included ?? [],
-          materials_required: courseProduct.materials_required ?? [],
+          learning_objectives: Array.isArray(courseProduct.learning_objectives)
+            ? courseProduct.learning_objectives.map((d: any) => String(d))
+            : [],
+          materials_included: Array.isArray(courseProduct.materials_included)
+            ? courseProduct.materials_included.map((d: any) => String(d))
+            : [],
+          materials_required: Array.isArray(courseProduct.materials_required)
+            ? courseProduct.materials_required.map((d: any) => String(d))
+            : [],
           accessibility_notes: courseProduct.accessibility_notes,
           is_virtual: courseProduct.is_virtual ?? false,
           meeting_link: courseProduct.meeting_link,
@@ -384,7 +397,9 @@ export class ScheduleService {
             : null,
           total_days: courseProduct.total_days,
           course_type: courseProduct.course_type,
-          days_of_week: courseProduct.days_of_week ?? [],
+          days_of_week: Array.isArray(courseProduct.days_of_week)
+            ? courseProduct.days_of_week.map((d: any) => String(d))
+            : [],
           courseSession: formattedCourseSessions,
           coursePricing: coursePricing.map(cp => {
             const priceCardClass = cp.price_card?.priceCardClasses?.[0];

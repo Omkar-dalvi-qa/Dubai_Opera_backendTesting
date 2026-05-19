@@ -13,7 +13,7 @@ type EventBookingRecordEmailRow = {
 	schedule_start: Date | null;
 	product_name: string;
 	product_type: string | null;
-	event_organiser_name: string[];
+	event_organiser_name: any[];
 	screen_name: string | null;
 	event_thumbnail_url: string | null;
 	quantity: number;
@@ -463,8 +463,8 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
   });
 
   const pdfUrls = [
-    ...(reservationWithPdfUrls?.ticket_pdf_url ?? []),
-    ...(reservationWithPdfUrls?.receipt_pdf_url ?? []),
+    ...(Array.isArray(reservationWithPdfUrls?.ticket_pdf_url) ? reservationWithPdfUrls?.ticket_pdf_url : []),
+    ...(Array.isArray(reservationWithPdfUrls?.receipt_pdf_url) ? reservationWithPdfUrls?.receipt_pdf_url : []),
   ];
 
   const baseUrl = `${process.env['BUCKET_HOST']}`.replace(/\/$/, '');
@@ -472,8 +472,8 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 
   const attachments = pdfUrls
     .filter(Boolean)
-    .map((url: string, index: number) => {
-      const finalUrl = url.startsWith('http')
+    .map((url: any, index: number) => {
+      const finalUrl = typeof url === 'string' && url.startsWith('http')
         ? url
         : `${baseUrl}/${bucket}/${url}`;
 
@@ -549,8 +549,8 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 
       if (records.length === 0) continue;
 
-      const eventProductInfo = groupBookingEventProductInfo(records);
-      const taxBreakdown = buildTaxBreakdown(records);
+      const eventProductInfo = groupBookingEventProductInfo(records as any);
+      const taxBreakdown = buildTaxBreakdown(records as any);
 			// Prefer transaction-level grand total when available, otherwise fall back to per-row sums
 			const amount = Number(transaction.grand_total ?? records.reduce((sum, row) => {
 				return sum + Number(row.unit_price ?? 0);

@@ -49,13 +49,12 @@ export class VoucherPromotionService {
     sale_channel_ids: number[],
     ticket_class_id: number,
   ): Promise<Array<{ id: number; name: string; code: string }>> {
-
-    if(sale_channel_ids.length === 0) {
+    if (sale_channel_ids.length === 0) {
       return [];
     }
 
-    console.log("ticket_class_id===>", ticket_class_id);
-    console.log("sale_channel_ids===>", sale_channel_ids);
+    console.log('ticket_class_id===>', ticket_class_id);
+    console.log('sale_channel_ids===>', sale_channel_ids);
 
     // const classRecord = await prisma.det_event_category.findFirst({
     //   where:{
@@ -294,7 +293,6 @@ export class VoucherPromotionService {
       where: {
         id,
         is_deleted: false,
-       
       },
       include: {
         businessUnit: {
@@ -393,8 +391,7 @@ export class VoucherPromotionService {
 
     let product_ids = applicabilityProductIds;
     if (voucher.product_type === product_type.EVENT) {
-      const linkedEventProductIds =
-        await productDetService.getVoucherLinkedEventProductIds(id);
+      const linkedEventProductIds = await productDetService.getVoucherLinkedEventProductIds(id);
       product_ids = Array.from(
         new Set([...applicabilityProductIds, ...linkedEventProductIds]),
       ).sort((a, b) => a - b);
@@ -451,12 +448,8 @@ export class VoucherPromotionService {
     return transformedVoucher;
   }
 
-  async getEventScheduleOptionsForProducts(
-    productIds: number[],
-  ): Promise<EventScheduleOption[]> {
-    const ids = productIds
-      .map(id => Number(id))
-      .filter(id => Number.isFinite(id) && id > 0);
+  async getEventScheduleOptionsForProducts(productIds: number[]): Promise<EventScheduleOption[]> {
+    const ids = productIds.map(id => Number(id)).filter(id => Number.isFinite(id) && id > 0);
     if (ids.length === 0) return [];
 
     const rows = await prisma.schedule.findMany({
@@ -481,9 +474,8 @@ export class VoucherPromotionService {
       orderBy: [{ product_id: 'asc' }, { start_datetime: 'asc' }],
     });
 
-    return rows.filter(
-      row => row.product && row.product.product_type === product_type.EVENT,
-    )
+    return rows
+      .filter(row => row.product && row.product.product_type === product_type.EVENT)
       .map(row => ({
         product_id: row.product_id,
         product_name: row.product?.name ?? `Event #${row.product_id}`,
@@ -824,7 +816,7 @@ export class VoucherPromotionService {
       end_time,
       valid_days,
       blackout_dates,
-      applicability,
+      // applicability,
       usage_limits,
       sponsors,
       notifications,
@@ -853,7 +845,7 @@ export class VoucherPromotionService {
     }
 
     const existingByCode = await prisma.voucher.findFirst({
-      where: { code ,is_deleted: false},
+      where: { code, is_deleted: false },
     });
     if (existingByCode) {
       throw new Error(
@@ -1034,10 +1026,7 @@ export class VoucherPromotionService {
         }
       }
 
-      if (
-        normalizedProductType === product_type.EVENT &&
-        Array.isArray(schedule_usage)
-      ) {
+      if (normalizedProductType === 'EVENT' && Array.isArray(schedule_usage)) {
         await this.syncVoucherScheduleUsage(tx, newVoucher.id, schedule_usage);
       }
 
@@ -1060,7 +1049,7 @@ export class VoucherPromotionService {
       start_time,
       end_date,
       end_time,
-      valid_days,  
+      valid_days,
       business_unit_id,
       is_price_card_based,
       price_card_id,
@@ -1155,39 +1144,37 @@ export class VoucherPromotionService {
       );
     }
 
-    
-      const newVoucher = await detTx.voucher.create({
-        data: {
-          code,
-          name,
-          business_unit_id: business_unit_id ?? null,
-          description: description || null,
-          voucher_type: 'AMOUNT',
-          voucher_status: 'ACTIVE',
-          is_price_card_based: is_price_card_based,
-          valid_from,
-          valid_until,
-          time_start,
-          time_end,
-          valid_days: parseValidDays(valid_days),
-          blackout_dates: [],
-          value_type: null,
-          value: null,
-          min_transaction_amount: null,
-          min_cart_items: null,
-          max_discount_amount: null,
-          buy_quantity: null,
-          get_quantity: null,
-          bxgy_type: null,
-          is_deleted: false,
-          voucherApplicabilities: {
-            create: payloadApplicability,
-          },
+    const newVoucher = await detTx.voucher.create({
+      data: {
+        code,
+        name,
+        business_unit_id: business_unit_id ?? null,
+        description: description || null,
+        voucher_type: 'AMOUNT',
+        voucher_status: 'ACTIVE',
+        is_price_card_based: is_price_card_based,
+        valid_from,
+        valid_until,
+        time_start,
+        time_end,
+        valid_days: parseValidDays(valid_days),
+        blackout_dates: [],
+        value_type: null,
+        value: null,
+        min_transaction_amount: null,
+        min_cart_items: null,
+        max_discount_amount: null,
+        buy_quantity: null,
+        get_quantity: null,
+        bxgy_type: null,
+        is_deleted: false,
+        voucherApplicabilities: {
+          create: payloadApplicability,
         },
-      });
+      },
+    });
 
-      return newVoucher;
-   
+    return newVoucher;
   }
 
   async updateVoucherPromotion(
@@ -1211,7 +1198,7 @@ export class VoucherPromotionService {
 
     if (payload.code && payload.code !== existingVoucher.code) {
       const otherWithCode = await prisma.voucher.findFirst({
-        where: { code: payload.code ,is_deleted: false},
+        where: { code: payload.code, is_deleted: false },
       });
       if (otherWithCode && otherWithCode.id !== id) {
         throw new Error(
@@ -1319,7 +1306,9 @@ export class VoucherPromotionService {
         updateData.max_redemptions_per_week = u.max_redemptions_per_week;
         updateData.max_redemptions_per_month = u.max_redemptions_per_month;
         updateData.max_redemptions_per_year = u.max_redemptions_per_year;
-        if (Object.prototype.hasOwnProperty.call(payload.usage_limits, 'min_tickets_per_redemption')) {
+        if (
+          Object.prototype.hasOwnProperty.call(payload.usage_limits, 'min_tickets_per_redemption')
+        ) {
           updateData.min_cart_items = u.min_cart_items;
         }
       }
@@ -1452,7 +1441,7 @@ export class VoucherPromotionService {
       if (payload.applicability !== undefined || shouldSyncEventProductIds) {
         let applicabilityInput = payload.applicability;
         if (applicabilityInput === undefined && shouldSyncEventProductIds) {
-          applicabilityInput = payload.product_ids
+          applicabilityInput = (payload.product_ids ?? []).map(id => Number(id))
             .map(id => Number(id))
             .filter(id => Number.isFinite(id) && id > 0)
             .map(product_id => ({

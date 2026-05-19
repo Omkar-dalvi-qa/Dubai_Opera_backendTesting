@@ -656,7 +656,7 @@ export class SeatLayoutService {
                       ...(distributorId != null &&
                       Number.isFinite(Number(distributorId)) &&
                       Number(distributorId) > 0
-                        ? { distributor_ids: { has: Number(distributorId) } }
+                        ? { distributor_ids: { array_contains: Number(distributorId) } }
                         : {}),
                     },
                   },

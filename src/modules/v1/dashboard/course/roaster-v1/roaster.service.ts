@@ -1,11 +1,20 @@
 import { prisma } from '@/config/prisma';
 import { schedule_type, schedule_Status, product_type } from '@prisma/client';
 import crypto from 'crypto';
-import { CreateSchedulePayload, MoveBlockPayload, CopyTemplateToDatePayload } from './roaster.types';
+import {
+  CreateSchedulePayload,
+  MoveBlockPayload,
+  CopyTemplateToDatePayload,
+} from './roaster.types';
 
 function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay: Date } {
   const parts = dateStr.trim().split('-');
-  if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts[2] === undefined) {
+  if (
+    parts.length !== 3 ||
+    parts[0] === undefined ||
+    parts[1] === undefined ||
+    parts[2] === undefined
+  ) {
     throw new Error('Date must be in dd-mm-yyyy format');
   }
   const day = Number.parseInt(parts[0], 10);
@@ -21,7 +30,12 @@ function parseDdMmYyyyToDateRange(dateStr: string): { startOfDay: Date; endOfDay
 
 function parseDdMmYyyy(dateStr: string): { year: number; month: number; day: number } {
   const parts = dateStr.trim().split('-');
-  if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts[2] === undefined) {
+  if (
+    parts.length !== 3 ||
+    parts[0] === undefined ||
+    parts[1] === undefined ||
+    parts[2] === undefined
+  ) {
     throw new Error('Date must be in dd-mm-yyyy format');
   }
   const day = Number.parseInt(parts[0], 10);
@@ -44,20 +58,20 @@ function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number; 
   return { hours, minutes, seconds };
 }
 
-function toScheduleDateTime(
-  year: number,
-  month: number,
-  day: number,
-  timeStr: string,
-): Date {
+function toScheduleDateTime(year: number, month: number, day: number, timeStr: string): Date {
   const { hours, minutes, seconds } = parseTimeToMinutes(timeStr);
   return new Date(year, month, day, hours, minutes, seconds, 0);
 }
 
 export class RoasterService {
-  async getSchedulesByBusinessUnitAndDate(businessUnitId: number, dateStr: string, instructorIds?: number[], courseIds?: number[]) {
+  async getSchedulesByBusinessUnitAndDate(
+    businessUnitId: number,
+    dateStr: string,
+    instructorIds?: number[],
+    courseIds?: number[],
+  ) {
     const { startOfDay, endOfDay } = parseDdMmYyyyToDateRange(dateStr);
-    console.log("startOfDay===>", instructorIds, courseIds);
+    console.log('startOfDay===>', instructorIds, courseIds);
     // console.log("endOfDay", endOfDay);
     const schedules = await prisma.course_schedule.findMany({
       where: {
@@ -65,16 +79,17 @@ export class RoasterService {
         is_deleted: false,
         date: { gte: startOfDay, lte: endOfDay },
         ...(instructorIds && instructorIds.length > 0 && { instructor_id: { in: instructorIds } }),
-        ...(courseIds && courseIds.length > 0 && {
-          OR: [
-            {
-              schedule_type: { notIn: [schedule_type.COURSE, schedule_type.PRIVATE_SESSION] },
-            },
-            {
-              course_id: { in: courseIds },
-            },
-          ],
-        }),
+        ...(courseIds &&
+          courseIds.length > 0 && {
+            OR: [
+              {
+                schedule_type: { notIn: [schedule_type.COURSE, schedule_type.PRIVATE_SESSION] },
+              },
+              {
+                course_id: { in: courseIds },
+              },
+            ],
+          }),
       },
       select: {
         id: true,
@@ -112,7 +127,10 @@ export class RoasterService {
     if (!schedule) {
       throw new Error('Schedule was not found');
     }
-    if (schedule.schedule_type !== schedule_type.ROLE && schedule.schedule_type !== schedule_type.BREAK) {
+    if (
+      schedule.schedule_type !== schedule_type.ROLE &&
+      schedule.schedule_type !== schedule_type.BREAK
+    ) {
       throw new Error('Only BREAK and ROLE schedules can be deleted');
     }
     await prisma.course_schedule.update({
@@ -148,7 +166,7 @@ export class RoasterService {
       throw new Error('Business unit was not found');
     }
 
-    const instructorIds = [...new Set(slots.map((s) => s.instructor_id))];
+    const instructorIds = [...new Set(slots.map(s => s.instructor_id))];
     const instructors = await prisma.users.findMany({
       where: {
         id: { in: instructorIds },
@@ -159,8 +177,8 @@ export class RoasterService {
       },
       select: { id: true },
     });
-    const foundIds = new Set(instructors.map((i) => i.id));
-    const missing = instructorIds.filter((id) => !foundIds.has(id));
+    const foundIds = new Set(instructors.map(i => i.id));
+    const missing = instructorIds.filter(id => !foundIds.has(id));
     if (missing.length > 0) {
       throw new Error('One or more instructors were not found or are not active');
     }
@@ -214,7 +232,7 @@ export class RoasterService {
     const status =
       scheduleType === 'PRIVATE_SESSION' ? schedule_Status.BOOKED : schedule_Status.SCHEDULED;
 
-    const rows = slots.map((slot) => {
+    const rows = slots.map(slot => {
       const startDateTime = toScheduleDateTime(year, month, day, slot.start_time);
       const endDateTime = toScheduleDateTime(year, month, day, slot.end_time);
       const row: any = {
@@ -302,9 +320,9 @@ export class RoasterService {
     //     date: { gte: dateStart, lte: dateEnd },
     //     instructor_id: new_instructor_id,
     //     is_deleted: false,
-    //     id: { not: old_block_id }, 
+    //     id: { not: old_block_id },
     //     start_time: { lt: newEndDateTime },
-    //     end_time: { gt: newStartDateTime }, 
+    //     end_time: { gt: newStartDateTime },
     //   },
     //   select: { id: true },
     // });
@@ -326,7 +344,9 @@ export class RoasterService {
     return { id: old_block_id };
   }
 
-  async copyTemplateToDate(payload: CopyTemplateToDatePayload): Promise<{ created: number; skipped: number }> {
+  async copyTemplateToDate(
+    payload: CopyTemplateToDatePayload,
+  ): Promise<{ created: number; skipped: number }> {
     const { business_unit_id, date: dateStr } = payload;
     const { year, month, day } = parseDdMmYyyy(dateStr);
     const targetDateStart = new Date(year, month, day, 0, 0, 0, 0);
@@ -360,7 +380,9 @@ export class RoasterService {
       },
     });
 
-    const alreadyUsed = templates.some((t) => (t.used_dates ?? []).includes(day));
+    const alreadyUsed = templates.some(
+      t => Array.isArray(t.used_dates) && t.used_dates.includes(day as unknown as string),
+    );
     if (alreadyUsed) {
       return { created: 0, skipped: templates.length };
     }
@@ -376,8 +398,24 @@ export class RoasterService {
       }
       const srcStart = src.start_time instanceof Date ? src.start_time : new Date(src.start_time);
       const srcEnd = src.end_time instanceof Date ? src.end_time : new Date(src.end_time);
-      const newStart = new Date(year, month, day, srcStart.getHours(), srcStart.getMinutes(), srcStart.getSeconds(), srcStart.getMilliseconds());
-      const newEnd = new Date(year, month, day, srcEnd.getHours(), srcEnd.getMinutes(), srcEnd.getSeconds(), srcEnd.getMilliseconds());
+      const newStart = new Date(
+        year,
+        month,
+        day,
+        srcStart.getHours(),
+        srcStart.getMinutes(),
+        srcStart.getSeconds(),
+        srcStart.getMilliseconds(),
+      );
+      const newEnd = new Date(
+        year,
+        month,
+        day,
+        srcEnd.getHours(),
+        srcEnd.getMinutes(),
+        srcEnd.getSeconds(),
+        srcEnd.getMilliseconds(),
+      );
 
       const instructorId = src.instructor_id;
       if (instructorId == null) {
@@ -412,7 +450,8 @@ export class RoasterService {
           start_time: newStart,
           end_time: newEnd,
           schedule_type: src.schedule_type,
-          instructor_role_id: src.schedule_type === schedule_type.ROLE ? src.instructor_role_id : null,
+          instructor_role_id:
+            src.schedule_type === schedule_type.ROLE ? src.instructor_role_id : null,
           course_id: null,
           customer_name: null,
           customer_email: null,
@@ -425,7 +464,7 @@ export class RoasterService {
         },
       });
       const existingUsed = src.used_dates ?? [];
-      if (!existingUsed.includes(day)) {
+      if (Array.isArray(existingUsed) && !existingUsed.includes(day as unknown as string)) {
         await prisma.schedule_template.update({
           where: { id: src.id },
           data: { used_dates: [...existingUsed, day] },

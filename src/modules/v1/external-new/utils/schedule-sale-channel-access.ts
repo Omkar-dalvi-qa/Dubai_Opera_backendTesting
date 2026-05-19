@@ -47,7 +47,7 @@ export function buildScheduleDistributorAccessWhere(
           some: {
             ...activeOverrideWhere,
             sale_channel_id: saleChannelId,
-            distributor_ids: { has: distributorId },
+            distributor_ids: { array_contains: [distributorId] },
           },
         },
       },
@@ -68,7 +68,7 @@ export function buildScheduleDistributorAccessWhere(
                   sale_channel_id: saleChannelId,
                   is_deleted: false,
                   is_active: true,
-                  distributor_ids: { has: distributorId },
+                  distributor_ids: { array_contains: [distributorId] },
                 },
               },
             },
@@ -121,7 +121,7 @@ export async function resolveScheduleAccess(
       scheduleIdsUsingOverrides.add(scheduleId);
       const allowed = rows.some(
         r =>
-          r.sale_channel_id === ctx.saleChannelId && r.distributor_ids.includes(ctx.distributorId),
+          r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids) ? r.distributor_ids.includes(ctx.distributorId) : false,
       );
       if (allowed) {
         allowedScheduleIds.add(scheduleId);
@@ -146,7 +146,7 @@ export async function resolveScheduleAccess(
               sale_channel_id: ctx.saleChannelId,
               is_deleted: false,
               is_active: true,
-              distributor_ids: { has: ctx.distributorId },
+              distributor_ids: { array_contains: [ctx.distributorId] },
             },
           },
         },
@@ -221,7 +221,7 @@ export async function loadEventPricingsByScheduleId(
 
   const matchesEventPricingSaleChannel = (pricing: (typeof pricings)[number]) =>
     pricing.eventPricingSaleChannels.some(channel =>
-      channel.distributor_ids.includes(ctx.distributorId),
+      Array.isArray(channel.distributor_ids) ? channel.distributor_ids.includes(ctx.distributorId) : false,
     );
 
   // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);

@@ -154,7 +154,7 @@ export class ProductService {
         is_active: true,
         role: {
           is: {
-            name: { equals: 'organiser', mode: 'insensitive' },
+            name: { equals: 'organiser' },
             is_deleted: false,
             is_active: true,
             organization_id: organizationId,
@@ -1057,7 +1057,7 @@ export class ProductService {
         is_active: true,
         is_translated: true,
         NOT: {
-          code: { equals: 'en', mode: 'insensitive' },
+          code: { equals: 'en' },
         },
       },
       select: { id: true },
@@ -5284,7 +5284,7 @@ export class ProductService {
             let adultTicketType = await detTx.ticket_type.findFirst({
               where: {
                 organization_id,
-                name: { equals: 'Adult', mode: 'insensitive' },
+                name: { equals: 'Adult' },
                 is_deleted: false,
               },
             });

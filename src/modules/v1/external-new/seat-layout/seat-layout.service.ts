@@ -221,7 +221,7 @@ export class SeatLayoutService {
               sale_channel_id: accessCtx.saleChannelId,
               is_active: true,
               is_deleted: false,
-              distributor_ids: { has: accessCtx.distributorId },
+              distributor_ids: { array_contains: [accessCtx.distributorId] },
             },
           },
         }),

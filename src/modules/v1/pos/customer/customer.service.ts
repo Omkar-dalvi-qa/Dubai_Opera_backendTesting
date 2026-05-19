@@ -22,13 +22,13 @@ export class CustomerService {
 
     if (mobile && email) {
       where.OR = [
-        { phone: { startsWith: mobile, mode: 'insensitive' } },
-        { email: { startsWith: email, mode: 'insensitive' } },
+        { phone: { startsWith: mobile } },
+        { email: { startsWith: email } },
       ];
     } else if (mobile) {
-      where.phone = { startsWith: mobile, mode: 'insensitive' };
+      where.phone = { startsWith: mobile };
     } else if (email) {
-      where.email = { startsWith: email, mode: 'insensitive' };
+      where.email = { startsWith: email };
     }
 
     const customers = await prisma.customer.findMany({

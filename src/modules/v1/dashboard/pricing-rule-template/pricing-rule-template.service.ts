@@ -456,6 +456,7 @@ export class PricingRuleTemplateService {
     const transaction = await prisma.$transaction(async tx => {
       const template = await tx.pricing_rule_template.create({
         data: {
+          days_of_week: [],
           name,
           description: description ?? null,
           business_unit_id,

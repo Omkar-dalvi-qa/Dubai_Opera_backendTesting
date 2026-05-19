@@ -64,7 +64,7 @@ export const verifyExternalOrganiserToken = async (
         is_active: true,
         role: {
           is: {
-            name: { equals: 'organiser', mode: 'insensitive' },
+            name: { equals: 'organiser' },
             is_deleted: false,
             is_active: true,
           },

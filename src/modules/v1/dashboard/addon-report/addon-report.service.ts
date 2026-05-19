@@ -92,14 +92,14 @@ export class AddonReportService {
 
     /* ---------------- TRANSFORM → EXPLODE PER ADDON ---------------- */
     const rows: AddonReportRow[] = records
-      .filter(record => record.payment_date && record.addon_names?.length)
+      .filter(record => record.payment_date && record.addon_names && Array.isArray(record.addon_names) && record.addon_names.length > 0)
       .flatMap(record => {
         const txnDate = record.payment_date!;
 
         // addon_names is String[] in Prisma (array field)
         // If stored as comma-separated string, use: String(record.addon_names).split(',').map(s => s.trim())
         const addonNames: string[] = Array.isArray(record.addon_names)
-          ? record.addon_names.filter(Boolean)
+          ? record.addon_names.filter((name): name is string => typeof name === 'string' && name.trim() !== '')
           : String(record.addon_names ?? '').split(',').map(s => s.trim()).filter(Boolean);
 
         if (addonNames.length === 0) return [];

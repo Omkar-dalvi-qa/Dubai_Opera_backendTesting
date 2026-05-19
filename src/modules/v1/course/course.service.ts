@@ -18,13 +18,13 @@ export class CourseService {
             registration_end: { gte: now },
             registration_start: { lte: now },
             start_date: { gte: now },
-            days_of_week: { hasSome: daysOfWeek },
+            days_of_week: { array_contains: daysOfWeek as string[] },
           },
           {
             course_type: course_type.FLEXIBLE,
             registration_end: { gte: now },
             total_days: { gt: 0 },
-            days_of_week: { hasSome: daysOfWeek },
+            days_of_week: { array_contains: daysOfWeek as string[] },
           }
         ]
       },
@@ -108,13 +108,13 @@ console.log('transformedCourses', transformedCourses);
             registration_end: { gte: now },
             registration_start: { lte: now },
             start_date: { gte: now },
-            days_of_week: { hasSome: daysOfWeek },
+            days_of_week: { array_contains: daysOfWeek },
           },
           {
             course_type: course_type.FLEXIBLE,
             registration_end: { gte: now },
             total_days: { gt: 0 },
-            days_of_week: { hasSome: daysOfWeek },
+            days_of_week: { array_contains: daysOfWeek },
           }
         ]
       },
