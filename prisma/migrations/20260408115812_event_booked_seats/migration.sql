@@ -1,3 +1,0 @@
--- No-op migration.
--- This migration was auto-created and attempted to rename an index that doesn't exist
--- in a clean shadow database (it was referencing a truncated index name).
