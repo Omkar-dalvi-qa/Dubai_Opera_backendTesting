@@ -5,10 +5,114 @@ import * as cron from 'node-cron';
 import { detService } from '@/utils/det.service';
 
 interface ReservationItem {
-  Area:string;
+  Area: string;
   SectionCode: string;
   Price: number;
   Quantity: number;
+}
+
+/** DET API — inventory source reference */
+interface DETInventorySource {
+  name: string;
+  id: string;
+}
+
+/** DET API — payment row on order */
+interface DETOrderPayment {
+  id: string;
+  inventorySource: DETInventorySource;
+}
+
+/** DET API — fee line inside price.fees */
+interface DETPriceFeeLine {
+  id: unknown;
+  sheetId: number;
+  type: unknown;
+  code: unknown;
+  typeName: unknown;
+  name: unknown;
+  total: number;
+  bucket: unknown;
+  inside: boolean;
+  financeCode: unknown;
+}
+
+/** DET API — ticket line item price */
+interface DETOrderLineItemPrice {
+  id: number;
+  sheetId: number;
+  net: number;
+  fees: DETPriceFeeLine[];
+}
+
+/** DET API — customer snapshot on line item */
+interface DETOrderLineCustomer {
+  account: number;
+  orgCustomerId: number | null;
+  id: number;
+  aFile: string | null;
+}
+
+/** DET API — seat allocation */
+interface DETOrderLineSeat {
+  section: string;
+  row: string | null;
+  seats: unknown;
+  rzStr: string;
+}
+
+/** DET API — single ticket / line under an order line */
+interface DETOrderLineItem {
+  id: string;
+  dateTime: string;
+  performanceCode: string;
+  priceCategoryId: number;
+  priceCategoryCode: number;
+  priceCategoryName: string;
+  seller: string;
+  channel: string;
+  priceTypeId: number;
+  priceTypeCode: string;
+  priceTypeName: string;
+  offerCode: string | null;
+  qualifierCode: string | null;
+  entitlement: string | null;
+  concession: boolean;
+  barcode: string;
+  customer: DETOrderLineCustomer;
+  price: DETOrderLineItemPrice;
+  seat: DETOrderLineSeat;
+}
+
+/** DET API — fee on order line (not per ticket) */
+interface DETOrderLineFee {
+  id: unknown;
+  sheetId: number;
+  type: unknown;
+  code: unknown;
+  total: number;
+  bucket: unknown;
+  inside: boolean;
+  financeCode: unknown;
+  name: unknown;
+  typeName: unknown;
+}
+
+/** DET API — grouped order line (performance / inventory bucket) */
+interface DETOrderLine {
+  id: string;
+  dateTime: string;
+  inventorySource: DETInventorySource;
+  orderLineItems: DETOrderLineItem[];
+  fees: DETOrderLineFee[];
+}
+
+/** DET API — full order detail (e.g. viewOrder response) */
+interface DETOrderDetail {
+  id: string;
+  dateTime: string;
+  payments: DETOrderPayment[];
+  orderLines: DETOrderLine[];
 }
 
 /**
@@ -43,8 +147,8 @@ export async function syncDetPerformanceData(): Promise<void> {
     try {
       const scheduleId = bookingRecord.schedule_id;
 
-      await prisma.booking_record.update({
-        where: { id: bookingRecord.id },
+      await prisma.booking_record.updateMany({
+        where: { transaction_id: bookingRecord.transaction_id},
         data: {
           det_status: '2'
         }
@@ -291,6 +395,45 @@ export async function syncDetPerformanceData(): Promise<void> {
             console.log('bookingRecord updated', bookingRecord.id);
             const orderDetails = await detService.viewOrder(responseData['orderId'] as string);
             console.log('orderDetails', JSON.stringify(orderDetails));
+
+            const orderDetail:DETOrderDetail = orderDetails as unknown as DETOrderDetail;
+            console.log(
+              'DET order snapshot',
+              orderDetail.id,
+              'lines',
+              orderDetail.orderLines?.length ?? 0,
+            );
+
+            for (const orderLine of orderDetail.orderLines) {
+
+              for (const orderLineItem of orderLine.orderLineItems) {
+                // console.log('orderLineItem', orderLineItem);
+                const bookingRecordsSectionCode = await prisma.booking_record.findMany({
+                  where: { transaction_id: bookingRecord.transaction_id, det_section_code: orderLineItem.priceTypeCode,det_barcode: null },
+                });
+
+                const bookingRecordSectionCode= bookingRecordsSectionCode[0] ?? null;
+                if (bookingRecordSectionCode) {
+                  await prisma.booking_record.update({
+                    where: { id: bookingRecordSectionCode.id },
+                    data: {
+                      det_barcode: orderLineItem.barcode,
+                    }
+                  });
+                }
+
+
+              }
+              // console.log('orderLine', orderLine);
+
+              // await prisma.booking_record.updateMany({
+              //   where: { transaction_id: bookingRecord.transaction_id},
+              //   data: {
+              //     det_status: '2'
+              //   }
+              // });
+
+            }
 
           }
         }
