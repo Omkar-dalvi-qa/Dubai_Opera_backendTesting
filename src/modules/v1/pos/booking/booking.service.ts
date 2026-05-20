@@ -501,9 +501,6 @@ async function mapSelectedSeatToReservationFields(
       : "";
   }
 
-  console.log("seat", seat);
-  console.log("layout_seat_id", layout_seat_id);
-
   if (!layout_seat_id) {
     throw new Error("layout_seat_id missing");
   }
