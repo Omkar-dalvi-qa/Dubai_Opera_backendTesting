@@ -221,6 +221,141 @@ function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
     : `${seat_chart_id}|${zone_id}|${seat_row}|${seat_number}`;
 }
 
+function parseEventSeatSlotKey(slotKey: string): {
+  seat_chart_id: string | null;
+  zone_id: string | null;
+  seat_row_name: string;
+  seat_number: string;
+  layout_seat_id: string | null;
+} | null {
+  const raw = strSeat(slotKey);
+  if (!raw) return null;
+  const parts = raw.split('|');
+  if (parts.length < 4) return null;
+  const [chart, zone, row, seatNum, layoutId] = parts;
+  return {
+    seat_chart_id: strSeat(chart) || null,
+    zone_id: strSeat(zone) || null,
+    seat_row_name: strSeat(row),
+    seat_number: strSeat(seatNum),
+    layout_seat_id: strSeat(layoutId) || null,
+  };
+}
+
+/** No seat map: client sends `{ swap_class_only: true, category: ticketClassId }`. */
+function isClassOnlySwapPayload(seat: unknown): boolean {
+  return Boolean(
+    seat &&
+      typeof seat === 'object' &&
+      (seat as Record<string, unknown>)['swap_class_only'] === true,
+  );
+}
+
+/**
+ * GA / no-layout: multiple reservation rows can share the same base `seat_slot_key` (e.g. `ga:0`).
+ * Keep slot keys unique per swapped line to avoid "That seat is already on this booking".
+ */
+function buildEventSeatSlotKeyForClassOnlySwap(
+  baseSlotKey: string,
+  reservationItemId: number,
+  newTicketClassId: number,
+): string {
+  const base = strSeat(baseSlotKey) || 'ga';
+  return `${base}|tc:${newTicketClassId}|ri:${reservationItemId}`;
+}
+
+function reservationItemHasSwappableSeatIdentity(old: {
+  seat_slot_key?: string | null;
+  layout_seat_id?: string | null;
+  zone_id?: string | null;
+  seat_row_name?: string | null;
+  seat_number?: string | null;
+}): boolean {
+  if (strSeat(old.seat_slot_key)) return true;
+  if (strSeat(old.layout_seat_id)) return true;
+  if (strSeat(old.zone_id)) return true;
+  if (strSeat(old.seat_row_name) && strSeat(old.seat_number)) return true;
+  return false;
+}
+
+function mapOldReservationLineToSwapFields(old: {
+  seat_chart_id: string | null;
+  zone_type: reservation_seat_zone_type | null;
+  zone_id: string | null;
+  zone_name: string | null;
+  gate_id: string | null;
+  gate_name: string | null;
+  seat_row_name: string | null;
+  seat_number: string | null;
+  layout_seat_id: string | null;
+  seat_slot_key: string | null;
+}): {
+  seatFieldPayload: {
+    seat_chart_id: string | null;
+    zone_type: reservation_seat_zone_type;
+    zone_id: string | null;
+    zone_name: string | null;
+    gate_id: string | null;
+    gate_name: string | null;
+    seat_row_name: string;
+    seat_number: string;
+    layout_seat_id: string | null;
+  };
+  slotKey: string;
+  rowName: string;
+  seatNum: string;
+} {
+  let seatFieldPayload = {
+    seat_chart_id: strSeat(old.seat_chart_id) || null,
+    zone_type: old.zone_type ?? reservation_seat_zone_type.SEAT,
+    zone_id: old.zone_id != null ? strSeat(old.zone_id) : null,
+    zone_name: old.zone_name != null ? strSeat(old.zone_name) : null,
+    gate_id: old.gate_id != null ? strSeat(old.gate_id) : null,
+    gate_name: old.gate_name != null ? strSeat(old.gate_name) : null,
+    seat_row_name: strSeat(old.seat_row_name),
+    seat_number: strSeat(old.seat_number),
+    layout_seat_id: old.layout_seat_id != null ? strSeat(old.layout_seat_id) : null,
+  };
+  let rowName = strSeat(seatFieldPayload.seat_row_name);
+  let seatNum = strSeat(seatFieldPayload.seat_number);
+  const sk = strSeat(old.seat_slot_key);
+  if ((!rowName || !seatNum) && sk) {
+    const p = parseEventSeatSlotKey(sk);
+    if (p) {
+      if (!rowName) {
+        seatFieldPayload = { ...seatFieldPayload, seat_row_name: p.seat_row_name };
+        rowName = strSeat(p.seat_row_name);
+      }
+      if (!seatNum) {
+        seatFieldPayload = { ...seatFieldPayload, seat_number: p.seat_number };
+        seatNum = strSeat(p.seat_number);
+      }
+    }
+  }
+  const chartFb = strSeat(old.seat_chart_id) || '';
+  const slotKey =
+    sk ||
+    buildEventSeatSlotKey(
+      syntheticSeatFromDbReservationLine(
+        {
+          seat_slot_key: sk,
+          seat_chart_id: old.seat_chart_id,
+          zone_type: old.zone_type ?? null,
+          zone_id: old.zone_id ?? null,
+          zone_name: old.zone_name ?? null,
+          gate_id: old.gate_id ?? null,
+          gate_name: old.gate_name ?? null,
+          seat_row_name: strSeat(old.seat_row_name),
+          seat_number: strSeat(old.seat_number),
+          layout_seat_id: old.layout_seat_id ?? null,
+        },
+        chartFb,
+      ),
+      chartFb,
+    );
+  return { seatFieldPayload, slotKey, rowName, seatNum };
+}
+
 function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
   // Layout / screen_layout seats mark standing & GA with this flag but often omit zone_type.
   if (seat?.is_open_seating_area === 'Y' || seat?.is_open_seating_area === true) {
@@ -1117,9 +1252,86 @@ const getPriceFromPriceCard = async (
   };
 };
 
+function parseSaleChannelIdFromJson(raw: unknown): number | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const candidates = [o['sale_channel_id'], o['saleChannelId']];
+  for (const c of candidates) {
+    const n = Number(c);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+
+async function inferSaleChannelIdForEventSwap(
+  tx: Prisma.TransactionClient,
+  transactionId: number,
+  posSaleChannelId?: number | null,
+): Promise<number | null> {
+  const br = await tx.booking_record.findFirst({
+    where: { transaction_id: transactionId, is_deleted: false },
+    select: { sale_channel_id: true },
+    orderBy: { id: 'desc' },
+  });
+  const fromBr = Number(br?.sale_channel_id ?? 0);
+  if (Number.isFinite(fromBr) && fromBr > 0) return fromBr;
+
+  const posId = Number(posSaleChannelId ?? 0);
+  if (Number.isFinite(posId) && posId > 0) return posId;
+
+  const txn = await tx.transaction_master.findFirst({
+    where: { id: transactionId, is_deleted: false },
+    select: { meta: true, request: true },
+  });
+  return parseSaleChannelIdFromJson(txn?.meta) ?? parseSaleChannelIdFromJson(txn?.request) ?? null;
+}
+
+async function resolveEventSwapUnitPriceFromEventPricingCatalog(
+  tx: Prisma.TransactionClient,
+  scheduleId: number,
+  productId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+  saleChannelId?: number | null,
+): Promise<number> {
+  const baseWhere: Prisma.event_pricingWhereInput = {
+    product_id: productId,
+    ticket_class_id: ticketClassId,
+    ticket_type_id: ticketTypeId,
+    is_deleted: false,
+    is_active: true,
+    pricing_tag: EventPricingCompTicket.REGULAR,
+    eventPricingSchedules: {
+      some: { schedule_id: scheduleId, is_deleted: false, is_active: true },
+    },
+  };
+
+  const channelId = Number(saleChannelId ?? 0);
+  if (Number.isFinite(channelId) && channelId > 0) {
+    const withChannel = await tx.event_pricing.findFirst({
+      where: {
+        ...baseWhere,
+        eventPricingSaleChannels: {
+          some: { sale_channel_id: channelId, is_deleted: false, is_active: true },
+        },
+      },
+      select: { price: true },
+    });
+    const ch = Number(withChannel?.price ?? 0);
+    if (Number.isFinite(ch) && ch > 0) return ch;
+  }
+
+  const any = await tx.event_pricing.findFirst({
+    where: baseWhere,
+    select: { price: true },
+  });
+  return Number(any?.price ?? 0);
+}
+
 /**
  * EVENT seat swaps must price like checkout: use `event_config.price_card_id` when present
- * (`getPriceFromPriceCard` with ticket-type fallback), else schedule `price_card` via `getPrice`.
+ * (`getPriceFromPriceCard` with ticket-type fallback), else schedule `price_card` via `getPrice`,
+ * then `event_pricing` (same sources as POS checkout for no-layout / catalog-priced events).
  */
 async function resolveEventSwapUnitPrice(
   tx: Prisma.TransactionClient,
@@ -1127,6 +1339,7 @@ async function resolveEventSwapUnitPrice(
   productId: number,
   ticketClassId: number,
   ticketTypeId: number,
+  saleChannelId?: number | null,
 ): Promise<number> {
   let priceCardId: number | null = null;
 
@@ -1172,8 +1385,35 @@ async function resolveEventSwapUnitPrice(
     }
   }
 
+  const channelId = Number(saleChannelId ?? 0);
+  if (Number.isFinite(channelId) && channelId > 0) {
+    const eventPrice = await getPriceForEvent(
+      scheduleId,
+      ticketClassId,
+      ticketTypeId,
+      channelId,
+      EventPricingCompTicket.REGULAR,
+    );
+    const fromEvent = Number(eventPrice.unit_price ?? 0);
+    if (Number.isFinite(fromEvent) && fromEvent > 0) {
+      return fromEvent;
+    }
+  }
+
   const r2 = await getPrice(scheduleId, ticketClassId, ticketTypeId);
-  return Number(r2.unit_price ?? 0);
+  const fromSchedule = Number(r2.unit_price ?? 0);
+  if (Number.isFinite(fromSchedule) && fromSchedule > 0) {
+    return fromSchedule;
+  }
+
+  return resolveEventSwapUnitPriceFromEventPricingCatalog(
+    tx,
+    scheduleId,
+    productId,
+    ticketClassId,
+    ticketTypeId,
+    saleChannelId,
+  );
 }
 
 /**
@@ -8284,6 +8524,7 @@ export class BookingService {
     _user: AuthenticatedRequest['user'],
     transactionId: number,
     body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+    posSaleChannelId?: number | null,
   ): Promise<{
     delta_grand_total: number;
     current_grand_total: number;
@@ -8327,9 +8568,14 @@ export class BookingService {
         reservation_id: reservationId,
         is_deleted: false,
         is_active: true,
-        seat_slot_key: { not: '' },
         product_type: product_type.EVENT,
         seat_status: reservation_item_seat_status.SOLD,
+        OR: [
+          { seat_slot_key: { not: '' } },
+          { layout_seat_id: { not: null } },
+          { zone_id: { not: null } },
+          { AND: [{ seat_row_name: { not: '' } }, { seat_number: { not: '' } }] },
+        ],
       },
       select: { id: true },
     });
@@ -8351,6 +8597,11 @@ export class BookingService {
     }
 
     return prisma.$transaction(async tx => {
+      const saleChannelId = await inferSaleChannelIdForEventSwap(
+        tx,
+        transactionId,
+        posSaleChannelId,
+      );
       const pendingSlotKeys = new Set<string>();
       let deltaGrandTotal = 0;
       const lines: Array<{
@@ -8384,13 +8635,14 @@ export class BookingService {
         if (!old || old.product?.product_type !== product_type.EVENT) {
           throw new AppError('Invalid seat line for swap', 400);
         }
-        if (!strSeat(old.seat_slot_key)) {
+        if (!reservationItemHasSwappableSeatIdentity(old)) {
           throw new AppError('Seat line has no seat assignment', 400);
         }
         if (old.seat_status !== reservation_item_seat_status.SOLD) {
           throw new AppError('Only sold seats can be swapped', 400);
         }
 
+        const classOnlySwap = isClassOnlySwapPayload(seat);
         const newClassId = ticketClassIdFromSwapSeat(seat);
         const newUnit = await resolveEventSwapUnitPrice(
           tx,
@@ -8398,6 +8650,7 @@ export class BookingService {
           old.product_id,
           newClassId,
           old.ticket_type_id,
+          saleChannelId,
         );
         if (!Number.isFinite(newUnit) || newUnit <= 0) {
           throw new AppError('Could not resolve price for the selected seat', 400);
@@ -8406,73 +8659,84 @@ export class BookingService {
         assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
 
         const chartFallback = strSeat(old.seat_chart_id);
-        const seatFieldPayload = await mapSelectedSeatToReservationFields(
-          seat,
-          chartFallback || '',
-        );
-        const rowName = strSeat(seatFieldPayload.seat_row_name);
-        const seatNum = strSeat(seatFieldPayload.seat_number);
-        if (!rowName || !seatNum) {
-          throw new AppError('Invalid seat selection (row/seat)', 400);
+        let seatFieldPayload: any;
+        let rowName = '';
+        let seatNum = '';
+        let slotKey = '';
+        if (classOnlySwap) {
+          const mapped = mapOldReservationLineToSwapFields(old as any);
+          seatFieldPayload = mapped.seatFieldPayload;
+          rowName = mapped.rowName;
+          seatNum = mapped.seatNum;
+          slotKey = buildEventSeatSlotKeyForClassOnlySwap(mapped.slotKey, old.id, newClassId);
+        } else {
+          seatFieldPayload = await mapSelectedSeatToReservationFields(seat, chartFallback || '');
+          rowName = strSeat(seatFieldPayload.seat_row_name);
+          seatNum = strSeat(seatFieldPayload.seat_number);
+          if (!rowName || !seatNum) {
+            throw new AppError('Invalid seat selection (row/seat)', 400);
+          }
+          slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
         }
-        const slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
 
         if (pendingSlotKeys.has(slotKey)) {
           throw new AppError('Duplicate target seat in this swap request', 400);
         }
 
-        const andClauses: Prisma.reservation_itemWhereInput[] = [
-          { schedule_id: old.schedule_id },
-          { is_deleted: false },
-          { is_active: true },
-          { seat_row_name: rowName },
-          { seat_number: seatNum },
-          {
-            OR: [
-              { seat_status: reservation_item_seat_status.SOLD },
-              // { seat_status: reservation_item_seat_status.RESERVED },
-              {
-                seat_status: reservation_item_seat_status.RESERVED,
-                OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
-              },
-              {
-                seat_status: reservation_item_seat_status.HOLD,
-                seat_release_time: { gt: new Date() },
-              },
-            ],
-          },
-          { reservation_id: { not: reservationId } },
-        ];
-        if (seatFieldPayload.seat_chart_id) {
-          andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
-        }
-        if (seatFieldPayload.zone_id) {
-          andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
-        }
-        if (seatFieldPayload.layout_seat_id) {
-          andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
-        }
+        if (!classOnlySwap) {
+          const andClauses: Prisma.reservation_itemWhereInput[] = [
+            { schedule_id: old.schedule_id },
+            { is_deleted: false },
+            { is_active: true },
+            { seat_row_name: rowName },
+            { seat_number: seatNum },
+            {
+              OR: [
+                { seat_status: reservation_item_seat_status.SOLD },
+                // { seat_status: reservation_item_seat_status.RESERVED },
+                {
+                  seat_status: reservation_item_seat_status.RESERVED,
+                  OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+                },
+                {
+                  seat_status: reservation_item_seat_status.HOLD,
+                  seat_release_time: { gt: new Date() },
+                },
+              ],
+            },
+            { reservation_id: { not: reservationId } },
+          ];
+          if (seatFieldPayload.seat_chart_id) {
+            andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
+          }
+          if (seatFieldPayload.zone_id) {
+            andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
+          }
+          if (seatFieldPayload.layout_seat_id) {
+            andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
+          }
 
-        const conflict = await tx.reservation_item.findFirst({
-          where: { AND: andClauses },
-          select: { id: true },
-        });
-        if (conflict) {
-          throw new AppError('One or more target seats are no longer available', 409);
-        }
+          const conflict = await tx.reservation_item.findFirst({
+            where: { AND: andClauses },
+            select: { id: true },
+          });
+          if (conflict) {
+            throw new AppError('One or more target seats are no longer available', 409);
+          }
 
-        const dupSameRes = await tx.reservation_item.findFirst({
-          where: {
-            reservation_id: reservationId,
-            is_deleted: false,
-            is_active: true,
-            seat_slot_key: slotKey,
-            id: { not: old.id },
-          },
-          select: { id: true },
-        });
-        if (dupSameRes) {
-          throw new AppError('That seat is already on this booking', 400);
+          const dupSameRes = await tx.reservation_item.findFirst({
+            where: {
+              reservation_id: reservationId,
+              is_deleted: false,
+              is_active: true,
+              seat_slot_key: slotKey,
+              id: { not: old.id },
+            },
+            select: { id: true },
+          });
+          if (dupSameRes) {
+            throw new AppError('That seat is already on this booking', 400);
+          }
         }
 
         pendingSlotKeys.add(slotKey);
@@ -8514,6 +8778,7 @@ export class BookingService {
     _user: AuthenticatedRequest['user'],
     transactionId: number,
     body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+    posSaleChannelId?: number | null,
   ): Promise<any> {
     void _user;
     const swaps = body?.swaps;
@@ -8541,9 +8806,14 @@ export class BookingService {
         reservation_id: reservationId,
         is_deleted: false,
         is_active: true,
-        seat_slot_key: { not: '' },
         product_type: product_type.EVENT,
         seat_status: reservation_item_seat_status.SOLD,
+        OR: [
+          { seat_slot_key: { not: '' } },
+          { layout_seat_id: { not: null } },
+          { zone_id: { not: null } },
+          { AND: [{ seat_row_name: { not: '' } }, { seat_number: { not: '' } }] },
+        ],
       },
       select: { id: true },
     });
@@ -8565,6 +8835,11 @@ export class BookingService {
     }
 
     return prisma.$transaction(async tx => {
+      const saleChannelId = await inferSaleChannelIdForEventSwap(
+        tx,
+        transactionId,
+        posSaleChannelId,
+      );
       const txnForPayment = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false, is_active: true },
         select: { payment_mode_id: true, currency_id: true },
@@ -8597,13 +8872,14 @@ export class BookingService {
         if (!old || old.product?.product_type !== product_type.EVENT) {
           throw new AppError('Invalid seat line for swap', 400);
         }
-        if (!strSeat(old.seat_slot_key)) {
+        if (!reservationItemHasSwappableSeatIdentity(old)) {
           throw new AppError('Seat line has no seat assignment', 400);
         }
         if (old.seat_status !== reservation_item_seat_status.SOLD) {
           throw new AppError('Only sold seats can be swapped', 400);
         }
 
+        const classOnlySwap = isClassOnlySwapPayload(seat);
         const newClassId = ticketClassIdFromSwapSeat(seat);
         const newUnit = await resolveEventSwapUnitPrice(
           tx,
@@ -8611,6 +8887,7 @@ export class BookingService {
           old.product_id,
           newClassId,
           old.ticket_type_id,
+          saleChannelId,
         );
         if (!Number.isFinite(newUnit) || newUnit <= 0) {
           throw new AppError('Could not resolve price for the selected seat', 400);
@@ -8619,73 +8896,84 @@ export class BookingService {
         assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
 
         const chartFallback = strSeat(old.seat_chart_id);
-        const seatFieldPayload = await mapSelectedSeatToReservationFields(
-          seat,
-          chartFallback || '',
-        );
-        const rowName = strSeat(seatFieldPayload.seat_row_name);
-        const seatNum = strSeat(seatFieldPayload.seat_number);
-        if (!rowName || !seatNum) {
-          throw new AppError('Invalid seat selection (row/seat)', 400);
+        let seatFieldPayload: any;
+        let rowName = '';
+        let seatNum = '';
+        let slotKey = '';
+        if (classOnlySwap) {
+          const mapped = mapOldReservationLineToSwapFields(old as any);
+          seatFieldPayload = mapped.seatFieldPayload;
+          rowName = mapped.rowName;
+          seatNum = mapped.seatNum;
+          slotKey = buildEventSeatSlotKeyForClassOnlySwap(mapped.slotKey, old.id, newClassId);
+        } else {
+          seatFieldPayload = await mapSelectedSeatToReservationFields(seat, chartFallback || '');
+          rowName = strSeat(seatFieldPayload.seat_row_name);
+          seatNum = strSeat(seatFieldPayload.seat_number);
+          if (!rowName || !seatNum) {
+            throw new AppError('Invalid seat selection (row/seat)', 400);
+          }
+          slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
         }
-        const slotKey = buildEventSeatSlotKey(seat, chartFallback || '');
 
         if (pendingSlotKeys.has(slotKey)) {
           throw new AppError('Duplicate target seat in this swap request', 400);
         }
 
-        const andClauses: Prisma.reservation_itemWhereInput[] = [
-          { schedule_id: old.schedule_id },
-          { is_deleted: false },
-          { is_active: true },
-          { seat_row_name: rowName },
-          { seat_number: seatNum },
-          {
-            OR: [
-              { seat_status: reservation_item_seat_status.SOLD },
-              // { seat_status: reservation_item_seat_status.RESERVED },
-              {
-                seat_status: reservation_item_seat_status.RESERVED,
-                OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
-              },
-              {
-                seat_status: reservation_item_seat_status.HOLD,
-                seat_release_time: { gt: new Date() },
-              },
-            ],
-          },
-          { reservation_id: { not: reservationId } },
-        ];
-        if (seatFieldPayload.seat_chart_id) {
-          andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
-        }
-        if (seatFieldPayload.zone_id) {
-          andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
-        }
-        if (seatFieldPayload.layout_seat_id) {
-          andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
-        }
+        if (!classOnlySwap) {
+          const andClauses: Prisma.reservation_itemWhereInput[] = [
+            { schedule_id: old.schedule_id },
+            { is_deleted: false },
+            { is_active: true },
+            { seat_row_name: rowName },
+            { seat_number: seatNum },
+            {
+              OR: [
+                { seat_status: reservation_item_seat_status.SOLD },
+                // { seat_status: reservation_item_seat_status.RESERVED },
+                {
+                  seat_status: reservation_item_seat_status.RESERVED,
+                  OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
+                },
+                {
+                  seat_status: reservation_item_seat_status.HOLD,
+                  seat_release_time: { gt: new Date() },
+                },
+              ],
+            },
+            { reservation_id: { not: reservationId } },
+          ];
+          if (seatFieldPayload.seat_chart_id) {
+            andClauses.push({ seat_chart_id: strSeat(seatFieldPayload.seat_chart_id) });
+          }
+          if (seatFieldPayload.zone_id) {
+            andClauses.push({ zone_id: strSeat(seatFieldPayload.zone_id) });
+          }
+          if (seatFieldPayload.layout_seat_id) {
+            andClauses.push({ layout_seat_id: strSeat(seatFieldPayload.layout_seat_id) });
+          }
 
-        const conflict = await tx.reservation_item.findFirst({
-          where: { AND: andClauses },
-          select: { id: true },
-        });
-        if (conflict) {
-          throw new AppError('One or more target seats are no longer available', 409);
-        }
+          const conflict = await tx.reservation_item.findFirst({
+            where: { AND: andClauses },
+            select: { id: true },
+          });
+          if (conflict) {
+            throw new AppError('One or more target seats are no longer available', 409);
+          }
 
-        const dupSameRes = await tx.reservation_item.findFirst({
-          where: {
-            reservation_id: reservationId,
-            is_deleted: false,
-            is_active: true,
-            seat_slot_key: slotKey,
-            id: { not: old.id },
-          },
-          select: { id: true },
-        });
-        if (dupSameRes) {
-          throw new AppError('That seat is already on this booking', 400);
+          const dupSameRes = await tx.reservation_item.findFirst({
+            where: {
+              reservation_id: reservationId,
+              is_deleted: false,
+              is_active: true,
+              seat_slot_key: slotKey,
+              id: { not: old.id },
+            },
+            select: { id: true },
+          });
+          if (dupSameRes) {
+            throw new AppError('That seat is already on this booking', 400);
+          }
         }
 
         pendingSlotKeys.add(slotKey);
@@ -9704,7 +9992,12 @@ export class BookingService {
           is_active: true,
           product_type: product_type.EVENT,
           seat_status: reservation_item_seat_status.SOLD,
-          seat_slot_key: { not: '' },
+          OR: [
+            { seat_slot_key: { not: '' } },
+            { layout_seat_id: { not: null } },
+            { zone_id: { not: null } },
+            { AND: [{ seat_row_name: { not: '' } }, { seat_number: { not: '' } }] },
+          ],
         },
         select: {
           id: true,
@@ -9769,6 +10062,45 @@ export class BookingService {
         };
       }
       (transformedTransaction as any).swap_layout = swap_layout;
+
+      // No seat layout: provide ticket classes so POS can do a class swap flow.
+      let swap_ticket_classes: Array<{ id: number; name: string; unit_price: number }> = [];
+      if (!swap_layout.layout_chart_id && swapLines.length > 0) {
+        const head = swapLines[0];
+        const prodId = head?.product_id;
+        const schedId = head?.schedule_id;
+        const ttId = head?.ticket_type_id;
+        if (prodId && schedId && ttId != null) {
+          const epRows = await prisma.event_pricing.findMany({
+            where: {
+              product_id: prodId,
+              ticket_type_id: ttId,
+              is_deleted: false,
+              is_active: true,
+              pricing_tag: EventPricingCompTicket.REGULAR,
+              eventPricingSchedules: {
+                some: { schedule_id: schedId, is_deleted: false, is_active: true },
+              },
+            },
+            select: {
+              ticket_class: { select: { id: true, name: true } },
+              price: true,
+            },
+          });
+          const byClass = new Map<number, { id: number; name: string; unit_price: number }>();
+          for (const r of epRows) {
+            const tc = r.ticket_class;
+            if (!tc) continue;
+            const up = Number(r.price);
+            if (!Number.isFinite(up)) continue;
+            byClass.set(tc.id, { id: tc.id, name: tc.name, unit_price: up });
+          }
+          swap_ticket_classes = Array.from(byClass.values()).sort((a, b) =>
+            a.name.localeCompare(b.name),
+          );
+        }
+      }
+      (transformedTransaction as any).swap_ticket_classes = swap_ticket_classes;
     } else {
       (transformedTransaction as any).seat_line_items = [];
       (transformedTransaction as any).swap_layout = {
@@ -9776,6 +10108,7 @@ export class BookingService {
         event_config_id: null,
         layout_chart_id: null,
       };
+      (transformedTransaction as any).swap_ticket_classes = [];
     }
 
     if (booking_record && booking_record.det_status != '0') {
