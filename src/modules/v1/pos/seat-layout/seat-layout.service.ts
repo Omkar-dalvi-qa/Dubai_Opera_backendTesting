@@ -75,6 +75,19 @@ export class SeatLayoutService {
       select: {
         id: true,
         start_datetime: true,
+        business_unit: {
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: {
+                    code: true,
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -328,6 +341,7 @@ export class SeatLayoutService {
       // layout_id: layoutRecord.id,
       // chart_id: layoutChartId,
       schedule_id: scheduleId,
+      currency_code: schedule?.business_unit?.country?.currency?.code,
       // event_config_id: eventConfigId,
       seats: layoutRecord.seats,
       geometry: geometry.map(g => ({
