@@ -1040,3 +1040,11 @@ export const upgPaymentBodySchema = Joi.object({
   phone: Joi.string().trim().optional(),
   encrypted_card: Joi.string().trim().optional(),
 }).options({ abortEarly: false });
+
+export const getSeatLayoutByScheduleParamsSchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Schedule ID must be a number',
+    'number.integer': 'Schedule ID must be an integer',
+    'number.positive': 'Schedule ID must be a positive number',
+  }),
+}).options({ abortEarly: false });

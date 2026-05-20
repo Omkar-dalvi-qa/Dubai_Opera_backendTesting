@@ -37,7 +37,8 @@ class EmailService {
       Boolean(smtpCred?.smtp_from_email);
 
     if (!hasSmtpCredentials) {
-      // logger.warn('SMTP credentials not configured. Skipping email send.');
+      // console.log('SMTP credentials not configured. Skipping email send.');
+      // return;
       throw new Error('SMTP credentials not configured. Cannot send email.');
     }
 

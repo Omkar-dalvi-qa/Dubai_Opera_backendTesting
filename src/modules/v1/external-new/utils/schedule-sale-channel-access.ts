@@ -4,7 +4,7 @@ import type { Decimal } from '@prisma/client/runtime/client';
 
 export type ScheduleAccessContext = {
   saleChannelId: number;
-  distributorId: number;
+  distributorId?: number;
 };
 
 export type EventPricingTicketRow = {
@@ -121,7 +121,7 @@ export async function resolveScheduleAccess(
       scheduleIdsUsingOverrides.add(scheduleId);
       const allowed = rows.some(
         r =>
-          r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids) ? r.distributor_ids.includes(ctx.distributorId) : false,
+          r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids) ? r.distributor_ids.includes(ctx.distributorId ?? 0) : false,
       );
       if (allowed) {
         allowedScheduleIds.add(scheduleId);
@@ -146,7 +146,7 @@ export async function resolveScheduleAccess(
               sale_channel_id: ctx.saleChannelId,
               is_deleted: false,
               is_active: true,
-              distributor_ids: { array_contains: [ctx.distributorId] },
+              ...(ctx.distributorId ? { distributor_ids: { array_contains: [ctx.distributorId] } } : {}),
             },
           },
         },
@@ -221,7 +221,7 @@ export async function loadEventPricingsByScheduleId(
 
   const matchesEventPricingSaleChannel = (pricing: (typeof pricings)[number]) =>
     pricing.eventPricingSaleChannels.some(channel =>
-      Array.isArray(channel.distributor_ids) ? channel.distributor_ids.includes(ctx.distributorId) : false,
+      Array.isArray(channel.distributor_ids) ? channel.distributor_ids.includes(ctx.distributorId ?? 0) : false,
     );
 
   // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);
