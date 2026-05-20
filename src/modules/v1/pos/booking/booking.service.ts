@@ -502,7 +502,7 @@ async function mapSelectedSeatToReservationFields(
   }
 
   if (!layout_seat_id) {
-    throw new Error("layout_seat_id missing");
+    throw new Error('layout_seat_id missing');
   }
 
   const dbSeat = await prisma.seats.findFirst({
@@ -513,16 +513,12 @@ async function mapSelectedSeatToReservationFields(
   });
 
   if (!dbSeat) {
-    throw new Error(
-      `Seat not found for layout_seat_id: ${layout_seat_id}`,
-    );
+    throw new Error(`Seat not found for layout_seat_id: ${layout_seat_id}`);
   }
 
   const rawLabel = strSeat(dbSeat.name);
 
-  const normalizedLabel = rawLabel
-    .replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, "$1$2")
-    .trim();
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
 
   const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
 
@@ -530,46 +526,28 @@ async function mapSelectedSeatToReservationFields(
     ? String(m[1]).toUpperCase()
     : dbSeat.row != null
       ? String(dbSeat.row)
-      : "";
+      : '';
 
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : dbSeat.col != null
-      ? String(dbSeat.col)
-      : "";
+  const seat_number = m?.[2] ? String(m[2]) : dbSeat.col != null ? String(dbSeat.col) : '';
 
   return {
-    seat_chart_id:
-      strSeat(
-        seat?.seat_chart_id ??
-          seat?.chart_id,
-      ) ||
-      chartFallback ||
-      null,
+    seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
 
-    zone_type:
-      parseReservationSeatZoneType(
-        seat,
-      ),
+    zone_type: parseReservationSeatZoneType(seat),
 
-    zone_id:
-      dbSeat.zone_id || null,
+    zone_id: dbSeat.zone_id || null,
 
-    zone_name:
-      dbSeat.zone_name || null,
+    zone_name: dbSeat.zone_name || null,
 
-    gate_id:
-      dbSeat.gate_id || null,
+    gate_id: dbSeat.gate_id || null,
 
-    gate_name:
-      dbSeat.gate_name || null,
+    gate_name: dbSeat.gate_name || null,
 
     seat_row_name,
 
     seat_number,
 
-    layout_seat_id:
-      dbSeat.seat_id || null,
+    layout_seat_id: dbSeat.seat_id || null,
   };
 }
 
@@ -2269,7 +2247,10 @@ export class BookingService {
             const hitLayoutId = strSeat((hit as any).layout_seat_id);
             let payloadSeatLabel = '';
             for (const selectedSeat of effectiveMatchingEventSeats) {
-              const mappedSeat = await mapSelectedSeatToReservationFields(selectedSeat, chartFallback);
+              const mappedSeat = await mapSelectedSeatToReservationFields(
+                selectedSeat,
+                chartFallback,
+              );
               const mappedLayoutId = strSeat(mappedSeat.layout_seat_id);
               const mappedRow = strSeat(mappedSeat.seat_row_name);
               const mappedNumber = strSeat(mappedSeat.seat_number);
@@ -8434,7 +8415,10 @@ export class BookingService {
         assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
 
         const chartFallback = strSeat(old.seat_chart_id);
-        const seatFieldPayload = await mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const seatFieldPayload = await mapSelectedSeatToReservationFields(
+          seat,
+          chartFallback || '',
+        );
         const rowName = strSeat(seatFieldPayload.seat_row_name);
         const seatNum = strSeat(seatFieldPayload.seat_number);
         if (!rowName || !seatNum) {
@@ -8644,7 +8628,10 @@ export class BookingService {
         assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
 
         const chartFallback = strSeat(old.seat_chart_id);
-        const seatFieldPayload = await mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const seatFieldPayload = await mapSelectedSeatToReservationFields(
+          seat,
+          chartFallback || '',
+        );
         const rowName = strSeat(seatFieldPayload.seat_row_name);
         const seatNum = strSeat(seatFieldPayload.seat_number);
         if (!rowName || !seatNum) {
@@ -9260,16 +9247,12 @@ export class BookingService {
         },
       });
       const lineWeights = canceledLineItems.map(item => {
-        const { grand_total: lineGrand } = this.computeTotalsForActiveReservationItems(
-          [item],
-          0,
-        );
+        const { grand_total: lineGrand } = this.computeTotalsForActiveReservationItems([item], 0);
         return { id: item.id, weight: lineGrand };
       });
       const weightSum = lineWeights.reduce((sum, line) => sum + line.weight, 0);
 
-      const refundRows: { id: number; reservation_item_id: number; refund_amount: number }[] =
-        [];
+      const refundRows: { id: number; reservation_item_id: number; refund_amount: number }[] = [];
       let refundRemaining = refundRounded;
 
       for (let i = 0; i < lineWeights.length; i++) {
