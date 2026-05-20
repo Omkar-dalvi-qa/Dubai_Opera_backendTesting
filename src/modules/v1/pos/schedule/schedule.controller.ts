@@ -83,6 +83,7 @@ export class ScheduleController {
       }
 
       const result = await scheduleService.getEventOccurrences(
+        req,
         req.user,
         productId,
         dateYmd,
