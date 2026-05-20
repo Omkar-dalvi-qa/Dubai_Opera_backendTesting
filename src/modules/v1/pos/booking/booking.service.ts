@@ -7731,9 +7731,14 @@ export class BookingService {
                     where: { is_deleted: false },
                     include: { addon: true },
                   },
+                  event_pricing: {
+                    select: { det_section_code: true },
+                  },
                 },
               },
-              external_distributor: true,
+              external_distributor: {
+                select: { det_seller_code: true },
+              },
               offers_logs: {
                 where: { is_deleted: false },
                 include: { voucher: true },
@@ -7760,7 +7765,35 @@ export class BookingService {
       const reservation = transaction.reservation;
       const items = reservation.reservation_items || [];
 
-      const organizationId = transaction.user?.organization_id;
+      const organizationId =
+        transaction.user?.organization_id ??
+        transaction.terminal?.business_unit?.organization_id ??
+        null;
+
+      let sellerCodeFromDetIntegration: string | null = null;
+      if (String(reservation.source ?? '') === 'EXTERNAL' && organizationId != null) {
+        const detIntegration = await tx.integration.findFirst({
+          where: {
+            organization_id: organizationId,
+            title: 'DET',
+            is_deleted: false,
+            is_active: true,
+          },
+          orderBy: { updated_at: 'desc' },
+          select: { settings: true },
+        });
+        // sellerCodeFromDetIntegration = detSellerFromIntegrationSettingsJson(
+        //   detIntegration?.settings ?? null,
+        // );
+
+        sellerCodeFromDetIntegration = detIntegration?.settings?.DET_SELLER ?? null;
+      }
+
+      const sellerCodeForBooking =
+        String(reservation.source ?? '') === 'EXTERNAL'
+          ? sellerCodeFromDetIntegration
+          : reservation.external_distributor?.det_seller_code?.trim() || null;
+
       const organization = organizationId
         ? await tx.organization.findFirst({
             where: { id: organizationId, is_deleted: false },
@@ -8043,6 +8076,8 @@ export class BookingService {
             zone_name: item.zone_name ?? null,
             gate_name: item.gate_name ?? null,
             seat_chart_id: item.seat_chart_id ?? null,
+            det_section_code: item.event_pricing?.det_section_code ?? null,
+            seller_code: sellerCodeForBooking,
 
             /* ITEM PRICING */
             quantity: item.quantity,
