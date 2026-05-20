@@ -626,34 +626,7 @@ async function mapSelectedSeatToReservationFields(
     seat.layout_seat_id,
   );
 
-  if (rawLayoutSeatId) {
-    if (rawLayoutSeatId.includes("_seat_")) {
-      // yur90g21v_seat_2
-      // -> yur90g21v2
-
-      layout_seat_id =
-        rawLayoutSeatId.replace(
-          "_seat_",
-          "",
-        );
-    } else if (
-      rawLayoutSeatId.includes(":")
-    ) {
-      // x6gjbjkg81:Sagar Stand-1
-      // -> x6gjbjkg811
-
-      layout_seat_id =
-        rawLayoutSeatId.replace(
-          /:.*?-(\d+)$/,
-          "$1",
-        );
-    } else {
-      layout_seat_id =
-        rawLayoutSeatId;
-    }
-  } else {
-    layout_seat_id = null;
-  }
+  layout_seat_id = rawLayoutSeatId || null;
 
   if (!layout_seat_id) {
     throw new Error('layout_seat_id missing');

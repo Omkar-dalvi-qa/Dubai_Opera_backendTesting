@@ -776,17 +776,21 @@ WHERE s.product_id = ${product_id}
       ],
     });
 
-    const salesChannels = await prisma.sale_channel.findFirst({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        code: 'POS',
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    // const salesChannels = await prisma.sale_channel.findFirst({
+    //   where: {
+    //     is_deleted: false,
+    //     is_active: true,
+    //     code: 'POS',
+    //   },
+    //   select: {
+    //     id: true,
+    //     name: true,
+    //   },
+    // });
+
+    const saleChannel = req.posSession?.sale_channel_id ?? null;
+
+    if(!saleChannel) throw new Error('Sale channel not found');
 
     const data = await Promise.all(
       schedules.map(async s => {
