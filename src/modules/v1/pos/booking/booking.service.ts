@@ -481,21 +481,10 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 //   return out;
 // }
 
-function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
-  console.log('seat======>', seat);
-  const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
-  const colNumRaw = seat?.sl_col_num ?? seat?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+async function mapSelectedSeatToReservationFields(
+  seat: any,
+  chartFallback: string,
+) {
   const layout_seat_id = strSeat(
     seat?.sl_meta_data?.id ??
       seat?.sl_meta_data?.seatId ??
@@ -505,50 +494,76 @@ function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
       seat?.seatUid ??
       seat?.layout_seat_id,
   );
-  const zone_id = strSeat(
-    seat?.zone_id ??
-      seat?.zoneId ??
-      seat?.sl_meta_data?.zone_id ??
-      seat?.sl_meta_data?.zoneId ??
-      seat?.sl_meta_data?.zoneID ??
-      seat?.meta?.zone_id ??
-      seat?.meta?.zoneId,
-  );
 
-  const zone_name = strSeat(
-    seat?.sl_zone_name ??
-      seat?.zone_name ??
-      seat?.zoneName ??
-      seat?.zone_name ??
-      seat?.seat_zone ??
-      seat?.sl_meta_data?.zoneName ??
-      seat?.sl_meta_data?.zone_name ??
-      seat?.meta?.zoneName,
-  );
+  if (!layout_seat_id) {
+    throw new Error("layout_seat_id missing");
+  }
+
+  const dbSeat = await prisma.seats.findFirst({
+    where: {
+      seat_id: layout_seat_id,
+      is_deleted: false,
+    },
+  });
+
+  if (!dbSeat) {
+    throw new Error(
+      `Seat not found for layout_seat_id: ${layout_seat_id}`,
+    );
+  }
+
+  const rawLabel = strSeat(dbSeat.name);
+
+  const normalizedLabel = rawLabel
+    .replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, "$1$2")
+    .trim();
+
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
+
+  const seat_row_name = m?.[1]
+    ? String(m[1]).toUpperCase()
+    : dbSeat.row != null
+      ? String(dbSeat.row)
+      : "";
+
+  const seat_number = m?.[2]
+    ? String(m[2])
+    : dbSeat.col != null
+      ? String(dbSeat.col)
+      : "";
 
   return {
-    seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
-    zone_type: parseReservationSeatZoneType(seat),
-    zone_id: zone_id || null,
-    zone_name: zone_name || null,
+    seat_chart_id:
+      strSeat(
+        seat?.seat_chart_id ??
+          seat?.chart_id,
+      ) ||
+      chartFallback ||
+      null,
+
+    zone_type:
+      parseReservationSeatZoneType(
+        seat,
+      ),
+
+    zone_id:
+      dbSeat.zone_id || null,
+
+    zone_name:
+      dbSeat.zone_name || null,
+
     gate_id:
-      strSeat(
-        seat?.gate_id ??
-          seat?.gate_zone_id ??
-          seat?.entry_gate_zone_id ??
-          seat?.sl_meta_data?.entry_gate_zone_id ??
-          seat?.sl_meta_data?.gate_zone_id,
-      ) || null,
+      dbSeat.gate_id || null,
+
     gate_name:
-      strSeat(
-        seat?.gate_name ??
-          seat?.entry_gate_name ??
-          seat?.sl_meta_data?.entry_gate_name ??
-          seat?.sl_meta_data?.gate_name,
-      ) || null,
+      dbSeat.gate_name || null,
+
     seat_row_name,
+
     seat_number,
-    layout_seat_id: layout_seat_id || null,
+
+    layout_seat_id:
+      dbSeat.seat_id || null,
   };
 }
 
@@ -2196,7 +2211,7 @@ export class BookingService {
       if (effectiveMatchingEventSeats.length > 0) {
         const compositeOr: Prisma.reservation_itemWhereInput[] = [];
         for (const s of effectiveMatchingEventSeats) {
-          const f = mapSelectedSeatToReservationFields(s, chartFallback);
+          const f = await mapSelectedSeatToReservationFields(s, chartFallback);
           if (!f.seat_row_name || !f.seat_number) continue;
           const andClauses: Prisma.reservation_itemWhereInput[] = [
             { schedule_id: effectiveScheduleId },
@@ -2248,7 +2263,7 @@ export class BookingService {
             const hitLayoutId = strSeat((hit as any).layout_seat_id);
             let payloadSeatLabel = '';
             for (const selectedSeat of effectiveMatchingEventSeats) {
-              const mappedSeat = mapSelectedSeatToReservationFields(selectedSeat, chartFallback);
+              const mappedSeat = await mapSelectedSeatToReservationFields(selectedSeat, chartFallback);
               const mappedLayoutId = strSeat(mappedSeat.layout_seat_id);
               const mappedRow = strSeat(mappedSeat.seat_row_name);
               const mappedNumber = strSeat(mappedSeat.seat_number);
@@ -2398,7 +2413,7 @@ export class BookingService {
       const seatReleaseTime = plan.seat ? new Date(Date.now() + 10 * 60 * 1000) : null;
 
       const seatFieldPayload = plan.seat
-        ? mapSelectedSeatToReservationFields(plan.seat, chartFallback)
+        ? await mapSelectedSeatToReservationFields(plan.seat, chartFallback)
         : {
             seat_chart_id: null as string | null,
             zone_type: null as reservation_seat_zone_type | null,
