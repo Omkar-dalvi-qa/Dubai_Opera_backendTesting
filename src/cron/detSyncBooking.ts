@@ -421,17 +421,7 @@ export async function syncDetPerformanceData(): Promise<void> {
                     }
                   });
                 }
-
-
               }
-              // console.log('orderLine', orderLine);
-
-              // await prisma.booking_record.updateMany({
-              //   where: { transaction_id: bookingRecord.transaction_id},
-              //   data: {
-              //     det_status: '2'
-              //   }
-              // });
 
             }
 

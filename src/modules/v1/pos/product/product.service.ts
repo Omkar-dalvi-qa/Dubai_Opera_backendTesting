@@ -494,11 +494,11 @@ export class ProductService {
         basePriceCard = await getBasePriceCardObjForEvent(id);
       }
 
-      console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
+      // console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
 
       if (!basePriceCard) continue;
 
-      console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
+      // console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
 
       const hasTimeSlots =
         product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);
