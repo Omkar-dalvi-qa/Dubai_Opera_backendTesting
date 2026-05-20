@@ -84,7 +84,7 @@ model languages {
 model image_set {
   id             Int             @id @default(autoincrement())
   name           String          @unique
-  description    String? @db.LongText()
+  description    String?         @db.LongText()
   width          Int
   height         Int
   is_primary     Boolean         @default(false)
@@ -123,7 +123,7 @@ model language_translations {
 model support_tickets {
   id                       Int                          @id @default(autoincrement())
   title                    String
-  description              String @db.LongText()
+  description              String                       @db.LongText()
   status                   SupportTicketStatus          @default(OPEN)
   priority                 SupportTicketPriority        @default(LOW)
   type                     String
@@ -257,7 +257,7 @@ model loyalty_point_ledger {
   transaction_id Int?
   points         Int
   type           LoyaltyPointType
-  description    String? @db.LongText()
+  description    String?             @db.LongText()
   expires_at     DateTime?
   created_at     DateTime            @default(now())
   updated_at     DateTime            @updatedAt
@@ -311,7 +311,7 @@ model expertise {
   id                   Int                     @id @default(autoincrement())
   name                 String
   slug                 String                  @unique
-  description          String? @db.LongText()
+  description          String?                 @db.LongText()
   is_active            Boolean                 @default(true)
   is_deleted           Boolean                 @default(false)
   created_at           DateTime                @default(now())
@@ -337,7 +337,7 @@ model user_expertise_mapper {
 model organization {
   id                               Int      @id @default(autoincrement())
   name                             String
-  description                      String? @db.LongText()
+  description                      String?  @db.LongText()
   logo_url                         String?
   logo_url_light                   String?
   logo_url_dark                    String?
@@ -427,7 +427,7 @@ model designation {
   id              Int          @id @default(autoincrement())
   organization_id Int
   name            String
-  description     String? @db.LongText()
+  description     String?      @db.LongText()
   is_active       Boolean      @default(true)
   is_deleted      Boolean      @default(false)
   created_at      DateTime     @default(now())
@@ -440,7 +440,7 @@ model employment_type {
   id              Int          @id @default(autoincrement())
   organization_id Int
   name            String
-  description     String? @db.LongText()
+  description     String?      @db.LongText()
   is_active       Boolean      @default(true)
   is_deleted      Boolean      @default(false)
   created_at      DateTime     @default(now())
@@ -572,6 +572,7 @@ model users {
   tokens                            token[]
   transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
   transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
+  refundTransactions                refund_transaction[]
   userBusinessUnitMaps              user_business_unit_map[]
   userExpertiseMappers              user_expertise_mapper[]
   userLocationMaps                  user_location_map[]
@@ -593,7 +594,7 @@ model instructor_skills {
   id          Int      @id @default(autoincrement())
   user_id     Int
   name        String
-  description String? @db.LongText()
+  description String?  @db.LongText()
   level       String?
   sort_order  Int?     @default(0)
   is_active   Boolean  @default(true)
@@ -625,7 +626,7 @@ model instructor_certifications {
   id              Int       @id @default(autoincrement())
   user_id         Int
   name            String
-  description     String? @db.LongText()
+  description     String?   @db.LongText()
   url             String?
   expiration_date DateTime?
   issue_date      DateTime?
@@ -715,7 +716,7 @@ model user_sub_location_map {
 model roles {
   id                        Int                         @id @default(autoincrement())
   name                      String
-  description               String? @db.LongText()
+  description               String?                     @db.LongText()
   organization_id           Int
   is_active                 Boolean                     @default(true)
   is_deleted                Boolean                     @default(false)
@@ -731,7 +732,7 @@ model business_unit {
   organization_id              Int
   name                         String
   code                         String?
-  description                  String? @db.LongText()
+  description                  String?                          @db.LongText()
   logo_url                     String?
   registration_number          String?
   phone_primary                String?
@@ -814,7 +815,7 @@ model business_unit_instructor_roles {
   id                Int                 @id @default(autoincrement())
   business_unit_id  Int
   name              String
-  description       String? @db.LongText()
+  description       String?             @db.LongText()
   is_active         Boolean             @default(true)
   is_deleted        Boolean             @default(false)
   created_at        DateTime            @default(now())
@@ -863,7 +864,7 @@ model business_unit_role_mapper {
 model menu_group {
   id          Int      @id @default(autoincrement())
   name        String
-  description String? @db.LongText()
+  description String?  @db.LongText()
   sort_order  Int      @default(0)
   is_active   Boolean  @default(true)
   is_deleted  Boolean  @default(false)
@@ -925,7 +926,7 @@ model location {
   id                          Int                             @id @default(autoincrement())
   business_unit_id            Int
   name                        String
-  description                 String? @db.LongText()
+  description                 String?                         @db.LongText()
   code                        String?
   registration_number         String?
   phone_primary               String?
@@ -967,7 +968,7 @@ model sub_location {
   id                          Int                             @id @default(autoincrement())
   location_id                 Int
   name                        String
-  description                 String? @db.LongText()
+  description                 String?                         @db.LongText()
   code                        String?
   registration_number         String?
   phone_primary               String?
@@ -1002,7 +1003,7 @@ model screen {
   name                    String
   slug                    String
   code                    String?
-  description             String? @db.LongText()
+  description             String?         @db.LongText()
   business_unit_id        Int
   location_id             Int?
   sub_location_id         Int?
@@ -1192,7 +1193,7 @@ model tax_type {
   id                      Int                      @id @default(autoincrement())
   name                    String
   code                    String?
-  description             String? @db.LongText()
+  description             String?                  @db.LongText()
   value                   Decimal
   type                    TaxType
   is_active               Boolean                  @default(true)
@@ -1332,7 +1333,7 @@ model ticket_class {
   id                         Int                           @id @default(autoincrement())
   organization_id            Int
   name                       String
-  description                String? @db.LongText()
+  description                String?                       @db.LongText()
   color                      String?
   is_active                  Boolean                       @default(true)
   is_deleted                 Boolean                       @default(false)
@@ -1356,7 +1357,7 @@ model ticket_type {
   id                         Int                           @id @default(autoincrement())
   organization_id            Int
   name                       String
-  description                String? @db.LongText()
+  description                String?                       @db.LongText()
   image_url                  String?
   valid_from                 DateTime?
   refundable                 Boolean                       @default(false)
@@ -1379,7 +1380,7 @@ model ticket_type {
 model price_card {
   id                            Int                              @id @default(autoincrement())
   name                          String
-  description                   String? @db.LongText()
+  description                   String?                          @db.LongText()
   color                         String?
   is_active                     Boolean                          @default(true)
   is_deleted                    Boolean                          @default(false)
@@ -1572,7 +1573,7 @@ model product_time_slot {
 model pricing_rule_template {
   id                              Int                                  @id @default(autoincrement())
   name                            String
-  description                     String? @db.LongText()
+  description                     String?                              @db.LongText()
   business_unit_id                Int
   is_active                       Boolean                              @default(true)
   is_deleted                      Boolean                              @default(false)
@@ -1768,7 +1769,7 @@ model category {
   id           Int           @id @default(autoincrement())
   name         String
   slug         String
-  description  String? @db.LongText()
+  description  String?       @db.LongText()
   is_active    Boolean       @default(true)
   is_deleted   Boolean       @default(false)
   created_at   DateTime      @default(now())
@@ -1784,7 +1785,7 @@ model product {
   product_type                    product_type
   sku                             String
   name                            String
-  description                     String? @db.LongText()
+  description                     String?                        @db.LongText()
   short_description               String?
   base_price_card_id              Int?
   is_tax_inclusive                Boolean                        @default(true)
@@ -1911,7 +1912,7 @@ model product_translation {
   product_id                      Int
   language_id                     Int
   name                            String
-  description                     String? @db.LongText()
+  description                     String?   @db.LongText()
   short_description               String?
   event_terms_and_conditions      String?
   event_dress_code_description    String?
@@ -2003,7 +2004,7 @@ model course_module {
   id                  Int      @id @default(autoincrement())
   product_id          Int
   title               String
-  description         String? @db.LongText()
+  description         String?  @db.LongText()
   content             String?
   module_number       Int
   learning_objectives Json     @default("[]")
@@ -2065,7 +2066,7 @@ model product_attribute_value {
 model addon {
   id                           Int                       @id @default(autoincrement())
   name                         String
-  description                  String? @db.LongText()
+  description                  String?                   @db.LongText()
   product_type                 product_type              @default(SINGLE)
   is_required                  Boolean                   @default(false)
   quantity_equals_ticket_count Boolean                   @default(false)
@@ -2393,7 +2394,7 @@ model product_redemption {
 model pricing_rule_master {
   id                  Int                    @id @default(autoincrement())
   name                String
-  description         String? @db.LongText()
+  description         String?                @db.LongText()
   is_active           Boolean                @default(true)
   is_deleted          Boolean                @default(false)
   created_at          DateTime               @default(now())
@@ -2404,7 +2405,7 @@ model pricing_rule_master {
 model product_pricing_rule {
   id                     Int                            @id @default(autoincrement())
   name                   String?
-  description            String? @db.LongText()
+  description            String?                        @db.LongText()
   ruleType               pricing_rule_type
   price_card_id          Int?
   business_unit_id       Int?
@@ -2548,6 +2549,7 @@ model reservation {
   reservationItemAddons  reservation_item_addons[]
   reservationItemTaxes   reservation_item_tax[]
   transactions           transaction_master[]
+  refundTransactions     refund_transaction[]
 
   @@index([created_at])
   @@index([customer_id])
@@ -2626,6 +2628,7 @@ model reservation_item {
   ticket_type            ticket_type               @relation(fields: [ticket_type_id], references: [id])
   reservationItemAddons  reservation_item_addons[]
   reservationItemTaxes   reservation_item_tax[]
+  refundTransactions     refund_transaction[]
 
   @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key(length: 191)], name: "reservation_item_unique")
   @@index([schedule_id, seat_status])
@@ -2800,8 +2803,8 @@ model booking_record {
   card_network_name               String?
   det_status                      String?
   det_barcode                     String?
-  event_organiser_id              Json?                        
-  event_organiser_name            Json?                       
+  event_organiser_id              Json?
+  event_organiser_name            Json?
   event_thumbnail_url             String?
   event_season_name               String?
   event_series_name               String?
@@ -2811,8 +2814,8 @@ model booking_record {
   screen_layout_id                String?
   gift_card_applied               Boolean                     @default(false)
   gift_card_applied_amounts       Json?
-  gift_card_ids                   Json?                       
-  gift_card_numbers               Json?                        
+  gift_card_ids                   Json?
+  gift_card_numbers               Json?
   gift_card_amounts               Json?
   gift_card_balances              Json?
 
@@ -2864,7 +2867,7 @@ model payment_mode {
   id                 Int                   @id @default(autoincrement())
   name               String
   code               String?               @unique
-  description        String?               @db.LongText() 
+  description        String?               @db.LongText()
   is_active          Boolean               @default(true)
   is_deleted         Boolean               @default(false)
   created_at         DateTime              @default(now())
@@ -2933,12 +2936,35 @@ model transaction_master {
   terminal                         terminal?                         @relation(fields: [terminal_id], references: [id])
   user                             users                             @relation("TransactionMasterUser", fields: [user_id], references: [id])
   payments                         transaction_payment[]
+  refundTransactions               refund_transaction[]
 
   @@index([customer_id])
   @@index([payment_date])
   @@index([payment_status, created_at])
   @@index([reservation_id])
   @@index([terminal_id])
+  @@index([user_id])
+}
+
+model refund_transaction {
+  id                  Int              @id @default(autoincrement())
+  reservation_id      Int
+  transaction_id      Int
+  reservation_item_id Int
+  user_id             Int
+  refund_amount       Decimal          @default(0) @db.Decimal(10, 2)
+  is_active           Boolean          @default(true)
+  is_deleted          Boolean          @default(false)
+  created_at          DateTime         @default(now())
+  updated_at          DateTime         @updatedAt
+  reservation         reservation      @relation(fields: [reservation_id], references: [id])
+  reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+  transaction         transaction_master @relation(fields: [transaction_id], references: [id])
+  user                users            @relation(fields: [user_id], references: [id])
+
+  @@index([reservation_id])
+  @@index([transaction_id])
+  @@index([reservation_item_id])
   @@index([user_id])
 }
 
@@ -3015,7 +3041,7 @@ model media_definition {
   organization_id   Int?
   business_unit_id  String?
   name              String
-  description       String?               @db.LongText() 
+  description       String?       @db.LongText()
   media_type        String
   visual_id_code    String?
   access_code_start Int?
@@ -3178,7 +3204,7 @@ model device {
   created_at      DateTime             @default(now())
   updated_at      DateTime             @updatedAt
   connection_type DeviceConnectionType
-  description     String?               @db.LongText() 
+  description     String?              @db.LongText()
   device_category DeviceCategory
   device_type     DeviceType
   is_portable     Boolean              @default(false)
@@ -3304,7 +3330,7 @@ model distributor {
   organization               organization? @relation(fields: [organization_id], references: [id])
 
   // api_key       String
-  api_secret      String? @db.LongText()
+  api_secret      String?   @db.LongText()
   det_seller_code String?
   start_date      DateTime?
   end_date        DateTime?
@@ -3373,7 +3399,7 @@ model bank {
   id                  Int                  @id @default(autoincrement())
   name                String
   code                String?
-  description         String?               @db.LongText() 
+  description         String?              @db.LongText()
   logo_url            String?
   is_active           Boolean              @default(true)
   is_deleted          Boolean              @default(false)
@@ -3429,7 +3455,7 @@ model voucher {
   product_type                  product_type                      @default(SINGLE)
   code                          String
   name                          String
-  description                   String? @db.LongText()
+  description                   String?                           @db.LongText()
   voucher_type                  VoucherType
   voucher_status                VoucherStatus                     @default(DRAFT)
   valid_from                    DateTime
@@ -3674,8 +3700,8 @@ model email_log {
   to_email            String
   to_name             String?
   subject             String
-  body_html           String?
-  body_text           String?
+  body_html           String?   @db.LongText()
+  body_text           String?   @db.LongText()
   from_email          String?
   from_name           String?
   reply_to            String?
@@ -3723,7 +3749,7 @@ model sms_log {
 model app {
   id          Int           @id @default(autoincrement())
   name        String
-  description String? @db.LongText()
+  description String?       @db.LongText()
   platform    Platform
   is_active   Boolean       @default(true)
   is_deleted  Boolean       @default(false)
@@ -3809,7 +3835,7 @@ model event_series {
   id                Int           @id @default(autoincrement())
   name              String
   short_description String?
-  description       String? @db.LongText()
+  description       String?       @db.LongText()
   slug              String
   thumbnail_url     String?
   business_unit_id  Int
@@ -3840,7 +3866,7 @@ model event_config {
   is_deleted                       Boolean        @default(false)
   created_at                       DateTime       @default(now())
   updated_at                       DateTime       @updatedAt
-  description                      String? @db.LongText()
+  description                      String?        @db.LongText()
   name                             String?
   screen_id                        Int?
   is_seat_booking_enabled          Boolean        @default(false)
@@ -3861,7 +3887,7 @@ model event_config {
 model cast_and_crew {
   id                Int                   @id @default(autoincrement())
   name              String
-  description       String? @db.LongText()
+  description       String?               @db.LongText()
   image_url         String?
   type              CastAndCrewType
   is_active         Boolean               @default(true)
@@ -3894,7 +3920,7 @@ model event_timeline {
   id          Int      @id @default(autoincrement())
   product_id  Int
   title       String
-  description String? @db.LongText()
+  description String?  @db.LongText()
   duration    Int
   sort_order  Int
   is_active   Boolean  @default(true)
@@ -3923,7 +3949,7 @@ model event_gallery {
 model event_partner {
   id                 Int                  @id @default(autoincrement())
   name               String
-  description        String? @db.LongText()
+  description        String?              @db.LongText()
   image_url          String?
   sort_order         Int                  @default(0)
   is_active          Boolean              @default(true)
@@ -3937,7 +3963,7 @@ model event_partner {
 model event_presenter {
   id                     Int                       @id @default(autoincrement())
   name                   String
-  description            String? @db.LongText()
+  description            String?                   @db.LongText()
   image_url              String?
   sort_order             Int                       @default(0)
   is_active              Boolean                   @default(true)
@@ -3979,7 +4005,7 @@ model det_event {
   schedule_id             Int
   performance_code        String
   name                    String
-  description             String? @db.LongText()
+  description             String?                  @db.LongText()
   image_url               String?
   start_date              DateTime
   end_date                DateTime
@@ -4019,7 +4045,7 @@ model det_event_category {
   det_category_id         Int
   code                    String
   name                    String
-  description             String? @db.LongText()
+  description             String?       @db.LongText()
   ticket_class_id         Int?
   max_qty_per_transaction Int           @default(0)
   is_active               Boolean       @default(true)
@@ -4038,7 +4064,7 @@ model det_event_section {
   det_section_id        Int
   code                  String
   name                  String
-  description           String? @db.LongText()
+  description           String?   @db.LongText()
   det_price_category_id Int
   capacity              Int       @default(0)
   comps                 Int       @default(0)
@@ -4059,7 +4085,7 @@ model det_event_price_type {
   det_price_type_id Int
   code              String
   name              String
-  description       String? @db.LongText()
+  description       String?     @db.LongText()
   admit_count       Int         @default(0)
   concession_count  Int         @default(0)
   comp              Int         @default(0)
@@ -4181,7 +4207,7 @@ model cash_card_transaction {
   customer_phone     String?                   @db.VarChar(64)
   vending_machine_id Int?
   play_session_id    Int?
-  description        String? @db.LongText()
+  description        String?                   @db.LongText()
   notes              String?
   processed_by       Int?
   is_active          Boolean                   @default(true)

@@ -9002,11 +9002,10 @@ export class BookingService {
   }
 
   async partialCancelEventSeats(
-    _user: AuthenticatedRequest['user'],
+    user: AuthenticatedRequest['user'],
     transactionId: number,
     body: { reservation_item_ids: number[] },
   ): Promise<any> {
-    void _user;
     const rawIds = body?.reservation_item_ids;
     if (!Array.isArray(rawIds) || rawIds.length === 0) {
       throw new AppError('reservation_item_ids must be a non-empty array', 400);
@@ -9193,6 +9192,57 @@ export class BookingService {
         partialCancelPaymentId = payRow.id;
       }
 
+      const canceledLineItems = await tx.reservation_item.findMany({
+        where: { id: { in: uniqueIds }, reservation_id: reservationId },
+        select: {
+          id: true,
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+        },
+      });
+      const lineWeights = canceledLineItems.map(item => {
+        const { grand_total: lineGrand } = this.computeTotalsForActiveReservationItems(
+          [item],
+          0,
+        );
+        return { id: item.id, weight: lineGrand };
+      });
+      const weightSum = lineWeights.reduce((sum, line) => sum + line.weight, 0);
+
+      const refundRows: { id: number; reservation_item_id: number; refund_amount: number }[] =
+        [];
+      let refundRemaining = refundRounded;
+
+      for (let i = 0; i < lineWeights.length; i++) {
+        const line = lineWeights[i];
+        const isLast = i === lineWeights.length - 1;
+        const lineRefund = isLast
+          ? refundRemaining
+          : weightSum > 0
+            ? roundMoney(refundRounded * (line.weight / weightSum))
+            : roundMoney(refundRounded / lineWeights.length);
+
+        refundRemaining = roundMoney(refundRemaining - lineRefund);
+
+        const refundRow = await tx.refund_transaction.create({
+          data: {
+            reservation_id: reservationId,
+            transaction_id: transactionId,
+            reservation_item_id: line.id,
+            user_id: user.id,
+            refund_amount: lineRefund,
+          },
+        });
+        refundRows.push({
+          id: refundRow.id,
+          reservation_item_id: line.id,
+          refund_amount: lineRefund,
+        });
+      }
+
       const updatedTxn = await tx.transaction_master.findFirst({
         where: { id: transactionId },
         select: {
@@ -9209,6 +9259,7 @@ export class BookingService {
         transaction: updatedTxn,
         canceled_reservation_item_ids: uniqueIds,
         partial_cancel_payment_id: partialCancelPaymentId,
+        refund_transactions: refundRows,
       };
     });
   }
