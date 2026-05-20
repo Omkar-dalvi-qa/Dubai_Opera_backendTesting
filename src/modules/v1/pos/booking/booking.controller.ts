@@ -218,6 +218,7 @@ export class BookingController {
         req.user,
         Number(transaction_id),
         req.body,
+        req.posSession?.sale_channel_id ?? null,
       );
       res.success(result, 'Swap price preview');
     } catch (error) {
@@ -237,6 +238,7 @@ export class BookingController {
         req.user,
         Number(transaction_id),
         req.body,
+        req.posSession?.sale_channel_id ?? null,
       );
       res.success(result, 'Seats swapped successfully');
     } catch (error) {
