@@ -141,7 +141,7 @@ export class ProductService {
                 p.is_deleted = false
                 AND (
                   p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-                  OR ( s.start_datetime >= ${formattedDate}::date AND s.start_datetime < (${formattedDate}::date + interval '1 day'))
+                  OR DATE(s.start_datetime) = ${formattedDate}
                 )
             `;
 
