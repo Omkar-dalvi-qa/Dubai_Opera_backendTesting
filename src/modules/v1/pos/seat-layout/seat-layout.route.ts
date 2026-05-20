@@ -21,8 +21,6 @@ router.get(
 // Seat Layout Routes
 router.get(
   '/get-seat-layout/:layout_chart_id/:event_config_id',
-  verifyUserToken,
-  requireActivePosSession,
   validateRequest({ params: getSeatLayoutPublicParamsSchema }),
   (seatLayoutController as any).getSeatLayoutPublic.bind(seatLayoutController),
 );
