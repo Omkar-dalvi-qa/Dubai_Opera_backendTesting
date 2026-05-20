@@ -674,6 +674,7 @@ WHERE s.product_id = ${product_id}
   }
 
   async getEventOccurrences(
+    req: AuthenticatedRequest,
     user: AuthenticatedRequest['user'],
     product_id: number,
     /** Calendar day in YYYY-MM-DD (interpreted as UTC midnight bounds). */
@@ -802,7 +803,6 @@ WHERE s.product_id = ${product_id}
         const pricing = await prisma.event_pricing.findMany({
           where: {
             product_id: product_id,
-            pricing_tag: 'REGULAR',
             is_deleted: false,
             is_active: true,
             eventPricingSchedules: {
@@ -812,7 +812,7 @@ WHERE s.product_id = ${product_id}
             },
             eventPricingSaleChannels: {
               some: {
-                sale_channel_id: salesChannels?.id ?? 0,
+                sale_channel_id: saleChannel,
               },
             },
           },
@@ -833,22 +833,16 @@ WHERE s.product_id = ${product_id}
           },
         });
 
-        // const prices =
-        //   s.price_card?.priceCardClasses?.map(pc => {
-        //     return {
-        //       class_id: pc.ticket_class.id,
-        //       class_name: pc.ticket_class.name,
-        //       types: pc.priceCardTicketTypes.map(pt => {
-        //         return {
-        //           type_id: pt.ticket_type?.id ?? 0,
-        //           type_name: pt.ticket_type?.name ?? '',
-        //           price: Number(pt.price),
-        //         };
-        //       }),
-        //     };
-        //   }) ?? [];
+        const bestPricingByClass = new Map<number, (typeof pricing)[number]>();
+        for (const row of pricing) {
+          const classId = row.ticket_class.id;
+          const existing = bestPricingByClass.get(classId);
+          if (!existing || Number(row.price) > Number(existing.price)) {
+            bestPricingByClass.set(classId, row);
+          }
+        }
 
-        const prices = pricing.map(p => {
+        const prices = Array.from(bestPricingByClass.values()).map(p => {
           return {
             class_id: p.ticket_class.id,
             class_name: p.ticket_class.name,

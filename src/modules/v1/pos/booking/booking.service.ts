@@ -5302,6 +5302,9 @@ export class BookingService {
 
       // Create booking record
       const bookingRecord = await this.createBookingRecord(tx, transaction.id, reservationId);
+      if (reservationItems.length > 0 && bookingRecord.length === 0) {
+        throw new Error('Checkout failed: booking records were not created');
+      }
       await this.createCourseEnrollment(tx, transaction.id);
       await this.createPrivateSessionEnrollment(tx, transaction.id);
 
@@ -8017,7 +8020,13 @@ export class BookingService {
       const organizationId =
         transaction.user?.organization_id ??
         transaction.terminal?.business_unit?.organization_id ??
+        items.find((i: { product?: { organization_id?: number } }) => i.product?.organization_id)
+          ?.product?.organization_id ??
         null;
+
+      if (organizationId == null) {
+        throw new Error('Organization was not found for booking record creation');
+      }
 
       let sellerCodeFromDetIntegration: string | null = null;
       if (String(reservation.source ?? '') === 'EXTERNAL' && organizationId != null) {
@@ -8414,7 +8423,7 @@ export class BookingService {
             partner_name: transaction.partner?.name ?? reservation.partner?.name ?? null,
 
             /* STATUS */
-            booking_status: transaction.reservation?.status ?? null,
+            booking_status: reservation_status.CONVERTED,
             reservation_hold_count: transaction.reservation?.hold_count ?? null,
             reservation_expires_at: transaction.reservation?.expires_at ?? null,
             booking_date: new Date(),
@@ -8426,10 +8435,14 @@ export class BookingService {
         bookingRecords.push(record);
       }
 
+      if (items.length > 0 && bookingRecords.length === 0) {
+        throw new Error('No booking records were created for reservation items');
+      }
+
       return bookingRecords;
     } catch (error) {
       console.error('Error creating per-product booking records:', error);
-      return [];
+      throw error;
     }
   }
 
@@ -9478,18 +9491,24 @@ export class BookingService {
         });
       }
 
-      await tx.booking_record.updateMany({
+      const bookingRecordUpdate = await tx.booking_record.updateMany({
         where: {
+          reservation_id: reservationId,
           reservation_item_id: { in: uniqueIds },
-          transaction_id: transactionId,
-          is_deleted: false,
         },
         data: {
-          is_deleted: true,
-          is_active: false,
-          booking_status: 'CANCELLED',
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.REFUNDED,
+          booking_status: reservation_status.CANCELLED,
         },
       });
+      if (bookingRecordUpdate.count === 0) {
+        throw new AppError(
+          'No booking records were found for the canceled seats. Ensure checkout created booking records before partial cancellation.',
+          409,
+        );
+      }
 
       await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
