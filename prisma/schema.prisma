@@ -2803,6 +2803,8 @@ model booking_record {
   card_network_name               String?
   det_status                      String?
   det_barcode                     String?
+  det_section_code                String?
+  seller_code                     String?
   event_organiser_id              Json?
   event_organiser_name            Json?
   event_thumbnail_url             String?
