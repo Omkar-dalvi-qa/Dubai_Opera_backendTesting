@@ -8393,7 +8393,7 @@ export class BookingService {
         assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
 
         const chartFallback = strSeat(old.seat_chart_id);
-        const seatFieldPayload = mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const seatFieldPayload = await mapSelectedSeatToReservationFields(seat, chartFallback || '');
         const rowName = strSeat(seatFieldPayload.seat_row_name);
         const seatNum = strSeat(seatFieldPayload.seat_number);
         if (!rowName || !seatNum) {
@@ -8603,7 +8603,7 @@ export class BookingService {
         assertEventSeatSwapNotDowngrade(oldUnit, newUnit);
 
         const chartFallback = strSeat(old.seat_chart_id);
-        const seatFieldPayload = mapSelectedSeatToReservationFields(seat, chartFallback || '');
+        const seatFieldPayload = await mapSelectedSeatToReservationFields(seat, chartFallback || '');
         const rowName = strSeat(seatFieldPayload.seat_row_name);
         const seatNum = strSeat(seatFieldPayload.seat_number);
         if (!rowName || !seatNum) {
