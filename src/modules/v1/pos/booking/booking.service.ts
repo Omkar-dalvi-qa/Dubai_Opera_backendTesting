@@ -9233,6 +9233,10 @@ export class BookingService {
 
       for (let i = 0; i < lineWeights.length; i++) {
         const line = lineWeights[i];
+        if (!line) {
+          // Should be impossible with the loop bounds, but keeps TS happy under noUncheckedIndexedAccess.
+          throw new Error(`Invariant failed: lineWeights[${i}] is undefined`);
+        }
         const isLast = i === lineWeights.length - 1;
         const lineRefund = isLast
           ? refundRemaining
