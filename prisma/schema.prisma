@@ -2707,26 +2707,26 @@ model booking_record {
   tax_amount                      Decimal                     @default(0) @db.Decimal(10, 2)
   discount_amount                 Decimal                     @default(0) @db.Decimal(10, 2)
   addon_amount                    Decimal                     @default(0) @db.Decimal(10, 2)
-  addon_ids                       Json
-  addon_names                     Json
-  addon_quantities                Json
-  addon_unit_prices               Json
-  addon_unit_taxes                Json
-  addon_total_prices              Json
-  tax_type_ids                    Json
-  tax_type_names                  Json
-  tax_natures                     Json
-  tax_values                      Json
-  tax_amounts                     Json
+  addon_ids                       Json?
+  addon_names                     Json?
+  addon_quantities                Json?
+  addon_unit_prices               Json?
+  addon_unit_taxes                Json?
+  addon_total_prices              Json?
+  tax_type_ids                    Json?
+  tax_type_names                  Json?
+  tax_natures                     Json?
+  tax_values                      Json?
+  tax_amounts                     Json?
   payment_mode_id                 Int?
   payment_mode_name               String?
   payment_mode_code               String?
   payment_status                  payment_status?
   payment_date                    DateTime?
-  payment_reference_numbers       Json
-  payment_amounts                 Json
-  payment_gateway_names           Json
-  payment_gateway_transaction_ids Json
+  payment_reference_numbers       Json?
+  payment_amounts                 Json?
+  payment_gateway_names           Json?
+  payment_gateway_transaction_ids Json?
   currency_id                     Int?
   currency_name                   String?
   currency_code                   String?
@@ -2800,8 +2800,8 @@ model booking_record {
   card_network_name               String?
   det_status                      String?
   det_barcode                     String?
-  event_organiser_id              Json                        @default("[]")
-  event_organiser_name            Json                        @default("[]")
+  event_organiser_id              Json?                        
+  event_organiser_name            Json?                       
   event_thumbnail_url             String?
   event_season_name               String?
   event_series_name               String?
@@ -2810,11 +2810,11 @@ model booking_record {
   seat_chart_id                   String?
   screen_layout_id                String?
   gift_card_applied               Boolean                     @default(false)
-  gift_card_applied_amounts       Json
-  gift_card_ids                   Json                        @default("[]")
-  gift_card_numbers               Json                        @default("[]")
-  gift_card_amounts               Json
-  gift_card_balances              Json
+  gift_card_applied_amounts       Json?
+  gift_card_ids                   Json?                       
+  gift_card_numbers               Json?                        
+  gift_card_amounts               Json?
+  gift_card_balances              Json?
 
   @@index([reservation_id])
   @@index([transaction_id])

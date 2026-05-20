@@ -50,7 +50,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     });
 
     if (eligibleTransactions.length === 0) {
-      // logger.info('No pending transactions to send emails');
+      logger.info('No pending transactions to send emails');
       return;
     }
 
@@ -61,18 +61,18 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         // -------------------------------
         // STEP 0: DB LOCK (prevents duplicate processing across instances)
         // -------------------------------
-        const locked = await prisma.transaction_master.updateMany({
-          where: {
-            id: tx.id,
-            email_sent: false,
-          },
-          data: {}, // no-op update acts as a lock
-        });
+        // const locked = await prisma.transaction_master.updateMany({
+        //   where: {
+        //     id: tx.id,
+        //     email_sent: false,
+        //   },
+        //   data: {}, // no-op update acts as a lock
+        // });
 
-        if (locked.count === 0) {
-          logger.info(`Skipped (already processing): ${tx.id}`);
-          continue;
-        }
+        // if (locked.count === 0) {
+        //   logger.info(`Skipped (already processing): ${tx.id}`);
+        //   continue;
+        // }
 
         // -------------------------------
         // STEP 1: Generate Attachments if needed
@@ -125,10 +125,10 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
         logger.info(`Email sent for transaction ${tx.id}`);
       } catch (error: any) {
-        // logger.error(
-        //   { error: error.message, transactionId: tx.id },
-        //   'Email sent failed for transaction',
-        // );
+        logger.error(
+          { error: error.message, transactionId: tx.id },
+          'Email sent failed for transaction',
+        );
       }
     }
   } catch (error: any) {
