@@ -620,20 +620,39 @@ async function mapSelectedSeatToReservationFields(
   seat: any,
   chartFallback: string,
 ) {
-
   let layout_seat_id;
-  if (
-    seat.zone_type === reservation_seat_zone_type.SEAT
-  ) {
-    layout_seat_id = strSeat(seat.layout_seat_id);
-  } else {
-    const metaId = strSeat(
-        seat?.sl_meta_data?.id,
-    );
 
-    layout_seat_id = metaId
-      ? metaId.replace("_seat_", "")
-      : "";
+  const rawLayoutSeatId = strSeat(
+    seat.layout_seat_id,
+  );
+
+  if (rawLayoutSeatId) {
+    if (rawLayoutSeatId.includes("_seat_")) {
+      // yur90g21v_seat_2
+      // -> yur90g21v2
+
+      layout_seat_id =
+        rawLayoutSeatId.replace(
+          "_seat_",
+          "",
+        );
+    } else if (
+      rawLayoutSeatId.includes(":")
+    ) {
+      // x6gjbjkg81:Sagar Stand-1
+      // -> x6gjbjkg811
+
+      layout_seat_id =
+        rawLayoutSeatId.replace(
+          /:.*?-(\d+)$/,
+          "$1",
+        );
+    } else {
+      layout_seat_id =
+        rawLayoutSeatId;
+    }
+  } else {
+    layout_seat_id = null;
   }
 
   if (!layout_seat_id) {
@@ -662,7 +681,10 @@ async function mapSelectedSeatToReservationFields(
     : dbSeat.row != null
       ? String(dbSeat.row)
       : '';
-  const zoneType = parseReservationSeatZoneType(seat);
+
+  const zoneType = dbSeat.is_standing_section
+    ? reservation_seat_zone_type.OPEN
+    : reservation_seat_zone_type.SEAT;
   const seat_number = m?.[2] ? String(m[2]) : dbSeat.col != null ? String(dbSeat.col) : '';
 
   return {
