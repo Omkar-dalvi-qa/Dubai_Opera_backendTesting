@@ -662,17 +662,17 @@ async function mapSelectedSeatToReservationFields(
     : dbSeat.row != null
       ? String(dbSeat.row)
       : '';
-
+  const zoneType = parseReservationSeatZoneType(seat);
   const seat_number = m?.[2] ? String(m[2]) : dbSeat.col != null ? String(dbSeat.col) : '';
 
   return {
     seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
 
-    zone_type: parseReservationSeatZoneType(seat),
+    zone_type: zoneType,
 
-    zone_id: dbSeat.zone_id || null,
+    zone_id: zoneType === "OPEN" ? dbSeat.standing_id || null : dbSeat.zone_id || null,
 
-    zone_name: dbSeat.zone_name || null,
+    zone_name: zoneType === "OPEN" ? dbSeat.standing_name || null : dbSeat.zone_name || null,
 
     gate_id: dbSeat.gate_id || null,
 
@@ -9955,6 +9955,7 @@ export class BookingService {
           zone_name: true,
           gate_name: true,
           gate_id: true,
+          zone_type: true,
         },
         orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
       });
@@ -9967,6 +9968,7 @@ export class BookingService {
         seat_zone: s.zone_name,
         gate_name: s.gate_name,
         gate_id: s.gate_id,
+        zone_type: s.zone_type,
       }));
 
       // Per ticket class so UI can show correct seats per EVENT line item.
