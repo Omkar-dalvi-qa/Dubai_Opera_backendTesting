@@ -78,7 +78,8 @@ export class ScheduleController {
       if (!Number.isFinite(productId)) {
         throw new Error('Invalid query params: product_id');
       }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
+
+      if (dateYmd && !/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
         throw new Error('Invalid query params: date (expected YYYY-MM-DD)');
       }
 
@@ -87,6 +88,7 @@ export class ScheduleController {
         productId,
         dateYmd,
       );
+
       res.success(result, 'Event occurrences fetched successfully');
     } catch (error) {
       console.log('getEventOccurrences error:', error);
