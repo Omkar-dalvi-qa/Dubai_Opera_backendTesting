@@ -1,4 +1,5 @@
 export type AddonItem = {
+    addon_id: number;
     addon_name: string;
     type: string;
     quantity: number;

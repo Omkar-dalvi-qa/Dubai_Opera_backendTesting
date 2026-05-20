@@ -153,7 +153,7 @@ export async function generateTicketPDFOpera(
             );
 
             /* ------------------------------------------------------ */
-            /* Addon Page                                             */
+            /* Addon Pages                                            */
             /* ------------------------------------------------------ */
 
             if (
@@ -161,30 +161,38 @@ export async function generateTicketPDFOpera(
                 product.addons.length > 0
             ) {
 
-                /*
-                VERY IMPORTANT:
-                ADD PAGE BEFORE DRAWING
-                */
+                const addonsPerPage = 3;
 
-                doc.addPage({
-                size: 'A4',
-                margin: 0,
-                });
+                const totalAddonPages =
+                    Math.ceil(product.addons.length / addonsPerPage);
 
-                await drawPageFrame(doc);
+                for (
+                    let addonPageIndex = 0;
+                    addonPageIndex < totalAddonPages;
+                    addonPageIndex++
+                ) {
 
-                const addonEndY = await drawAddonBody(
-                    doc,
-                    product.addons,
-                    qrBuffer,
-                    ticketData.currency,
-                );
+                    doc.addPage({
+                        size: 'A4',
+                        margin: 0,
+                    });
 
-                await drawAddonInfo(
-                doc,
-                qrBufferTnC,
-                addonEndY,
-                );
+                    await drawPageFrame(doc);
+
+                    const addonEndY = await drawAddonBody(
+                        doc,
+                        product.addons,
+                        qrBuffer,
+                        ticketData.currency,
+                        addonPageIndex,
+                    );
+
+                    await drawAddonInfo(
+                        doc,
+                        qrBufferTnC,
+                        addonEndY,
+                    );
+                }
             }
             }
 

@@ -336,19 +336,20 @@ export async function drawTicketBody(
 
   const valueSize = 12;
 
-  const eventDate =
-    moment(
-      product.event_start_time,
-    ).format(
-      'MMMM D, h:mmA',
+  const parsedEventTime = moment(
+    product.event_start_time,
+    "ddd, DD MMM, YYYY hh:mm A",
+    true
     );
 
-  const doorOpenTime =
-    moment(
-      product.event_start_time,
-    )
-      .subtract(30, 'minutes')
-      .format('h:mmA');
+  const eventDate = parsedEventTime.format(
+    "MMMM D, h:mmA"
+    );
+
+  const doorOpenTime = parsedEventTime
+    .clone()
+    .subtract(30, "minutes")
+    .format("h:mmA");
 
   function drawDetail(
     label: string,

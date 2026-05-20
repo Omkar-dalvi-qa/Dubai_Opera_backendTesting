@@ -13,6 +13,7 @@ export async function drawAddonBody(
   addons: AddonItem[],
   qrBuffer: Buffer,
   currencyCode: string,
+  pageIndex: number,
 ): Promise<number> {
 
   const pageWidth =
@@ -94,8 +95,9 @@ export async function drawAddonBody(
 
   const startY = 230;
 
-  addons.slice(0, 3).forEach(
-    (addon, index) => {
+  const pageAddons = addons.slice(pageIndex * 3, pageIndex * 3 + 3);
+
+  pageAddons.forEach((addon, index) => {
 
       const cardX =
         startX +
