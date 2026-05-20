@@ -150,61 +150,61 @@ export async function syncDetPerformanceData(): Promise<void> {
                 },
               ],
             };
-            // console.log('createCart', createCart);
+            console.log('createCart', createCart);
 
-            const createCartResponse = await detService.createBasket(createCart);
-            console.log('createCartResponse', createCartResponse);
+            // const createCartResponse = await detService.createBasket(createCart);
+            // console.log('createCartResponse', createCartResponse);
 
-            await prisma.det_logs.update({
-              where: { id: detLogs.id },
-              data: {
-                create_cart: true,
-              },
-            });
+            // await prisma.det_logs.update({
+            //   where: { id: detLogs.id },
+            //   data: {
+            //     create_cart: true,
+            //   },
+            // });
 
-            const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
-            if (!basketId) {
-              continue;
-            }
+            // const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
+            // if (!basketId) {
+            //   continue;
+            // }
 
-            await prisma.det_logs.update({
-              where: { id: detLogs.id },
-              data: {
-                cart_id: basketId,
-              },
-            });
+            // await prisma.det_logs.update({
+            //   where: { id: detLogs.id },
+            //   data: {
+            //     cart_id: basketId,
+            //   },
+            // });
 
-            const purchaseCart = {
-              Seller: 'AOPRA1',
-              customer: {
-                ID: det_customer_id,
-                Account: 0,
-                AFile: 'tel',
-              },
-              Payments: [
-                {
-                  Amount: unit_price,
-                  MeansOfPayment: 'EXTERNAL',
-                },
-              ],
-            };
+            // const purchaseCart = {
+            //   Seller: 'AOPRA1',
+            //   customer: {
+            //     ID: det_customer_id,
+            //     Account: 0,
+            //     AFile: 'tel',
+            //   },
+            //   Payments: [
+            //     {
+            //       Amount: unit_price,
+            //       MeansOfPayment: 'EXTERNAL',
+            //     },
+            //   ],
+            // };
             // console.log(purchaseCart, 'purchaseCart');
-            const responseData = await detService.purchaseBasket(basketId, purchaseCart);
+            // const responseData = await detService.purchaseBasket(basketId, purchaseCart);
 
-            console.log('orderId', responseData);
+            // console.log('orderId', responseData);
 
-            await prisma.det_logs.update({
-              where: { id: detLogs.id },
-              data: {
-                purchase_cart: true,
-                order_id: responseData['orderId'] as string,
-              },
-            });
+            // await prisma.det_logs.update({
+            //   where: { id: detLogs.id },
+            //   data: {
+            //     purchase_cart: true,
+            //     order_id: responseData['orderId'] as string,
+            //   },
+            // });
 
-            await prisma.booking_record.update({
-              where: { id: bookingRecord.id },
-              data: { det_status: responseData['orderId'] as string },
-            });
+            // await prisma.booking_record.update({
+            //   where: { id: bookingRecord.id },
+            //   data: { det_status: responseData['orderId'] as string },
+            // });
           }
         }
       }
