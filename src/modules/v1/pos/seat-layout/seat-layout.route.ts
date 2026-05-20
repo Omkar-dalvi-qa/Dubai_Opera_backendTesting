@@ -11,7 +11,7 @@ const seatLayoutController = new SeatLayoutController();
 const router = Router();
 
 router.get(
-  '/:schedule_id/new',
+  '/:schedule_id',
   verifyUserToken,
   requireActivePosSession,
   validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
