@@ -1,6 +1,7 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CommonService } from '@/modules/v1/pos/common/common.service';
 import { NextFunction, Response } from 'express';
+import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
 
 const commonService = new CommonService();
 
@@ -105,6 +106,23 @@ export class CommonController {
       res.success(lastTransactionId, 'Last transaction ID fetched successfully');
     } catch (error) {
       console.log('getLastTransactionId error:', error);
+      next(error);
+    }
+  }
+  
+  async getTicketPdf(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const body = req.body;
+      const pdfBuffer = await generateTicketPDFOpera(body);
+      res.set('Content-Type', 'application/pdf');
+      res.set('Content-Disposition', 'attachment; filename="ticket.pdf"');
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.log('getTicketPdf error:', error);
       next(error);
     }
   }

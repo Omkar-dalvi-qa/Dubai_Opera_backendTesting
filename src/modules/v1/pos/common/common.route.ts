@@ -52,4 +52,9 @@ router.get(
   commonController.getCountries,
 );
 
+router.post(
+  '/ticket-pdf',
+  commonController.getTicketPdf,
+);
+
 export default router;
