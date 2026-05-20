@@ -1,8 +1,11 @@
 import { Response, NextFunction } from 'express';
-import { SeatLayoutService } from '../../dashboard/seat-layout/seat-layout.service';
+import { SeatLayoutService as DashboardSeatLayoutService } from '../../dashboard/seat-layout/seat-layout.service';
+import { SeatLayoutService as PosSeatLayoutService } from './seat-layout.service';
 import { prisma } from '@/config/prisma';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
-const seatLayoutService = new SeatLayoutService();
+const seatLayoutService = new DashboardSeatLayoutService();
+const posSeatLayoutService = new PosSeatLayoutService();
 
 export class SeatLayoutController {
   async getSeatLayoutPublic(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -34,6 +37,22 @@ export class SeatLayoutController {
         null,
         currencyCode,
       );
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatLayoutByScheduleNew(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      // console.log('getSeatLayoutBySchedule===>', req.distributor);
+      // if (!req.distributor) {
+      //   throw new Error('The distributor is not authenticated');
+      // }
+      const p = (req as any).params as { schedule_id?: string };
+      const scheduleId = Number(p.schedule_id);
+      const data = await posSeatLayoutService.getSeatLayoutPublicNew(req, scheduleId);
+
       res.success(data, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);

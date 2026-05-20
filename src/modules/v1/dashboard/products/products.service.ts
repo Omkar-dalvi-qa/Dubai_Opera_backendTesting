@@ -91,7 +91,7 @@ export class ProductService {
         is_deleted: false,
         det_performance_code: {
           equals: normalized,
-          mode: 'insensitive',
+          // mode: 'insensitive',
         },
         ...(excludeEventConfigId ? { id: { not: excludeEventConfigId } } : {}),
         product: {
