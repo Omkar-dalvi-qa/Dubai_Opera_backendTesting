@@ -1789,7 +1789,7 @@ export class SeatLayoutService {
             is_round: seat.sl_meta_data.is_round,
             // sst_seat_type: seat.sl_meta_data.sst_seat_type,
             zone_id: zoneId,
-            zone_name: zoneName,
+            zone_name: zoneName ?? meta?.zoneName ?? null,
             gate_id: gateId,
             gate_name: gateName,
             seat_type: seat.sl_meta_data.is_wheelchair ? seat_type.WHEELCHAIR : seat_type.NORMAL,
