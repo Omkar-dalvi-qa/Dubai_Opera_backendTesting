@@ -572,6 +572,7 @@ model users {
   tokens                            token[]
   transactionMastersRefundApproved  transaction_master[]         @relation("TransactionMasterRefundApproved")
   transactionMasters                transaction_master[]         @relation("TransactionMasterUser")
+  refundTransactions                refund_transaction[]
   userBusinessUnitMaps              user_business_unit_map[]
   userExpertiseMappers              user_expertise_mapper[]
   userLocationMaps                  user_location_map[]
@@ -2548,6 +2549,7 @@ model reservation {
   reservationItemAddons  reservation_item_addons[]
   reservationItemTaxes   reservation_item_tax[]
   transactions           transaction_master[]
+  refundTransactions     refund_transaction[]
 
   @@index([created_at])
   @@index([customer_id])
@@ -2626,6 +2628,7 @@ model reservation_item {
   ticket_type            ticket_type               @relation(fields: [ticket_type_id], references: [id])
   reservationItemAddons  reservation_item_addons[]
   reservationItemTaxes   reservation_item_tax[]
+  refundTransactions     refund_transaction[]
 
   @@unique([reservation_id, schedule_id, product_id, ticket_class_id, ticket_type_id, seat_slot_key(length: 191)], name: "reservation_item_unique")
   @@index([schedule_id, seat_status])
@@ -2933,12 +2936,35 @@ model transaction_master {
   terminal                         terminal?                         @relation(fields: [terminal_id], references: [id])
   user                             users                             @relation("TransactionMasterUser", fields: [user_id], references: [id])
   payments                         transaction_payment[]
+  refundTransactions               refund_transaction[]
 
   @@index([customer_id])
   @@index([payment_date])
   @@index([payment_status, created_at])
   @@index([reservation_id])
   @@index([terminal_id])
+  @@index([user_id])
+}
+
+model refund_transaction {
+  id                  Int              @id @default(autoincrement())
+  reservation_id      Int
+  transaction_id      Int
+  reservation_item_id Int
+  user_id             Int
+  refund_amount       Decimal          @default(0) @db.Decimal(10, 2)
+  is_active           Boolean          @default(true)
+  is_deleted          Boolean          @default(false)
+  created_at          DateTime         @default(now())
+  updated_at          DateTime         @updatedAt
+  reservation         reservation      @relation(fields: [reservation_id], references: [id])
+  reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+  transaction         transaction_master @relation(fields: [transaction_id], references: [id])
+  user                users            @relation(fields: [user_id], references: [id])
+
+  @@index([reservation_id])
+  @@index([transaction_id])
+  @@index([reservation_item_id])
   @@index([user_id])
 }
 
