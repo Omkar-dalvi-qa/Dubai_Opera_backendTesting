@@ -39,11 +39,11 @@ export class CommonService {
       },
       select: {
         name: true,
-        code: true,
+        iso_code: true,
       },
       orderBy: { name: 'asc' },
     });
-    return rows.map((r) => ({ code: r.code, name: r.name }));
+    return rows.map((r) => ({ code: r.iso_code ?? '', name: r.name }));
   }
 
   async getPaymentModes(): Promise<any> {
