@@ -616,16 +616,25 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 //   return out;
 // }
 
-async function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
-  const layout_seat_id = strSeat(
-    seat?.sl_meta_data?.id ??
-      seat?.sl_meta_data?.seatId ??
-      seat?.meta?.id ??
-      seat?.id ??
-      seat?.seat_uid ??
-      seat?.seatUid ??
-      seat?.layout_seat_id,
-  );
+async function mapSelectedSeatToReservationFields(
+  seat: any,
+  chartFallback: string,
+) {
+
+  let layout_seat_id;
+  if (
+    seat.zone_type === reservation_seat_zone_type.SEAT
+  ) {
+    layout_seat_id = strSeat(seat.layout_seat_id);
+  } else {
+    const metaId = strSeat(
+        seat?.sl_meta_data?.id,
+    );
+
+    layout_seat_id = metaId
+      ? metaId.replace("_seat_", "")
+      : "";
+  }
 
   if (!layout_seat_id) {
     throw new Error('layout_seat_id missing');
