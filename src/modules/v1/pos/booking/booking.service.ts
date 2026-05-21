@@ -616,15 +616,10 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 //   return out;
 // }
 
-async function mapSelectedSeatToReservationFields(
-  seat: any,
-  chartFallback: string,
-) {
+async function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   let layout_seat_id;
 
-  const rawLayoutSeatId = strSeat(
-    seat.layout_seat_id,
-  );
+  const rawLayoutSeatId = strSeat(seat.layout_seat_id);
 
   layout_seat_id = rawLayoutSeatId || null;
 
@@ -665,9 +660,9 @@ async function mapSelectedSeatToReservationFields(
 
     zone_type: zoneType,
 
-    zone_id: zoneType === "OPEN" ? dbSeat.standing_id || null : dbSeat.zone_id || null,
+    zone_id: zoneType === 'OPEN' ? dbSeat.standing_id || null : dbSeat.zone_id || null,
 
-    zone_name: zoneType === "OPEN" ? dbSeat.standing_name || null : dbSeat.zone_name || null,
+    zone_name: zoneType === 'OPEN' ? dbSeat.standing_name || null : dbSeat.zone_name || null,
 
     gate_id: dbSeat.gate_id || null,
 
@@ -8025,7 +8020,13 @@ export class BookingService {
           ? sellerCodeFromDetIntegration
           : reservation.external_distributor?.det_seller_code?.trim() || null;
 
-      console.log('sellerCodeForBooking',sellerCodeFromDetIntegration, sellerCodeForBooking,reservation.source,reservation.external_distributor);
+      console.log(
+        'sellerCodeForBooking',
+        sellerCodeFromDetIntegration,
+        sellerCodeForBooking,
+        reservation.source,
+        reservation.external_distributor,
+      );
 
       const organization = organizationId
         ? await tx.organization.findFirst({
@@ -10110,24 +10111,38 @@ export class BookingService {
         schedule_id: number | null;
         event_config_id: number | null;
         layout_chart_id: string | null;
+        is_seat_booking_enabled: boolean;
       } = {
         schedule_id: firstSched,
         event_config_id: null,
         layout_chart_id: null,
+        is_seat_booking_enabled: false,
       };
       if (firstSched) {
         const ec = await prisma.event_config.findFirst({
           where: { schedule_id: firstSched, is_deleted: false },
           select: {
             id: true,
+            is_seat_booking_enabled: true,
             layout: { select: { chart_id: true } },
           },
         });
+        const seatBookingEnabled = Boolean(ec?.is_seat_booking_enabled);
+        const layoutChartId =
+          seatBookingEnabled && ec?.layout?.chart_id
+            ? String(ec.layout.chart_id).trim() || null
+            : null;
         swap_layout = {
           schedule_id: firstSched,
           event_config_id: ec?.id ?? null,
-          layout_chart_id: ec?.layout?.chart_id ?? null,
+          layout_chart_id: layoutChartId,
+          is_seat_booking_enabled: seatBookingEnabled,
         };
+        (transformedTransaction as any).swap_seats_available = Boolean(
+          seatBookingEnabled && ec?.id && layoutChartId,
+        );
+      } else {
+        (transformedTransaction as any).swap_seats_available = false;
       }
       (transformedTransaction as any).swap_layout = swap_layout;
 
@@ -10175,7 +10190,9 @@ export class BookingService {
         schedule_id: null,
         event_config_id: null,
         layout_chart_id: null,
+        is_seat_booking_enabled: false,
       };
+      (transformedTransaction as any).swap_seats_available = false;
       (transformedTransaction as any).swap_ticket_classes = [];
     }
 
