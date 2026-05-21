@@ -63,7 +63,6 @@ export class ProductService {
     business_unit_id: number | null,
     location_id: number | null,
     sub_location_id: number | null,
-    date: Date,
     category_id: number | null = null,
     product_type: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD' | null = null,
     user: AuthenticatedRequest['user'],
@@ -71,6 +70,7 @@ export class ProductService {
       tickets_view?: 'separate' | 'combined';
       event_tickets_view?: 'separate' | 'combined';
     },
+    date?: Date,
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
 
@@ -84,7 +84,10 @@ export class ProductService {
       throw new Error('Sub location was not found');
     }
 
-    const formattedDate = moment(date).format('YYYY-MM-DD');
+    const hasDateFilter = !!date;
+    const formattedDate = hasDateFilter ? moment(date).format('YYYY-MM-DD') : null;
+    const startOfDay = hasDateFilter ? moment(date).startOf('day').toDate() : undefined;
+    const endOfDay = hasDateFilter ? moment(date).endOf('day').toDate() : undefined;
 
     const schedules =
       product_type === 'CASH_CARD'
@@ -105,13 +108,12 @@ export class ProductService {
               where: {
                 is_deleted: false,
                 is_active: true,
-                start_datetime: {
-                  gte: moment(date).startOf('day').toDate(),
-                },
-                // end_datetime: {
-                //   lte: moment(date).endOf('day').toDate(),
-                // },
-
+                ...(hasDateFilter && {
+                  start_datetime: {
+                    gte: startOfDay,
+                    lte: endOfDay,
+                  },
+                }),
                 product: {
                   is_deleted: false,
                   product_type: 'EVENT',
@@ -127,25 +129,46 @@ export class ProductService {
               select: { product_id: true },
               distinct: ['product_id'],
             })) as Array<{ product_id: number }>)
-          : await prisma.$queryRaw<
-              {
-                product_id: number;
-              }[]
-            >`
-              SELECT DISTINCT
-                p.id AS product_id
-              FROM product p
-              LEFT JOIN schedule s
-                ON s.product_id = p.id AND s.is_active = true and s.is_deleted = false
-              WHERE
-                p.is_deleted = false
-                AND (
-                  p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-                  OR DATE(s.start_datetime) = ${formattedDate}
-                )
-            `;
+          : hasDateFilter
+            ? await prisma.$queryRaw<
+                {
+                  product_id: number;
+                }[]
+              >`
+                SELECT DISTINCT
+                  p.id AS product_id
+                FROM product p
+                LEFT JOIN schedule s
+                  ON s.product_id = p.id
+                  AND s.is_active = true
+                  AND s.is_deleted = false
+                WHERE
+                  p.is_deleted = false
+                  AND (
+                    p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+                    OR DATE(s.start_datetime) = ${formattedDate}
+                  )
+              `
+            : await prisma.$queryRaw<
+                {
+                  product_id: number;
+                }[]
+              >`
+                SELECT DISTINCT
+                  p.id AS product_id
+                FROM product p
+                LEFT JOIN schedule s
+                  ON s.product_id = p.id
+                  AND s.is_active = true
+                  AND s.is_deleted = false
+                WHERE
+                  p.is_deleted = false
+                  AND (
+                    p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+                    OR s.id IS NOT NULL
+                  )
+              `;
 
-    console.log('schedules====>', schedules, date, product_type, formattedDate);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {

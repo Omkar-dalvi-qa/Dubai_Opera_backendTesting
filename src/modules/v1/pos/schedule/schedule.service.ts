@@ -62,7 +62,7 @@ export class ScheduleService {
     product_id: number,
     class_id: number,
     type_id: number,
-    date: Date,
+    date?: Date,
   ): Promise<{
     timeSlots: ProductTimeSlot[];
     courseDetails: CourseDetails | null;
@@ -433,86 +433,157 @@ export class ScheduleService {
       }
     }
 
-    const formatted = moment(date).format('YYYY-MM-DD');
+    const hasDateFilter = !!date;
+    const formatted = hasDateFilter ? moment(date).format('YYYY-MM-DD') : null;
 
-    const schedules = await prisma.$queryRaw<
-      {
-        schedule_id: number;
-        price_card_id: number | null;
+    const schedules = hasDateFilter
+      ? await prisma.$queryRaw<
+          {
+            schedule_id: number;
+            schedule_date: Date | string;
+            price_card_id: number | null;
+            time_slot_range_id: number;
+            start_time: string;
+            end_time: string;
+            ticket_class_id: number;
+            ticket_class_name: string;
+            ticket_type_id: number;
+            ticket_type_name: string;
+            price: number;
+          }[]
+        >`
+    SELECT DISTINCT
+      s.id AS schedule_id,
+      spc.price_card_id,
 
-        time_slot_range_id: number;
-        start_time: string;
-        end_time: string;
+      tsr.id AS time_slot_range_id,
+      tsr.start_time,
+      tsr.end_time,
 
-        ticket_class_id: number;
-        ticket_class_name: string;
+      tc.id AS ticket_class_id,
+      tc.name AS ticket_class_name,
 
-        ticket_type_id: number;
-        ticket_type_name: string;
+      CASE
+        WHEN pc.price_on_class = true THEN ${type_id}
+        ELSE tt.id
+      END AS ticket_type_id,
+      CASE
+        WHEN pc.price_on_class = true THEN COALESCE(tt_input.name, '')
+        ELSE tt.name
+      END AS ticket_type_name,
 
-        price: number;
-      }[]
-    >`
-SELECT DISTINCT
-  s.id AS schedule_id,
-  spc.price_card_id,
-
-  tsr.id AS time_slot_range_id,
-  tsr.start_time,
-  tsr.end_time,
-
-  tc.id AS ticket_class_id,
-  tc.name AS ticket_class_name,
-
-  CASE
-    WHEN pc.price_on_class = true THEN ${type_id}
-    ELSE tt.id
-  END AS ticket_type_id,
-  CASE
-    WHEN pc.price_on_class = true THEN COALESCE(tt_input.name, '')
-    ELSE tt.name
-  END AS ticket_type_name,
-
-  CASE
-    WHEN pc.price_on_class = true THEN pcc.price
-    ELSE pctt.price
-  END AS price
-FROM schedule s
-JOIN product p
-  ON p.id = s.product_id
-  JOIN schedule_price_card spc
-  ON spc.schedule_id = s.id
-  AND spc.is_active = true
-  AND spc.is_deleted = false
-JOIN price_card pc
-  ON pc.id = spc.price_card_id
-JOIN price_card_class pcc
-  ON pcc.price_card_id = pc.id
-JOIN ticket_class tc
-  ON tc.id = pcc.ticket_class_id
-LEFT JOIN price_card_ticket_types pctt
-  ON pctt.price_card_class_id = pcc.id
-  AND pctt.ticket_type_id = ${type_id}
-LEFT JOIN ticket_type tt
-  ON tt.id = pctt.ticket_type_id
-LEFT JOIN ticket_type tt_input
-  ON tt_input.id = ${type_id}
-JOIN product_time_slot pts
-  ON pts.id = s.time_slots
-JOIN time_slot_range tsr
-  ON tsr.id = pts.time_slot_range_id
-WHERE s.product_id = ${product_id}
-  AND s.is_active = true
-  AND pcc.ticket_class_id = ${class_id}
-  AND (
+      CASE
+        WHEN pc.price_on_class = true THEN pcc.price
+        ELSE pctt.price
+      END AS price
+    FROM schedule s
+    JOIN product p
+      ON p.id = s.product_id
+    JOIN schedule_price_card spc
+      ON spc.schedule_id = s.id
+      AND spc.is_active = true
+      AND spc.is_deleted = false
+    JOIN price_card pc
+      ON pc.id = spc.price_card_id
+    JOIN price_card_class pcc
+      ON pcc.price_card_id = pc.id
+    JOIN ticket_class tc
+      ON tc.id = pcc.ticket_class_id
+    LEFT JOIN price_card_ticket_types pctt
+      ON pctt.price_card_class_id = pcc.id
+      AND pctt.ticket_type_id = ${type_id}
+    LEFT JOIN ticket_type tt
+      ON tt.id = pctt.ticket_type_id
+    LEFT JOIN ticket_type tt_input
+      ON tt_input.id = ${type_id}
+    JOIN product_time_slot pts
+      ON pts.id = s.time_slots
+    JOIN time_slot_range tsr
+      ON tsr.id = pts.time_slot_range_id
+    WHERE s.product_id = ${product_id}
+      AND s.is_active = true
+      AND pcc.ticket_class_id = ${class_id}
+      AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
         OR (pc.price_on_class = false AND pctt.id IS NOT NULL)
       )
-  AND (
+      AND (
         p.product_type = 'COURSE'
         OR DATE(s.start_datetime) = ${formatted}
       )
-`;
+    `
+      : await prisma.$queryRaw<
+          {
+            schedule_id: number;
+            schedule_date: Date | string;
+            price_card_id: number | null;
+            time_slot_range_id: number;
+            start_time: string;
+            end_time: string;
+            ticket_class_id: number;
+            ticket_class_name: string;
+            ticket_type_id: number;
+            ticket_type_name: string;
+            price: number;
+          }[]
+        >`
+    SELECT DISTINCT
+      s.id AS schedule_id,
+      s.start_datetime AS schedule_date,
+      spc.price_card_id,
+
+      tsr.id AS time_slot_range_id,
+      tsr.start_time,
+      tsr.end_time,
+
+      tc.id AS ticket_class_id,
+      tc.name AS ticket_class_name,
+
+      CASE
+        WHEN pc.price_on_class = true THEN ${type_id}
+        ELSE tt.id
+      END AS ticket_type_id,
+      CASE
+        WHEN pc.price_on_class = true THEN COALESCE(tt_input.name, '')
+        ELSE tt.name
+      END AS ticket_type_name,
+
+      CASE
+        WHEN pc.price_on_class = true THEN pcc.price
+        ELSE pctt.price
+      END AS price
+    FROM schedule s
+    JOIN product p
+      ON p.id = s.product_id
+    JOIN schedule_price_card spc
+      ON spc.schedule_id = s.id
+      AND spc.is_active = true
+      AND spc.is_deleted = false
+    JOIN price_card pc
+      ON pc.id = spc.price_card_id
+    JOIN price_card_class pcc
+      ON pcc.price_card_id = pc.id
+    JOIN ticket_class tc
+      ON tc.id = pcc.ticket_class_id
+    LEFT JOIN price_card_ticket_types pctt
+      ON pctt.price_card_class_id = pcc.id
+      AND pctt.ticket_type_id = ${type_id}
+    LEFT JOIN ticket_type tt
+      ON tt.id = pctt.ticket_type_id
+    LEFT JOIN ticket_type tt_input
+      ON tt_input.id = ${type_id}
+    JOIN product_time_slot pts
+      ON pts.id = s.time_slots
+    JOIN time_slot_range tsr
+      ON tsr.id = pts.time_slot_range_id
+    WHERE s.product_id = ${product_id}
+      AND s.is_active = true
+      AND pcc.ticket_class_id = ${class_id}
+      AND (
+        (pc.price_on_class = true AND pcc.price IS NOT NULL)
+        OR (pc.price_on_class = false AND pctt.id IS NOT NULL)
+      )
+    `;
 
     // console.log('schedules====>', schedules);
 
@@ -563,6 +634,9 @@ WHERE s.product_id = ${product_id}
         id: Number(schedule.schedule_id),
         start_time: formatTimeToString(new Date(schedule.start_time)),
         end_time: formatTimeToString(new Date(schedule.end_time)),
+        date: schedule.schedule_date
+          ? new Date(schedule.schedule_date).toISOString().split('T')[0]
+          : null,
         price_card_id: schedule.price_card_id ? Number(schedule.price_card_id) : null,
         price: schedule.price,
         ticket_class_id: Number(schedule.ticket_class_id),
