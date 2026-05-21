@@ -3922,6 +3922,9 @@ export class BookingService {
           is_deleted: (item as any).is_deleted ?? false,
           is_tax_exclusive: !is_tax_inclusive,
           product_type: productRecord?.product_type ?? undefined,
+          course_days: [],
+          event_organiser_id: [],
+          event_organiser_name: [],
         };
 
         if ((item as any).linked_product_id) {
