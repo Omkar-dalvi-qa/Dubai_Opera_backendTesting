@@ -2682,6 +2682,14 @@ model reservation_item_addons {
   @@index([reservation_item_id])
 }
 
+enum bookingEventType{
+  DET
+  DET_CANCELLED
+  DET_PROGRESS
+  DET_COMPLETED
+  NON_DET
+}
+
 model booking_record {
   id                              Int                         @id @default(autoincrement())
   reservation_id                  Int
@@ -2801,9 +2809,12 @@ model booking_record {
   bin_range_start                 String?
   card_network_id                 Int?
   card_network_name               String?
-  det_status                      String?
+  
+  det_status                      bookingEventType @default(NON_DET)
+  det_order_id                    String?
   det_barcode                     String?
   det_section_code                String?
+
   seller_code                     String?
   event_organiser_id              Json?
   event_organiser_name            Json?

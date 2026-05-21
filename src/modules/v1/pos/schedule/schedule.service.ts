@@ -718,18 +718,24 @@ WHERE s.product_id = ${product_id}
       throw new Error('Business unit was not found');
     }
 
-    const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
-    const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
+    const whereClause: any = {
+      product_id,
+      is_deleted: false,
+      is_active: true,
+    };
 
-    console.log('incoming===>', dateYmd, dayStart, dayEnd);
+    if (dateYmd) {
+      const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
+      const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
+
+      whereClause.start_datetime = {
+        gte: dayStart,
+        lte: dayEnd,
+      };
+    }
 
     const schedules = await prisma.schedule.findMany({
-      where: {
-        product_id,
-        is_deleted: false,
-        is_active: true,
-        start_datetime: { gte: dayStart, lte: dayEnd },
-      },
+      where: whereClause,
       select: {
         id: true,
         start_datetime: true,
@@ -745,7 +751,11 @@ WHERE s.product_id = ${product_id}
           },
         },
         eventConfigs: {
-          where: { is_deleted: false, is_active: true, layout_id: { not: null } },
+          where: {
+            is_deleted: false,
+            is_active: true,
+            layout_id: { not: null },
+          },
           select: {
             id: true,
             name: true,
@@ -760,10 +770,11 @@ WHERE s.product_id = ${product_id}
           },
         },
       },
-      orderBy: [{ start_datetime: 'asc' }, { id: 'asc' }],
+      orderBy: [
+        { start_datetime: 'asc' },
+        { id: 'asc' },
+      ],
     });
-
-    console.log('schedules====>manav', JSON.stringify(schedules,null,2));
 
     // const salesChannels = await prisma.sale_channel.findFirst({
     //   where: {
