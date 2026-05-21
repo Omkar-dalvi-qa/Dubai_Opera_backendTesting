@@ -59,15 +59,15 @@ async function fetchJsonWithTimeout(
 }
 
 /** Reservation id embedded in UPG order id: `DO-{uuid}-...` or legacy `DO-{numeric}-...`. */
-function parseReservationIdFromUpgOrderId(orderId: string): string | null {
-  const raw = String(orderId).trim();
-  const uuidMatch = raw.match(
-    /^DO-?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
-  );
-  if (uuidMatch?.[1]) return uuidMatch[1].toLowerCase();
-  const legacy = raw.match(/^DO-?(\d+)/i);
-  return legacy?.[1] ?? null;
-}
+// function parseReservationIdFromUpgOrderId(orderId: string): string | null {
+//   const raw = String(orderId).trim();
+//   const uuidMatch = raw.match(
+//     /^DO-?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+//   );
+//   if (uuidMatch?.[1]) return uuidMatch[1].toLowerCase();
+//   const legacy = raw.match(/^DO-?(\d+)/i);
+//   return legacy?.[1] ?? null;
+// }
 
 function roundMoneyPay(n: number): number {
   return Math.round(n * 100) / 100;
