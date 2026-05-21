@@ -103,14 +103,11 @@ export class SeatLayoutService {
       saleChannelId: req.posSession?.sale_channel_id,
     };
 
-    const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
-      [scheduleId],
-      accessCtx,
-    );
+    const { scheduleIdsUsingOverrides } = await resolveScheduleAccess([scheduleId], accessCtx);
 
-    if (!allowedScheduleIds.has(scheduleId)) {
-      throw new AppError('Schedule not available for this distributor', 404);
-    }
+    // if (!allowedScheduleIds.has(scheduleId)) {
+    //   throw new AppError('Schedule not available for this distributor', 404);
+    // }
 
     const usesScheduleSaleChannelOverrides = scheduleIdsUsingOverrides.has(scheduleId);
 
