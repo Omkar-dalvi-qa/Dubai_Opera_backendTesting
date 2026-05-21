@@ -707,7 +707,7 @@ export class ProductService {
                 data: {
                   is_active: true,
                   is_deleted: false,
-                  distributor_ids: { set: distributorIds },
+                  distributor_ids:  distributorIds ,
                 },
               });
             }
