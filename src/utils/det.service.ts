@@ -225,10 +225,9 @@ export class DetService {
 
   async refundOrder(
     orderId: string | number,
-    payload: DetJson,
-    organizationId?: number,
+    payload: DetJson
   ): Promise<DetJson> {
-    return this.request<DetJson>('POST', `/orders/${orderId}/reverse`, { body: payload, organizationId });
+    return this.request<DetJson>('POST', `/orders/${orderId}/reverse`, { body: payload });
   }
 
   async refundOrderPartial(
