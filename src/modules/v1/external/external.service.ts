@@ -24,7 +24,7 @@ import type {
   UpsertReservationPayload,
 } from '@/modules/v1/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
-import { newCustomerId } from '@/utils/entity-id';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
@@ -2375,7 +2375,7 @@ export class ExternalService {
       if (!customer) {
         customer = await tx.customer.create({
           data: {
-            id: newCustomerId(),
+            id: generateUuidV7(),
             name,
             email,
             phone: mobile || null,
@@ -2436,9 +2436,7 @@ export class ExternalService {
     const auth = await prisma.emaar_pass_auth.findFirst({
       where: {
         is_deleted: false,
-        ...(emaarId
-          ? { emaar_pass_global_id: emaarId }
-          : { email: { equals: email } }),
+        ...(emaarId ? { emaar_pass_global_id: emaarId } : { email: { equals: email } }),
       },
       select: { customer_id: true },
       orderBy: { id: 'asc' },
@@ -4913,7 +4911,12 @@ export class ExternalService {
         : Promise.resolve([]),
       addonIds.length
         ? prisma.addon.findMany({
-            where: { id: { in: addonIds }, is_deleted: false, is_active: true, show_on_product_page:true },
+            where: {
+              id: { in: addonIds },
+              is_deleted: false,
+              is_active: true,
+              show_on_product_page: true,
+            },
             select: { id: true, name: true, price: true },
           })
         : Promise.resolve([]),

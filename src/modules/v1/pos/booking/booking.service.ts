@@ -15,8 +15,8 @@ import {
   TaxType,
   VenueType,
   EventPricingCompTicket,
-} from '@prisma/client'
-import { newCustomerId, newReservationId } from '@/utils/entity-id';
+} from '@prisma/client';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   CreateTransactionPayload,
@@ -44,6 +44,45 @@ import moment from 'moment';
 import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+/** `reservation.customer_id` is a UUID string; coerce legacy numeric `det_customer_id` when needed. */
+async function resolveReservationCustomerId(
+  tx: Prisma.TransactionClient,
+  customerId: unknown,
+): Promise<string | null> {
+  if (customerId == null || customerId === '') return null;
+
+  if (typeof customerId === 'number') {
+    if (!Number.isFinite(customerId) || customerId <= 0) return null;
+    const byDet = await tx.customer.findFirst({
+      where: { det_customer_id: customerId, is_deleted: false, is_active: true },
+      select: { id: true },
+    });
+    return byDet?.id ?? null;
+  }
+
+  const raw = String(customerId).trim();
+  if (!raw) return null;
+
+  const byId = await tx.customer.findFirst({
+    where: { id: raw, is_deleted: false, is_active: true },
+    select: { id: true },
+  });
+  if (byId) return byId.id;
+
+  if (/^\d+$/.test(raw)) {
+    const numeric = Number(raw);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      const byDet = await tx.customer.findFirst({
+        where: { det_customer_id: numeric, is_deleted: false, is_active: true },
+        select: { id: true },
+      });
+      return byDet?.id ?? null;
+    }
+  }
+
+  return null;
+}
 
 /** Addon id that skips product linkage and schedule stock checks (e.g. courier). */
 const BYPASS_PRODUCT_ADDON_VALIDATION_ID = 99;
@@ -1589,6 +1628,11 @@ export class BookingService {
 
     return prisma
       .$transaction(async tx => {
+        const resolvedCustomerId = await resolveReservationCustomerId(
+          tx,
+          (data as { customer_id?: unknown }).customer_id,
+        );
+
         let final_reservation_id: string;
         // let order_number: string;
         let expire_date: Date | null = null;
@@ -1672,10 +1716,10 @@ export class BookingService {
             try {
               newReservation = await tx.reservation.create({
                 data: {
-                  id: newReservationId(),
+                  id: generateUuidV7(),
                   order_number: orderNumber,
                   terminal_id,
-                  customer_id: data.customer_id,
+                  customer_id: resolvedCustomerId,
                   customer_name: data.customer_name,
                   email: data.email,
                   phone: data.phone,
@@ -1906,7 +1950,11 @@ export class BookingService {
             grand_total = voucherResult.grand_total;
             summaryDiscountEntries = voucherResult.discounts;
             totalsAlreadyGiftAdjusted = true;
-          } else if (data.reservation_id != null && typeof data.reservation_id === 'string' && data.reservation_id.length > 0) {
+          } else if (
+            data.reservation_id != null &&
+            typeof data.reservation_id === 'string' &&
+            data.reservation_id.length > 0
+          ) {
             const cleared = await this.removeVoucher(tx, final_reservation_id);
             if (cleared) {
               sub_total = cleared.sub_total;
@@ -1941,7 +1989,7 @@ export class BookingService {
             tax_amount,
             discount_amount,
             grand_total,
-            customer_id: data.customer_id,
+            customer_id: resolvedCustomerId,
             customer_name: data.customer_name,
             email: data.email,
             phone: data.phone,
@@ -4454,7 +4502,11 @@ export class BookingService {
     cleared_reservation_item_lines: number;
   }> {
     const rid = reservationId;
-    if (!rid || typeof rid !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rid)) {
+    if (
+      !rid ||
+      typeof rid !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rid)
+    ) {
       throw new Error('Reservation ID must be a valid number');
     }
 
@@ -5177,7 +5229,7 @@ export class BookingService {
       if (!existingCustomer) {
         const newCustomer = await tx.customer.create({
           data: {
-            id: newCustomerId(),
+            id: generateUuidV7(),
             email: payload.email,
             phone: payload.phone,
             name: payload.customer_name ?? '',
@@ -5480,7 +5532,7 @@ export class BookingService {
       if (!existingCustomer) {
         const newCustomer = await tx.customer.create({
           data: {
-            id: newCustomerId(),
+            id: generateUuidV7(),
             email: payload.email,
             phone: payload.phone,
             name: payload.customer_name ?? '',
@@ -5638,7 +5690,7 @@ export class BookingService {
       if (!existingCustomer) {
         const newCustomer = await tx.customer.create({
           data: {
-            id: newCustomerId(),
+            id: generateUuidV7(),
             email: payload.email,
             phone: payload.phone,
             name: payload.customer_name ?? '',
@@ -9550,10 +9602,7 @@ export class BookingService {
             is_tax_exclusive: true,
           },
         });
-        const totals = this.computeTotalsForActiveReservationItems(
-          finalItems,
-          discount_amount,
-        );
+        const totals = this.computeTotalsForActiveReservationItems(finalItems, discount_amount);
         sub_total = totals.sub_total;
         tax_amount = totals.tax_amount;
         grand_total = totals.grand_total;

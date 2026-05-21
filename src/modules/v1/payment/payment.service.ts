@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { payment_status, reservation_item_seat_status, reservation_status } from '@prisma/client';
 import { emailService } from '@/utils/email.service';
-import { newCustomerId } from '@/utils/entity-id';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -551,7 +551,7 @@ export class PaymentService {
       if (!existingCustomer) {
         const created = await prisma.customer.create({
           data: {
-            id: newCustomerId(),
+            id: generateUuidV7(),
             email: email || null,
             phone: phone || null,
             name: customer_name || '',

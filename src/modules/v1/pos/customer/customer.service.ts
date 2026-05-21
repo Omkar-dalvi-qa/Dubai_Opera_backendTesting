@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { newCustomerId } from '@/utils/entity-id';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { Prisma } from '@prisma/client';
 
 export class CustomerService {
@@ -22,10 +22,7 @@ export class CustomerService {
     };
 
     if (mobile && email) {
-      where.OR = [
-        { phone: { startsWith: mobile } },
-        { email: { startsWith: email } },
-      ];
+      where.OR = [{ phone: { startsWith: mobile } }, { email: { startsWith: email } }];
     } else if (mobile) {
       where.phone = { startsWith: mobile };
     } else if (email) {
@@ -123,7 +120,7 @@ export class CustomerService {
         });
       } else {
         customerRow = await tx.customer.create({
-          data: { ...data, id: newCustomerId() },
+          data: { ...data, id: generateUuidV7() },
           select: customerSelect,
         });
       }
