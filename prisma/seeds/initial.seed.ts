@@ -8,6 +8,7 @@ import { seedLanguages } from './language.seed';
 import { seedTimezone } from './timezone.seed';
 import { seedCurrencies } from './currency.seed';
 import { seedCountries, seedCities } from './country.seed';
+import { seedPaymentModes } from './paymentMode.seed';
 
 async function main() {
   console.log('🌱 Starting Initial Seeding (Minimal Strategy)...');
@@ -27,6 +28,8 @@ async function main() {
 
     // seed languages
     await seedLanguages();
+
+    await seedPaymentModes();
 
     // 2. Seed Organization
     console.log('🏢 Seeding Organization...');
