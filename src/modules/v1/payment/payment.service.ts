@@ -443,7 +443,7 @@ export class PaymentService {
       }
     }
 
-    const order_id = this.createOrderId(reservationId);
+    const order_id = reservationId;
     const total_amount =
       splitLeg != null ? splitLeg.toFixed(2) : Number(reservation.grand_total ?? 0).toFixed(2);
     const dbEmail = String((reservation as any)?.email ?? '').trim();
