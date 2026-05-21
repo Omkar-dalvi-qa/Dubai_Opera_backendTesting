@@ -140,7 +140,7 @@ export async function syncDetPerformanceData(): Promise<void> {
           where: { id: { in: ids } },
         });
 
-  console.log('allDETSyncBookingRecords', allDETSyncBookingRecords.length);
+  // console.log('allDETSyncBookingRecords', allDETSyncBookingRecords.length);
 
   for (const bookingRecord of allDETSyncBookingRecords) {
     let detLogs;
