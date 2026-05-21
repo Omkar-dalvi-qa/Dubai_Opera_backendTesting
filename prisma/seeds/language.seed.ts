@@ -33,10 +33,6 @@ export const seedLanguages = async () => {
         { name: 'Indonesian', code: 'id' },
         { name: 'Malay', code: 'ms' },
         { name: 'Urdu', code: 'ur' },
-        { name: 'Bengali', code: 'bn' },
-        { name: 'Tamil', code: 'ta' },
-        { name: 'Telugu', code: 'te' },
-        { name: 'Marathi', code: 'mr' },
     ];
 
     const languageMap = new Map<string, number>();
@@ -82,8 +78,6 @@ export const seedLanguages = async () => {
             console.error(`❌ Error seeding language ${lang.code}:`, error);
         }
     }
-
-    console.log(`   Languages processed: ${createdCount} created, ${updatedCount} updated`);
 
     // 2. Seed Translations
     const localesDir = path.join(__dirname, 'locales');
