@@ -11,9 +11,9 @@ export type TicketProductInfo = {
     product_class: string;
     event_start_time: string;
     seats: string[];
-    gate_name: string;
-    zone_name: string;
-    zone_type: string;
+    gate_name: string | null;
+    zone_name: string | null;
+    zone_type: string | null;
     screen_name: string;
     total_price: number;
     event_organiser_name: string;
