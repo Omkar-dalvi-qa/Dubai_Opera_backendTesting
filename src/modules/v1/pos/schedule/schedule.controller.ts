@@ -39,24 +39,35 @@ export class ScheduleController {
       const productId = Number(product_id);
       const classId = Number(class_id);
       const typeId = Number(type_id);
-      const dateValue = String(date ?? '');
-      const parsedDateMs = Date.parse(dateValue);
+
+      const dateValue = typeof date === 'string' ? date.trim() : '';
+      const hasDate = dateValue.length > 0;
+
+      let parsedDate: Date | undefined = undefined;
+
+      if (hasDate) {
+        const parsedDateMs = Date.parse(dateValue);
+        if (Number.isNaN(parsedDateMs)) {
+          throw new Error('Invalid query param: date');
+        }
+        parsedDate = new Date(parsedDateMs);
+      }
 
       if (
         !Number.isFinite(productId) ||
         !Number.isFinite(classId) ||
-        !Number.isFinite(typeId) ||
-        Number.isNaN(parsedDateMs)
+        !Number.isFinite(typeId)
       ) {
-        throw new Error('Invalid query params: product_id, class_id, type_id, date');
+        throw new Error('Invalid query params: product_id, class_id, type_id');
       }
 
       const result = await scheduleService.getProductTimeSlots(
         productId,
         classId,
         typeId,
-        new Date(parsedDateMs),
+        parsedDate,
       );
+
       res.success(result, 'Product time slots fetched successfully');
     } catch (error) {
       console.log('getProductTimeSlots error:', error);

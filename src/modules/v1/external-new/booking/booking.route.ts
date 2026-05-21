@@ -6,7 +6,7 @@ import {
   checkoutBodySchema,
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
-  reserveBodySchema,
+  // reserveBodySchema,
   reserveNewBodySchema,
   ticketPdfParamsSchema,
 } from './booking.validators';
@@ -15,14 +15,14 @@ const bookingController = new BookingController();
 const router = Router();
 
 // Reserve
-router.post(
-  '/reserve',
-  validateRequest({ body: reserveBodySchema }),
-  bookingController.reserve.bind(bookingController),
-)
+// router.post(
+//   '/reserve',
+//   validateRequest({ body: reserveBodySchema }),
+//   bookingController.reserve.bind(bookingController),
+// )
 
 router.post(
-  '/reserve-new',
+  '/reserve',
   validateRequest({ body: reserveNewBodySchema }),
   bookingController.reserveNew.bind(bookingController),
 )
