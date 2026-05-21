@@ -17,8 +17,8 @@ export class AddonService {
       throw new Error('Reservation is required');
     }
 
-    const reservationId = Number(reservation_id);
-    if (!Number.isFinite(reservationId) || reservationId <= 0) {
+    const reservationId = String(reservation_id ?? '').trim();
+    if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
       throw new Error('Invalid reservation ID');
     }
 

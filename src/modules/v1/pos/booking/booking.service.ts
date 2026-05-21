@@ -15,7 +15,8 @@ import {
   TaxType,
   VenueType,
   EventPricingCompTicket,
-} from '@prisma/client';
+} from '@prisma/client'
+import { newCustomerId, newReservationId } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   CreateTransactionPayload,
@@ -1588,7 +1589,7 @@ export class BookingService {
 
     return prisma
       .$transaction(async tx => {
-        let final_reservation_id: number;
+        let final_reservation_id: string;
         // let order_number: string;
         let expire_date: Date | null = null;
 
@@ -1611,7 +1612,7 @@ export class BookingService {
         if (data.reservation_id) {
           const existingReservation = await tx.reservation.findFirst({
             where: {
-              id: Number(data.reservation_id),
+              id: data.reservation_id,
               is_deleted: false,
               is_active: true,
               expires_at: { gt: currentDate },
@@ -1663,7 +1664,7 @@ export class BookingService {
           }
 
           if (!orgRecord) throw new Error('Organization was not found');
-          let newReservation: { id: number; expires_at: Date | null; order_number: string } | null =
+          let newReservation: { id: string; expires_at: Date | null; order_number: string } | null =
             null;
           while (!newReservation) {
             const orderNumber = crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 6);
@@ -1671,6 +1672,7 @@ export class BookingService {
             try {
               newReservation = await tx.reservation.create({
                 data: {
+                  id: newReservationId(),
                   order_number: orderNumber,
                   terminal_id,
                   customer_id: data.customer_id,
@@ -1904,7 +1906,7 @@ export class BookingService {
             grand_total = voucherResult.grand_total;
             summaryDiscountEntries = voucherResult.discounts;
             totalsAlreadyGiftAdjusted = true;
-          } else if (data.reservation_id != null && Number(data.reservation_id) > 0) {
+          } else if (data.reservation_id != null && typeof data.reservation_id === 'string' && data.reservation_id.length > 0) {
             const cleared = await this.removeVoucher(tx, final_reservation_id);
             if (cleared) {
               sub_total = cleared.sub_total;
@@ -2196,7 +2198,7 @@ export class BookingService {
     tx: Prisma.TransactionClient,
     item: any,
     selectedSeatsGlobal: any[],
-    final_reservation_id: number,
+    final_reservation_id: string,
     saleChannelId: number,
     distributorId?: number | null,
   ): Promise<any> {
@@ -2921,7 +2923,7 @@ export class BookingService {
     item: any,
     productRecord: any,
     data: any,
-    final_reservation_id: number,
+    final_reservation_id: string,
   ): Promise<any> {
     let unit_price: number | null = null;
     let venue: any = null;
@@ -3329,7 +3331,7 @@ export class BookingService {
   async processPrivateSessionItem(
     tx: Prisma.TransactionClient,
     item: any,
-    final_reservation_id: number,
+    final_reservation_id: string,
   ): Promise<any> {
     let unit_price: number | null = null;
     let venue: any = null;
@@ -3677,7 +3679,7 @@ export class BookingService {
   async processSingleItem(
     tx: Prisma.TransactionClient,
     item: any,
-    final_reservation_id: number,
+    final_reservation_id: string,
     productRecord: any,
   ): Promise<any> {
     let unit_price: number | null = null;
@@ -3974,7 +3976,7 @@ export class BookingService {
   async processCashCardItem(
     tx: Prisma.TransactionClient,
     item: any,
-    final_reservation_id: number,
+    final_reservation_id: string,
     productRecord: any,
   ): Promise<any> {
     let addonAmount = 0;
@@ -4302,7 +4304,7 @@ export class BookingService {
     }
   }
 
-  async holdReservation(user: AuthenticatedRequest['user'], reservationId: number): Promise<any> {
+  async holdReservation(user: AuthenticatedRequest['user'], reservationId: string): Promise<any> {
     const currentDate = new Date();
     const { organization } = user.data_scope;
     const existingReservation = await prisma.reservation.findFirst({
@@ -4363,7 +4365,7 @@ export class BookingService {
     };
   }
 
-  async activateReservation(reservationId: number): Promise<any> {
+  async activateReservation(reservationId: string): Promise<any> {
     const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
       where: {
@@ -4403,7 +4405,7 @@ export class BookingService {
     };
   }
 
-  async cancelReservation(reservationId: number): Promise<any> {
+  async cancelReservation(reservationId: string): Promise<any> {
     // const currentDate = new Date();
     const existingReservation = await prisma.reservation.findFirst({
       where: {
@@ -4446,13 +4448,13 @@ export class BookingService {
     });
   }
 
-  async releaseReservationEventSeats(reservationId: number): Promise<{
-    reservation_id: number;
+  async releaseReservationEventSeats(reservationId: string): Promise<{
+    reservation_id: string;
     released_seat_cells: number;
     cleared_reservation_item_lines: number;
   }> {
-    const rid = Number(reservationId);
-    if (!Number.isFinite(rid) || rid <= 0) {
+    const rid = reservationId;
+    if (!rid || typeof rid !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rid)) {
       throw new Error('Reservation ID must be a valid number');
     }
 
@@ -4579,7 +4581,7 @@ export class BookingService {
    */
   private async assertEventSeatsStillAvailableAtCheckout(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
   ): Promise<void> {
     const seatLines = await tx.reservation_item.findMany({
       where: {
@@ -4659,7 +4661,7 @@ export class BookingService {
    */
   async markEventSeatsBookedAfterCheckout(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
   ): Promise<void> {
     const dbLines = await tx.reservation_item.findMany({
       where: {
@@ -4790,7 +4792,7 @@ export class BookingService {
    */
   private async zeroOutReservationForComplimentary(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
   ): Promise<void> {
     const activeItems = await tx.reservation_item.findMany({
       where: { reservation_id: reservationId, is_deleted: false },
@@ -4840,7 +4842,7 @@ export class BookingService {
    */
   // private async loadReservationItemsWithCheckoutValidation(
   //   tx: Prisma.TransactionClient,
-  //   reservationId: number,
+  //   reservationId: string,
   // ): Promise<
   //   Array<{
   //     id: number;
@@ -4943,7 +4945,7 @@ export class BookingService {
 
   private async loadReservationItemsWithCheckoutValidation(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
   ): Promise<
     Array<{
       id: number;
@@ -5061,7 +5063,7 @@ export class BookingService {
 
   async createTransaction(
     user: AuthenticatedRequest['user'],
-    reservationId: number,
+    reservationId: string,
     payload: CreateTransactionPayload,
   ): Promise<any> {
     const currentDate = new Date();
@@ -5175,6 +5177,7 @@ export class BookingService {
       if (!existingCustomer) {
         const newCustomer = await tx.customer.create({
           data: {
+            id: newCustomerId(),
             email: payload.email,
             phone: payload.phone,
             name: payload.customer_name ?? '',
@@ -5329,7 +5332,7 @@ export class BookingService {
 
   async listSplitPaymentsForReservation(
     user: AuthenticatedRequest['user'],
-    reservationId: number,
+    reservationId: string,
   ): Promise<
     Array<{
       id: number;
@@ -5376,7 +5379,7 @@ export class BookingService {
 
   async registerSplitPayment(
     user: AuthenticatedRequest['user'],
-    reservationId: number,
+    reservationId: string,
     payload: RegisterSplitPaymentPayload,
   ): Promise<any> {
     const currentDate = new Date();
@@ -5465,7 +5468,7 @@ export class BookingService {
         throw new Error('Event partner was not found or is inactive');
       }
 
-      let customerId: number | null = null;
+      let customerId: string | null = null;
       const existingCustomer = await tx.customer.findFirst({
         where: {
           email: payload.email,
@@ -5477,6 +5480,7 @@ export class BookingService {
       if (!existingCustomer) {
         const newCustomer = await tx.customer.create({
           data: {
+            id: newCustomerId(),
             email: payload.email,
             phone: payload.phone,
             name: payload.customer_name ?? '',
@@ -5527,7 +5531,7 @@ export class BookingService {
    */
   async finalizeSplitCheckout(
     user: AuthenticatedRequest['user'],
-    reservationId: number,
+    reservationId: string,
     payload: CreateTransactionPayload,
   ): Promise<any> {
     const currentDate = new Date();
@@ -5621,7 +5625,7 @@ export class BookingService {
         reservationId,
       );
 
-      let customerId: number | null = null;
+      let customerId: string | null = null;
       let customerData: any = null;
       const existingCustomer = await tx.customer.findFirst({
         where: {
@@ -5634,6 +5638,7 @@ export class BookingService {
       if (!existingCustomer) {
         const newCustomer = await tx.customer.create({
           data: {
+            id: newCustomerId(),
             email: payload.email,
             phone: payload.phone,
             name: payload.customer_name ?? '',
@@ -5833,7 +5838,7 @@ export class BookingService {
   }
 
   async updateReservationGiftCardAdjustment(
-    reservationId: number,
+    reservationId: string,
     payload: { gift_card_ids?: number[] },
   ): Promise<any> {
     return prisma.$transaction(async tx => {
@@ -5921,7 +5926,7 @@ export class BookingService {
     });
   }
 
-  async removeGiftCardFromReservation(reservationId: number, giftCardId: number): Promise<any> {
+  async removeGiftCardFromReservation(reservationId: string, giftCardId: number): Promise<any> {
     const currentRows = await prisma.cash_card_transaction.findMany({
       where: {
         reservation_id: reservationId,
@@ -5939,7 +5944,7 @@ export class BookingService {
     });
   }
 
-  async addGiftCardToReservation(reservationId: number, giftCardId: number): Promise<any> {
+  async addGiftCardToReservation(reservationId: string, giftCardId: number): Promise<any> {
     const currentRows = await prisma.cash_card_transaction.findMany({
       where: {
         reservation_id: reservationId,
@@ -5959,7 +5964,7 @@ export class BookingService {
 
   private async applyGiftCardAdjustmentToReservation(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     baseTotal: number,
     customer: { name?: string | null; email?: string | null; phone?: string | null },
     cards: Array<{ id: number; balance: unknown }>,
@@ -6053,7 +6058,7 @@ export class BookingService {
    */
   async settlePendingGiftCardDebitsForReservation(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     processedBy?: number,
   ): Promise<{
     total_deducted: number;
@@ -6064,7 +6069,7 @@ export class BookingService {
 
   private async updateGiftCardBalanceForReservation(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     processedBy?: number,
   ): Promise<{
     total_deducted: number;
@@ -6152,7 +6157,7 @@ export class BookingService {
     }>,
     customerData: { name?: string | null; email?: string | null; phone?: string | null } | null,
     transactionId: number,
-    reservationId: number | null,
+    reservationId: string | null,
     user: AuthenticatedRequest['user'],
     rechargeIntents?: Array<{
       product_id: number;
@@ -6260,7 +6265,7 @@ export class BookingService {
     attributeId: number | null,
     instructorIds: number[],
     transactionId: number,
-    customerId: number,
+    customerId: string,
     dateToWeekMap: Map<string, number>,
     quantity: number = 1,
   ): Promise<void> {
@@ -6605,7 +6610,7 @@ export class BookingService {
     instructorIds: number[],
     allAttributeIds: number[],
     transactionId: number,
-    customerId: number,
+    customerId: string,
   ): Promise<void> {
     const sessionCount = (item as any).course_session_count;
     const selectedDaysForSessions = item.course_days || [];
@@ -6729,7 +6734,7 @@ export class BookingService {
     instructorIds: number[],
     allAttributeIds: number[],
     transactionId: number,
-    customerId: number,
+    customerId: string,
   ): Promise<void> {
     console.log(
       `Processing DATE_BASED course (no course pricing) for product ${product.id}, time slot: ${timeSlotRangeId}`,
@@ -6844,7 +6849,7 @@ export class BookingService {
     instructorIds: number[],
     allAttributeIds: number[],
     transactionId: number,
-    customerId: number,
+    customerId: string,
   ): Promise<void> {
     const selectedDays = item.course_days || [];
     console.log(
@@ -7901,7 +7906,7 @@ export class BookingService {
    * to avoid joins when generating reports
    */
 
-  async createBookingRecord(tx: any, transactionId: number, reservationId: number): Promise<any[]> {
+  async createBookingRecord(tx: any, transactionId: number, reservationId: string): Promise<any[]> {
     let bookingRecords: any[] = [];
     try {
       const transaction = await tx.transaction_master.findFirst({
@@ -8439,7 +8444,7 @@ export class BookingService {
     tx: Prisma.TransactionClient,
     params: {
       transactionId: number;
-      reservationId: number;
+      reservationId: string;
       oldReservationItemId: number;
       newReservationItemId: number;
       newTicketClassId: number;
@@ -10289,7 +10294,7 @@ export class BookingService {
   private async getEventAddonSoldQuantitiesByKey(
     productIds: number[],
     scheduleIds: number[],
-    excludeReservationId?: number,
+    excludeReservationId?: string,
   ): Promise<Map<string, number>> {
     return this.getEventAddonSoldQuantitiesByKeyTx(
       prisma,
@@ -10303,7 +10308,7 @@ export class BookingService {
     tx: Prisma.TransactionClient,
     productIds: number[],
     scheduleIds: number[],
-    excludeReservationId?: number,
+    excludeReservationId?: string,
   ): Promise<Map<string, number>> {
     if (productIds.length === 0 || scheduleIds.length === 0) {
       return new Map();
@@ -10321,7 +10326,7 @@ export class BookingService {
           schedule_id: { in: scheduleIds },
           reservation: {
             is_deleted: false,
-            ...(excludeReservationId != null && excludeReservationId > 0
+            ...(excludeReservationId != null && excludeReservationId.length > 0
               ? { id: { not: excludeReservationId } }
               : {}),
             status: { notIn: [reservation_status.EXPIRED, reservation_status.CANCELLED] },
@@ -10354,7 +10359,7 @@ export class BookingService {
     params: {
       productId: number;
       scheduleId: number;
-      reservationId: number;
+      reservationId: string;
       /** When re-upserting a line, exclude its existing addon rows from same-cart usage. */
       excludeReservationItemSlotKey?: string;
       selectedAddons: Array<{ id: number; quantity?: number }>;
@@ -10457,7 +10462,7 @@ export class BookingService {
     }
   }
 
-  async getAddons(reservation_id: number): Promise<any> {
+  async getAddons(reservation_id: string): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
       where: {
@@ -10975,7 +10980,7 @@ export class BookingService {
 
   // to get reservation by id (use case: to get reservation which is on hold)
   async getReservationById(
-    reservationId: number,
+    reservationId: string,
     user?: AuthenticatedRequest['user'],
   ): Promise<any> {
     const currentDate = new Date();
@@ -11350,7 +11355,7 @@ export class BookingService {
     return transformedReservation;
   }
 
-  // async getReservationDetailsForExternal(reservationId: number): Promise<any> {
+  // async getReservationDetailsForExternal(reservationId: string): Promise<any> {
   //   return this.getReservationById(reservationId);
   // }
 
@@ -11468,14 +11473,14 @@ export class BookingService {
   }
 
   /** POS reservation upsert — voucher removal (no imports from voucher-promotion). */
-  private async removeVoucher(tx: Prisma.TransactionClient, reservation_id: number) {
+  private async removeVoucher(tx: Prisma.TransactionClient, reservation_id: string) {
     return bookingUpsertRemoveVoucher(this, tx, reservation_id);
   }
 
   /** Reservation upsert — voucher apply (no imports from voucher-promotion). */
   private async applyVoucher(
     tx: Prisma.TransactionClient,
-    reservation_id: number,
+    reservation_id: string,
     payload: NonNullable<UpsertReservationPayload['voucher']>,
     ctx: UpsertReservationOptions,
   ) {

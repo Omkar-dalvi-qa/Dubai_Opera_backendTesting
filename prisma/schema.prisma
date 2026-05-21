@@ -189,7 +189,7 @@ model support_ticket_assignments {
 
 model loyalty_member {
   id                       Int                         @id @default(autoincrement())
-  customer_id              Int                         @unique
+  customer_id              String                      @unique @db.VarChar(36)
   total_points             Int                         @default(0)
   tier_id                  Int?
   updated_at               DateTime                    @updatedAt
@@ -497,7 +497,7 @@ model emaar_pass_auth {
   is_deleted           Boolean   @default(false)
   created_at           DateTime  @default(now())
   updated_at           DateTime  @updatedAt
-  customer_id          Int       @unique
+  customer_id          String    @unique @db.VarChar(36)
   customer             customer  @relation(fields: [customer_id], references: [id])
 
   @@index([customer_id])
@@ -1824,16 +1824,16 @@ model product {
   total_days                      Int?
   private_sessions                Boolean                        @default(false)
   is_grouping                     Boolean                        @default(false)
-  event_cast_and_crew_description String?
-  event_dress_code_description    String?
+  event_cast_and_crew_description String?  @db.LongText()
+  event_dress_code_description    String? @db.LongText()
   event_dress_code_image_url      String?
-  event_terms_and_conditions      String?
+  event_terms_and_conditions      String? @db.LongText()
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_timeline_programme        String?
+  event_timeline_programme        String? @db.LongText()
   event_media_url                 String?
   event_thumbnail_url             String?
-  event_seo_description           String?
+  event_seo_description           String? @db.LongText()  
   event_seo_image_alt_text        String?
   event_seo_image_url             String?
   event_seo_keywords              Json                           @default("[]")
@@ -1915,15 +1915,15 @@ model product_translation {
   description                     String?   @db.LongText()
   short_description               String?
   event_terms_and_conditions      String?
-  event_dress_code_description    String?
+  event_dress_code_description    String? @db.LongText()
   event_timeline_heading          String?
   event_timeline_subheading       String?
   event_timeline_programme        String?
-  event_cast_and_crew_description String?
+  event_cast_and_crew_description String? @db.LongText()
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
-  event_seo_description           String?
+  event_seo_description           String? @db.LongText()
   event_seo_keywords              Json      @default("[]")
   event_seo_image_url             String?
   event_seo_image_alt_text        String?
@@ -2283,7 +2283,7 @@ model instructor_rotation {
 model course_schedule_customer_mapper {
   id                 Int                                @id @default(autoincrement())
   course_schedule_id Int
-  customer_id        Int?
+  customer_id        String?                            @db.VarChar(36)
   transaction_id     Int?
   enrollment_id      Int?
   attribute_id       Int?
@@ -2312,7 +2312,7 @@ model course_schedule_customer_mapper {
 
 model course_enrollment {
   id                            Int                               @id @default(autoincrement())
-  customer_id                   Int
+  customer_id                   String                            @db.VarChar(36)
   transaction_id                Int
   enrollment_status             course_enrollment_status          @default(PENDING)
   meta                          Json?
@@ -2470,7 +2470,7 @@ model product_pricing_rule_weekday {
 }
 
 model customer {
-  id                               Int                               @id @default(autoincrement())
+  id                               String                            @id @db.VarChar(36)
   name                             String
   email                            String?
   phone                            String?
@@ -2505,7 +2505,7 @@ model customer {
 }
 
 model reservation {
-  id                      Int                @id @default(autoincrement())
+  id                      String             @id @db.VarChar(36)
   order_number            String             @unique
   terminal_id             Int?
   user_id                 Int?
@@ -2533,7 +2533,7 @@ model reservation {
   is_pay_later            Boolean            @default(false)
   gift_card_applied       Boolean            @default(false)
   gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
-  customer_id             Int?
+  customer_id             String?            @db.VarChar(36)
   receipt_pdf_url         Json               @default("[]")
   ticket_pdf_url          Json               @default("[]")
 
@@ -2560,7 +2560,7 @@ model reservation {
 
 model reservation_item {
   id                           Int                           @id @default(autoincrement())
-  reservation_id               Int
+  reservation_id               String                        @db.VarChar(36)
   schedule_id                  Int
   product_id                   Int
   ticket_class_id              Int
@@ -2642,7 +2642,7 @@ model reservation_item {
 
 model reservation_item_tax {
   id                  Int              @id @default(autoincrement())
-  reservation_id      Int
+  reservation_id      String           @db.VarChar(36)
   reservation_item_id Int
   tax_type_id         Int?
   tax_nature          TaxType?
@@ -2661,7 +2661,7 @@ model reservation_item_tax {
 
 model reservation_item_addons {
   id                  Int              @id @default(autoincrement())
-  reservation_id      Int
+  reservation_id      String           @db.VarChar(36)
   reservation_item_id Int
   product_id          Int
   addon_id            Int
@@ -2682,7 +2682,7 @@ model reservation_item_addons {
   @@index([reservation_item_id])
 }
 
-enum bookingEventType{
+enum bookingEventType {
   DET
   DET_CANCELLED
   DET_PROGRESS
@@ -2691,8 +2691,8 @@ enum bookingEventType{
 }
 
 model booking_record {
-  id                              Int                         @id @default(autoincrement())
-  reservation_id                  Int
+  id                              Int                 @id @default(autoincrement())
+  reservation_id                  String              @db.VarChar(36)
   transaction_id                  Int?
   organization_id                 Int
   organization_name               String?
@@ -2702,7 +2702,7 @@ model booking_record {
   location_name                   String?
   sub_location_id                 Int?
   sub_location_name               String?
-  customer_id                     Int?
+  customer_id                     String?                     @db.VarChar(36)
   customer_name                   String?
   customer_email                  String?
   customer_phone                  String?
@@ -2714,10 +2714,10 @@ model booking_record {
   terminal_name                   String?
   terminal_code                   String?
   terminal_type                   String?
-  sub_total                       Decimal                     @default(0) @db.Decimal(10, 2)
-  tax_amount                      Decimal                     @default(0) @db.Decimal(10, 2)
-  discount_amount                 Decimal                     @default(0) @db.Decimal(10, 2)
-  addon_amount                    Decimal                     @default(0) @db.Decimal(10, 2)
+  sub_total                       Decimal             @default(0) @db.Decimal(10, 2)
+  tax_amount                      Decimal             @default(0) @db.Decimal(10, 2)
+  discount_amount                 Decimal             @default(0) @db.Decimal(10, 2)
+  addon_amount                    Decimal             @default(0) @db.Decimal(10, 2)
   addon_ids                       Json?
   addon_names                     Json?
   addon_quantities                Json?
@@ -2746,8 +2746,8 @@ model booking_record {
   voucher_code                    String?
   voucher_name                    String?
   voucher_type                    String?
-  offer_applied                   Boolean                     @default(false)
-  offer_discount_amount           Decimal?                    @db.Decimal(10, 2)
+  offer_applied                   Boolean             @default(false)
+  offer_discount_amount           Decimal?            @db.Decimal(10, 2)
   source                          String?
   external_distributor_id         Int?
   external_distributor_name       String?
@@ -2756,16 +2756,16 @@ model booking_record {
   sale_channel_code               String?
   price_card_id                   Int?
   price_card_name                 String?
-  booking_date                    DateTime                    @default(now())
-  booking_created_at              DateTime                    @default(now())
-  booking_updated_at              DateTime                    @updatedAt
+  booking_date                    DateTime            @default(now())
+  booking_created_at              DateTime            @default(now())
+  booking_updated_at              DateTime            @updatedAt
   reservation_expires_at          DateTime?
-  reservation_hold_count          Int                         @default(0)
+  reservation_hold_count          Int                 @default(0)
   booking_status                  reservation_status?
-  is_tax_exclusive                Boolean                     @default(false)
+  is_tax_exclusive                Boolean             @default(false)
   meta                            Json?
-  is_active                       Boolean                     @default(true)
-  is_deleted                      Boolean                     @default(false)
+  is_active                       Boolean             @default(true)
+  is_deleted                      Boolean             @default(false)
   payment_notes                   String?
   product_business_unit_id        Int?
   product_business_unit_name      String?
@@ -2792,15 +2792,15 @@ model booking_record {
   ticket_class_name               String?
   ticket_type_id                  Int?
   ticket_type_name                String?
-  total_price                     Decimal                     @db.Decimal(10, 2)
-  unit_price                      Decimal                     @db.Decimal(10, 2)
-  is_redeemed                     Boolean                     @default(false)
+  total_price                     Decimal             @db.Decimal(10, 2)
+  unit_price                      Decimal             @db.Decimal(10, 2)
+  is_redeemed                     Boolean             @default(false)
   redeemed_at                     DateTime?
   zone_name                       String?
   gate_name                       String?
   partner_id                      Int?
   partner_name                    String?
-  amount_collectable_from_bank    Decimal?                    @db.Decimal(10, 2)
+  amount_collectable_from_bank    Decimal?            @db.Decimal(10, 2)
   bank_id                         Int?
   bank_name                       String?
   bin_range_end                   String?
@@ -2809,28 +2809,28 @@ model booking_record {
   bin_range_start                 String?
   card_network_id                 Int?
   card_network_name               String?
-  
-  det_status                      bookingEventType @default(NON_DET)
-  det_order_id                    String?
-  det_barcode                     String?
-  det_section_code                String?
 
-  seller_code                     String?
-  event_organiser_id              Json?
-  event_organiser_name            Json?
-  event_thumbnail_url             String?
-  event_season_name               String?
-  event_series_name               String?
-  screen_name                     String?
-  zone_type                       reservation_seat_zone_type?
-  seat_chart_id                   String?
-  screen_layout_id                String?
-  gift_card_applied               Boolean                     @default(false)
-  gift_card_applied_amounts       Json?
-  gift_card_ids                   Json?
-  gift_card_numbers               Json?
-  gift_card_amounts               Json?
-  gift_card_balances              Json?
+  det_status       bookingEventType @default(NON_DET)
+  det_order_id     String?
+  det_barcode      String?
+  det_section_code String?
+
+  seller_code               String?
+  event_organiser_id        Json?
+  event_organiser_name      Json?
+  event_thumbnail_url       String?
+  event_season_name         String?
+  event_series_name         String?
+  screen_name               String?
+  zone_type                 reservation_seat_zone_type?
+  seat_chart_id             String?
+  screen_layout_id          String?
+  gift_card_applied         Boolean                     @default(false)
+  gift_card_applied_amounts Json?
+  gift_card_ids             Json?
+  gift_card_numbers         Json?
+  gift_card_amounts         Json?
+  gift_card_balances        Json?
 
   @@index([reservation_id])
   @@index([transaction_id])
@@ -2891,9 +2891,9 @@ model payment_mode {
 
 model transaction_master {
   id                               Int                               @id @default(autoincrement())
-  reservation_id                   Int?
+  reservation_id                   String?                           @db.VarChar(36)
   user_id                          Int
-  customer_id                      Int?
+  customer_id                      String?                           @db.VarChar(36)
   payment_mode_id                  Int
   terminal_id                      Int?
   payment_status                   payment_status                    @default(INITIATED)
@@ -2960,20 +2960,20 @@ model transaction_master {
 }
 
 model refund_transaction {
-  id                  Int              @id @default(autoincrement())
-  reservation_id      Int
+  id                  Int                @id @default(autoincrement())
+  reservation_id      String             @db.VarChar(36)
   transaction_id      Int
   reservation_item_id Int
   user_id             Int
-  refund_amount       Decimal          @default(0) @db.Decimal(10, 2)
-  is_active           Boolean          @default(true)
-  is_deleted          Boolean          @default(false)
-  created_at          DateTime         @default(now())
-  updated_at          DateTime         @updatedAt
-  reservation         reservation      @relation(fields: [reservation_id], references: [id])
-  reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+  refund_amount       Decimal            @default(0) @db.Decimal(10, 2)
+  is_active           Boolean            @default(true)
+  is_deleted          Boolean            @default(false)
+  created_at          DateTime           @default(now())
+  updated_at          DateTime           @updatedAt
+  reservation         reservation        @relation(fields: [reservation_id], references: [id])
+  reservation_item    reservation_item   @relation(fields: [reservation_item_id], references: [id])
   transaction         transaction_master @relation(fields: [transaction_id], references: [id])
-  user                users            @relation(fields: [user_id], references: [id])
+  user                users              @relation(fields: [user_id], references: [id])
 
   @@index([reservation_id])
   @@index([transaction_id])
@@ -3620,7 +3620,7 @@ model voucher_redemption {
   voucher_id        Int
   sale_channel_id   Int
   transaction_id    String?
-  customer_id       Int?
+  customer_id       String?          @db.VarChar(36)
   phone_number      String?
   email             String?
   redeemed_amount   Decimal?
@@ -3671,14 +3671,14 @@ model voucher_notification_recipients {
   voucher_id  Int
   email       String?
   phone       String?
-  customer_id Int?
+  customer_id String?   @db.VarChar(36)
   customer    customer? @relation(fields: [customer_id], references: [id])
   voucher     voucher   @relation(fields: [voucher_id], references: [id])
 }
 
 model offers_log {
   id              Int                @id @default(autoincrement())
-  reservation_id  Int
+  reservation_id  String             @db.VarChar(36)
   voucher_id      Int
   product_id      Int?
   customer_name   String?
@@ -4228,7 +4228,7 @@ model cash_card_transaction {
   created_at         DateTime                  @default(now())
   updated_at         DateTime                  @updatedAt
   transaction_id     Int?
-  reservation_id     Int?
+  reservation_id     String?                   @db.VarChar(36)
   cash_card          cash_card                 @relation(fields: [cash_card_id], references: [id])
   transaction        transaction_master?       @relation(fields: [transaction_id], references: [id])
   reservation        reservation?              @relation(fields: [reservation_id], references: [id])

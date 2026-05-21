@@ -49,7 +49,7 @@ export interface CreateCashCardPayload {
   expires_at?: Date;
   notes?: string;
   transaction_id: number;
-  reservation_id: number | null;
+  reservation_id: string | null;
 }
 
 export interface UpdateCashCardPayload {
@@ -89,11 +89,11 @@ export interface RechargeCardPayload {
 export interface VerifyCardPinPayload {
   card_id: number;
   pin_code: string;
-  reservation_id: number;
+  reservation_id: string;
 }
 
 export interface RemoveGiftCardPayload {
-  reservation_id: number;
+  reservation_id: string;
   card_id: number;
 }
 

@@ -549,7 +549,7 @@ export class DashboardService {
 
     const customerIds = uniqueCustomers
       .map((c) => c.customer_id)
-      .filter(Boolean) as number[];
+      .filter((id): id is string => id != null && id.length > 0);
 
     if (customerIds.length === 0) {
       return [

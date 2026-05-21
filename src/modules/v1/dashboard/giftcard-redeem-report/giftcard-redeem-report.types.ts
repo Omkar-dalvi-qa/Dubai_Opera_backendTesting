@@ -17,7 +17,7 @@ export type GiftCardRedeemReportRow = {
   giftcard_balance: number;
   giftcard_balance_before: number;
   amount_applied: number;
-  reservation_id: number;
+  reservation_id: string;
   transaction_date: string;
   transaction_time: string;
   visit_date?: string;

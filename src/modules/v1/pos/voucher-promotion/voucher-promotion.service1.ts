@@ -686,7 +686,7 @@
 
 //   private async capturePriceCardVoucherRollbackSnapshot(
 //     tx: Prisma.TransactionClient,
-//     reservationId: number,
+//     reservationId: string,
 //   ): Promise<PriceCardVoucherRollback> {
 //     const res = await tx.reservation.findFirst({
 //       where: { id: reservationId },
@@ -774,7 +774,7 @@
 
 //   private async aggregateActiveReservationTotals(
 //     tx: Prisma.TransactionClient,
-//     reservationId: number,
+//     reservationId: string,
 //   ): Promise<{ sub_total: number; tax_amount: number }> {
 //     const finalItems = await tx.reservation_item.findMany({
 //       where: { reservation_id: reservationId, is_deleted: false, is_active: true },
@@ -801,7 +801,7 @@
 
 //   private async persistReservationItemPricingFromCardUnit(
 //     tx: Prisma.TransactionClient,
-//     reservationId: number,
+//     reservationId: string,
 //     item: {
 //       id: number;
 //       product_id: number;
@@ -959,7 +959,7 @@
 //   private async repriceReservationLinesForPriceCardVoucher(
 //     tx: Prisma.TransactionClient,
 //     voucher: any,
-//     reservationId: number,
+//     reservationId: string,
 //     reservationItemsSnapshot: any[],
 //   ): Promise<{ sub_total: number; tax_amount: number }> {
 //     const items = await tx.reservation_item.findMany({
@@ -1032,7 +1032,7 @@
 //    */
 //   private async repriceReservationLinesToNaturalSchedulePricing(
 //     tx: Prisma.TransactionClient,
-//     reservationId: number,
+//     reservationId: string,
 //   ): Promise<{ sub_total: number; tax_amount: number }> {
 //     const items = await tx.reservation_item.findMany({
 //       where: { reservation_id: reservationId, is_deleted: false, is_active: true },
@@ -1083,7 +1083,7 @@
 
 //   private async restorePriceCardVoucherFromRollback(
 //     tx: Prisma.TransactionClient,
-//     reservationId: number,
+//     reservationId: string,
 //     snapshot: PriceCardVoucherRollback,
 //   ): Promise<{ sub_total: number; tax_amount: number }> {
 //     for (const line of snapshot.lines) {

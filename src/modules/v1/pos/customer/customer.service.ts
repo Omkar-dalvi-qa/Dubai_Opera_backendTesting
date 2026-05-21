@@ -1,5 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { newCustomerId } from '@/utils/entity-id';
 import { Prisma } from '@prisma/client';
 
 export class CustomerService {
@@ -60,7 +61,7 @@ export class CustomerService {
       countryCode?: string | null;
       dateOfBirth?: string | null;
       /** When set, syncs `reservation.customer_name`, `email`, and `phone` for this hold (same POS user). */
-      reservation_id?: number | string | null;
+      reservation_id?: string | null;
     },
   ) {
     const data = {
@@ -73,13 +74,11 @@ export class CustomerService {
       dateOfBirth: payload.dateOfBirth?.trim() ? payload.dateOfBirth.trim() : null,
     };
 
-    const rawRid = payload.reservation_id;
     const reservationId =
-      rawRid !== undefined && rawRid !== null && rawRid !== ''
-        ? Number(rawRid)
-        : NaN;
-    const syncReservation =
-      Number.isFinite(reservationId) && Number.isInteger(reservationId) && reservationId > 0;
+      payload.reservation_id != null && String(payload.reservation_id).trim() !== ''
+        ? String(payload.reservation_id).trim()
+        : null;
+    const syncReservation = reservationId != null && reservationId.length > 0;
 
     const customerSelect = {
       id: true,
@@ -95,7 +94,7 @@ export class CustomerService {
       if (syncReservation) {
         const hold = await tx.reservation.findFirst({
           where: {
-            id: reservationId,
+            id: reservationId!,
             user_id: _user.id,
             is_deleted: false,
           },
@@ -124,7 +123,7 @@ export class CustomerService {
         });
       } else {
         customerRow = await tx.customer.create({
-          data,
+          data: { ...data, id: newCustomerId() },
           select: customerSelect,
         });
       }

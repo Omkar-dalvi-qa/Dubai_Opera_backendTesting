@@ -46,7 +46,7 @@ export class VoucherPromotionController {
 
       const groupedOffers = await voucherPromotionService.getOffers(
         {
-          reservation_id: Number(reservation_id),
+          reservation_id: String(reservation_id ?? ''),
         },
         req.user,
         req.posSession
@@ -90,7 +90,7 @@ export class VoucherPromotionController {
 
       const result = await voucherPromotionService.applyVoucher(
         {
-          reservation_id: Number(reservation_id),
+          reservation_id: String(reservation_id ?? ''),
           voucher_id: req.body.voucher_id,
           voucher_code: req.body.voucher_code,
           card_number: req.body.card_number,
@@ -116,7 +116,7 @@ export class VoucherPromotionController {
 
       const result = await voucherPromotionService.removeVoucher(
         {
-          reservation_id: Number(reservation_id),
+          reservation_id: String(reservation_id ?? ''),
         },
         req.user,
       );

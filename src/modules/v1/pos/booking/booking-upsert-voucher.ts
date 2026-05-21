@@ -130,7 +130,7 @@ function inferSaleChannelFromScheduleRow(schedule: any): number | null {
 /** Fallback for rollback/reprice when metadata has no sale channel (schedule price cards). */
 async function inferSaleChannelIdFromSchedule(
   tx: Prisma.TransactionClient,
-  reservationId: number,
+  reservationId: string,
 ): Promise<number | null> {
   const rows = await tx.reservation_item.findMany({
     where: { reservation_id: reservationId, is_deleted: false },
@@ -213,7 +213,7 @@ async function assertReservationItemsOnSaleChannel(
   }
 }
 
-async function aggregateTotals(tx: Prisma.TransactionClient, reservationId: number) {
+async function aggregateTotals(tx: Prisma.TransactionClient, reservationId: string) {
   const items = await tx.reservation_item.findMany({
     where: { reservation_id: reservationId, is_deleted: false, is_active: true },
     select: {
@@ -303,7 +303,7 @@ async function pgGetPriceCard(
 async function persistItemPricingUpsert(
   booking: BookingTaxProvider,
   tx: Prisma.TransactionClient,
-  reservationId: number,
+  reservationId: string,
   item: {
     id: number;
     product_id: number;
@@ -569,7 +569,7 @@ async function resolveEventPricingRegularLine(
 async function repriceLinesNatural(
   booking: BookingTaxProvider,
   tx: Prisma.TransactionClient,
-  reservationId: number,
+  reservationId: string,
   saleChannelHint?: number | null,
 ) {
   const items = await tx.reservation_item.findMany({
@@ -680,7 +680,7 @@ async function repriceLinesNatural(
   return aggregateTotals(tx, reservationId);
 }
 
-async function snapshotRollback(tx: Prisma.TransactionClient, reservationId: number, saleChannelId?: number | null) {
+async function snapshotRollback(tx: Prisma.TransactionClient, reservationId: string, saleChannelId?: number | null) {
   const res = await tx.reservation.findFirst({ where: { id: reservationId }, select: { sub_total: true, tax_amount: true } });
   const items = await tx.reservation_item.findMany({
     where: { reservation_id: reservationId, is_deleted: false, is_active: true },
@@ -729,7 +729,7 @@ async function snapshotRollback(tx: Prisma.TransactionClient, reservationId: num
 
 async function restoreRollback(
   tx: Prisma.TransactionClient,
-  reservationId: number,
+  reservationId: string,
   snapshot: PriceCardVoucherRollback,
 ): Promise<void> {
   for (const line of snapshot.lines) {
@@ -805,7 +805,7 @@ function grandAfterGift(
 export async function bookingUpsertRemoveVoucher(
   booking: BookingTaxProvider,
   tx: Prisma.TransactionClient,
-  reservation_id: number,
+  reservation_id: string,
 ): Promise<BookingApplyVoucherResult | null> {
   const reservationRow = await tx.reservation.findFirst({ where: { id: reservation_id, is_deleted: false } });
   if (!reservationRow) throw new Error('Reservation was not found');
@@ -1244,7 +1244,7 @@ async function validateVoucher(
     organizationId: number;
     reservationItems: any[];
     reservationSubTotal: number;
-    reservationId: number;
+    reservationId: string;
     customerEmail?: string | null;
     customerPhone: number | null;
     saleChannelId?: number | null;
@@ -1378,7 +1378,7 @@ async function repricingApply(
   booking: BookingTaxProvider,
   tx: Prisma.TransactionClient,
   voucher: any,
-  reservationId: number,
+  reservationId: string,
   reservationItemsSnapshot: any[],
   saleChannelId?: number | null,
 ) {
@@ -1594,7 +1594,7 @@ async function bankOfferSnap(
 export async function bookingUpsertApplyVoucher(
   booking: BookingTaxProvider,
   tx: Prisma.TransactionClient,
-  reservation_id: number,
+  reservation_id: string,
   voucherPayload: VoucherPayload,
   ctx: UpsertReservationOptions,
 ): Promise<BookingApplyVoucherResult> {

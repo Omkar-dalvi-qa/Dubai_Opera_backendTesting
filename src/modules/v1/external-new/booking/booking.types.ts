@@ -61,7 +61,7 @@ export interface ReserveSeat {
 
 export interface ReservePayload {
   /** When set, updates this open reservation (must belong to the same distributor). */
-  reservation_id?: number;
+  reservation_id?: string;
   customer_name: string;
   email: string;
   phone: string;
@@ -72,7 +72,7 @@ export interface ReservePayload {
 
 export interface ReserveNewPayload {
   /** When set, updates this open reservation (must belong to the same distributor). */
-  reservation_id?: number;
+  reservation_id?: string;
   customer_name: string;
   email: string;
   phone: string;
@@ -86,7 +86,7 @@ export interface VoucherPayload {
 }
 
 export interface CheckoutPayload {
-  reservation_id: number;
+  reservation_id: string;
   pos_user_id?: number;
   customer_name: string;
   email: string;

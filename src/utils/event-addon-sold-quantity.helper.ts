@@ -6,7 +6,7 @@ export async function getEventAddonSoldQuantitiesByKey(
   tx: Prisma.TransactionClient | typeof prisma,
   productIds: number[],
   scheduleIds: number[],
-  excludeReservationId?: number,
+  excludeReservationId?: string,
 ): Promise<Map<string, number>> {
   if (productIds.length === 0 || scheduleIds.length === 0) {
     return new Map();
@@ -24,7 +24,7 @@ export async function getEventAddonSoldQuantitiesByKey(
         schedule_id: { in: scheduleIds },
         reservation: {
           is_deleted: false,
-          ...(excludeReservationId != null && excludeReservationId > 0
+          ...(excludeReservationId != null && excludeReservationId.length > 0
             ? { id: { not: excludeReservationId } }
             : {}),
           status: { notIn: [reservation_status.EXPIRED, reservation_status.CANCELLED] },

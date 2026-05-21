@@ -4,7 +4,7 @@ export interface BankListItem {
 }
 
 export interface GetOffersParams {
-  reservation_id: number;
+  reservation_id: string;
 }
 
 /** Body for POST /offers/by-bank-card — BIN + last 4 used like apply voucher (123456xxxx1234). */
@@ -62,7 +62,7 @@ export interface Offer {
 }
 
 export interface ApplyVoucherPayload {
-  reservation_id: number;
+  reservation_id: string;
   voucher_id?: number;
   voucher_code?: string;
   card_number?: string; // Format: "123456xxxx1234" for bank offers
@@ -94,7 +94,7 @@ export interface ApplyVoucherResponse {
     is_price_card_based: boolean;
   };
   reservation_info: {
-    reservation_id: number;
+    reservation_id: string;
     sub_total: number;
     tax_amount: number;
     discount_amount: number;
@@ -103,14 +103,14 @@ export interface ApplyVoucherResponse {
 }
 
 export interface RemoveVoucherPayload {
-  reservation_id: number;
+  reservation_id: string;
 }
 
 export interface RemoveVoucherResponse {
   success: boolean;
   message: string;
   reservation_info: {
-    reservation_id: number;
+    reservation_id: string;
     sub_total: number;
     tax_amount: number;
     discount_amount: number;

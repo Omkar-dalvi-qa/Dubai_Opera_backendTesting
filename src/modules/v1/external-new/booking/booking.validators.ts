@@ -1,11 +1,7 @@
 import Joi from 'joi';
 
 export const reserveBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
   customer_name: Joi.string().allow(null, '').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -120,11 +116,7 @@ export const reserveBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const reserveNewBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
   customer_name: Joi.string().allow(null, '').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -214,12 +206,7 @@ export const reserveNewBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const checkoutBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Reservation ID is required',
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
   customer_name: Joi.string().allow('').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -288,10 +275,5 @@ export const ticketPdfParamsSchema = Joi.object({
 });
 
 export const reservationIdParamsSchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Reservation ID is required',
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
 });
