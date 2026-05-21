@@ -45,20 +45,34 @@ import moment from 'moment';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
+/** EVENT capacity / no seat map lines use `ga:*` slot keys — not layout seats. */
+function isGaEventSeatSlotKey(slotKey: unknown): boolean {
+  return strSeat(slotKey).startsWith('ga:');
+}
+
+/** True when payload/DB row represents a mapped layout seat (not GA capacity). */
+function isPhysicalEventSeatPayload(seat: any): boolean {
+  if (seat == null || typeof seat !== 'object') return false;
+  if (isGaEventSeatSlotKey(seat.__seat_slot_key ?? seat.seat_slot_key)) return false;
+  const layoutId = strSeat(
+    seat.layout_seat_id ?? seat.sl_meta_data?.id ?? seat.seat_id ?? seat.seatId,
+  );
+  return layoutId !== '';
+}
+
 function generateOrderNumber(): string {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const numbers = '0123456789';
 
   // Create 6 random letters
-  const chars = Array.from({ length: 6 }, () =>
-    letters[Math.floor(Math.random() * letters.length)]
+  const chars = Array.from(
+    { length: 6 },
+    () => letters[Math.floor(Math.random() * letters.length)],
   );
 
   // Create 4 random numbers
   chars.push(
-    ...Array.from({ length: 4 }, () =>
-      numbers[Math.floor(Math.random() * numbers.length)]
-    )
+    ...Array.from({ length: 4 }, () => numbers[Math.floor(Math.random() * numbers.length)]),
   );
 
   // Shuffle randomly
@@ -482,6 +496,7 @@ function reservationLineLooksLikeSeatHold(item: {
 }): boolean {
   const pt = item.product_type ?? item.product?.product_type;
   if (pt !== product_type.EVENT) return false;
+  if (isGaEventSeatSlotKey(item.seat_slot_key)) return false;
   if (strSeat(item.layout_seat_id) !== '') return true;
   if (strSeat(item.seat_slot_key) !== '') return true;
   if (strSeat(item.seat_row_name) !== '' && strSeat(item.seat_number) !== '') return true;
@@ -682,13 +697,25 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 // }
 
 async function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
+  if (!isPhysicalEventSeatPayload(seat)) {
+    return {
+      seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
+      zone_type: null as reservation_seat_zone_type | null,
+      zone_id: null as string | null,
+      zone_name: null as string | null,
+      gate_id: null as string | null,
+      gate_name: null as string | null,
+      seat_row_name: '',
+      seat_number: '',
+      layout_seat_id: null as string | null,
+    };
+  }
+
   let layout_seat_id;
 
-  console.log('manavseat===>', JSON.stringify(seat, null, 2));
-  console.log('manavchartFallback===>', chartFallback);
-
-  // const toPassSeatId = seat?.sl_meta_data?.id ?? seat?.layout_seat_id ?? seat?.seat_id;
-  const rawLayoutSeatId = strSeat(seat?.layout_seat_id);
+  const rawLayoutSeatId = strSeat(
+    seat?.layout_seat_id ?? seat?.sl_meta_data?.id ?? seat?.seat_id ?? seat?.seatId,
+  );
 
   layout_seat_id = rawLayoutSeatId || null;
 
@@ -2415,12 +2442,12 @@ export class BookingService {
     // get matching event seats
     // ----------------------------------------------
 
-    console.log('manavselectedSeatsGlobal===>', JSON.stringify(selectedSeatsGlobal, null, 2));
-
     let effectiveScheduleId = item.schedule_id ?? 0;
     const matchingEventSeats =
       effectiveScheduleId > 0
-        ? selectedSeatsGlobal.filter(s => eventSeatMatchesReservationItem(s, item))
+        ? selectedSeatsGlobal
+            .filter(s => eventSeatMatchesReservationItem(s, item))
+            .filter(isPhysicalEventSeatPayload)
         : [];
 
     let effectiveMatchingEventSeats: any[] = matchingEventSeats;
@@ -2449,20 +2476,25 @@ export class BookingService {
           layout_seat_id: true,
         },
       });
-      if (existingSeatLines.length > 0) {
-        const cf = strSeat(existingSeatLines[0]?.seat_chart_id) || '';
-        effectiveMatchingEventSeats = existingSeatLines.map(r =>
+      const physicalExistingLines = existingSeatLines.filter(
+        row =>
+          !isGaEventSeatSlotKey(row.seat_slot_key) &&
+          (strSeat(row.layout_seat_id) !== '' ||
+            (strSeat(row.seat_row_name) !== '' && strSeat(row.seat_number) !== '')),
+      );
+      if (physicalExistingLines.length > 0) {
+        const cf = strSeat(physicalExistingLines[0]?.seat_chart_id) || '';
+        effectiveMatchingEventSeats = physicalExistingLines.map(r =>
           syntheticSeatFromDbReservationLine(r, cf),
         );
       }
     }
 
+    const physicalEventSeats = effectiveMatchingEventSeats.filter(isPhysicalEventSeatPayload);
+
     const chartFallback =
-      effectiveMatchingEventSeats.length > 0
-        ? strSeat(
-            effectiveMatchingEventSeats[0]?.seat_chart_id ??
-              effectiveMatchingEventSeats[0]?.chart_id,
-          )
+      physicalEventSeats.length > 0
+        ? strSeat(physicalEventSeats[0]?.seat_chart_id ?? physicalEventSeats[0]?.chart_id)
         : '';
 
     type SeatPlan = {
@@ -2473,9 +2505,10 @@ export class BookingService {
       oneUnitPriceLine?: boolean;
     };
     const gaLineCount = Math.max(1, Number(item.quantity) || 1);
+    const gaSlotPrefix = `ga:${item.ticket_class.id}:${item.ticket_type.id}:`;
     const seatPlans: SeatPlan[] =
-      effectiveMatchingEventSeats.length > 0
-        ? effectiveMatchingEventSeats.map((s, i) => ({
+      physicalEventSeats.length > 0
+        ? physicalEventSeats.map((s, i) => ({
             slotKey:
               strSeat((s as any).__seat_slot_key) !== ''
                 ? strSeat((s as any).__seat_slot_key)
@@ -2485,7 +2518,7 @@ export class BookingService {
           }))
         : effectiveScheduleId > 0
           ? Array.from({ length: gaLineCount }, (_, i) => ({
-              slotKey: `ga:${i}`,
+              slotKey: `${gaSlotPrefix}${i}`,
               seat: null,
               lineAddon: i === 0 ? addonAmount : 0,
               oneUnitPriceLine: true,
@@ -2506,9 +2539,9 @@ export class BookingService {
     }
 
     if (effectiveScheduleId > 0) {
-      if (effectiveMatchingEventSeats.length > 0) {
+      if (physicalEventSeats.length > 0) {
         const compositeOr: Prisma.reservation_itemWhereInput[] = [];
-        for (const s of effectiveMatchingEventSeats) {
+        for (const s of physicalEventSeats) {
           const f = await mapSelectedSeatToReservationFields(s, chartFallback);
           if (!f.seat_row_name || !f.seat_number) continue;
           const andClauses: Prisma.reservation_itemWhereInput[] = [
@@ -2560,7 +2593,7 @@ export class BookingService {
             const hitNumber = strSeat(hit.seat_number);
             const hitLayoutId = strSeat((hit as any).layout_seat_id);
             let payloadSeatLabel = '';
-            for (const selectedSeat of effectiveMatchingEventSeats) {
+            for (const selectedSeat of physicalEventSeats) {
               const mappedSeat = await mapSelectedSeatToReservationFields(
                 selectedSeat,
                 chartFallback,
@@ -2577,10 +2610,10 @@ export class BookingService {
               }
             }
             const preferredSubmittedSeatLabel =
-              effectiveMatchingEventSeats
+              physicalEventSeats
                 .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
                 .find(label => label.length > 0 && /[A-Za-z]/.test(label)) ||
-              effectiveMatchingEventSeats
+              physicalEventSeats
                 .map(seat => strSeat(seat?.sl_seat_name ?? seat?.seat_name ?? seat?.label))
                 .find(label => label.length > 0) ||
               '';
@@ -2713,19 +2746,20 @@ export class BookingService {
 
       const seatReleaseTime = plan.seat ? new Date(Date.now() + 10 * 60 * 1000) : null;
 
-      const seatFieldPayload = plan.seat
-        ? await mapSelectedSeatToReservationFields(plan.seat, chartFallback)
-        : {
-            seat_chart_id: null as string | null,
-            zone_type: null as reservation_seat_zone_type | null,
-            zone_id: null as string | null,
-            zone_name: null as string | null,
-            gate_id: null as string | null,
-            gate_name: null as string | null,
-            seat_row_name: '',
-            seat_number: '',
-            layout_seat_id: null as string | null,
-          };
+      const seatFieldPayload =
+        plan.seat && isPhysicalEventSeatPayload(plan.seat)
+          ? await mapSelectedSeatToReservationFields(plan.seat, chartFallback)
+          : {
+              seat_chart_id: null as string | null,
+              zone_type: null as reservation_seat_zone_type | null,
+              zone_id: null as string | null,
+              zone_name: null as string | null,
+              gate_id: null as string | null,
+              gate_name: null as string | null,
+              seat_row_name: '',
+              seat_number: '',
+              layout_seat_id: null as string | null,
+            };
 
       const reservationItem = await tx.reservation_item.upsert({
         where: {
