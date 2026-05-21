@@ -30,7 +30,7 @@ export class BookingController {
 
   async extendTime(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const data = await bookingService.extendTime(req, Number(req.params['reservation_id']));
+      const data = await bookingService.extendTime(req, String(req.params['reservation_id'] ?? ''));
       res.success(data, 'Extend time completed');
     } catch (error) {
       next(error);
@@ -84,7 +84,7 @@ export class BookingController {
   async getReservationDetails(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params as { reservation_id: string };
-      const reservationId = Number(reservation_id);
+      const reservationId = reservation_id;
       const data = await bookingService.getReservationDetails(req, reservationId);
       res.success(data, 'Reservation details fetched successfully');
     } catch (error) {
@@ -94,9 +94,9 @@ export class BookingController {
 
   async payment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const reservationId = Number(req.params['reservation_id']);
-      if (!Number.isFinite(reservationId) || reservationId <= 0) {
-        res.fail('reservation_id must be a valid number', 400);
+      const reservationId = String(req.params['reservation_id'] ?? '').trim();
+      if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
+        res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
       if (!req.body?.payment_mode_id) {

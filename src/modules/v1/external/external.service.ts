@@ -24,6 +24,7 @@ import type {
   UpsertReservationPayload,
 } from '@/modules/v1/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
+import { newCustomerId } from '@/utils/entity-id';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
@@ -1010,7 +1011,7 @@ async function externalBuildDiscountedPriceCardFromClassPrices(params: {
 
 /** After apply: one row per ticket class; `price` from the first line for that class (lowest `ticket_type_id`, then `id`). */
 async function externalBuildDiscountedPriceCardFromReservationItems(params: {
-  reservationId: number;
+  reservationId: string;
   productId: number;
 }): Promise<{ class_id: number; class_name: string; price: number }[]> {
   const items = await prisma.reservation_item.findMany({
@@ -2289,8 +2290,8 @@ export class ExternalService {
     // Map external payload to UpsertReservationPayload expected by BookingService
     const upsertPayload: UpsertReservationPayload = {
       reservation_id:
-        (payload as any)?.reservation_id != null && Number((payload as any).reservation_id) > 0
-          ? Number((payload as any).reservation_id)
+        (payload as any)?.reservation_id != null && (payload as any).reservation_id > 0
+          ? (payload as any).reservation_id
           : undefined,
       customer_id: null,
       customer_name: String(payload.customer_name ?? '').trim(),
@@ -2349,7 +2350,7 @@ export class ExternalService {
       email: string;
       emaar_id: string;
     },
-  ): Promise<{ customer_id: number; emaar_pass_auth_id: number }> {
+  ): Promise<{ customer_id: string; emaar_pass_auth_id: number }> {
     const email = String(payload.email ?? '')
       .trim()
       .toLowerCase();
@@ -2374,6 +2375,7 @@ export class ExternalService {
       if (!customer) {
         customer = await tx.customer.create({
           data: {
+            id: newCustomerId(),
             name,
             email,
             phone: mobile || null,
@@ -2423,7 +2425,7 @@ export class ExternalService {
   private async resolveCustomerIdByEmaarIdentity(q: {
     emaar_id?: string;
     email?: string;
-  }): Promise<number> {
+  }): Promise<string> {
     const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
     const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
 
@@ -2445,7 +2447,7 @@ export class ExternalService {
     if (!auth?.customer_id) {
       throw new Error('Customer was not found for the given identity');
     }
-    return Number(auth.customer_id);
+    return auth.customer_id;
   }
 
   async getEmaarCartReservation(
@@ -2468,7 +2470,7 @@ export class ExternalService {
     if (!reservation) {
       return null;
     }
-    return await bookingService.getReservationById(Number(reservation.id));
+    return await bookingService.getReservationById(reservation.id);
   }
 
   async getEmaarBookedItems(
@@ -2520,7 +2522,7 @@ export class ExternalService {
     // Ensure reservation belongs to this distributor and is valid
     const reservation = await prisma.reservation.findFirst({
       where: {
-        id: Number(payload.reservation_id),
+        id: payload.reservation_id,
         is_deleted: false,
         is_active: true,
         external_distributor_id: distributorId,
@@ -2633,20 +2635,20 @@ export class ExternalService {
 
     const transaction = await bookingService.createTransaction(
       syntheticUser,
-      Number(payload.reservation_id),
+      payload.reservation_id,
       transactionPayload,
     );
 
     return transaction;
   }
 
-  async releaseReservationSeats(req: ExternalRequest, reservationId: number): Promise<any> {
+  async releaseReservationSeats(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
     const distributorId = Number(req.distributor.id);
-    const rid = Number(reservationId);
+    const rid = reservationId;
     if (!Number.isFinite(rid) || rid <= 0) {
       throw new Error('Reservation ID must be a valid number');
     }
@@ -2773,7 +2775,7 @@ export class ExternalService {
    *
    * Security: reservation must belong to this distributor.
    */
-  async getAddons(req: ExternalRequest, reservationId: number): Promise<any> {
+  async getAddons(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -2800,7 +2802,7 @@ export class ExternalService {
     return await bookingService.getAddons(reservationId);
   }
 
-  async getReservationDetails(req: ExternalRequest, reservationId: number): Promise<any> {
+  async getReservationDetails(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -4843,7 +4845,7 @@ export class ExternalService {
     }
 
     const data = req.body as {
-      reservation_id?: number;
+      reservation_id?: string;
       customer_name: string;
       email: string;
       phone: string;
@@ -4864,7 +4866,7 @@ export class ExternalService {
     if (data.reservation_id != null && data.reservation_id > 0) {
       const owned = await prisma.reservation.findFirst({
         where: {
-          id: Number(data.reservation_id),
+          id: data.reservation_id,
           is_deleted: false,
           is_active: true,
           external_distributor_id: distributorId,
@@ -5001,7 +5003,7 @@ export class ExternalService {
     };
 
     if (data.reservation_id != null && data.reservation_id > 0) {
-      reservation_payload.reservation_id = Number(data.reservation_id);
+      reservation_payload.reservation_id = data.reservation_id;
     }
 
     const reservation = await bookingService.upsertReservation(null, reservation_payload);

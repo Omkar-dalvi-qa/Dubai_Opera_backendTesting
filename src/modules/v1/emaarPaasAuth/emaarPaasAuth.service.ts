@@ -4,6 +4,7 @@ import { prisma } from '@/config/prisma';
 import { config } from '@/config/env';
 import { UserDataScope } from '@/types';
 import { checkUserDataScope } from '@/utils/commonFunctions';
+import { newCustomerId } from '@/utils/entity-id';
 import { Prisma, terminal_status } from '@prisma/client';
 
 import { AuthService } from '@/modules/v1/auth/auth.service';
@@ -281,6 +282,7 @@ export class EmaarPaasAuthService {
       existingCustomer ??
       (await prisma.customer.create({
         data: {
+          id: newCustomerId(),
           name: customerName,
           email,
           phone: customerPhone,

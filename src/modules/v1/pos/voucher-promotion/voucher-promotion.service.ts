@@ -71,7 +71,7 @@ export interface VoucherValidationParams {
   organizationId: number;
   reservationItems?: any[];
   reservationSubTotal?: number;
-  reservationId?: number;
+  reservationId?: string;
   customerEmail?: string | null;
   customerPhone?: number | null;
   prismaClient?: any;
@@ -2348,7 +2348,7 @@ export class VoucherPromotionService {
   private async repriceReservationLines(
     tx: Prisma.TransactionClient,
     voucher: any,
-    reservationId: number,
+    reservationId: string,
     reservationItemsSnapshot: any[],
     saleChannelId?: number | null,
   ): Promise<{ sub_total: number; tax_amount: number }> {
@@ -2497,7 +2497,7 @@ export class VoucherPromotionService {
 
   private async repriceLinesToNaturalSchedulePricing(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     saleChannelHint?: number | null,
   ): Promise<{ sub_total: number; tax_amount: number }> {
     const items = await tx.reservation_item.findMany({
@@ -2633,7 +2633,7 @@ export class VoucherPromotionService {
 
   private async capturePriceCardRollbackSnapshot(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     saleChannelId?: number | null,
   ): Promise<PriceCardVoucherRollback> {
     const res = await tx.reservation.findFirst({
@@ -2688,7 +2688,7 @@ export class VoucherPromotionService {
 
   private async restoreFromRollbackSnapshot(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     snapshot: PriceCardVoucherRollback,
   ): Promise<{ sub_total: number; tax_amount: number }> {
     for (const line of snapshot.lines) {
@@ -2881,7 +2881,7 @@ export class VoucherPromotionService {
 
   private async persistItemPricing(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
     item: {
       id: number;
       product_id: number;
@@ -3042,7 +3042,7 @@ export class VoucherPromotionService {
 
   private async aggregateReservationTotals(
     tx: Prisma.TransactionClient,
-    reservationId: number,
+    reservationId: string,
   ): Promise<{ sub_total: number; tax_amount: number }> {
     const items = await tx.reservation_item.findMany({
       where: { reservation_id: reservationId, is_deleted: false, is_active: true },

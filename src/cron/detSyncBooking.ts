@@ -202,7 +202,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
           //check if det customer id exist
           const customerDetails = await prisma.customer.findFirst({
-            where: { id: Number(bookingRecord.customer_id) },
+            where: { id: bookingRecord.customer_id ?? undefined },
           });
           let det_customer_id = 0;
           if (customerDetails && customerDetails?.det_customer_id) {
@@ -235,7 +235,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
             if (responseData && responseData['id']) {
               await prisma.customer.update({
-                where: { id: Number(bookingRecord.customer_id) },
+                where: { id: bookingRecord.customer_id! },
                 data: {
                   det_customer_id: responseData['id'],
                 },

@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
+import { newCustomerId } from '@/utils/entity-id';
 
 const bookingService = new BookingService();
 
@@ -14,7 +15,7 @@ export class CustomerService {
       email: string;
       emaar_id: string;
     },
-  ): Promise<{ customer_id: number; emaar_pass_auth_id: number }> {
+  ): Promise<{ customer_id: string; emaar_pass_auth_id: number }> {
     const email = String(payload.email ?? '')
       .trim()
       .toLowerCase();
@@ -39,6 +40,7 @@ export class CustomerService {
       if (!customer) {
         customer = await tx.customer.create({
           data: {
+            id: newCustomerId(),
             name,
             email,
             phone: mobile || null,
@@ -88,7 +90,7 @@ export class CustomerService {
   private async resolveCustomerIdByEmaarIdentity(q: {
     emaar_id?: string;
     email?: string;
-  }): Promise<number> {
+  }): Promise<string> {
     const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
     const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
 
@@ -110,7 +112,7 @@ export class CustomerService {
     if (!auth?.customer_id) {
       throw new Error('Customer was not found for the given identity');
     }
-    return Number(auth.customer_id);
+    return auth.customer_id;
   }
 
   async getCart(_req: ExternalRequest, q: { emaar_id?: string; email?: string }): Promise<any> {
@@ -130,7 +132,7 @@ export class CustomerService {
     if (!reservation) {
       return null;
     }
-    return await bookingService.getReservationById(Number(reservation.id));
+    return await bookingService.getReservationById(reservation.id);
   }
 
   async getBookingHistory(

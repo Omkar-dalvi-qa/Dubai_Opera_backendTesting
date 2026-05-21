@@ -151,7 +151,7 @@ function buildSelectedSeatsFromEventItems(
 }
 
 export class BookingService {
-  async extendTime(req: ExternalRequest, reservationId: number) {
+  async extendTime(req: ExternalRequest, reservationId: string) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -396,8 +396,8 @@ export class BookingService {
       voucher: data.voucher ?? undefined,
     };
 
-    if (data.reservation_id != null && data.reservation_id > 0) {
-      reservation_payload.reservation_id = Number(data.reservation_id);
+    if (data.reservation_id != null && typeof data.reservation_id === 'string' && data.reservation_id.length > 0) {
+      reservation_payload.reservation_id = data.reservation_id;
     }
 
     const saleChannelId = Number(req.distributor.sale_channel.id);
@@ -711,8 +711,8 @@ export class BookingService {
     };
 
 
-    if (data.reservation_id != null && data.reservation_id > 0) {
-      reservation_payload.reservation_id = Number(data.reservation_id);
+    if (data.reservation_id != null && typeof data.reservation_id === 'string' && data.reservation_id.length > 0) {
+      reservation_payload.reservation_id = data.reservation_id;
     }
 
     const saleChannelId = Number(req.distributor.sale_channel.id);
@@ -970,7 +970,7 @@ export class BookingService {
     return ticketUrls;
   }
 
-  async getReservationDetails(req: ExternalRequest, reservationId: number): Promise<any> {
+  async getReservationDetails(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }

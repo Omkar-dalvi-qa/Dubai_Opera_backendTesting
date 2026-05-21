@@ -23,11 +23,7 @@ import Joi from "joi";
   }).options({ abortEarly: false });
 
   export const verifyCashCardPinExternalBodySchema = Joi.object({
-    reservation_id: Joi.number().integer().positive().required().messages({
-      'number.base': 'reservation_id must be a number',
-      'number.integer': 'reservation_id must be an integer',
-      'number.positive': 'reservation_id must be a positive number',
-    }),
+    reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
     pin_code: Joi.string()
       .pattern(/^\d{4}$/)
       .required()
@@ -52,11 +48,7 @@ import Joi from "joi";
     .options({ abortEarly: false });
 
     export const removeGiftCardBodySchema = Joi.object({
-        reservation_id: Joi.number().integer().positive().required().messages({
-            'number.base': 'reservation_id must be a number',
-            'number.integer': 'reservation_id must be an integer',
-            'number.positive': 'reservation_id must be a positive number',
-          }),
+        reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
         card_id: Joi.number().integer().positive().required().messages({
             'number.base': 'card_id must be a number',
             'number.integer': 'card_id must be an integer',
@@ -65,11 +57,7 @@ import Joi from "joi";
       }).options({ abortEarly: false });
 
       export const cashCardReserveBodySchema = Joi.object({
-        reservation_id: Joi.number().integer().positive().optional().messages({
-          'number.base': 'Reservation ID must be a number',
-          'number.integer': 'Reservation ID must be an integer',
-          'number.positive': 'Reservation ID must be a positive number',
-        }),
+        reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
         customer_name: Joi.string().allow('').required().messages({
           'any.required': 'Customer name is required',
           'string.base': 'Customer name must be a string',

@@ -137,7 +137,7 @@ export class CashCardController {
         pin_code: String(payload.pin_code ?? ''),
       });
       const reservation_adjustment = await bookingService.addGiftCardToReservation(
-        Number(payload.reservation_id),
+        payload.reservation_id,
         Number(payload.card_id),
       );
       res.success(
@@ -157,7 +157,7 @@ export class CashCardController {
     try {
       const payload = req.body as RemoveGiftCardPayload;
       const reservation_adjustment = await bookingService.removeGiftCardFromReservation(
-        Number(payload.reservation_id),
+        payload.reservation_id,
         Number(payload.card_id),
       );
       res.success(

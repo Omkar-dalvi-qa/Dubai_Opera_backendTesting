@@ -212,7 +212,7 @@ export interface ExternalReserveItem {
 }
 
 export interface ExternalReservePayload {
-  reservation_id?: number;
+  reservation_id?: string;
   customer_name?: string;
   email?: string;
   phone?: string;
@@ -221,7 +221,7 @@ export interface ExternalReservePayload {
 }
 
 export interface ExternalBookPayload {
-  reservation_id: number;
+  reservation_id: string;
   pos_user_id?: number;
   customer_name: string;
   email: string;
@@ -338,7 +338,7 @@ export interface ExternalCreateEventReservationSeat {
 
 export interface ExternalCreateEventReservationPayload {
   /** When set, updates this open reservation (must belong to the same distributor). */
-  reservation_id?: number;
+  reservation_id?: string;
   customer_name: string;
   email: string;
   phone: string;
@@ -347,7 +347,7 @@ export interface ExternalCreateEventReservationPayload {
 }
 
 export interface ExternalCreateEventTransactionPayload {
-  reservation_id: number;
+  reservation_id: string;
   pos_user_id?: number;
   customer_name: string;
   email: string;
@@ -367,7 +367,7 @@ export interface ExternalApplyOfferPayload {
   slug: string;
   voucher_code: string;
   /** When set, runs POS `applyVoucher` on this reservation. */
-  reservation_id?: number;
+  reservation_id?: string;
   /** Required with non-empty `selected_seats` when `reservation_id` is omitted (preview mode). */
   schedule_id?: number;
   /** Seat payloads (e.g. `screen_seat_type_id`); required in preview mode. */
@@ -383,7 +383,7 @@ export interface ExternalApplyOfferPayload {
 export interface ExternalRemoveVoucherPayload {
   slug: string;
   voucher_code: string;
-  reservation_id?: number;
+  reservation_id?: string;
   schedule_id?: number;
   selected_seats?: unknown[];
 }
