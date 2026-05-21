@@ -1,7 +1,7 @@
 import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
-import { newCustomerId } from '@/utils/entity-id';
+import { generateUuidV7 } from '@/utils/entity-id';
 
 const bookingService = new BookingService();
 
@@ -40,7 +40,7 @@ export class CustomerService {
       if (!customer) {
         customer = await tx.customer.create({
           data: {
-            id: newCustomerId(),
+            id: generateUuidV7(),
             name,
             email,
             phone: mobile || null,
@@ -101,9 +101,7 @@ export class CustomerService {
     const auth = await prisma.emaar_pass_auth.findFirst({
       where: {
         is_deleted: false,
-        ...(emaarId
-          ? { emaar_pass_global_id: emaarId }
-          : { email: { equals: email } }),
+        ...(emaarId ? { emaar_pass_global_id: emaarId } : { email: { equals: email } }),
       },
       select: { customer_id: true },
       orderBy: { id: 'asc' },
