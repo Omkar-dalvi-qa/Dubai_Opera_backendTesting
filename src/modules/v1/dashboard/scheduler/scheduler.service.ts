@@ -1886,7 +1886,7 @@ export class SchedulerService {
           schedulePriceCards: {
             select: {
               sale_channel_id: true,
-              price_card_id: true, 
+              price_card_id: true,
             },
           },
           days_of_week: true,
@@ -2063,7 +2063,6 @@ export class SchedulerService {
               };
             }
           }
-
         } else {
           console.warn('[updateSchedulePriceCard] No valid excluded schedule IDs after filtering');
         }
@@ -2133,10 +2132,18 @@ export class SchedulerService {
       data: {
         schedulePriceCards: {
           updateMany: {
-            where: { is_deleted: false, is_active: true, sale_channel_id: options?.saleChannelId ?? null },
+            where: {
+              is_deleted: false,
+              is_active: true,
+              sale_channel_id: options?.saleChannelId ?? null,
+            },
             data: { is_deleted: true, is_active: false },
           },
-          create: { price_card_id: priceCardId, sale_channel_id: options?.saleChannelId ?? null, is_default: false },
+          create: {
+            price_card_id: priceCardId,
+            sale_channel_id: options?.saleChannelId ?? null,
+            is_default: false,
+          },
         },
       },
 
@@ -2152,7 +2159,7 @@ export class SchedulerService {
           select: {
             price_card_id: true,
           },
-        }
+        },
       },
     });
 
@@ -2647,6 +2654,8 @@ export class SchedulerService {
         total_capacity: totalCapacity,
       });
     }
+
+    console.log('manavcapacityData===>', JSON.stringify(capacityData, null, 2));
 
     return capacityData;
   }

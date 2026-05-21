@@ -14,13 +14,13 @@ export class AddonService {
     const { reservation_id } = req.params as { reservation_id: string };
 
     if (!reservation_id) {
-      throw new Error('Reservation is required');
+      throw new Error('Reservation is required'); 
     }
 
     const reservationId = String(reservation_id ?? '').trim();
-    if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
-      throw new Error('Invalid reservation ID');
-    }
+    // if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
+    //   throw new Error('Invalid reservation ID');
+    // }
 
     const reservation = await prisma.reservation.findFirst({
       where: {

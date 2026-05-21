@@ -22,14 +22,14 @@ router.use(verifyExternalAccessKey);
 //   seatLayoutController.getSeatPrice.bind(seatLayoutController),
 // );
 
-router.get(
-  '/:schedule_id',
-  validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
-  seatLayoutController.getSeatLayoutBySchedule.bind(seatLayoutController),
-);
+// router.get(
+//   '/:schedule_id',
+//   validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
+//   seatLayoutController.getSeatLayoutBySchedule.bind(seatLayoutController),
+// );
 
 router.get(
-  '/:schedule_id/new',
+  '/:schedule_id',
   validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
   seatLayoutController.getSeatLayoutByScheduleNew.bind(seatLayoutController),
 );
