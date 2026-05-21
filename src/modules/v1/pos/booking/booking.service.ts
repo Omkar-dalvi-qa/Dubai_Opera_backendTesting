@@ -1484,13 +1484,16 @@ const getOrCreatePrivateSessionScheduleId = async (tx: any, productId: number): 
     });
   }
 
-  const scheduleDate = new Date();
-  scheduleDate.setHours(0, 0, 0, 0);
+  const scheduleStart = new Date();
+  scheduleStart.setHours(0, 0, 0, 0);
+  const scheduleEnd = new Date();
+  scheduleEnd.setHours(23, 59, 59, 999);
   const schedule = await tx.schedule.create({
     data: {
       business_unit_id: product.business_unit_id,
       product_id: productId,
-      date: scheduleDate,
+      start_datetime: scheduleStart,
+      end_datetime: scheduleEnd,
       days_of_week: 'MON',
       time_slots: productTimeSlot.id,
     },
@@ -8284,7 +8287,7 @@ export class BookingService {
 
             /* SCHEDULE */
             schedule_id: item.schedule?.id ?? null,
-            schedule_date: item.schedule?.date ?? null,
+            schedule_date: item.schedule?.start_datetime ?? null,
             schedule_day: item.schedule?.days_of_week ?? null,
             schedule_start:
               item.start_time ??
