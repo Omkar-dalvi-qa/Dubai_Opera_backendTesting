@@ -1824,16 +1824,16 @@ model product {
   total_days                      Int?
   private_sessions                Boolean                        @default(false)
   is_grouping                     Boolean                        @default(false)
-  event_cast_and_crew_description String?
-  event_dress_code_description    String?
+  event_cast_and_crew_description String?  @db.LongText()
+  event_dress_code_description    String? @db.LongText()
   event_dress_code_image_url      String?
-  event_terms_and_conditions      String?
+  event_terms_and_conditions      String? @db.LongText()
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_timeline_programme        String?
+  event_timeline_programme        String? @db.LongText()
   event_media_url                 String?
   event_thumbnail_url             String?
-  event_seo_description           String?
+  event_seo_description           String? @db.LongText()  
   event_seo_image_alt_text        String?
   event_seo_image_url             String?
   event_seo_keywords              Json                           @default("[]")
@@ -1915,15 +1915,15 @@ model product_translation {
   description                     String?   @db.LongText()
   short_description               String?
   event_terms_and_conditions      String?
-  event_dress_code_description    String?
+  event_dress_code_description    String? @db.LongText()
   event_timeline_heading          String?
   event_timeline_subheading       String?
   event_timeline_programme        String?
-  event_cast_and_crew_description String?
+  event_cast_and_crew_description String? @db.LongText()
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
-  event_seo_description           String?
+  event_seo_description           String? @db.LongText()
   event_seo_keywords              Json      @default("[]")
   event_seo_image_url             String?
   event_seo_image_alt_text        String?
