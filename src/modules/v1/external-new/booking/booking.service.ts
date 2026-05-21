@@ -398,7 +398,11 @@ export class BookingService {
       voucher: data.voucher ?? undefined,
     };
 
-    if (data.reservation_id != null && typeof data.reservation_id === 'string' && data.reservation_id.length > 0) {
+    if (
+      data.reservation_id != null &&
+      typeof data.reservation_id === 'string' &&
+      data.reservation_id.length > 0
+    ) {
       reservation_payload.reservation_id = data.reservation_id;
     }
 
@@ -712,8 +716,11 @@ export class BookingService {
       voucher: data.voucher ?? undefined,
     };
 
-
-    if (data.reservation_id != null && typeof data.reservation_id === 'string' && data.reservation_id.length > 0) {
+    if (
+      data.reservation_id != null &&
+      typeof data.reservation_id === 'string' &&
+      data.reservation_id.length > 0
+    ) {
       reservation_payload.reservation_id = data.reservation_id;
     }
 
@@ -857,19 +864,19 @@ export class BookingService {
               },
               body: JSON.stringify({
                 externalUserId: record.customer_id,
-                eventId:        record.product_id,
-                eventName:      record.product_name,
-                eventDate:      record.schedule_date,
-                eventTime:      record.schedule_start,
-                eventVenue:     record.screen_name,
-                eventCategory:  record.product_category,
-                eventSeason:    record.event_season_name,
-                seatInfo:       `${record.seat_name} ${record.seat_number}`,
-                totalAmount:    Number(record.total_price),
-                paymentStatus:  record.payment_status,
-                paymentMethod:  record.payment_mode_name,
+                eventId: record.product_id,
+                eventName: record.product_name,
+                eventDate: record.schedule_date,
+                eventTime: record.schedule_start,
+                eventVenue: record.screen_name,
+                eventCategory: record.product_category,
+                eventSeason: record.event_season_name,
+                seatInfo: `${record.seat_name} ${record.seat_number}`,
+                totalAmount: Number(record.total_price),
+                paymentStatus: record.payment_status,
+                paymentMethod: record.payment_mode_name,
                 // ticketURL:      null,
-                status:         record.booking_status,
+                status: record.booking_status,
               }),
             }),
           ),
@@ -882,11 +889,30 @@ export class BookingService {
     return transaction;
   }
 
-  async getBookingDetailsByTransactionId(req: ExternalRequest, transactionId: number) {
+  async getBookingDetailsByTransactionId(req: ExternalRequest, orderNumber: string) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-    const transaction = await bookingService.getBookingDetails(transactionId);
+
+    const transactionMaster = await prisma.transaction_master.findFirst({
+      where: {
+        reservation: {
+          order_number: orderNumber,
+        },
+        is_deleted: false,
+        is_active: true,
+      },
+      select:{
+        id: true,
+      }
+    });
+
+    const transactionId = transactionMaster?.id;
+    if (!transactionId) {
+      throw new Error('Transaction was not found');
+    }
+
+    const transaction = await bookingService.getBookingDetails(Number(transactionId));
     return transaction;
   }
 
