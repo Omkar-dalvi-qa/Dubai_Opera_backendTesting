@@ -45,6 +45,31 @@ import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
+function generateOrderNumber(): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const numbers = '0123456789';
+
+  // Create 6 random letters
+  const chars = Array.from({ length: 6 }, () =>
+    letters[Math.floor(Math.random() * letters.length)]
+  );
+
+  // Create 4 random numbers
+  chars.push(
+    ...Array.from({ length: 4 }, () =>
+      numbers[Math.floor(Math.random() * numbers.length)]
+    )
+  );
+
+  // Shuffle randomly
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join('');
+}
+
 /** `reservation.customer_id` is a UUID string; coerce legacy numeric `det_customer_id` when needed. */
 async function resolveReservationCustomerId(
   tx: Prisma.TransactionClient,
@@ -1711,8 +1736,8 @@ export class BookingService {
           let newReservation: { id: string; expires_at: Date | null; order_number: string } | null =
             null;
           while (!newReservation) {
-            const orderNumber = crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 6);
-
+            // const orderNumber = crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 6);
+            const orderNumber = generateOrderNumber();
             try {
               newReservation = await tx.reservation.create({
                 data: {
