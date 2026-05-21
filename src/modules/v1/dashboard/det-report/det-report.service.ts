@@ -140,6 +140,7 @@ export class DETReportService {
         product_location_name: true,
         product_sub_location_name: true,
         det_status: true,
+        det_order_id: true,
       },
       orderBy: {
         payment_date: 'desc',
@@ -152,10 +153,10 @@ export class DETReportService {
       .map(record => {
         const txnDate = record.payment_date!;
         const agg = aggMap.get(record.transaction_id);
-        const detStatus = (record.det_status === null || record.det_status === '0' || record.det_status === '1')
+        const detStatus = (record.det_status === null || record.det_status === 'DET_PROGRESS' || record.det_status === 'DET')
           ? 'PENDING'
           : 'SUCCESS';
-        const detId = (detStatus !== 'PENDING') ? record.det_status : '—';
+        const detId = (detStatus === 'SUCCESS') ? String(record.det_order_id) : '—'; 
 
         return {
           det_status: detStatus,
