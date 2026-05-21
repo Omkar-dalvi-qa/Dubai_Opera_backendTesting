@@ -319,87 +319,228 @@ export async function drawTicketBody(
       ticketY + 62,
     );
 
-  /* ------------------------------------------------------------------ */
-  /* Details Grid                                                       */
-  /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* Details Grid                                                       */
+/* ------------------------------------------------------------------ */
 
-  const detailsTop =
-    ticketY + 96;
+const detailsTop =
+  ticketY + 96;
 
-  const leftColX =
-    leftX;
+const leftColX =
+  leftX;
 
-  const rightColX =
-    leftX + 142;
+const rightColX =
+  leftX + 142;
 
-  const labelSize = 7;
+const labelSize = 7;
 
-  const valueSize = 12;
+const valueSize = 12;
 
-  const parsedEventTime = moment(
-    product.event_start_time,
-    "ddd, DD MMM, YYYY hh:mm A",
-    true
-    );
+const parsedEventTime = moment(
+  product.event_start_time,
+  'ddd, DD MMM, YYYY hh:mm A',
+  true,
+);
 
-  const eventDate = parsedEventTime.format(
-    "MMMM D, h:mmA"
-    );
+const eventDate =
+  parsedEventTime.format(
+    'MMMM D, h:mmA',
+  );
 
-  const doorOpenTime = parsedEventTime
+const doorOpenTime =
+  parsedEventTime
     .clone()
-    .subtract(30, "minutes")
-    .format("h:mmA");
+    .subtract(30, 'minutes')
+    .format('h:mmA');
 
-  function drawDetail(
-    label: string,
-    value: string,
-    x: number,
-    y: number,
-    width = 128,
-  ) {
-    doc
-      .font('Montserrat-Medium')
-      .fontSize(labelSize)
-      .fillColor(dark)
-      .text(label, x, y, {
+function drawDetail(
+  label: string,
+  value: string,
+  x: number,
+  y: number,
+  width = 128,
+) {
+  doc
+    .font('Montserrat-Medium')
+    .fontSize(labelSize)
+    .fillColor(dark)
+    .text(label, x, y, {
+      width,
+    });
+
+  doc
+    .font('Montserrat-Bold')
+    .fontSize(valueSize)
+    .fillColor(maroon)
+    .text(
+      value || '-',
+      x,
+      y + 8,
+      {
         width,
-      });
+        lineBreak: false,
+      },
+    );
+}
 
-    doc
-      .font('Montserrat-Bold')
-      .fontSize(valueSize)
-      .fillColor(maroon)
-      .text(
-        value || '-',
-        x,
-        y + 8,
-        {
-          width,
-          lineBreak: false,
-        },
-      );
-  }
+/* ------------------------------------------------------------------ */
+/* Dynamic Layout Logic                                               */
+/* ------------------------------------------------------------------ */
+
+const gateName =
+  product.gate_name?.trim();
+
+const zoneName =
+  product.zone_name?.trim();
+
+const zoneType =
+  product.zone_type?.trim();
+
+const seatValue =
+  zoneType?.toUpperCase() ===
+  'OPEN'
+    ? String(
+        product.ticket_count,
+      )
+    : product.seats?.join(
+        ', ',
+      ) || '-';
+
+const priceValue = Number(
+  product.total_price || 0,
+).toLocaleString(
+  'en-US',
+  {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  },
+);
+
+/* ------------------------------------------------------------------ */
+/* If zone_type is NULL                                               */
+/* Only hide Gate / Zone / Seat                                       */
+/* Keep Event Date, Doors Open & Price visible                        */
+/* ------------------------------------------------------------------ */
+
+if (!zoneType) {
+  const centerY =
+    detailsTop + 28;
+
+  /* Left Side */
 
   drawDetail(
-    'Door',
-    product.gate_name || '-',
+    'Tickets',
+    String(
+      product.ticket_count || 0,
+    ),
     leftColX,
-    detailsTop,
+    centerY,
   );
+
+  /* Right Side */
+
+  drawDetail(
+    'Event Date & Time',
+    eventDate,
+    rightColX,
+    centerY - 14,
+  );
+
+  drawDetail(
+    'Doors open',
+    doorOpenTime,
+    rightColX,
+    centerY + 14,
+  );
+
+  drawDetail(
+    currencyCode || 'AED',
+    priceValue,
+    rightColX,
+    centerY + 42,
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Full Layout                                                        */
+/* ------------------------------------------------------------------ */
+
+else {
+  const leftDetails: {
+    label: string;
+    value: string;
+  }[] = [];
+
+  /* Add only available fields */
+
+  if (gateName) {
+    leftDetails.push({
+      label: 'Door',
+      value: gateName,
+    });
+  }
+
+  if (zoneName) {
+    leftDetails.push({
+      label: 'Section',
+      value: zoneName,
+    });
+  }
+
+  leftDetails.push({
+    label: 'Seat',
+    value: seatValue,
+  });
+
+  /* -------------------------------------------------------------- */
+  /* Vertical Centering Logic                                       */
+  /* -------------------------------------------------------------- */
+
+  const rowGap = 28;
+
+  let startY = detailsTop;
+
+  /*
+    3 rows => normal
+    2 rows => centered
+    1 row => more centered
+  */
+
+  if (leftDetails.length === 2) {
+    startY =
+      detailsTop + 14;
+  }
+
+  if (leftDetails.length === 1) {
+    startY =
+      detailsTop + 28;
+  }
+
+  /* -------------------------------------------------------------- */
+  /* Draw Left Side                                                 */
+  /* -------------------------------------------------------------- */
+
+  leftDetails.forEach(
+    (item, index) => {
+      drawDetail(
+        item.label,
+        item.value,
+        leftColX,
+        startY +
+          index * rowGap,
+      );
+    },
+  );
+
+  /* -------------------------------------------------------------- */
+  /* Draw Right Side                                                */
+  /* -------------------------------------------------------------- */
 
   drawDetail(
     'Event Date & Time',
     eventDate,
     rightColX,
     detailsTop,
-  );
-
-  drawDetail(
-    'Section',
-    product.zone_name || '-',
-    leftColX,
-    detailsTop + 28,
   );
 
   drawDetail(
@@ -410,33 +551,12 @@ export async function drawTicketBody(
   );
 
   drawDetail(
-    'Seat',
-    product.zone_type?.toUpperCase() ===
-      'OPEN'
-      ? String(
-          product.ticket_count,
-        )
-      : product.seats?.join(
-          ', ',
-        ) || '-',
-    leftColX,
-    detailsTop + 56,
-  );
-
-  drawDetail(
     currencyCode || 'AED',
-    Number(
-      product.total_price || 0,
-    ).toLocaleString(
-      'en-US',
-      {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      },
-    ),
+    priceValue,
     rightColX,
     detailsTop + 56,
   );
+}
 
   /* ------------------------------------------------------------------ */
   /* Right Side                                                         */

@@ -34,9 +34,9 @@ type GroupedProductInfo = {
 	event_start_time: string;
 	seats: string[];
 	total_price: number;
-	gate_name: string;
-	zone_name: string;
-	zone_type: string;
+	gate_name: string | null;
+	zone_name: string | null;
+	zone_type: string | null;
 };
 
 const uploadService = new UploadService();
@@ -94,12 +94,12 @@ function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedPro
 		const totalPrice = Number(record.total_price ?? 0);
 		const ticketCount = Math.max(1, Number(record.quantity ?? 0) || 1);
 
-		const gateName = String(record.gate_name ?? '').trim() || '-';
-		const zoneName = String(record.zone_name ?? '').trim() || '-';
+		const gateName = record.gate_name ? String(record.gate_name ?? '').trim() : null;
+		const zoneName = record.zone_name ? String(record.zone_name ?? '').trim() || null : null;
 		const seatName = String(record.seat_name ?? '').trim();
 		const seatNumber = String(record.seat_number ?? '').trim();
 		const seatLabel = seatName && seatNumber ? `${seatName}:${seatNumber}` : (seatName || seatNumber || '-').trim();
-		const zone_type = String(record.zone_type ?? '').trim();
+		const zone_type = record.zone_type ? String(record.zone_type ?? '').trim() : null;
 
 		const groupKey = [productName, productClass, eventStartTime, gateName, zoneName, zone_type].join('|');
 		const existing = grouped.get(groupKey);
