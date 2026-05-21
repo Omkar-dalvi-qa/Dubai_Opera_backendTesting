@@ -356,17 +356,17 @@ function mapOldReservationLineToSwapFields(old: {
   return { seatFieldPayload, slotKey, rowName, seatNum };
 }
 
-function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
-  // Layout / screen_layout seats mark standing & GA with this flag but often omit zone_type.
-  if (seat?.is_open_seating_area === 'Y' || seat?.is_open_seating_area === true) {
-    return reservation_seat_zone_type.OPEN;
-  }
-  const z = String(seat?.zone_type ?? seat?.sl_zone_type ?? '').toUpperCase();
-  if (z === 'TABLE_SEAT' || z === 'TABLE') return reservation_seat_zone_type.TABLE_SEAT;
-  if (z === 'OPEN') return reservation_seat_zone_type.OPEN;
-  if (z === 'SEAT') return reservation_seat_zone_type.SEAT;
-  return reservation_seat_zone_type.SEAT;
-}
+// function parseReservationSeatZoneType(seat: any): reservation_seat_zone_type {
+//   // Layout / screen_layout seats mark standing & GA with this flag but often omit zone_type.
+//   if (seat?.is_open_seating_area === 'Y' || seat?.is_open_seating_area === true) {
+//     return reservation_seat_zone_type.OPEN;
+//   }
+//   const z = String(seat?.zone_type ?? seat?.sl_zone_type ?? '').toUpperCase();
+//   if (z === 'TABLE_SEAT' || z === 'TABLE') return reservation_seat_zone_type.TABLE_SEAT;
+//   if (z === 'OPEN') return reservation_seat_zone_type.OPEN;
+//   if (z === 'SEAT') return reservation_seat_zone_type.SEAT;
+//   return reservation_seat_zone_type.SEAT;
+// }
 
 const cashCardService = new CashCardService();
 
@@ -616,15 +616,10 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 //   return out;
 // }
 
-async function mapSelectedSeatToReservationFields(
-  seat: any,
-  chartFallback: string,
-) {
+async function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   let layout_seat_id;
 
-  const rawLayoutSeatId = strSeat(
-    seat.layout_seat_id,
-  );
+  const rawLayoutSeatId = strSeat(seat.layout_seat_id);
 
   layout_seat_id = rawLayoutSeatId || null;
 
@@ -665,9 +660,9 @@ async function mapSelectedSeatToReservationFields(
 
     zone_type: zoneType,
 
-    zone_id: zoneType === "OPEN" ? dbSeat.standing_id || null : dbSeat.zone_id || null,
+    zone_id: zoneType === 'OPEN' ? dbSeat.standing_id || null : dbSeat.zone_id || null,
 
-    zone_name: zoneType === "OPEN" ? dbSeat.standing_name || null : dbSeat.zone_name || null,
+    zone_name: zoneType === 'OPEN' ? dbSeat.standing_name || null : dbSeat.zone_name || null,
 
     gate_id: dbSeat.gate_id || null,
 
@@ -8025,7 +8020,13 @@ export class BookingService {
           ? sellerCodeFromDetIntegration
           : reservation.external_distributor?.det_seller_code?.trim() || null;
 
-      console.log('sellerCodeForBooking',sellerCodeFromDetIntegration, sellerCodeForBooking,reservation.source,reservation.external_distributor);
+      console.log(
+        'sellerCodeForBooking',
+        sellerCodeFromDetIntegration,
+        sellerCodeForBooking,
+        reservation.source,
+        reservation.external_distributor,
+      );
 
       const organization = organizationId
         ? await tx.organization.findFirst({
@@ -9245,6 +9246,7 @@ export class BookingService {
     currency_code: string | null;
     seats_remaining_after: number;
     seats_selected_for_cancel: number;
+    full_cancellation?: boolean;
   }> {
     void _user;
     const rawIds = body?.reservation_item_ids;
@@ -9288,17 +9290,8 @@ export class BookingService {
     const soldSet = new Set(soldSeatLines.map(l => l.id));
     const soldCount = soldSeatLines.length;
 
-    if (soldCount <= 1) {
-      throw new AppError(
-        'Partial cancellation is not available when this booking has only one seat. Use full void/refund instead.',
-        400,
-      );
-    }
-    if (uniqueIds.length >= soldCount) {
-      throw new AppError(
-        'At least one seat must remain on the booking. Select fewer seats to cancel.',
-        400,
-      );
+    if (soldCount === 0) {
+      throw new AppError('No cancellable sold event seats on this booking', 400);
     }
     for (const id of uniqueIds) {
       if (!soldSet.has(id)) {
@@ -9307,6 +9300,22 @@ export class BookingService {
           400,
         );
       }
+    }
+
+    const currentGrand = Number(txn.grand_total ?? 0);
+    const isFullCancellation = uniqueIds.length >= soldCount;
+
+    if (isFullCancellation) {
+      return {
+        refund_grand_total: currentGrand,
+        current_grand_total: currentGrand,
+        projected_grand_total: currentGrand,
+        currency_symbol: txn.currency?.symbol ?? null,
+        currency_code: txn.currency?.code ?? null,
+        seats_remaining_after: 0,
+        seats_selected_for_cancel: uniqueIds.length,
+        full_cancellation: true,
+      };
     }
 
     const cancelSet = new Set(uniqueIds);
@@ -9328,7 +9337,6 @@ export class BookingService {
       discount_amount,
     );
 
-    const currentGrand = Number(txn.grand_total ?? 0);
     const refundGrand = roundMoney(currentGrand - grand_total);
 
     return {
@@ -9339,6 +9347,7 @@ export class BookingService {
       currency_code: txn.currency?.code ?? null,
       seats_remaining_after: soldCount - uniqueIds.length,
       seats_selected_for_cancel: uniqueIds.length,
+      full_cancellation: false,
     };
   }
 
@@ -9362,6 +9371,8 @@ export class BookingService {
       const txnRow = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false, is_active: true },
         select: {
+          sub_total: true,
+          tax_amount: true,
           grand_total: true,
           discount_amount: true,
           payment_status: true,
@@ -9392,20 +9403,16 @@ export class BookingService {
       const soldSet = new Set(soldSeatLines.map(l => l.id));
       const soldCount = soldSeatLines.length;
 
-      if (soldCount <= 1) {
-        throw new AppError(
-          'Partial cancellation is not available when this booking has only one seat.',
-          400,
-        );
-      }
-      if (uniqueIds.length >= soldCount) {
-        throw new AppError('At least one seat must remain on the booking.', 400);
+      if (soldCount === 0) {
+        throw new AppError('No cancellable sold event seats on this booking', 400);
       }
       for (const id of uniqueIds) {
         if (!soldSet.has(id)) {
           throw new AppError(`Reservation item ${id} is not a cancellable sold event seat`, 400);
         }
       }
+
+      const isFullCancellation = uniqueIds.length >= soldCount;
 
       const toCancelRows = await tx.reservation_item.findMany({
         where: {
@@ -9488,37 +9495,71 @@ export class BookingService {
       await this.releaseEventSeatsForBookedLines(tx, toReleaseBySchedule);
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
 
-      const finalItems = await tx.reservation_item.findMany({
-        where: { reservation_id: reservationId, is_deleted: false },
-        select: {
-          quantity: true,
-          unit_price: true,
-          addon_amount: true,
-          tax_amount: true,
-          is_tax_exclusive: true,
-        },
-      });
       const discount_amount = Number(txnRow.discount_amount ?? 0);
-      const { sub_total, tax_amount, grand_total } = this.computeTotalsForActiveReservationItems(
-        finalItems,
-        discount_amount,
-      );
+      let sub_total = Number(txnRow.sub_total ?? 0);
+      let tax_amount = Number(txnRow.tax_amount ?? 0);
+      let grand_total = oldGrand;
+      let refundRounded: number;
 
-      await tx.reservation.update({
-        where: { id: reservationId },
-        data: { sub_total, tax_amount, grand_total },
-      });
+      if (isFullCancellation) {
+        refundRounded = roundMoney(oldGrand);
 
-      await tx.transaction_master.update({
-        where: { id: transactionId },
-        data: {
-          sub_total,
-          tax_amount,
-          grand_total,
-        },
-      });
+        await tx.reservation.update({
+          where: { id: reservationId },
+          data: { status: reservation_status.CANCELLED },
+        });
 
-      const refundRounded = roundMoney(oldGrand - grand_total);
+        await tx.transaction_master.update({
+          where: { id: transactionId },
+          data: {
+            payment_status: payment_status.REFUNDED,
+            is_refunded: true,
+            refunded_amount: refundRounded,
+          },
+        });
+
+        await tx.booking_record.updateMany({
+          where: { transaction_id: transactionId, is_deleted: false },
+          data: {
+            payment_status: payment_status.REFUNDED,
+            booking_status: reservation_status.CANCELLED,
+          },
+        });
+      } else {
+        const finalItems = await tx.reservation_item.findMany({
+          where: { reservation_id: reservationId, is_deleted: false },
+          select: {
+            quantity: true,
+            unit_price: true,
+            addon_amount: true,
+            tax_amount: true,
+            is_tax_exclusive: true,
+          },
+        });
+        const totals = this.computeTotalsForActiveReservationItems(
+          finalItems,
+          discount_amount,
+        );
+        sub_total = totals.sub_total;
+        tax_amount = totals.tax_amount;
+        grand_total = totals.grand_total;
+
+        await tx.reservation.update({
+          where: { id: reservationId },
+          data: { sub_total, tax_amount, grand_total },
+        });
+
+        await tx.transaction_master.update({
+          where: { id: transactionId },
+          data: {
+            sub_total,
+            tax_amount,
+            grand_total,
+          },
+        });
+
+        refundRounded = roundMoney(oldGrand - grand_total);
+      }
       let partialCancelPaymentId: number | null = null;
       if (refundRounded > 0) {
         const payRow = await tx.transaction_payment.create({
@@ -9602,6 +9643,7 @@ export class BookingService {
 
       return {
         refund_grand_total: refundRounded,
+        full_cancellation: isFullCancellation,
         reservation: { sub_total, tax_amount, discount_amount, grand_total },
         transaction: updatedTxn,
         canceled_reservation_item_ids: uniqueIds,
@@ -10069,24 +10111,38 @@ export class BookingService {
         schedule_id: number | null;
         event_config_id: number | null;
         layout_chart_id: string | null;
+        is_seat_booking_enabled: boolean;
       } = {
         schedule_id: firstSched,
         event_config_id: null,
         layout_chart_id: null,
+        is_seat_booking_enabled: false,
       };
       if (firstSched) {
         const ec = await prisma.event_config.findFirst({
           where: { schedule_id: firstSched, is_deleted: false },
           select: {
             id: true,
+            is_seat_booking_enabled: true,
             layout: { select: { chart_id: true } },
           },
         });
+        const seatBookingEnabled = Boolean(ec?.is_seat_booking_enabled);
+        const layoutChartId =
+          seatBookingEnabled && ec?.layout?.chart_id
+            ? String(ec.layout.chart_id).trim() || null
+            : null;
         swap_layout = {
           schedule_id: firstSched,
           event_config_id: ec?.id ?? null,
-          layout_chart_id: ec?.layout?.chart_id ?? null,
+          layout_chart_id: layoutChartId,
+          is_seat_booking_enabled: seatBookingEnabled,
         };
+        (transformedTransaction as any).swap_seats_available = Boolean(
+          seatBookingEnabled && ec?.id && layoutChartId,
+        );
+      } else {
+        (transformedTransaction as any).swap_seats_available = false;
       }
       (transformedTransaction as any).swap_layout = swap_layout;
 
@@ -10134,7 +10190,9 @@ export class BookingService {
         schedule_id: null,
         event_config_id: null,
         layout_chart_id: null,
+        is_seat_booking_enabled: false,
       };
+      (transformedTransaction as any).swap_seats_available = false;
       (transformedTransaction as any).swap_ticket_classes = [];
     }
 

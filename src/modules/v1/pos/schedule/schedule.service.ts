@@ -724,6 +724,8 @@ WHERE s.product_id = ${product_id}
       is_active: true,
     };
 
+    const now = moment().startOf('day').toDate();
+
     if (dateYmd) {
       const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
       const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
@@ -731,6 +733,10 @@ WHERE s.product_id = ${product_id}
       whereClause.start_datetime = {
         gte: dayStart,
         lte: dayEnd,
+      };
+    }else{
+      whereClause.start_datetime = {
+        gte: now,
       };
     }
 

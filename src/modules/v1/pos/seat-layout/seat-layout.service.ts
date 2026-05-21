@@ -103,14 +103,11 @@ export class SeatLayoutService {
       saleChannelId: req.posSession?.sale_channel_id,
     };
 
-    const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
-      [scheduleId],
-      accessCtx,
-    );
+    const { scheduleIdsUsingOverrides } = await resolveScheduleAccess([scheduleId], accessCtx);
 
-    if (!allowedScheduleIds.has(scheduleId)) {
-      throw new AppError('Schedule not available for this distributor', 404);
-    }
+    // if (!allowedScheduleIds.has(scheduleId)) {
+    //   throw new AppError('Schedule not available for this distributor', 404);
+    // }
 
     const usesScheduleSaleChannelOverrides = scheduleIdsUsingOverrides.has(scheduleId);
 
@@ -338,11 +335,11 @@ export class SeatLayoutService {
     const blocked_seats = Array.from(blockedSeatById.values());
 
     const dataToSend = {
-      // layout_id: layoutRecord.id,
-      // chart_id: layoutChartId,
+      layout_id: layoutRecord.id,
+      chart_id: layoutChartId,
       schedule_id: scheduleId,
+      event_config_id: eventConfigRecord.id,
       currency_code: schedule?.business_unit?.country?.currency?.code,
-      // event_config_id: eventConfigId,
       seats: layoutRecord.seats,
       geometry: geometry.map(g => ({
         type: g.type,
