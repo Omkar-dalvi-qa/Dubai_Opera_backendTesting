@@ -335,11 +335,11 @@ export class SeatLayoutService {
     const blocked_seats = Array.from(blockedSeatById.values());
 
     const dataToSend = {
-      // layout_id: layoutRecord.id,
-      // chart_id: layoutChartId,
+      layout_id: layoutRecord.id,
+      chart_id: layoutChartId,
       schedule_id: scheduleId,
+      event_config_id: eventConfigRecord.id,
       currency_code: schedule?.business_unit?.country?.currency?.code,
-      // event_config_id: eventConfigId,
       seats: layoutRecord.seats,
       geometry: geometry.map(g => ({
         type: g.type,
