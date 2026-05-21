@@ -804,7 +804,7 @@ export class PaymentService {
     let failBase = '';
 
     try {
-      const reservationId = parseReservationIdFromUpgOrderId(orderIdNorm);
+      const reservationId = orderIdNorm;
       if (!reservationId) {
         throw new AppError('Invalid OrderId', 400);
       }
