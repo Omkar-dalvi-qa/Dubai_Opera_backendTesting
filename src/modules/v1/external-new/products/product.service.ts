@@ -1162,6 +1162,8 @@ export class ProductService {
 
     const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE];
 
+    const now = moment().toDate();
+
     const product = await prisma.product.findFirst({
       where: {
         slug,
@@ -1176,13 +1178,27 @@ export class ProductService {
         slug: true,
         schedules: {
           where: {
-            schedulePriceCards: {
-              some: {
-                sale_channel_id: req.distributor.sale_channel.id,
-                is_deleted: false,
-                is_active: true,
-              },
+            // schedulePriceCards: {
+            //   some: {
+            //     sale_channel_id: req.distributor.sale_channel.id,
+            //     is_deleted: false,
+            //     is_active: true,
+            //   },
+            // },
+            start_datetime: {
+              gte: now,
             },
+            // eventPricingSchedules: {
+            //   some: {
+            //     event_pricing: {
+            //       eventPricingSaleChannels: {
+            //         some: {
+            //           sale_channel_id: req.distributor.sale_channel.id,
+            //         },
+            //       },
+            //     },
+            //   },
+            // },
           },
           select: {
             id: true,
@@ -1190,6 +1206,8 @@ export class ProductService {
         },
       },
     });
+
+    console.log('product===>', JSON.stringify(product, null, 2));
 
     if (!product) {
       throw new AppError('Product not found', 404);
@@ -1199,6 +1217,8 @@ export class ProductService {
       saleChannelId: req.distributor.sale_channel.id,
       distributorId: req.distributor.id,
     };
+
+    console.log('accessCtx===>', JSON.stringify(accessCtx, null, 2));
 
     const schedulesRaw = await prisma.schedule.findMany({
       where: {
@@ -1321,6 +1341,7 @@ export class ProductService {
         accessCtx,
         scheduleIdsUsingOverrides,
       );
+      console.log('eventPricingsByScheduleId===>1', JSON.stringify(eventPricingsByScheduleId, null, 2));
     } else if (!product.schedules || product.schedules.length === 0) {
       throw new AppError('Product not available for this distributor', 404);
     }

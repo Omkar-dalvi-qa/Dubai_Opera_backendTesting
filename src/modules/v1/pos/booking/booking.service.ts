@@ -620,7 +620,11 @@ function buildSelectedSeatsPayloadFromReservationItems(items: any[]): any[] {
 async function mapSelectedSeatToReservationFields(seat: any, chartFallback: string) {
   let layout_seat_id;
 
-  const rawLayoutSeatId = strSeat(seat.layout_seat_id);
+  console.log('manavseat===>', JSON.stringify(seat, null, 2));
+  console.log('manavchartFallback===>', chartFallback);
+
+  // const toPassSeatId = seat?.sl_meta_data?.id ?? seat?.layout_seat_id ?? seat?.seat_id;
+  const rawLayoutSeatId = strSeat(seat?.layout_seat_id);
 
   layout_seat_id = rawLayoutSeatId || null;
 
@@ -2337,6 +2341,8 @@ export class BookingService {
     // ----------------------------------------------
     // get matching event seats
     // ----------------------------------------------
+
+    console.log('manavselectedSeatsGlobal===>', JSON.stringify(selectedSeatsGlobal, null, 2));
 
     let effectiveScheduleId = item.schedule_id ?? 0;
     const matchingEventSeats =

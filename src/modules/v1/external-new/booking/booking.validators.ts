@@ -155,25 +155,6 @@ export const reserveNewBodySchema = Joi.object({
           'number.integer': 'Schedule ID must be an integer',
           'number.positive': 'Schedule ID must be a positive number',
         }),
-        ticket_class_id: Joi.number().integer().positive().optional().messages({
-          'number.base': 'Ticket class ID must be a number',
-          'number.integer': 'Ticket class ID must be an integer',
-          'number.positive': 'Ticket class ID must be a positive number',
-        }),
-        ticket_type_id: Joi.number().integer().positive().optional().messages({
-          'number.base': 'Ticket type ID must be a number',
-          'number.integer': 'Ticket type ID must be an integer',
-          'number.positive': 'Ticket type ID must be a positive number',
-        }),
-        quantity: Joi.number().integer().min(1).optional().messages({
-          'number.base': 'Quantity must be a number',
-          'number.integer': 'Quantity must be an integer',
-          'number.min': 'Quantity must be at least 1',
-        }),
-        seat_id: Joi.string().optional().messages({
-          'string.base': 'Seat ID must be a string',
-          'string.empty': 'Seat ID cannot be empty',
-        }),
         is_deleted: Joi.boolean().optional(),
         selected_addons: Joi.array()
           .items(
@@ -191,6 +172,29 @@ export const reserveNewBodySchema = Joi.object({
             }),
           )
           .optional(),
+
+        // for product
+        ticket_class_id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'Ticket class ID must be a number',
+          'number.integer': 'Ticket class ID must be an integer',
+          'number.positive': 'Ticket class ID must be a positive number',
+        }),
+        ticket_type_id: Joi.number().integer().positive().optional().messages({
+          'number.base': 'Ticket type ID must be a number',
+          'number.integer': 'Ticket type ID must be an integer',
+          'number.positive': 'Ticket type ID must be a positive number',
+        }),
+        quantity: Joi.number().integer().min(1).optional().messages({
+          'number.base': 'Quantity must be a number',
+          'number.integer': 'Quantity must be an integer',
+          'number.min': 'Quantity must be at least 1',
+        }),
+
+        // for event
+        seat_id: Joi.string().optional().messages({
+          'string.base': 'Seat ID must be a string',
+          'string.empty': 'Seat ID cannot be empty',
+        }),
       }),
     )
     .min(1)
@@ -199,36 +203,6 @@ export const reserveNewBodySchema = Joi.object({
       'any.required': 'Items are required',
       'array.min': 'Items must contain at least one item',
     }),
-  selected_seats: Joi.array()
-    .items(
-      Joi.object({
-        seat_id: Joi.number().integer().positive().optional(),
-        seatId: Joi.number().integer().positive().optional(),
-        sl_row_num: Joi.alternatives().try(Joi.number(), Joi.string()).optional(),
-        row: Joi.alternatives().try(Joi.number(), Joi.string()).optional(),
-        seat_row: Joi.string().optional(),
-        sl_col_num: Joi.alternatives().try(Joi.number(), Joi.string()).optional(),
-        col: Joi.alternatives().try(Joi.number(), Joi.string()).optional(),
-        sl_seat_name: Joi.string().optional(),
-        seat_number: Joi.string().optional(),
-        label: Joi.string().optional(),
-        seat_chart_id: Joi.string().allow('', null).optional(),
-        chart_id: Joi.string().allow('', null).optional(),
-        sl_zone_name: Joi.string().allow('', null).optional(),
-        zone_name: Joi.string().allow('', null).optional(),
-        seat_zone: Joi.string().allow('', null).optional(),
-        zone_id: Joi.string().allow('', null).optional(),
-        zoneId: Joi.string().allow('', null).optional(),
-        seat_class_id: Joi.number().integer().positive().optional(),
-        ticket_class_id: Joi.number().integer().positive().optional(),
-        ticket_class: Joi.object({
-          id: Joi.number().integer().positive().optional(),
-        })
-          .optional()
-          .unknown(true),
-      }).unknown(true),
-    )
-    .optional(),
 }).options({ abortEarly: false });
 
 export const checkoutBodySchema = Joi.object({

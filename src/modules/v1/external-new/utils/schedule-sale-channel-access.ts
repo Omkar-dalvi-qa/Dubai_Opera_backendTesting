@@ -182,7 +182,7 @@ export async function loadEventPricingsByScheduleId(
       product_id: productId,
       is_deleted: false,
       is_active: true,
-      eventPricingVouchers: { none: {} },
+      // eventPricingVouchers: { none: {} },
       eventPricingSchedules: {
         some: {
           schedule_id: { in: scheduleIds },
@@ -219,12 +219,14 @@ export async function loadEventPricingsByScheduleId(
     orderBy: { price: 'asc' },
   });
 
+  console.log('pricings===>', JSON.stringify(pricings, null, 2));
+
   const matchesEventPricingSaleChannel = (pricing: (typeof pricings)[number]) =>
     pricing.eventPricingSaleChannels.some(channel =>
       Array.isArray(channel.distributor_ids) ? channel.distributor_ids.includes(ctx.distributorId ?? 0) : false,
     );
 
-  // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);
+  console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);
 
   for (const scheduleId of scheduleIds) {
     const usesOverride = scheduleIdsUsingOverrides.has(scheduleId);
@@ -235,15 +237,25 @@ export async function loadEventPricingsByScheduleId(
         link => link.schedule_id === scheduleId,
       );
 
-      if (!linkedToSchedule || !usesOverride) continue;
-      if ((!usesOverride && !matchesEventPricingSaleChannel(pricing)) || !usesOverride) continue;
+      console.log('manavlinkedToSchedule===>1', linkedToSchedule);
+      console.log('manavusesOverride===>1', usesOverride);
+
+      if (!linkedToSchedule || usesOverride) continue;
+      console.log('manavlinkedToSchedule===>', linkedToSchedule);
+      console.log('manavusesOverride===>', usesOverride);
+      console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel(pricing));
+      if ((!usesOverride && !matchesEventPricingSaleChannel(pricing)) || usesOverride) continue;
+      // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel(pricing));
 
       rows.push({
         ticket_class: pricing.ticket_class,
         ticket_type: pricing.ticket_type,
         price: pricing.price,
       });
+
+      console.log('manavrows===>', JSON.stringify(rows, null, 2));
     }
+
 
     result.set(scheduleId, rows);
   }

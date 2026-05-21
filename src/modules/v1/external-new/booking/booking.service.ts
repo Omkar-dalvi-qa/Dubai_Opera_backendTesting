@@ -84,6 +84,7 @@ type LayoutSeatRow = {
 type SelectedSeatPayload = ReserveSeat & {
   product_id: number;
   schedule_id: number;
+  layout_seat_id: string;
   sl_meta_data: { id: string };
 };
 
@@ -112,6 +113,7 @@ function layoutSeatToReserveSeat(
     chart_id: chartId || undefined,
     product_id: Number(item.product_id),
     schedule_id: Number(item.schedule_id),
+    layout_seat_id: seat.seat_id,
     sl_meta_data: { id: seat.seat_id },
   };
 }
@@ -427,13 +429,13 @@ export class BookingService {
   }
 
   async reserveNew(req: ExternalRequest, data: ReserveNewPayload) {
-    console.log('reserveNew===>', req.distributor);
-    console.log('data===>', data);
+    // console.log('reserveNew===>', req.distributor);
+
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    console.log('req.distributor===>', JSON.stringify(req.distributor, null, 2));
+    // console.log('req.distributor===>', JSON.stringify(req.distributor, null, 2));
 
     const distributorId = Number(req.distributor.id);
 
