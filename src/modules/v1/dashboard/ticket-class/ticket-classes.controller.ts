@@ -45,20 +45,22 @@ export class TicketClassController {
           business_unit_id: business_unit_id ? Number(business_unit_id) : null,
           is_active: parseBoolean(is_active),
       };
-      const { data: result } = await getOrSetListCache<{ ticketClasses: any; total: number }>(
-        TICKET_CLASS_LIST_CACHE_PREFIX,
-        { ...queryPayload, organization_id },
-        () => ticketClassService.getAllTicketClasses(queryPayload, organization_id),
-      );
+      // const { data: result } = await getOrSetListCache<{ ticketClasses: any; total: number }>(
+      //   TICKET_CLASS_LIST_CACHE_PREFIX,
+      //   { ...queryPayload, organization_id },
+      //   () => ticketClassService.getAllTicketClasses(queryPayload, organization_id),
+      // );
+
+      const data = await ticketClassService.getAllTicketClasses(queryPayload, organization_id);
 
       if (is_all) {
-        res.success(result.ticketClasses.data, 'Ticket classes fetched successfully');
+        res.success(data.ticketClasses.data, 'Ticket classes fetched successfully');
       } else {
         res.paginated(
-          result.ticketClasses,
+          data.ticketClasses,
           Number(page),
           Number(limit),
-          Number(result.total),
+          Number(data.total),
           'Ticket classes fetched successfully',
         );
       }

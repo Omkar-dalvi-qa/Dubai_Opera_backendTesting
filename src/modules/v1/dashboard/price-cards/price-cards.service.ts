@@ -23,7 +23,6 @@ export class PriceCardService {
 
     const futureDayUsage = await tx.schedule.findFirst({
       where: {
-        // price_card_id: priceCardId,
         schedulePriceCards: {
           some: {
             price_card_id: priceCardId,
@@ -43,7 +42,6 @@ export class PriceCardService {
 
     const todaySchedules = await tx.schedule.findMany({
       where: {
-        // price_card_id: priceCardId,
         schedulePriceCards: {
           some: {
             price_card_id: priceCardId,

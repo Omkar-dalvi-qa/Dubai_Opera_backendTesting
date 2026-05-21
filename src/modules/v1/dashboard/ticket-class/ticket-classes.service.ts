@@ -25,13 +25,30 @@ export class TicketClassService {
         is_deleted: false,
         is_active: true,
         start_datetime: { gte: startOfTomorrowUtc },
-        // price_card: {
-        //   is: {
-        //     priceCardClasses: {
-        //       some: { ticket_class_id: ticketClassId },
-        //     },
-        //   },
-        // },
+        OR: [
+          {
+            schedulePriceCards: {
+              some: {
+                price_card: {
+                  priceCardClasses: {
+                    some: {
+                      ticket_class_id: ticketClassId,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          {
+            eventPricingSchedules:{
+              some: {
+                event_pricing:{
+                  ticket_class_id: ticketClassId,
+                },
+              },
+            }
+          }
+        ],
       },
       select: { id: true },
     });
@@ -53,6 +70,30 @@ export class TicketClassService {
         //     },
         //   },
         // },
+        OR: [
+          {
+            schedulePriceCards: {
+              some: {
+                price_card: {
+                  priceCardClasses: {
+                    some: {
+                      ticket_class_id: ticketClassId,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          {
+            eventPricingSchedules:{
+              some: {
+                event_pricing:{
+                  ticket_class_id: ticketClassId,
+                },
+              },
+            }
+          }
+        ],
       },
       select: {
         start_datetime: true,
@@ -83,7 +124,7 @@ export class TicketClassService {
     });
     if (hasTodayUpcomingScheduleUsage) {
       throw new Error(
-        'Ticket class cannot be deleted because it is used in a price card for an upcoming schedule',
+        'Ticket class cannot be deleted because it is used in a price card for an upcoming schedule1',
       );
     }
   }
@@ -91,7 +132,7 @@ export class TicketClassService {
   async getAllTicketClasses(params: GetAllTicketClassesParams, organization_id: number) {
     const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
-    
+
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort, is_active },
       searchFields: [{ field: 'name' }, { field: 'description' }],
@@ -235,7 +276,6 @@ export class TicketClassService {
       ...ticketClassData,
     };
 
-
     return ticketClass;
   }
 
@@ -318,9 +358,7 @@ export class TicketClassService {
     }
 
     const nextName =
-      payload.name !== undefined
-        ? payload.name.trim().toUpperCase()
-        : existingTicketClass.name;
+      payload.name !== undefined ? payload.name.trim().toUpperCase() : existingTicketClass.name;
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
