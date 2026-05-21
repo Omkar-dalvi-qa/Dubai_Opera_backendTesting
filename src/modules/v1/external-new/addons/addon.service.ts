@@ -14,7 +14,7 @@ export class AddonService {
     const { reservation_id } = req.params as { reservation_id: string };
 
     if (!reservation_id) {
-      throw new Error('Reservation is required');
+      throw new Error('Reservation is required'); 
     }
 
     const reservationId = String(reservation_id ?? '').trim();
