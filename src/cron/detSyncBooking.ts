@@ -125,7 +125,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
   const groupedByTxn = await prisma.booking_record.groupBy({
     by: ['transaction_id'],
-    where: { det_status: { in: ['1', '2'] } },
+    where: { det_status: "DET" },
     _min: { id: true },
   });
 
@@ -150,7 +150,7 @@ export async function syncDetPerformanceData(): Promise<void> {
       await prisma.booking_record.updateMany({
         where: { transaction_id: bookingRecord.transaction_id},
         data: {
-          det_status: '2'
+          det_status: "DET_PROGRESS"
         }
       });
       const scheduleDetail =
@@ -389,7 +389,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
             await prisma.booking_record.updateMany({
               where: { transaction_id: bookingRecord.transaction_id },
-              data: { det_status: responseData['orderId'] as string },
+              data: { det_order_id: responseData['orderId'] as string, det_status: "DET_COMPLETED" },
             });
 
             console.log('bookingRecord updated', bookingRecord.id);
@@ -443,7 +443,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
       await prisma.booking_record.updateMany({
         where: { transaction_id: bookingRecord.transaction_id },
-        data: { det_status: "1" },
+        data: { det_status: "DET" },
       });
     }
   }

@@ -8007,7 +8007,7 @@ export class BookingService {
       }
 
       let sellerCodeFromDetIntegration: string | null = null;
-      if (String(reservation.source ?? '') === 'EXTERNAL' && organizationId != null) {
+      if (String(reservation.source ?? '') === 'DIRECT' && organizationId != null) {
         const detIntegration = await tx.integration.findFirst({
           where: {
             organization_id: organizationId,
@@ -8026,9 +8026,11 @@ export class BookingService {
       }
 
       const sellerCodeForBooking =
-        String(reservation.source ?? '') === 'EXTERNAL'
+        String(reservation.source ?? '') === 'DIRECT'
           ? sellerCodeFromDetIntegration
           : reservation.external_distributor?.det_seller_code?.trim() || null;
+
+      console.log('sellerCodeForBooking',sellerCodeFromDetIntegration, sellerCodeForBooking,reservation.source,reservation.external_distributor);
 
       const organization = organizationId
         ? await tx.organization.findFirst({
@@ -8237,7 +8239,7 @@ export class BookingService {
         /* ---------------- CREATE BOOKING RECORD ROW ---------------------- */
         const record = await tx.booking_record.create({
           data: {
-            det_status: item.schedule?.det_performance_code ? '1' : null,
+            det_status: item.schedule?.det_performance_code ? 'DET' : 'NON_DET',
             reservation_id: reservationId,
             transaction_id: transactionId,
             reservation_item_id: item.id,
@@ -9741,7 +9743,7 @@ export class BookingService {
 
     const booking_record = await prisma.booking_record.findFirst({
       where: { transaction_id: transaction_id },
-      select: { det_status: true, det_barcode: true },
+      select: { det_status: true, det_barcode: true, det_order_id: true },
     });
 
     if (!existingTransaction) {
@@ -10141,11 +10143,11 @@ export class BookingService {
       (transformedTransaction as any).swap_ticket_classes = [];
     }
 
-    if (booking_record && booking_record.det_status != '0') {
+    if (booking_record && booking_record.det_status != 'NON_DET') {
       transformedTransaction.det_status =
-        booking_record.det_status == '1' ? 'DET Booking Pending' : 'DET Booking Success';
+        booking_record.det_status == 'DET_PROGRESS' ? 'DET Booking Pending' : 'DET Booking Success';
       transformedTransaction.det_barcode = '-';
-      transformedTransaction.det_order_id = booking_record.det_status ?? '';
+      transformedTransaction.det_order_id = booking_record.det_order_id ?? '';
     }
 
     return transformedTransaction;
