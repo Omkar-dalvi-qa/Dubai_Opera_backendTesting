@@ -893,7 +893,7 @@ export class PaymentService {
           if (/[?&]transactionId=/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /([?&]transactionId=)([^&]*)/i,
-              `$1${encodeURIComponent(String(transaction.id))}`,
+              `$1${encodeURIComponent(String(existingReservation.order_number))}`,
             );
           } else {
             successRedirectUrl = `${rawSuccessUrl}${rawSuccessUrl.includes('?') ? '&' : '?'}transactionId=${encodeURIComponent(String(transaction.id))}`;
@@ -904,10 +904,10 @@ export class PaymentService {
           } else if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /\{transactionId\}|:transactionId/gi,
-              encodeURIComponent(String(transaction.id)),
+              encodeURIComponent(String(existingReservation.order_number)),
             );
           } else {
-            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(transaction.id))}`;
+            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(existingReservation.order_number))}`;
           }
         } else {
           successRedirectUrl = rawSuccessUrl;
