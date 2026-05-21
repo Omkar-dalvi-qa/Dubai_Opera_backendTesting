@@ -41,7 +41,7 @@ import { getCourierAddonPrice } from '@/modules/v1/external-new/booking/courier-
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
-import crypto from 'crypto';
+// import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
