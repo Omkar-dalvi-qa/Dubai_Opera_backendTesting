@@ -59,15 +59,15 @@ async function fetchJsonWithTimeout(
 }
 
 /** Reservation id embedded in UPG order id: `DO-{uuid}-...` or legacy `DO-{numeric}-...`. */
-function parseReservationIdFromUpgOrderId(orderId: string): string | null {
-  const raw = String(orderId).trim();
-  const uuidMatch = raw.match(
-    /^DO-?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
-  );
-  if (uuidMatch?.[1]) return uuidMatch[1].toLowerCase();
-  const legacy = raw.match(/^DO-?(\d+)/i);
-  return legacy?.[1] ?? null;
-}
+// function parseReservationIdFromUpgOrderId(orderId: string): string | null {
+//   const raw = String(orderId).trim();
+//   const uuidMatch = raw.match(
+//     /^DO-?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+//   );
+//   if (uuidMatch?.[1]) return uuidMatch[1].toLowerCase();
+//   const legacy = raw.match(/^DO-?(\d+)/i);
+//   return legacy?.[1] ?? null;
+// }
 
 function roundMoneyPay(n: number): number {
   return Math.round(n * 100) / 100;
@@ -443,7 +443,7 @@ export class PaymentService {
       }
     }
 
-    const order_id = this.createOrderId(reservationId);
+    const order_id = reservationId;
     const total_amount =
       splitLeg != null ? splitLeg.toFixed(2) : Number(reservation.grand_total ?? 0).toFixed(2);
     const dbEmail = String((reservation as any)?.email ?? '').trim();
@@ -804,7 +804,7 @@ export class PaymentService {
     let failBase = '';
 
     try {
-      const reservationId = parseReservationIdFromUpgOrderId(orderIdNorm);
+      const reservationId = orderIdNorm;
       if (!reservationId) {
         throw new AppError('Invalid OrderId', 400);
       }
@@ -893,7 +893,7 @@ export class PaymentService {
           if (/[?&]transactionId=/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /([?&]transactionId=)([^&]*)/i,
-              `$1${encodeURIComponent(String(transaction.id))}`,
+              `$1${encodeURIComponent(String(existingReservation.order_number))}`,
             );
           } else {
             successRedirectUrl = `${rawSuccessUrl}${rawSuccessUrl.includes('?') ? '&' : '?'}transactionId=${encodeURIComponent(String(transaction.id))}`;
@@ -904,10 +904,10 @@ export class PaymentService {
           } else if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /\{transactionId\}|:transactionId/gi,
-              encodeURIComponent(String(transaction.id)),
+              encodeURIComponent(String(existingReservation.order_number)),
             );
           } else {
-            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(transaction.id))}`;
+            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(existingReservation.order_number))}`;
           }
         } else {
           successRedirectUrl = rawSuccessUrl;
