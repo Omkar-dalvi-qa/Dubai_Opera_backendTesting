@@ -10,6 +10,7 @@ import { startDetSyncBookingCron } from './cron/detSyncBooking';
 import { startDetCancelBookingCron } from './cron/detCancelBooking';
 import { startBookingConfirmedEmailCron } from './cron/bookingConfirmedEmail';
 import { initSocketGateway } from './socket';
+import { initPostHog, shutdownPostHog, posthogLogger } from './config/posthog';
 
 /**
  * Server startup function.
@@ -18,6 +19,7 @@ import { initSocketGateway } from './socket';
  */
 async function startServer(): Promise<void> {
   try {
+    initPostHog();
     await connectDatabase();
     startReleaseSeatsCron();
     startDetSyncBookingCron();
@@ -32,6 +34,11 @@ async function startServer(): Promise<void> {
     server.listen(config.PORT, () => {
       logger.info(`Server running on port ${config.PORT} in ${config.NODE_ENV} mode`);
       logger.info('Server running | Prisma OK | Socket.IO ready');
+
+      posthogLogger.info('server_started', {
+        environment: config.NODE_ENV,
+        port: config.PORT,
+      });
     });
 
     const shutdown = (signal: string) => {
@@ -41,6 +48,7 @@ async function startServer(): Promise<void> {
           try {
             await disconnectDatabase();
             await redisService.shutdown();
+            await shutdownPostHog();
           } catch (e) {
             logger.warn({ err: e }, 'Shutdown cleanup warning');
           } finally {
