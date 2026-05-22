@@ -2780,6 +2780,8 @@ model booking_record {
   is_active                       Boolean             @default(true)
   is_deleted                      Boolean             @default(false)
   payment_notes                   String?
+  /** POS manual reference / slip number from transaction_master.transaction_number */
+  ref_transaction_number          String?
   product_business_unit_id        Int?
   product_business_unit_name      String?
   product_category                String?

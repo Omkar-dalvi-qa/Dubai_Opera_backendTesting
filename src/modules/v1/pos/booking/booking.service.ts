@@ -8015,6 +8015,41 @@ export class BookingService {
 
 
   /**
+   * Denormalized POS payment reference for booking_record (from transaction_number).
+   * Split finalize capstone rows aggregate non-empty refs from child split transactions.
+   */
+  private async resolveRefTransactionNumberForBooking(
+    tx: { transaction_master: { findMany: (args: unknown) => Promise<Array<{ transaction_number: string | null }>> } },
+    transaction: { transaction_number?: string | null; meta?: unknown },
+  ): Promise<string | null> {
+    const direct = String(transaction.transaction_number ?? '').trim();
+    if (direct) return direct;
+
+    if (!isPosSplitFinalizeMeta(transaction.meta)) {
+      return null;
+    }
+
+    const metaObj =
+      transaction.meta && typeof transaction.meta === 'object' && !Array.isArray(transaction.meta)
+        ? (transaction.meta as Record<string, unknown>)
+        : null;
+    const childIdsRaw = metaObj?.['pos_split_child_transaction_ids'];
+    const childIds = Array.isArray(childIdsRaw)
+      ? childIdsRaw.map(x => Number(x)).filter(x => Number.isFinite(x) && x > 0)
+      : [];
+    if (childIds.length === 0) return null;
+
+    const children = await tx.transaction_master.findMany({
+      where: { id: { in: childIds }, is_deleted: false, is_active: true },
+      select: { transaction_number: true },
+    });
+    const refs = children
+      .map(c => String(c.transaction_number ?? '').trim())
+      .filter(Boolean);
+    return refs.length > 0 ? refs.join(', ') : null;
+  }
+
+  /**
    * Create a denormalized booking record for reporting purposes
    * This function aggregates all reservation and transaction data into a single table
    * to avoid joins when generating reports
@@ -8112,6 +8147,11 @@ export class BookingService {
 
       const reservation = transaction.reservation;
       const items = reservation.reservation_items || [];
+
+      const refTransactionNumber = await this.resolveRefTransactionNumberForBooking(
+        tx,
+        transaction,
+      );
 
       const organizationId =
         transaction.user?.organization_id ??
@@ -8476,6 +8516,7 @@ export class BookingService {
             payment_gateway_names: paymentGatewayNames,
             payment_gateway_transaction_ids: paymentGatewayTransactionIds,
             payment_notes: transaction.payment_notes ?? null,
+            ref_transaction_number: refTransactionNumber,
 
             /* CURRENCY */
             currency_id: transaction.currency_id,
