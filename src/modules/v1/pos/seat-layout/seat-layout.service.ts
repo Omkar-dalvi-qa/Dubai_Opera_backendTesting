@@ -67,7 +67,8 @@ function blockedReasonFromStatus(status: reservation_item_seat_status): string {
 function pickScheduleScopedEntry<T extends { schedule_id: number | null }>(
   entries: T[],
   scheduleId: number,
-): T {
+): T | undefined {
+  if (!entries.length) return undefined;
   const forSchedule = entries.find(e => e.schedule_id === scheduleId);
   if (forSchedule) return forSchedule;
   return entries[0] as T;
@@ -92,7 +93,7 @@ function dedupeSeatsForSchedule<T extends { seat_id: string; schedule_id: number
   }
 
   const deduped = Array.from(bySeatId.values()).map(group => pickScheduleScopedEntry(group, scheduleId));
-  return [...withoutSeatId, ...deduped];
+  return [...withoutSeatId, ...deduped.filter(Boolean) as T[]];
 }
 
 function dedupeGeometryForSchedule<
@@ -108,7 +109,7 @@ function dedupeGeometryForSchedule<
     byGeometryId.set(geometryId, group);
   }
 
-  return Array.from(byGeometryId.values()).map(group => pickScheduleScopedEntry(group, scheduleId));
+  return Array.from(byGeometryId.values()).map(group => pickScheduleScopedEntry(group, scheduleId)).filter(Boolean) as T[];
 }
 
 export class SeatLayoutService {
