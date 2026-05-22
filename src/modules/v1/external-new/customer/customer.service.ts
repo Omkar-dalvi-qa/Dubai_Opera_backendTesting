@@ -137,7 +137,10 @@ export class CustomerService {
     _req: ExternalRequest,
     q: { emaar_id?: string; email?: string },
   ): Promise<any> {
-    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const customerId = q?.emaar_id;
+    if (!customerId) {
+      throw new Error('emaar_id is required');
+    }
     const txns = await prisma.transaction_master.findMany({
       where: {
         customer_id: customerId,
@@ -147,7 +150,7 @@ export class CustomerService {
       },
       select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
       orderBy: { payment_date: 'desc' },
-      take: 50,
+      // take: 50,
     });
 
     const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
@@ -158,7 +161,7 @@ export class CustomerService {
             transaction_id: { in: transactionIds },
           },
           orderBy: { id: 'desc' },
-          take: 500,
+          //take: 500,
         })
       : [];
 
