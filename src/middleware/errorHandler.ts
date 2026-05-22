@@ -38,7 +38,7 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
-  const isDevelopment = config.IS_DEVELOPMENT;
+  // const isDevelopment = config.IS_DEVELOPMENT;
 
   if (isInvalidJsonBodyError(err)) {
     res.fail('Invalid JSON in request body', 400, { type: 'INVALID_JSON' });
