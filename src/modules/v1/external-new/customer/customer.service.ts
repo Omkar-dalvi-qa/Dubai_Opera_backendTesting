@@ -137,7 +137,10 @@ export class CustomerService {
     _req: ExternalRequest,
     q: { emaar_id?: string; email?: string },
   ): Promise<any> {
-    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const customerId = q?.emaar_id;
+    if (!customerId) {
+      throw new Error('emaar_id is required');
+    }
     const txns = await prisma.transaction_master.findMany({
       where: {
         customer_id: customerId,
