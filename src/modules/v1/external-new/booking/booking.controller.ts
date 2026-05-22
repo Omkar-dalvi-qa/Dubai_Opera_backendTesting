@@ -9,7 +9,6 @@ const bookingService = new BookingService();
 const paymentService = new PaymentService();
 
 export class BookingController {
-
   async reserve(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await bookingService.reserve(req, req.body as ReservePayload);
@@ -81,7 +80,11 @@ export class BookingController {
     }
   }
 
-  async getReservationDetails(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+  async getReservationDetails(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { reservation_id } = req.params as { reservation_id: string };
       const reservationId = reservation_id;
@@ -95,7 +98,10 @@ export class BookingController {
   async payment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const reservationId = String(req.params['reservation_id'] ?? '').trim();
-      if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
+      if (
+        !reservationId ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)
+      ) {
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
@@ -103,11 +109,16 @@ export class BookingController {
         res.fail('payment_mode_id is required', 400);
         return;
       }
+      if (!req.body?.emaarCustomerId) {
+        res.fail('emaarCustomerId is required', 400);
+        return;
+      }
       const distributorId = req.distributor?.id;
       if (!distributorId) {
         throw new AppError('Unauthorized', 401);
       }
       const data = await paymentService.upgPaymentForReservation(req, reservationId, {
+        emaar_customer_id: (req.body as any)?.emaarCustomerId,
         customer_name: (req.body as any)?.customer_name,
         email: (req.body as any)?.email,
         phone: (req.body as any)?.phone,

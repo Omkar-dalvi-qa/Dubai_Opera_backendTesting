@@ -147,7 +147,7 @@ export class CustomerService {
       },
       select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
       orderBy: { payment_date: 'desc' },
-      take: 50,
+      // take: 50,
     });
 
     const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
@@ -158,7 +158,7 @@ export class CustomerService {
             transaction_id: { in: transactionIds },
           },
           orderBy: { id: 'desc' },
-          take: 500,
+          //take: 500,
         })
       : [];
 

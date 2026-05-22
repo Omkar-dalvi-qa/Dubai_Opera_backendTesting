@@ -344,6 +344,7 @@ export class PaymentService {
     _req: Request,
     reservationId: string,
     body: {
+      emaar_customer_id?: string;
       customer_name?: string;
       email?: string;
       phone?: string;
@@ -584,7 +585,7 @@ export class PaymentService {
       data: {
         reservation_id: reservationId,
         user_id: body?.user_id,
-        customer_id: customerId,
+        customer_id: body?.emaar_customer_id ? body?.emaar_customer_id : customerId,
         payment_mode_id: body?.payment_mode_id,
         terminal_id: reservation.terminal_id,
         partner_id: reservation.partner_id,
