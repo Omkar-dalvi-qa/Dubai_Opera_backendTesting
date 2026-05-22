@@ -64,6 +64,53 @@ function blockedReasonFromStatus(status: reservation_item_seat_status): string {
   return 'hold';
 }
 
+function pickScheduleScopedEntry<T extends { schedule_id: number | null }>(
+  entries: T[],
+  scheduleId: number,
+): T {
+  const forSchedule = entries.find(e => e.schedule_id === scheduleId);
+  if (forSchedule) return forSchedule;
+  return entries[0] as T;
+}
+
+function dedupeSeatsForSchedule<T extends { seat_id: string; schedule_id: number | null }>(
+  seats: T[],
+  scheduleId: number,
+): T[] {
+  const bySeatId = new Map<string, T[]>();
+  const withoutSeatId: T[] = [];
+
+  for (const seat of seats) {
+    const seatId = String(seat.seat_id ?? '').trim();
+    if (!seatId) {
+      withoutSeatId.push(seat);
+      continue;
+    }
+    const group = bySeatId.get(seatId) ?? [];
+    group.push(seat);
+    bySeatId.set(seatId, group);
+  }
+
+  const deduped = Array.from(bySeatId.values()).map(group => pickScheduleScopedEntry(group, scheduleId));
+  return [...withoutSeatId, ...deduped];
+}
+
+function dedupeGeometryForSchedule<
+  T extends { geometry_id: string; schedule_id: number | null },
+>(geometry: T[], scheduleId: number): T[] {
+  const byGeometryId = new Map<string, T[]>();
+
+  for (const entry of geometry) {
+    const geometryId = String(entry.geometry_id ?? '').trim();
+    if (!geometryId) continue;
+    const group = byGeometryId.get(geometryId) ?? [];
+    group.push(entry);
+    byGeometryId.set(geometryId, group);
+  }
+
+  return Array.from(byGeometryId.values()).map(group => pickScheduleScopedEntry(group, scheduleId));
+}
+
 export class SeatLayoutService {
   async getSeatLayoutPublicNew(req: AuthenticatedRequest, scheduleId: number): Promise<any> {
     const schedule = await prisma.schedule.findFirst({
@@ -176,6 +223,7 @@ export class SeatLayoutService {
             is_standing_section: true,
             standing_id: true,
             standing_name: true,
+            schedule_id: true,
           },
         },
       },
@@ -191,10 +239,15 @@ export class SeatLayoutService {
       },
       select: {
         id: true,
+        geometry_id: true,
         type: true,
         geometry: true,
+        schedule_id: true,
       },
     });
+
+    const seatsForSchedule = dedupeSeatsForSchedule(layoutRecord.seats, scheduleId);
+    const geometryForSchedule = dedupeGeometryForSchedule(geometry, scheduleId);
 
     const eventPricingRecords = await prisma.event_pricing.findMany({
       where: {
@@ -271,7 +324,7 @@ export class SeatLayoutService {
     const class_pricing = Array.from(classPricingMap.values());
 
     const seatIdBySlotKey = new Map<string, string>();
-    for (const seat of layoutRecord.seats) {
+    for (const seat of seatsForSchedule) {
       const seatId = String(seat.seat_id ?? '').trim();
       if (!seatId) continue;
       const slotKey = buildSeatSlotKeyFromSeat(seat, layoutChartId);
@@ -340,8 +393,8 @@ export class SeatLayoutService {
       schedule_id: scheduleId,
       event_config_id: eventConfigRecord.id,
       currency_code: schedule?.business_unit?.country?.currency?.code,
-      seats: layoutRecord.seats,
-      geometry: geometry.map(g => ({
+      seats: seatsForSchedule,
+      geometry: geometryForSchedule.map(g => ({
         type: g.type,
         geometry: g.geometry,
       })),
