@@ -86,7 +86,6 @@ export async function resolveScheduleAccess(
   scheduleIdsUsingOverrides: Set<number>;
   allowedScheduleIds: Set<number>;
 }> {
-  console.log('scheduleIds===>', scheduleIds);
   const scheduleIdsUsingOverrides = new Set<number>();
   const allowedScheduleIds = new Set<number>();
 
@@ -106,6 +105,8 @@ export async function resolveScheduleAccess(
     },
   });
 
+  // console.log('overrides===>', JSON.stringify(overrides, null, 2));
+
   const overridesBySchedule = new Map<number, typeof overrides>();
   for (const row of overrides) {
     const list = overridesBySchedule.get(row.schedule_id) ?? [];
@@ -119,9 +120,10 @@ export async function resolveScheduleAccess(
     const rows = overridesBySchedule.get(scheduleId) ?? [];
     if (rows.length > 0) {
       scheduleIdsUsingOverrides.add(scheduleId);
-      const allowed = rows.some(
-        r =>
-          r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids) ? r.distributor_ids.includes(ctx.distributorId ?? 0) : false,
+      const allowed = rows.some(r =>
+        r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids)
+          ? r.distributor_ids.includes(ctx.distributorId ?? 0)
+          : false,
       );
       if (allowed) {
         allowedScheduleIds.add(scheduleId);
@@ -146,7 +148,9 @@ export async function resolveScheduleAccess(
               sale_channel_id: ctx.saleChannelId,
               is_deleted: false,
               is_active: true,
-              ...(ctx.distributorId ? { distributor_ids: { array_contains: [ctx.distributorId] } } : {}),
+              ...(ctx.distributorId
+                ? { distributor_ids: { array_contains: [ctx.distributorId] } }
+                : {}),
             },
           },
         },
@@ -169,6 +173,7 @@ export async function loadEventPricingsByScheduleId(
   ctx: ScheduleAccessContext,
   scheduleIdsUsingOverrides: Set<number>,
 ): Promise<Map<number, EventPricingTicketRow[]>> {
+  // console.log('loadEventPricingsByScheduleId===>', productId, scheduleIds, ctx, scheduleIdsUsingOverrides);
   const result = new Map<number, EventPricingTicketRow[]>();
   for (const id of scheduleIds) {
     result.set(id, []);
@@ -182,7 +187,6 @@ export async function loadEventPricingsByScheduleId(
       product_id: productId,
       is_deleted: false,
       is_active: true,
-      // eventPricingVouchers: { none: {} },
       eventPricingSchedules: {
         some: {
           schedule_id: { in: scheduleIds },
@@ -219,17 +223,17 @@ export async function loadEventPricingsByScheduleId(
     orderBy: { price: 'asc' },
   });
 
-  console.log('pricings===>', JSON.stringify(pricings, null, 2));
-
+  // console.log('pricings===>', JSON.stringify(pricings, null, 2));
   const matchesEventPricingSaleChannel = (pricing: (typeof pricings)[number]) =>
     pricing.eventPricingSaleChannels.some(channel =>
-      Array.isArray(channel.distributor_ids) ? channel.distributor_ids.includes(ctx.distributorId ?? 0) : false,
+      Array.isArray(channel.distributor_ids)
+        ? channel.distributor_ids.includes(ctx.distributorId ?? 0)
+        : false,
     );
-
-  console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);
 
   for (const scheduleId of scheduleIds) {
     const usesOverride = scheduleIdsUsingOverrides.has(scheduleId);
+    // console.log('usesOverride===>', usesOverride);
     const rows: EventPricingTicketRow[] = [];
 
     for (const pricing of pricings) {
@@ -237,25 +241,19 @@ export async function loadEventPricingsByScheduleId(
         link => link.schedule_id === scheduleId,
       );
 
-      console.log('manavlinkedToSchedule===>1', linkedToSchedule);
-      console.log('manavusesOverride===>1', usesOverride);
+      // console.log('linkedToSchedule===>', linkedToSchedule);
 
-      if (!linkedToSchedule || usesOverride) continue;
-      console.log('manavlinkedToSchedule===>', linkedToSchedule);
-      console.log('manavusesOverride===>', usesOverride);
-      console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel(pricing));
-      if ((!usesOverride && !matchesEventPricingSaleChannel(pricing)) || usesOverride) continue;
-      // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel(pricing));
+      if (!linkedToSchedule) continue;
+      // console.log('linkedToSchedule===>2', matchesEventPricingSaleChannel(pricing));
+
+      if (!usesOverride && !matchesEventPricingSaleChannel(pricing)) continue;
 
       rows.push({
         ticket_class: pricing.ticket_class,
         ticket_type: pricing.ticket_type,
         price: pricing.price,
       });
-
-      console.log('manavrows===>', JSON.stringify(rows, null, 2));
     }
-
 
     result.set(scheduleId, rows);
   }

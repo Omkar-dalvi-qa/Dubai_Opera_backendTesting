@@ -1207,7 +1207,7 @@ export class ProductService {
       },
     });
 
-    console.log('product===>', JSON.stringify(product, null, 2));
+    // console.log('product===>', JSON.stringify(product, null, 2));
 
     if (!product) {
       throw new AppError('Product not found', 404);
@@ -1218,7 +1218,7 @@ export class ProductService {
       distributorId: req.distributor.id,
     };
 
-    console.log('accessCtx===>', JSON.stringify(accessCtx, null, 2));
+    // console.log('accessCtx===>', JSON.stringify(accessCtx, null, 2));
 
     const schedulesRaw = await prisma.schedule.findMany({
       where: {
@@ -1300,7 +1300,7 @@ export class ProductService {
       },
     });
 
-    console.log('transformedProduct===>', JSON.stringify(schedulesRaw, null, 2));
+    // console.log('transformedProduct===>', JSON.stringify(schedulesRaw, null, 2));
 
     // Apply distributor's allowed_days_of_week (from settings_json, set on req in
     // verifyExternalAccessKey). Empty list = no day-of-week restriction.
@@ -1328,20 +1328,21 @@ export class ProductService {
         accessCtx,
       );
 
-      console.log('allowedScheduleIds===>1', allowedScheduleIds, scheduleIdsUsingOverrides);
+      // console.log('allowedScheduleIds===>1', allowedScheduleIds, scheduleIdsUsingOverrides);
 
       if (allowedScheduleIds.size === 0) {
         throw new AppError('Product not available for this distributor', 404);
       }
 
       schedules = schedules.filter(s => allowedScheduleIds.has(s.id));
+      // console.log('schedules===>1', JSON.stringify(schedules, null, 2));
       eventPricingsByScheduleId = await loadEventPricingsByScheduleId(
         product.id,
         schedules.map(s => s.id),
         accessCtx,
         scheduleIdsUsingOverrides,
       );
-      console.log('eventPricingsByScheduleId===>1', JSON.stringify(eventPricingsByScheduleId, null, 2));
+      // console.log('eventPricingsByScheduleId===>1', JSON.stringify(eventPricingsByScheduleId, null, 2));
     } else if (!product.schedules || product.schedules.length === 0) {
       throw new AppError('Product not available for this distributor', 404);
     }
