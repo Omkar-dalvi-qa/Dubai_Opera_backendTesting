@@ -230,11 +230,10 @@ export const checkoutBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
-  transaction_id: Joi.number().integer().positive().required().messages({
+  transaction_id: Joi.string().trim().min(1).required().messages({
     'any.required': 'Transaction ID is required',
-    'number.base': 'Transaction ID must be a number',
-    'number.integer': 'Transaction ID must be an integer',
-    'number.positive': 'Transaction ID must be a positive number',
+    'string.base': 'Transaction ID must be a string',
+    'string.empty': 'Transaction ID is required',
   }),
 });
 
