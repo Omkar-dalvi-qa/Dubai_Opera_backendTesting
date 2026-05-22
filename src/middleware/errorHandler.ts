@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../config/logger';
-import { config } from '../config/env';
+// import { config } from '../config/env';
 
 export class AppError extends Error {
   public readonly statusCode: number;
