@@ -1474,6 +1474,10 @@ export class ProductService {
     return {
       slug: product.slug,
       schedules: finalSchedules,
+      min_price: minPrice,
+      max_price: maxPrice,
+      min_duration: minDuration,
+      max_duration: maxDuration,
     };
   }
 
