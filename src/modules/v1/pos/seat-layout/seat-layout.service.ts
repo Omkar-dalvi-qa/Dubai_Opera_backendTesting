@@ -92,13 +92,16 @@ function dedupeSeatsForSchedule<T extends { seat_id: string; schedule_id: number
     bySeatId.set(seatId, group);
   }
 
-  const deduped = Array.from(bySeatId.values()).map(group => pickScheduleScopedEntry(group, scheduleId));
-  return [...withoutSeatId, ...deduped.filter(Boolean) as T[]];
+  const deduped = Array.from(bySeatId.values()).map(group =>
+    pickScheduleScopedEntry(group, scheduleId),
+  );
+  return [...withoutSeatId, ...(deduped.filter(Boolean) as T[])];
 }
 
-function dedupeGeometryForSchedule<
-  T extends { geometry_id: string; schedule_id: number | null },
->(geometry: T[], scheduleId: number): T[] {
+function dedupeGeometryForSchedule<T extends { geometry_id: string; schedule_id: number | null }>(
+  geometry: T[],
+  scheduleId: number,
+): T[] {
   const byGeometryId = new Map<string, T[]>();
 
   for (const entry of geometry) {
@@ -109,7 +112,9 @@ function dedupeGeometryForSchedule<
     byGeometryId.set(geometryId, group);
   }
 
-  return Array.from(byGeometryId.values()).map(group => pickScheduleScopedEntry(group, scheduleId)).filter(Boolean) as T[];
+  return Array.from(byGeometryId.values())
+    .map(group => pickScheduleScopedEntry(group, scheduleId))
+    .filter(Boolean) as T[];
 }
 
 export class SeatLayoutService {
@@ -200,6 +205,7 @@ export class SeatLayoutService {
           where: {
             is_deleted: false,
             is_active: true,
+            OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
           },
           select: {
             id: true,
@@ -237,6 +243,7 @@ export class SeatLayoutService {
     const geometry = await prisma.layout_geometry.findMany({
       where: {
         screen_layout_id: layoutRecord.id,
+        OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
       },
       select: {
         id: true,
