@@ -109,10 +109,10 @@ export class BookingController {
         res.fail('payment_mode_id is required', 400);
         return;
       }
-      if (!req.body?.emaarCustomerId) {
-        res.fail('emaarCustomerId is required', 400);
-        return;
-      }
+      // if (!req.body?.emaarCustomerId) {
+      //   res.fail('emaarCustomerId is required', 400);
+      //   return;
+      // }
       const distributorId = req.distributor?.id;
       if (!distributorId) {
         throw new AppError('Unauthorized', 401);
