@@ -1472,6 +1472,7 @@ export class ProductService {
     }
 
     return {
+      product_id: product.id,
       slug: product.slug,
       schedules: finalSchedules,
       min_price: minPrice,
