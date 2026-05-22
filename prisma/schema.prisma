@@ -1139,12 +1139,24 @@ model seats {
   standing_id         String?
   standing_name       String?
 
-  is_active  Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  is_active     Boolean         @default(true)
+  is_deleted    Boolean         @default(false)
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
+  seatOverrides seat_override[]
 
   @@index([seat_id])
+}
+
+model seat_override {
+  id              Int           @id @default(autoincrement())
+  seat_id         Int
+  seat            seats         @relation(fields: [seat_id], references: [id])
+  schedule_id     Int
+  schedule        schedule      @relation(fields: [schedule_id], references: [id])
+  ticket_class_id Int? //screen_seat_type_id
+  class           ticket_class? @relation(fields: [ticket_class_id], references: [id])
+  status          Int? //sl_seat_status
 }
 
 model layout_geometry {
@@ -1349,6 +1361,7 @@ model ticket_class {
   voucherApplicabilityScopes voucher_applicability_scope[]
   eventPricings              event_pricing[]
   seats                      seats[]
+  seatOverrides              seat_override[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1667,6 +1680,7 @@ model schedule {
   addonScheduleStocks          addon_schedule_stock[]
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
   voucherScheduleUsages        voucher_schedule_usage[]
+  seatOverrides                seat_override[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1824,16 +1838,16 @@ model product {
   total_days                      Int?
   private_sessions                Boolean                        @default(false)
   is_grouping                     Boolean                        @default(false)
-  event_cast_and_crew_description String?  @db.LongText()
-  event_dress_code_description    String? @db.LongText()
+  event_cast_and_crew_description String?                        @db.LongText()
+  event_dress_code_description    String?                        @db.LongText()
   event_dress_code_image_url      String?
-  event_terms_and_conditions      String? @db.LongText()
+  event_terms_and_conditions      String?                        @db.LongText()
   event_timeline_heading          String?
   event_timeline_subheading       String?
-  event_timeline_programme        String? @db.LongText()
+  event_timeline_programme        String?                        @db.LongText()
   event_media_url                 String?
   event_thumbnail_url             String?
-  event_seo_description           String? @db.LongText()  
+  event_seo_description           String?                        @db.LongText()
   event_seo_image_alt_text        String?
   event_seo_image_url             String?
   event_seo_keywords              Json                           @default("[]")
@@ -1915,15 +1929,15 @@ model product_translation {
   description                     String?   @db.LongText()
   short_description               String?
   event_terms_and_conditions      String?
-  event_dress_code_description    String? @db.LongText()
+  event_dress_code_description    String?   @db.LongText()
   event_timeline_heading          String?
   event_timeline_subheading       String?
   event_timeline_programme        String?
-  event_cast_and_crew_description String? @db.LongText()
+  event_cast_and_crew_description String?   @db.LongText()
   event_thumbnail_url             String?
   event_media_url                 String?
   event_seo_title                 String?
-  event_seo_description           String? @db.LongText()
+  event_seo_description           String?   @db.LongText()
   event_seo_keywords              Json      @default("[]")
   event_seo_image_url             String?
   event_seo_image_alt_text        String?
@@ -2702,7 +2716,7 @@ model booking_record {
   location_name                   String?
   sub_location_id                 Int?
   sub_location_name               String?
-  customer_id                     String?                     @db.VarChar(36)
+  customer_id                     String?             @db.VarChar(36)
   customer_name                   String?
   customer_email                  String?
   customer_phone                  String?
