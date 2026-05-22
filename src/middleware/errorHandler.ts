@@ -56,15 +56,15 @@ export function errorHandler(
   logger.error(
     {
       type: 'GENERAL_ERROR',
-      message: err.message,
-      stack: isDevelopment ? err.stack : undefined,
+      // message: err.message,
+      // stack: isDevelopment ? err.stack : undefined,
       statusCode,
       request: {
         method: req.method,
         url: req.url,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
-        body: isDevelopment ? req.body : undefined,
+        // body: isDevelopment ? req.body : undefined,
       },
     },
     'Application error occurred',
@@ -72,6 +72,6 @@ export function errorHandler(
 
   res.fail(message, statusCode, {
     type: 'GENERAL_ERROR',
-    ...(isDevelopment && { stack: err.stack }),
+    // ...(isDevelopment && { stack: err.stack }),
   });
 }

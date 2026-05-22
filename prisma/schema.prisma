@@ -1143,28 +1143,27 @@ model seats {
   is_deleted    Boolean         @default(false)
   created_at    DateTime        @default(now())
   updated_at    DateTime        @updatedAt
-  seatOverrides seat_override[]
+
+  schedule_id     Int?
+  schedule        schedule? @relation(fields: [schedule_id], references: [id])
 
   @@index([seat_id])
 }
 
-model seat_override {
-  id              Int           @id @default(autoincrement())
-  seat_id         Int
-  seat            seats         @relation(fields: [seat_id], references: [id])
-  schedule_id     Int
-  schedule        schedule      @relation(fields: [schedule_id], references: [id])
-  ticket_class_id Int? //screen_seat_type_id
-  class           ticket_class? @relation(fields: [ticket_class_id], references: [id])
-  status          Int? //sl_seat_status
-}
 
 model layout_geometry {
   id               Int           @id @default(autoincrement())
   screen_layout_id Int
   screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id])
+  geometry_id      String
   type             String
   geometry         Json?
+
+  schedule_id     Int?
+  schedule        schedule? @relation(fields: [schedule_id], references: [id])
+
+    is_active     Boolean         @default(true)
+  is_deleted    Boolean         @default(false)
 
   @@index([screen_layout_id])
 }
@@ -1361,7 +1360,6 @@ model ticket_class {
   voucherApplicabilityScopes voucher_applicability_scope[]
   eventPricings              event_pricing[]
   seats                      seats[]
-  seatOverrides              seat_override[]
 
   @@index([organization_id, is_deleted])
 }
@@ -1680,7 +1678,6 @@ model schedule {
   addonScheduleStocks          addon_schedule_stock[]
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
   voucherScheduleUsages        voucher_schedule_usage[]
-  seatOverrides                seat_override[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1688,6 +1685,8 @@ model schedule {
   @@index([end_datetime])
   @@index([product_id, is_deleted])
   @@index([time_slots])
+  layoutGeometries layout_geometry[]
+  seats seats[]
 }
 
 model schedule_sale_channel_override {

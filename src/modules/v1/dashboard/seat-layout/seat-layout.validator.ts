@@ -51,6 +51,7 @@ export const getSeatLayoutPublicParamsSchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const saveSeatLayoutBodySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().optional(),
   screen_id: Joi.number().integer().positive().required(),
   screen_layout: Joi.alternatives().try(Joi.array(), Joi.object()).required(),
   screen_meta_data: Joi.alternatives().try(Joi.object(), Joi.array(), Joi.string()).required(),
