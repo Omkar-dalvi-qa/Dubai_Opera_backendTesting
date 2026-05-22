@@ -793,6 +793,24 @@ export class BookingService {
       );
     }
 
+    const paymentModeId = Number(payload.payment_mode_id);
+
+    const paymentMode = await prisma.payment_mode.findFirst({
+      where: {
+        id: paymentModeId,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+
+    if (!paymentMode) {
+      throw new Error('Payment mode is not available for this distributor');
+    } else {
+      if (['COMPLIMENTARY', 'SPLIT', 'CASH'].includes(paymentMode.code ?? '')) {
+        throw new Error('Payment mode is not available for this distributor');
+      }
+    }
+
     const terminal = await prisma.terminal.findFirst({
       where: {
         is_deleted: false,
@@ -902,9 +920,9 @@ export class BookingService {
         is_deleted: false,
         is_active: true,
       },
-      select:{
+      select: {
         id: true,
-      }
+      },
     });
 
     const transactionId = transactionMaster?.id;
