@@ -10,8 +10,8 @@ import { diag, DiagConsoleLogger, DiagLogLevel } from '@opentelemetry/api';
 
 diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ALL);
 
-const POSTHOG_TOKEN = 'phc_AJ9Vas5qSW6nasEn8VCFQF3yVkUHjF9GfdWgVyuegRic';
-const POSTHOG_HOST = 'https://us.i.posthog.com';
+const POSTHOG_TOKEN = process.env.POSTHOG_TOKEN;
+const POSTHOG_HOST = process.env.POSTHOG_HOST;
 
 const exporter = new OTLPLogExporter({
   url: `${POSTHOG_HOST}/i/v1/logs`,
@@ -31,7 +31,7 @@ const logger = logs.getLogger('posthog-test');
 const originalExport = exporter.export.bind(exporter);
 exporter.export = (logRecords, callback) => {
   console.log('\n[INTERCEPT] exporter.export called with', logRecords.length, 'records');
-  return originalExport(logRecords, (result) => {
+  return originalExport(logRecords, result => {
     console.log('[INTERCEPT] export result:', JSON.stringify(result, null, 2));
     callback?.(result);
   });
@@ -44,7 +44,7 @@ logger.emit({
   attributes: { test: true },
 });
 
-await new Promise((r) => setTimeout(r, 1000));
+await new Promise(r => setTimeout(r, 1000));
 await provider.shutdown();
-await new Promise((r) => setTimeout(r, 500));
+await new Promise(r => setTimeout(r, 500));
 console.log('[INTERCEPT] done');
