@@ -1,6 +1,9 @@
 import { prisma } from '../src/config/prisma';
+import { UploadService } from '../src/modules/v1/dashboard/upload/upload.service';
 import * as fs from 'fs';
 import * as path from 'path';
+
+const uploadService = new UploadService();
 
 // Helper to convert dynamic date strings (e.g. "Thursday 28 May 2026") to Date objects
 function parseDateString(dateStr: string): Date | null {
@@ -13,6 +16,63 @@ function parseDateString(dateStr: string): Date | null {
     return isNaN(directParsed) ? null : new Date(directParsed);
   }
   return new Date(parsed);
+}
+
+function extensionFromMime(mime: string): string {
+  const base = mime.split(';')[0].trim().toLowerCase();
+  const map: Record<string, string> = {
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/png': '.png',
+    'image/gif': '.gif',
+    'image/webp': '.webp',
+  };
+  return map[base] || '.jpg';
+}
+
+function extensionFromUrl(url: string): string | null {
+  try {
+    const pathname = new URL(url).pathname.toLowerCase();
+    const match = pathname.match(/\.(jpe?g|png|gif|webp)$/);
+    if (!match) return null;
+    return match[0] === '.jpeg' ? '.jpg' : match[0];
+  } catch {
+    return null;
+  }
+}
+
+async function uploadImageFromUrl(
+  imageUrl: string,
+  nameHint: string,
+): Promise<string | null> {
+  if (!imageUrl?.trim() || !/^https?:\/\//i.test(imageUrl)) {
+    return null;
+  }
+
+  try {
+    const res = await fetch(imageUrl, { redirect: 'follow' });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const buffer = Buffer.from(await res.arrayBuffer());
+    const contentType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+    const ext = extensionFromUrl(imageUrl) || extensionFromMime(contentType);
+    const safeHint = nameHint.replace(/[^a-zA-Z0-9-_]/g, '-').toLowerCase();
+
+    const uploaded = await uploadService.processUploadedFile({
+      originalname: `${safeHint}${ext}`,
+      mimetype: contentType,
+      size: buffer.length,
+      buffer,
+    } as Express.Multer.File);
+
+    return uploaded.path;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`   ⚠️  Image upload failed (${imageUrl}): ${message}`);
+    return null;
+  }
 }
 
 async function main() {
@@ -28,6 +88,15 @@ async function main() {
     }
     console.log(`🏢 Target Organization: "${org.name}" (ID: ${org.id})`);
 
+    const hasBucket =
+      !!(process.env['BUCKET_HOST'] || '').trim() &&
+      !!(process.env['BUCKET_NAME'] || '').trim();
+    console.log(
+      hasBucket
+        ? `📦 Upload target: ${process.env['BUCKET_HOST']}/${process.env['BUCKET_NAME']}/uploads/...`
+        : `📦 Upload target: local public/uploads (no bucket env)`,
+    );
+
     // 2. Read comp_evenst_details.json
     const detailsPath = path.join(__dirname, './comp_evenst_details.json');
     if (!fs.existsSync(detailsPath)) {
@@ -39,6 +108,7 @@ async function main() {
 
     let insertedCount = 0;
     let updatedCount = 0;
+    let imagesUploadedCount = 0;
 
     for (const event of events) {
       const sku = `EVT-${event.slug.toUpperCase()}`;
@@ -82,6 +152,31 @@ async function main() {
         }
       });
 
+      let thumbnail_url = event.image || '';
+      let event_thumbnail_url = event.image || '';
+      let event_media_url = event.heroImage || '';
+      let event_seo_image_url = event.heroImage || '';
+
+      if (existingProduct) {
+        const thumbPath = event.image
+          ? await uploadImageFromUrl(event.image, `${event.slug}-thumb`)
+          : null;
+        const heroPath = event.heroImage
+          ? await uploadImageFromUrl(event.heroImage, `${event.slug}-hero`)
+          : null;
+
+        if (thumbPath) {
+          thumbnail_url = thumbPath;
+          event_thumbnail_url = thumbPath;
+          imagesUploadedCount++;
+        }
+        if (heroPath) {
+          event_media_url = heroPath;
+          event_seo_image_url = heroPath;
+          imagesUploadedCount++;
+        }
+      }
+
       const productData = {
         product_type: 'EVENT' as any,
         name: event.title,
@@ -91,10 +186,10 @@ async function main() {
         slug: event.slug,
         start_date,
         end_date,
-        thumbnail_url: event.image || '',
-        event_thumbnail_url: event.image || '',
-        event_media_url: event.heroImage || '',
-        event_seo_image_url: event.heroImage || '',
+        thumbnail_url,
+        event_thumbnail_url,
+        event_media_url,
+        event_seo_image_url,
         event_seo_title: event.title,
         event_seo_description: event.summary || '',
         event_timeline_heading,
@@ -138,6 +233,7 @@ async function main() {
     console.log(`   └─ Total Products Processed: ${events.length}`);
     console.log(`   └─ New Products Inserted   : ${insertedCount}`);
     console.log(`   └─ Existing Products Updated: ${updatedCount}`);
+    console.log(`   └─ Images Uploaded (existing SKUs): ${imagesUploadedCount}`);
     console.log(`\n✅ Database insertion complete!`);
 
   } catch (error: any) {
