@@ -38,6 +38,25 @@ const PAYMENT_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
   { value: 'FAILED', label: 'Failed' },
 ];
 
+/**
+ * Per-line sub_total — same rules as reservation upsert in POS booking
+ * (tax-inclusive base excludes tax; tax-exclusive base is pre-tax + addons).
+ */
+function resolveLineSubTotal(record: {
+  quantity: number;
+  unit_price: { toString(): string } | number;
+  addon_amount: { toString(): string } | number | null;
+  tax_amount: { toString(): string } | number | null;
+  is_tax_exclusive: boolean;
+}): number {
+  const base =
+    Number(record.unit_price) * Number(record.quantity) +
+    Number(record.addon_amount ?? 0);
+  return record.is_tax_exclusive
+    ? base
+    : base - Number(record.tax_amount ?? 0);
+}
+
 function resolveTicketStatusReason(input: {
   is_redeemed: boolean;
   schedule_end: Date | null;
@@ -231,13 +250,15 @@ export class TransactionReportService {
         product_sku:                 true,
         voucher_name:                true,
         voucher_type:                true,
-        discount_amount:             true,
-        ticket_class_name:           true,
         quantity:                    true,
         unit_price:                  true,
-        total_price:                 true,
-        tax_amount:                  true,
         addon_amount:                true,
+        is_tax_exclusive:            true,
+        sub_total:                   true,
+        discount_amount:             true,
+        tax_amount:                  true,
+        total_price:                 true,
+        ticket_class_name:           true,
         schedule_date:               true,
         schedule_start:              true,
         schedule_end:                true,
@@ -266,17 +287,45 @@ export class TransactionReportService {
     ];
 
     const refundedReservationItemIds = new Set<number>();
+    const reservationItemPricingMap = new Map<
+      number,
+      {
+        quantity: number;
+        unit_price: { toString(): string } | number;
+        addon_amount: { toString(): string } | number | null;
+        tax_amount: { toString(): string } | number | null;
+        is_tax_exclusive: boolean;
+      }
+    >();
+
     if (reservationItemIds.length > 0) {
-      const refundRows = await prisma.refund_transaction.findMany({
-        where: {
-          reservation_item_id: { in: reservationItemIds },
-          is_deleted: false,
-          is_active: true,
-        },
-        select: { reservation_item_id: true },
-      });
+      const [refundRows, reservationItems] = await Promise.all([
+        prisma.refund_transaction.findMany({
+          where: {
+            reservation_item_id: { in: reservationItemIds },
+            is_deleted: false,
+            is_active: true,
+          },
+          select: { reservation_item_id: true },
+        }),
+        prisma.reservation_item.findMany({
+          where: { id: { in: reservationItemIds } },
+          select: {
+            id: true,
+            quantity: true,
+            unit_price: true,
+            addon_amount: true,
+            tax_amount: true,
+            is_tax_exclusive: true,
+          },
+        }),
+      ]);
+
       for (const row of refundRows) {
         refundedReservationItemIds.add(row.reservation_item_id);
+      }
+      for (const item of reservationItems) {
+        reservationItemPricingMap.set(item.id, item);
       }
     }
 
@@ -452,6 +501,12 @@ export class TransactionReportService {
             .filter(Boolean)
             .join(' - ') || '—';
 
+        const lineItem =
+          record.reservation_item_id != null
+            ? reservationItemPricingMap.get(record.reservation_item_id)
+            : undefined;
+        const pricingLine = lineItem ?? record;
+
         return {
           ticket_no:   record.id,
           booking_id:  record.reservation_id,
@@ -477,11 +532,11 @@ export class TransactionReportService {
           product_variant:  record.ticket_class_name,
           visitor_category: '—',
 
-          // Pricing
-          ticket_price_base:    Number(record.unit_price.toFixed(2) ?? 0),
-          final_price:          Number(record.total_price.toFixed(2) ?? 0),
-          total_amount_booking: Number(record.total_price.toFixed(2) ?? 0),
-          total_payment_base:   Number((Number(record.unit_price.toFixed(2) ?? 0) + Number(record.tax_amount.toFixed(2) ?? 0) + Number(record.addon_amount.toFixed(2) ?? 0) - Number(record.discount_amount.toFixed(2) ?? 0)).toFixed(2)),
+          // Pricing — sub_total/tax from reservation_item rules; discount/grand_total from booking_record
+          sub_total: resolveLineSubTotal(pricingLine),
+          discount_amount: Number(record.discount_amount),
+          tax_amount: Number(pricingLine.tax_amount ?? 0),
+          grand_total: Number(record.total_price),
 
           // Dates
           fulfillment_datetime: formatDateTime(txnDate),
@@ -696,10 +751,10 @@ export class TransactionReportService {
           { key: 'email',                   title: 'Email (Ticket Holder)',                        sortable: false },
           { key: 'product_name',            title: 'Product',                                      sortable: true  },
           { key: 'product_variant',         title: 'Product Variant',                              sortable: true  },
-          { key: 'ticket_price_base',       title: 'Ticket Price (Base)',                          sortable: true  },
-          { key: 'final_price',             title: 'Final Price',                                  sortable: true  },
-          { key: 'total_amount_booking',    title: 'Total Amount (Booking)',                       sortable: true  },
-          { key: 'total_payment_base',      title: 'Total Payment Amount (Base)',                  sortable: true  },
+          { key: 'sub_total',         title: 'Sub Total',         type: 'number', sortable: true },
+          { key: 'discount_amount',   title: 'Discount Amount',   type: 'number', sortable: true },
+          { key: 'tax_amount',        title: 'Tax Amount',        type: 'number', sortable: true },
+          { key: 'grand_total',       title: 'Grand Total',       type: 'number', sortable: true },
           { key: 'fulfillment_datetime',    title: 'Fulfillment Date (Booking)',                   sortable: true  },
           { key: 'full_name',               title: 'Ticket Holder',                                sortable: true  },
           { key: 'event_start_datetime',    title: 'Start Date',                                   sortable: true  },
@@ -816,10 +871,10 @@ export class TransactionReportService {
       'Email (Ticket Holder)',
       'Product',
       'Product Variant',
-      'Ticket Price (Base)',
-      'Final Price',
-      'Total Amount (Booking)',
-      'Total Payment Amount (Base)',
+      'Sub Total',
+      'Discount Amount',
+      'Tax Amount',
+      'Grand Total',
       'Fulfillment Date (Booking)',
       'Ticket Holder',
       'Start Date',
@@ -877,10 +932,10 @@ export class TransactionReportService {
         row.email,
         row.product_name,
         row.product_variant,
-        row.ticket_price_base,
-        row.final_price,
-        row.total_amount_booking,
-        row.total_payment_base,
+        row.sub_total,
+        row.discount_amount,
+        row.tax_amount,
+        row.grand_total,
         row.fulfillment_datetime,
         row.full_name,
         row.event_start_datetime,
