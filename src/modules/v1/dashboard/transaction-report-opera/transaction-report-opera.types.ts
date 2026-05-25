@@ -49,6 +49,8 @@ export type TransactionReportRow = {
 
   // Status & Tracking
   status_reason: string;
+  payment_status: string;
+  booking_status: string;
   last_printed_on?: string;
   last_valid_scan?: string;
 
@@ -65,5 +67,7 @@ export type TransactionReportRow = {
   card_number: string;
   offer_name: string;
   screen_type: string;
+  zone_name: string;
+  gate_number: string;
   seats: string;
 };

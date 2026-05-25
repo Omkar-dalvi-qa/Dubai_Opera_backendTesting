@@ -45,6 +45,42 @@ function resolveTicketStatusReason(input: {
   return 'Available';
 }
 
+/** 1-based Excel column index for Status Reason (matches export column order). */
+const STATUS_REASON_EXCEL_COLUMN = 24;
+
+const STATUS_REASON_EXCEL_STYLE: Record<
+  TicketStatusReason,
+  { fill: string; font: string; border?: string }
+> = {
+  Available: { fill: 'FFFFFFFF', font: 'FF1F2937', border: 'FFD4D4D8' },
+  Used: { fill: 'FF18181B', font: 'FFFAFAFA' },
+  Expired: { fill: 'FFF4F4F5', font: 'FF52525B' },
+  Refunded: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
+};
+
+function applyStatusReasonExcelCellStyle(cell: ExcelJS.Cell, status: string): void {
+  const style = STATUS_REASON_EXCEL_STYLE[status as TicketStatusReason];
+  if (!style) return;
+
+  cell.fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: style.fill },
+  };
+  cell.font = { bold: true, color: { argb: style.font } };
+  cell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  if (style.border) {
+    const borderColor = { argb: style.border };
+    cell.border = {
+      top: { style: 'thin', color: borderColor },
+      left: { style: 'thin', color: borderColor },
+      bottom: { style: 'thin', color: borderColor },
+      right: { style: 'thin', color: borderColor },
+    };
+  }
+}
+
 export class TransactionReportService {
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
@@ -131,7 +167,7 @@ export class TransactionReportService {
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
         { is_deleted: false },
-        { booking_status: 'CONVERTED' },
+        // { booking_status: 'CONVERTED' },
       ],
     };
 
@@ -180,6 +216,7 @@ export class TransactionReportService {
         product_location_name:       true,
         product_sub_location_name:   true,
         booking_created_at:          true,
+        booking_status:              true,
         is_redeemed:                 true,
         reservation_item_id:         true,
       },
@@ -297,6 +334,8 @@ export class TransactionReportService {
                 refundedReservationItemIds.has(record.reservation_item_id)),
             now,
           }),
+          payment_status: record.payment_status ?? '—',
+          booking_status: record.booking_status ?? '—',
           last_printed_on: '—',
           last_valid_scan: '—',
 
@@ -311,6 +350,8 @@ export class TransactionReportService {
           card_number:              '—',
           offer_name:               record.voucher_name ?? '—',
           screen_type:              '—',
+          zone_name:                record.zone_name ?? '—',
+          gate_number:              record.gate_name ?? '—',
           seats:                    seatsLabel,
         };
       });
@@ -396,6 +437,8 @@ export class TransactionReportService {
           { key: 'event_start_datetime',    title: 'Start Date',                                   sortable: true  },
           { key: 'event_end_datetime',      title: 'End Date',                                     sortable: true  },
           { key: 'status_reason',           title: 'Status Reason', type: 'badge', width: 120, sortable: true  },
+          { key: 'payment_status',          title: 'Payment Status', type: 'badge', width: 120, sortable: true  },
+          { key: 'booking_status',          title: 'Booking Status', type: 'badge', width: 120, sortable: true  },
           { key: 'last_printed_on',         title: 'Last Printed On',                              sortable: false },
           { key: 'last_valid_scan',         title: 'Last Valid Ticket Scan',                       sortable: false },
           { key: 'visitor_category',        title: 'Visitor Category',                             sortable: true  },
@@ -409,6 +452,8 @@ export class TransactionReportService {
           { key: 'card_number',             title: 'Card Number',                                  sortable: false },
           { key: 'offer_name',              title: 'Offer Name',                                   sortable: true  },
           { key: 'screen_type',             title: 'Screen Type',                                  sortable: true  },
+          { key: 'zone_name',               title: 'Zone Name',                                    sortable: true  },
+          { key: 'gate_number',             title: 'Gate Number',                                  sortable: true  },
           { key: 'seats',                   title: 'Seats',                                        sortable: false },
         ],
         data: paginatedRows,
@@ -439,7 +484,7 @@ export class TransactionReportService {
     let currentRow = 1;
 
     /* ---------------- TITLE ---------------- */
-    sheet.mergeCells(`A${currentRow}:AL${currentRow}`);
+    sheet.mergeCells(`A${currentRow}:AP${currentRow}`);
     sheet.getCell(`A${currentRow}`).value =
       options?.title ?? 'Transaction Report Opera';
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
@@ -491,6 +536,8 @@ export class TransactionReportService {
       'Start Date',
       'End Date',
       'Status Reason',
+      'Payment Status',
+      'Booking Status',
       'Last Printed On',
       'Last Valid Ticket Scan',
       'Visitor Category',
@@ -504,6 +551,8 @@ export class TransactionReportService {
       'Card Number',
       'Offer Name',
       'Screen Type',
+      'Zone Name',
+      'Gate Number',
       'Seats',
     ];
 
@@ -523,7 +572,7 @@ export class TransactionReportService {
 
     /* ---------------- DATA ROWS ---------------- */
     for (const row of rows) {
-      sheet.addRow([
+      const dataRow = sheet.addRow([
         row.ticket_no,
         row.booking_id,
         row.first_name,
@@ -548,6 +597,8 @@ export class TransactionReportService {
         row.event_start_datetime,
         row.event_end_datetime,
         row.status_reason,
+        row.payment_status,
+        row.booking_status,
         row.last_printed_on,
         row.last_valid_scan,
         row.visitor_category,
@@ -561,8 +612,16 @@ export class TransactionReportService {
         row.card_number,
         row.offer_name,
         row.screen_type,
+        row.zone_name,
+        row.gate_number,
         row.seats,
       ]);
+
+      applyStatusReasonExcelCellStyle(
+        dataRow.getCell(STATUS_REASON_EXCEL_COLUMN),
+        row.status_reason,
+      );
+      dataRow.commit?.();
     }
 
     /* ---------------- COLUMN WIDTHS ---------------- */
