@@ -57,4 +57,14 @@ router.post(
   commonController.getTicketPdf,
 );
 
+router.post(
+  '/receipt-pdf',
+  commonController.getReceiptPdf,
+);
+
+router.post(
+  '/print-ticket-pdf',
+  commonController.getTicketPrintPdf,
+);
+
 export default router;
