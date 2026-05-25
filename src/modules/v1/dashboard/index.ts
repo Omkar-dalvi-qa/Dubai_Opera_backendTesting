@@ -76,6 +76,7 @@ import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.
 import eventPartnersRoutes from '@/modules/v1/dashboard/event-partners/event-partners.route';
 import eventPresentersRoutes from '@/modules/v1/dashboard/event-presenters/event-presenters.route';
 import dashboardRoutes from '@/modules/v1/dashboard/dashboard/dashboard.route';
+import transactionReportOperaSuccessRoute from './transaction-report-opera-success/transaction-report-opera.route';
 
 const router = Router();
 
@@ -141,6 +142,7 @@ router.use('/fnb', fnbRoutes);
 router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
 router.use('/transaction-report-opera', transactionReportOperaRoute);
+router.use('/transaction-report-success', transactionReportOperaSuccessRoute);
 router.use('/voucher-report', voucherReportRoute);
 router.use('/bank-report', bankReportRoute);
 router.use('/det-report', detReportRoute);
