@@ -305,16 +305,21 @@ export class TransactionReportService {
       };
     }
 
+    const showCashierFilter = this.config.showCashierFilter !== false;
+    const showSaleChannelFilter = this.config.showSaleChannelFilter !== false;
+
     const [posUsers, paymentModes, saleChannels, externalDistributors] = await Promise.all([
-      prisma.users.findMany({
-        where: {
-          organization_id: organization,
-          is_deleted: false,
-          is_active: true,
-          is_pos_user: true,
-        },
-        select: { id: true, first_name: true, last_name: true },
-      }),
+      showCashierFilter
+        ? prisma.users.findMany({
+            where: {
+              organization_id: organization,
+              is_deleted: false,
+              is_active: true,
+              is_pos_user: true,
+            },
+            select: { id: true, first_name: true, last_name: true },
+          })
+        : Promise.resolve([]),
       prisma.payment_mode.findMany({
         where: {
           is_deleted: false,
@@ -323,14 +328,16 @@ export class TransactionReportService {
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
       }),
-      prisma.sale_channel.findMany({
-        where: {
-          is_deleted: false,
-          is_active: true,
-        },
-        select: { id: true, name: true, code: true },
-        orderBy: { name: 'asc' },
-      }),
+      showSaleChannelFilter
+        ? prisma.sale_channel.findMany({
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { id: true, name: true, code: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
       prisma.distributor.findMany({
         where: distributorWhere,
         select: { id: true, name: true },
@@ -459,18 +466,22 @@ export class TransactionReportService {
           showAdd:             false,
           showActionColumn:    false,
           showBulkDelete:      false,
-          showDateRangeFilter: true,
+          showDateRangeFilter: this.config.showDateRangeFilter ?? true,
           showExportExcel:     true,
           filterBy: [
-            {
-              key:     'user_id',
-              label:   'Cashier',
-              type:    'multiSelect',
-              options: posUsers.map(u => ({
-                label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
-                value: u.id,
-              })),
-            },
+            ...(showCashierFilter
+              ? [
+                  {
+                    key:     'user_id' as const,
+                    label:   'Cashier',
+                    type:    'multiSelect' as const,
+                    options: posUsers.map(u => ({
+                      label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
+                      value: u.id,
+                    })),
+                  },
+                ]
+              : []),
             {
               key:     'payment_mode_id',
               label:   'Payment Mode',
@@ -480,15 +491,19 @@ export class TransactionReportService {
                 value: pm.id,
               })),
             },
-            {
-              key:     'sale_channel_id',
-              label:   'Sale Channel',
-              type:    'multiSelect',
-              options: saleChannels.map(sc => ({
-                label: sc.name || sc.code,
-                value: sc.id,
-              })),
-            },
+            ...(showSaleChannelFilter
+              ? [
+                  {
+                    key:     'sale_channel_id' as const,
+                    label:   'Sale Channel',
+                    type:    'multiSelect' as const,
+                    options: saleChannels.map(sc => ({
+                      label: sc.name || sc.code,
+                      value: sc.id,
+                    })),
+                  },
+                ]
+              : []),
             {
               key:     'external_distributor_id',
               label:   'Distributor',
@@ -498,12 +513,16 @@ export class TransactionReportService {
                 value: d.id,
               })),
             },
-            {
-              key:     'payment_status',
-              label:   'Payment Status',
-              type:    'multiSelect',
-              options: PAYMENT_STATUS_FILTER_OPTIONS,
-            },
+            ...(this.config.showPaymentStatusFilter !== false
+              ? [
+                  {
+                    key:     'payment_status' as const,
+                    label:   'Payment Status',
+                    type:    'multiSelect' as const,
+                    options: PAYMENT_STATUS_FILTER_OPTIONS,
+                  },
+                ]
+              : []),
           ],
         },
         tableHeader: [

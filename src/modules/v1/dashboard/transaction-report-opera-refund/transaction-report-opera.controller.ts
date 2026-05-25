@@ -7,6 +7,7 @@ const transactionReportService = new TransactionReportService({
     { booking_status: 'CANCELLED' },
     { payment_status: 'REFUNDED' },
   ],
+  showPaymentStatusFilter: false,
   pageHeaderKey: 'transaction-report-refund',
   pageHeaderTitle: 'Refunded Transactions',
   excelTitle: 'Refunded Transactions',

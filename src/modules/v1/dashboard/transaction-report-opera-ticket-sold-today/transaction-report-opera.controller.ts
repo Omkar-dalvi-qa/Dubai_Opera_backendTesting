@@ -4,6 +4,7 @@ import { NextFunction, Response } from 'express';
 
 const transactionReportService = new TransactionReportService({
   dateRangeField: 'payment_date',
+  showDateRangeFilter: false,
   fixedWhereConditions: [
     { booking_status: 'CONVERTED' },
     { payment_status: 'PAID' },

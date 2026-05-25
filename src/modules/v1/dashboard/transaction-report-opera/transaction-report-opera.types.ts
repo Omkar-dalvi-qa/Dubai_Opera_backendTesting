@@ -10,6 +10,14 @@ export type TransactionReportOperaConfig = {
   dateRangeField?: TransactionReportOperaDateRangeField;
   /** Extra Prisma `where` AND conditions applied on every query (e.g. success report filters). */
   fixedWhereConditions?: Record<string, unknown>[];
+  /** Show date-range picker in listing UI (default: true). */
+  showDateRangeFilter?: boolean;
+  /** Show Payment Status multi-select in listing UI (default: true). */
+  showPaymentStatusFilter?: boolean;
+  /** Show Cashier multi-select in listing UI (default: true). */
+  showCashierFilter?: boolean;
+  /** Show Sale Channel multi-select in listing UI (default: true). */
+  showSaleChannelFilter?: boolean;
 };
 
 export type TransactionReportQuery = {

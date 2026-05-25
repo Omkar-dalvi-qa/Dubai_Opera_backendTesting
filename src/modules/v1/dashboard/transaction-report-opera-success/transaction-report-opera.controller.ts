@@ -7,6 +7,7 @@ const transactionReportService = new TransactionReportService({
     { booking_status: 'CONVERTED' },
     { payment_status: 'PAID' },
   ],
+  showPaymentStatusFilter: false,
   pageHeaderKey: 'transaction-report-success',
   pageHeaderTitle: 'Successful Transactions',
   excelTitle: 'Successful Transactions',
