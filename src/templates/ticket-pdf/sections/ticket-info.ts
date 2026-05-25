@@ -12,6 +12,7 @@ export async function drawTicketInfo(
   product: TicketProductInfo,
   qrBuffer: Buffer,
   bookingRef: string,
+  ticketBodyEndY: number,
 ): Promise<void> {
 
   const pageWidth =
@@ -21,19 +22,7 @@ export async function drawTicketInfo(
   /* Positioning                                                        */
   /* ------------------------------------------------------------------ */
 
-  const bannerTop = 88;
-
-  const bannerHeight = 175;
-
-  const ticketHeight = 195;
-
-  const infoSectionY =
-    bannerTop +
-    bannerHeight +
-    10 +
-    8 +
-    ticketHeight +
-    14;
+  const infoSectionY = ticketBodyEndY + 20;
 
   const infoBoxX = 38;
 
@@ -134,9 +123,8 @@ export async function drawTicketInfo(
   doc.text(
     `• Schedule: ${moment(
       product.event_start_time,
-    ).format(
-      'dddd, MMM D, YYYY | h:mm A',
-    )}`,
+      "ddd, DD MMM, YYYY hh:mm A",
+    ).format("dddd, MMM D, YYYY | h:mm A")}`,
     leftInfoX,
     infoDetailY + 18,
     {

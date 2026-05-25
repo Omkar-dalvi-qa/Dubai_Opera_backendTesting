@@ -136,7 +136,7 @@ export async function generateTicketPDFOpera(
 
             await drawPageFrame(doc);
 
-            await drawTicketBody(
+            const ticketBodyEndY = await drawTicketBody(
                 doc,
                 product,
                 qrBuffer,
@@ -150,6 +150,7 @@ export async function generateTicketPDFOpera(
                 product,
                 qrBufferTnC,
                 ticketData.bookingRef,
+                ticketBodyEndY,
             );
 
             /* ------------------------------------------------------ */
