@@ -103,6 +103,19 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/blocked-types',
+        label: 'Blocked Types',
+        icon: 'Ban',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/tax-types',
         label: 'Tax Types',
         icon: 'Receipt',

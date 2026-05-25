@@ -13,6 +13,8 @@ import {
   patchLayoutSeatStatusesBodySchema,
   patchLayoutSeatTicketClassesBodySchema,
   seatLayoutSeatTypesQuerySchema,
+  sbLayoutScheduleQuerySchema,
+  saveSbLayoutBodySchema,
 } from './seat-layout.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 
@@ -80,6 +82,26 @@ router.get(
   '/screens/:screenId',
   validateRequest({ params: seatLayoutScreenIdParamsSchema }),
   controller.getEditorLayoutByScreen.bind(controller),
+);
+
+// --- sbseat-layout editor (seats + layout_geometry tables) ---
+router.get(
+  '/sblayout/:layoutId',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    query: sbLayoutScheduleQuerySchema,
+  }),
+  controller.getSbLayout.bind(controller),
+);
+
+router.post(
+  '/sblayout/:layoutId',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    query: sbLayoutScheduleQuerySchema,
+    body: saveSbLayoutBodySchema,
+  }),
+  controller.saveSbLayout.bind(controller),
 );
 
 // --- Single layout by id (primary for editor) ---

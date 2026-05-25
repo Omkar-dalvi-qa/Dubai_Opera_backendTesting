@@ -2,6 +2,8 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { CommonService } from '@/modules/v1/pos/common/common.service';
 import { NextFunction, Response } from 'express';
 import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
+import { generateReceiptPDF } from '@/templates/receipt-pdf';
+import { convertElementsToPdf } from '@/utils/print.service';
 
 const commonService = new CommonService();
 
@@ -123,6 +125,46 @@ export class CommonController {
       res.send(pdfBuffer);
     } catch (error) {
       console.log('getTicketPdf error:', error);
+      next(error);
+    }
+  }
+
+  async getReceiptPdf(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const body = req.body;
+      const pdfBuffer = await generateReceiptPDF(body);
+      res.set('Content-Type', 'application/pdf');
+      res.set('Content-Disposition', 'attachment; filename="receipt.pdf"');
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.log('getReceiptPdf error:', error);
+      next(error);
+    }
+  }
+
+  async getTicketPrintPdf(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { elemResults, pageWidth, pageHeight } = req.body;
+
+      const pdfBuffer = await convertElementsToPdf(
+        elemResults,
+        pageWidth,
+        pageHeight,
+      );
+
+      res.set('Content-Type', 'application/pdf');
+      res.set('Content-Disposition', 'attachment; filename="ticket-print.pdf"');
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.log('getTicketPrintPdf error:', error);
       next(error);
     }
   }
