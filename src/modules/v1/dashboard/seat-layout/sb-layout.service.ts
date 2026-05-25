@@ -365,7 +365,7 @@ export class SbLayoutService {
     body: SaveSbLayoutBody,
     scheduleIdRaw?: number | null,
   ) {
-    const layout = await this.assertLayout(layoutId);
+    // const layout = await this.assertLayout(layoutId);
     const scheduleId = await this.resolveScheduleId(layoutId, scheduleIdRaw);
 
     const seatsIn = Array.isArray(body.seats) ? body.seats : [];

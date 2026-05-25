@@ -2,6 +2,7 @@ import {
   Prisma,
   type Prisma as PrismaTypes,
   reservation_item_seat_status,
+  seat_status,
   seat_type,
 } from '@prisma/client';
 import { prisma } from '@/config/prisma';
@@ -118,6 +119,38 @@ type LayoutSeatRowData = {
   standing_id: string | null;
   standing_name: string | null;
 };
+
+/** Legacy layout meta uses numeric status (0 = available). */
+const API_STATUS_TO_SEAT: Record<number, seat_status> = {
+  0: seat_status.AVAILABLE,
+  1: seat_status.HOLD,
+  2: seat_status.BOOKED,
+  3: seat_status.RESERVED,
+  4: seat_status.BLOCKED,
+};
+
+function apiStatusToSeatStatus(value: number | string | null | undefined): seat_status {
+  if (typeof value === 'string') {
+    const upper = value.trim().toUpperCase();
+    if (upper in seat_status) {
+      return seat_status[upper as keyof typeof seat_status];
+    }
+    const asNum = Number(value);
+    if (Number.isFinite(asNum)) {
+      return API_STATUS_TO_SEAT[asNum] ?? seat_status.AVAILABLE;
+    }
+    return seat_status.AVAILABLE;
+  }
+  const n = Number(value);
+  return API_STATUS_TO_SEAT[Number.isFinite(n) ? n : 0] ?? seat_status.AVAILABLE;
+}
+
+function layoutSeatRowToPrismaData(
+  seatRow: LayoutSeatRowData,
+): Omit<LayoutSeatRowData, 'status'> & { status: seat_status } {
+  const { status, ...rest } = seatRow;
+  return { ...rest, status: apiStatusToSeatStatus(status) };
+}
 
 function buildSeatRowFromLayoutSeat(
   seat: any,
@@ -2088,7 +2121,7 @@ export class SeatLayoutService {
                 await tx.seats.update({
                   where: { id: existingSeatSch.id },
                   data: {
-                    ...seatRow,
+                    ...layoutSeatRowToPrismaData(seatRow),
                     schedule_id: schedule,
                     is_deleted: false,
                     is_active: true,
@@ -2099,7 +2132,7 @@ export class SeatLayoutService {
                 await tx.seats.create({
                   data: {
                     screen_layout_id: layoutId,
-                    ...seatRow,
+                    ...layoutSeatRowToPrismaData(seatRow),
                     schedule_id: schedule,
                   },
                 });
@@ -2109,14 +2142,18 @@ export class SeatLayoutService {
             console.log('else no Update');
             await tx.seats.update({
               where: { id: existingSeat.id },
-              data: { ...seatRow, is_deleted: false, is_active: true },
+              data: {
+                ...layoutSeatRowToPrismaData(seatRow),
+                is_deleted: false,
+                is_active: true,
+              },
             });
           }
         } else {
           await tx.seats.create({
             data: {
               screen_layout_id: layoutId,
-              ...seatRow,
+              ...layoutSeatRowToPrismaData(seatRow),
               is_deleted: false,
               is_active: true,
             },

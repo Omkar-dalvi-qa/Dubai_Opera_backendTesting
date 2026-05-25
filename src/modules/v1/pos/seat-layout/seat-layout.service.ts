@@ -132,58 +132,48 @@ function blockedReasonFromStatus(status: reservation_item_seat_status): string {
   return 'hold';
 }
 
-function pickScheduleScopedEntry<T extends { schedule_id: number | null }>(
-  entries: T[],
-  scheduleId: number,
-): T | undefined {
-  if (!entries.length) return undefined;
-  const forSchedule = entries.find(e => e.schedule_id === scheduleId);
-  if (forSchedule) return forSchedule;
-  return entries[0] as T;
-}
+// function dedupeSeatsForSchedule<T extends { seat_id: string; schedule_id: number | null }>(
+//   seats: T[],
+//   scheduleId: number,
+// ): T[] {
+//   const bySeatId = new Map<string, T[]>();
+//   const withoutSeatId: T[] = [];
 
-function dedupeSeatsForSchedule<T extends { seat_id: string; schedule_id: number | null }>(
-  seats: T[],
-  scheduleId: number,
-): T[] {
-  const bySeatId = new Map<string, T[]>();
-  const withoutSeatId: T[] = [];
+//   for (const seat of seats) {
+//     const seatId = String(seat.seat_id ?? '').trim();
+//     if (!seatId) {
+//       withoutSeatId.push(seat);
+//       continue;
+//     }
+//     const group = bySeatId.get(seatId) ?? [];
+//     group.push(seat);
+//     bySeatId.set(seatId, group);
+//   }
 
-  for (const seat of seats) {
-    const seatId = String(seat.seat_id ?? '').trim();
-    if (!seatId) {
-      withoutSeatId.push(seat);
-      continue;
-    }
-    const group = bySeatId.get(seatId) ?? [];
-    group.push(seat);
-    bySeatId.set(seatId, group);
-  }
+//   const deduped = Array.from(bySeatId.values()).map(group =>
+//     pickScheduleScopedEntry(group, scheduleId),
+//   );
+//   return [...withoutSeatId, ...(deduped.filter(Boolean) as T[])];
+// }
 
-  const deduped = Array.from(bySeatId.values()).map(group =>
-    pickScheduleScopedEntry(group, scheduleId),
-  );
-  return [...withoutSeatId, ...(deduped.filter(Boolean) as T[])];
-}
+// function dedupeGeometryForSchedule<T extends { geometry_id: string; schedule_id: number | null }>(
+//   geometry: T[],
+//   scheduleId: number,
+// ): T[] {
+//   const byGeometryId = new Map<string, T[]>();
 
-function dedupeGeometryForSchedule<T extends { geometry_id: string; schedule_id: number | null }>(
-  geometry: T[],
-  scheduleId: number,
-): T[] {
-  const byGeometryId = new Map<string, T[]>();
+//   for (const entry of geometry) {
+//     const geometryId = String(entry.geometry_id ?? '').trim();
+//     if (!geometryId) continue;
+//     const group = byGeometryId.get(geometryId) ?? [];
+//     group.push(entry);
+//     byGeometryId.set(geometryId, group);
+//   }
 
-  for (const entry of geometry) {
-    const geometryId = String(entry.geometry_id ?? '').trim();
-    if (!geometryId) continue;
-    const group = byGeometryId.get(geometryId) ?? [];
-    group.push(entry);
-    byGeometryId.set(geometryId, group);
-  }
-
-  return Array.from(byGeometryId.values())
-    .map(group => pickScheduleScopedEntry(group, scheduleId))
-    .filter(Boolean) as T[];
-}
+//   return Array.from(byGeometryId.values())
+//     .map(group => pickScheduleScopedEntry(group, scheduleId))
+//     .filter(Boolean) as T[];
+// }
 
 export class SeatLayoutService {
   async getSeatLayoutPublicNew(req: AuthenticatedRequest, scheduleId: number): Promise<any> {
