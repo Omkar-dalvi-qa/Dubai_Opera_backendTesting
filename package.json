@@ -22,7 +22,8 @@
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",
     "prisma:menu-seed": "tsx prisma/seeds/menu.seed.ts",
-    "prisma:courier-addon-seed": "tsx prisma/seeds/courier-addon.seed.ts"
+    "prisma:courier-addon-seed": "tsx prisma/seeds/courier-addon.seed.ts",
+    "prisma:import-dubai-events": "tsx scripts/insert-dubai-events.ts"
   },
   "keywords": [
     "api",
