@@ -18,6 +18,10 @@ export type TransactionReportOperaConfig = {
   showCashierFilter?: boolean;
   /** Show Sale Channel multi-select in listing UI (default: true). */
   showSaleChannelFilter?: boolean;
+  /** Show Payment Mode multi-select in listing UI (default: true). */
+  showPaymentModeFilter?: boolean;
+  /** Event report: product + schedule filters, EVENT product_type scope. */
+  eventReportFilters?: boolean;
 };
 
 export type TransactionReportQuery = {

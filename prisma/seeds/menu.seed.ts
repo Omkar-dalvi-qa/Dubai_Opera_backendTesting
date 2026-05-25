@@ -634,10 +634,23 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/hold-session-report',
+        label: 'Hold Session Report',
+        icon: 'FileText',
+        sort_order: 9,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/bank-report',
         label: 'Bank Report',
         icon: 'FileText',
-        sort_order: 9,
+        sort_order: 10,
         permissions: {
           is_allowed: true,
           read: true,
@@ -650,7 +663,7 @@ const menuSeed: MenuGroup[] = [
         key: '/det-report',
         label: 'DET Report',
         icon: 'FileText',
-        sort_order: 10,
+        sort_order: 11,
         permissions: {
           is_allowed: true,
           read: true,
@@ -663,7 +676,7 @@ const menuSeed: MenuGroup[] = [
         key: '/det-logs',
         label: 'DET Logs',
         icon: 'FileText',
-        sort_order: 11,
+        sort_order: 12,
         permissions: {
           is_allowed: true,
           read: true,
@@ -676,7 +689,7 @@ const menuSeed: MenuGroup[] = [
         key: '/voucher-report',
         label: 'Voucher Report',
         icon: 'FileText',
-        sort_order: 12,
+        sort_order: 13,
         permissions: {
           is_allowed: true,
           read: true,
@@ -689,7 +702,7 @@ const menuSeed: MenuGroup[] = [
         key: '/occupancy-report',
         label: 'Occupancy Report',
         icon: 'FileText',
-        sort_order: 13,
+        sort_order: 14,
         permissions: {
           is_allowed: true,
           read: true,
@@ -702,7 +715,7 @@ const menuSeed: MenuGroup[] = [
         key: '/refund-report',
         label: 'Refund Report',
         icon: 'FileText',
-        sort_order: 14,
+        sort_order: 15,
         permissions: {
           is_allowed: true,
           read: true,
@@ -715,7 +728,7 @@ const menuSeed: MenuGroup[] = [
         key: '/giftcard-buy-report',
         label: 'Giftcard Buy Report',
         icon: 'FileText',
-        sort_order: 15,
+        sort_order: 16,
         permissions: {
           is_allowed: true,
           read: true,
@@ -728,7 +741,7 @@ const menuSeed: MenuGroup[] = [
         key: '/giftcard-redeem-report',
         label: 'Giftcard Redeem Report',
         icon: 'FileText',
-        sort_order: 16,
+        sort_order: 17,
         permissions: {
           is_allowed: true,
           read: true,
@@ -741,7 +754,7 @@ const menuSeed: MenuGroup[] = [
         key: '/addon-report',
         label: 'Addon Report',
         icon: 'FileText',
-        sort_order: 17,
+        sort_order: 18,
         permissions: {
           is_allowed: true,
           read: true,
