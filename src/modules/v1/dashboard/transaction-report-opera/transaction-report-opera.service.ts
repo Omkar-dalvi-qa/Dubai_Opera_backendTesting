@@ -124,6 +124,27 @@ export class TransactionReportService {
 
     const dateRangeField =
       this.config.dateRangeField ?? 'booking_created_at';
+    const isEventReport = this.config.eventReportFilters === true;
+
+    const operaFilterFields = [
+      { key: 'user_id', field: 'user_id', type: 'number' as const },
+      { key: 'payment_mode_id', field: 'payment_mode_id', type: 'number' as const },
+      { key: 'sale_channel_id', field: 'sale_channel_id', type: 'number' as const },
+      { key: 'external_distributor_id', field: 'external_distributor_id', type: 'number' as const },
+      { key: 'payment_status', field: 'payment_status', type: 'string' as const },
+      { key: 'created_at_min', field: dateRangeField, type: 'date' as const },
+      { key: 'created_at_max', field: dateRangeField, type: 'date' as const },
+    ];
+
+    const eventFilterFields = [
+      { key: 'product_id', field: 'product_id', type: 'number' as const },
+      { key: 'schedule_id', field: 'schedule_id', type: 'number' as const },
+      { key: 'sale_channel_id', field: 'sale_channel_id', type: 'number' as const },
+      { key: 'external_distributor_id', field: 'external_distributor_id', type: 'number' as const },
+      { key: 'payment_status', field: 'payment_status', type: 'string' as const },
+      { key: 'created_at_min', field: dateRangeField, type: 'date' as const },
+      { key: 'created_at_max', field: dateRangeField, type: 'date' as const },
+    ];
 
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
@@ -139,15 +160,7 @@ export class TransactionReportService {
         { field: 'voucher_name' },
         { field: 'voucher_code' },
       ],
-      filterFields: [
-        { key: 'user_id',           field: 'user_id',           type: 'number' },
-        { key: 'payment_mode_id',   field: 'payment_mode_id',   type: 'number' },
-        { key: 'sale_channel_id',           field: 'sale_channel_id',           type: 'number' },
-        { key: 'external_distributor_id',   field: 'external_distributor_id',   type: 'number' },
-        { key: 'payment_status',            field: 'payment_status',            type: 'string' },
-        { key: 'created_at_min',            field: dateRangeField,              type: 'date'  },
-        { key: 'created_at_max',            field: dateRangeField,              type: 'date'  },
-      ],
+      filterFields: isEventReport ? eventFilterFields : operaFilterFields,
       defaultSort: { key: dateRangeField, sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
@@ -305,10 +318,58 @@ export class TransactionReportService {
       };
     }
 
-    const showCashierFilter = this.config.showCashierFilter !== false;
+    const showCashierFilter =
+      !isEventReport && this.config.showCashierFilter !== false;
+    const showPaymentModeFilter =
+      !isEventReport && this.config.showPaymentModeFilter !== false;
     const showSaleChannelFilter = this.config.showSaleChannelFilter !== false;
 
-    const [posUsers, paymentModes, saleChannels, externalDistributors] = await Promise.all([
+    const eventProductWhere: {
+      organization_id: number;
+      product_type: 'EVENT';
+      is_deleted: boolean;
+      business_unit_id?: { in: number[] };
+    } = {
+      organization_id: organization,
+      product_type: 'EVENT',
+      is_deleted: false,
+    };
+    if (isBusinessUnitUser(user.data_scope) && business_unit.length > 0) {
+      eventProductWhere.business_unit_id = { in: business_unit };
+    }
+
+    const eventScheduleWhere: {
+      is_deleted: boolean;
+      product: {
+        product_type: 'EVENT';
+        organization_id: number;
+        is_deleted: boolean;
+        business_unit_id?: { in: number[] };
+      };
+      business_unit_id?: { in: number[] };
+    } = {
+      is_deleted: false,
+      product: {
+        product_type: 'EVENT',
+        organization_id: organization,
+        is_deleted: false,
+        ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
+          ? { business_unit_id: { in: business_unit } }
+          : {}),
+      },
+      ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
+        ? { business_unit_id: { in: business_unit } }
+        : {}),
+    };
+
+    const [
+      posUsers,
+      paymentModes,
+      saleChannels,
+      externalDistributors,
+      eventProducts,
+      eventSchedules,
+    ] = await Promise.all([
       showCashierFilter
         ? prisma.users.findMany({
             where: {
@@ -320,14 +381,16 @@ export class TransactionReportService {
             select: { id: true, first_name: true, last_name: true },
           })
         : Promise.resolve([]),
-      prisma.payment_mode.findMany({
-        where: {
-          is_deleted: false,
-          is_active: true,
-        },
-        select: { id: true, name: true },
-        orderBy: { name: 'asc' },
-      }),
+      showPaymentModeFilter
+        ? prisma.payment_mode.findMany({
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
       showSaleChannelFilter
         ? prisma.sale_channel.findMany({
             where: {
@@ -343,7 +406,40 @@ export class TransactionReportService {
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
       }),
+      isEventReport
+        ? prisma.product.findMany({
+            where: eventProductWhere,
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      isEventReport
+        ? prisma.schedule.findMany({
+            where: eventScheduleWhere,
+            select: {
+              id: true,
+              name: true,
+              start_datetime: true,
+              product_id: true,
+              product: { select: { name: true } },
+            },
+            orderBy: [{ start_datetime: 'desc' }, { id: 'desc' }],
+          })
+        : Promise.resolve([]),
     ]);
+
+    const formatEventScheduleLabel = (schedule: {
+      id: number;
+      name: string | null;
+      start_datetime: Date | null;
+      product: { name: string };
+    }): string => {
+      const title = schedule.name?.trim() || schedule.product.name;
+      const when = schedule.start_datetime
+        ? formatDateTime(schedule.start_datetime)
+        : '';
+      return when ? `${title} (${when})` : title;
+    };
 
     /* ---------------- TRANSFORM TO ROWS (sync — no async needed) ---------------- */
     let rows: TransactionReportRow[] = records
@@ -468,62 +564,121 @@ export class TransactionReportService {
           showBulkDelete:      false,
           showDateRangeFilter: this.config.showDateRangeFilter ?? true,
           showExportExcel:     true,
-          filterBy: [
-            ...(showCashierFilter
-              ? [
-                  {
-                    key:     'user_id' as const,
-                    label:   'Cashier',
-                    type:    'multiSelect' as const,
-                    options: posUsers.map(u => ({
-                      label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
-                      value: u.id,
-                    })),
-                  },
-                ]
-              : []),
-            {
-              key:     'payment_mode_id',
-              label:   'Payment Mode',
-              type:    'multiSelect',
-              options: paymentModes.map(pm => ({
-                label: pm.name,
-                value: pm.id,
-              })),
-            },
-            ...(showSaleChannelFilter
-              ? [
-                  {
-                    key:     'sale_channel_id' as const,
-                    label:   'Sale Channel',
-                    type:    'multiSelect' as const,
-                    options: saleChannels.map(sc => ({
-                      label: sc.name || sc.code,
-                      value: sc.id,
-                    })),
-                  },
-                ]
-              : []),
-            {
-              key:     'external_distributor_id',
-              label:   'Distributor',
-              type:    'multiSelect',
-              options: externalDistributors.map(d => ({
-                label: d.name,
-                value: d.id,
-              })),
-            },
-            ...(this.config.showPaymentStatusFilter !== false
-              ? [
-                  {
-                    key:     'payment_status' as const,
-                    label:   'Payment Status',
-                    type:    'multiSelect' as const,
-                    options: PAYMENT_STATUS_FILTER_OPTIONS,
-                  },
-                ]
-              : []),
-          ],
+          filterBy: isEventReport
+            ? [
+                {
+                  key:     'product_id' as const,
+                  label:   'Event',
+                  type:    'multiSelect' as const,
+                  options: eventProducts.map(p => ({
+                    label: p.name,
+                    value: p.id,
+                  })),
+                },
+                {
+                  key:       'schedule_id' as const,
+                  label:     'Event Schedule',
+                  type:      'multiSelect' as const,
+                  dependsOn: 'product_id',
+                  options: eventSchedules.map(s => ({
+                    label:       formatEventScheduleLabel(s),
+                    value:       s.id,
+                    parentValue: s.product_id,
+                  })),
+                },
+                ...(showSaleChannelFilter
+                  ? [
+                      {
+                        key:     'sale_channel_id' as const,
+                        label:   'Sale Channel',
+                        type:    'multiSelect' as const,
+                        options: saleChannels.map(sc => ({
+                          label: sc.name || sc.code,
+                          value: sc.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                {
+                  key:     'external_distributor_id' as const,
+                  label:   'Distributor',
+                  type:    'multiSelect' as const,
+                  options: externalDistributors.map(d => ({
+                    label: d.name,
+                    value: d.id,
+                  })),
+                },
+                ...(this.config.showPaymentStatusFilter !== false
+                  ? [
+                      {
+                        key:     'payment_status' as const,
+                        label:   'Payment Status',
+                        type:    'multiSelect' as const,
+                        options: PAYMENT_STATUS_FILTER_OPTIONS,
+                      },
+                    ]
+                  : []),
+              ]
+            : [
+                ...(showCashierFilter
+                  ? [
+                      {
+                        key:     'user_id' as const,
+                        label:   'Cashier',
+                        type:    'multiSelect' as const,
+                        options: posUsers.map(u => ({
+                          label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
+                          value: u.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                ...(showPaymentModeFilter
+                  ? [
+                      {
+                        key:     'payment_mode_id' as const,
+                        label:   'Payment Mode',
+                        type:    'multiSelect' as const,
+                        options: paymentModes.map(pm => ({
+                          label: pm.name,
+                          value: pm.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                ...(showSaleChannelFilter
+                  ? [
+                      {
+                        key:     'sale_channel_id' as const,
+                        label:   'Sale Channel',
+                        type:    'multiSelect' as const,
+                        options: saleChannels.map(sc => ({
+                          label: sc.name || sc.code,
+                          value: sc.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                {
+                  key:     'external_distributor_id' as const,
+                  label:   'Distributor',
+                  type:    'multiSelect' as const,
+                  options: externalDistributors.map(d => ({
+                    label: d.name,
+                    value: d.id,
+                  })),
+                },
+                ...(this.config.showPaymentStatusFilter !== false
+                  ? [
+                      {
+                        key:     'payment_status' as const,
+                        label:   'Payment Status',
+                        type:    'multiSelect' as const,
+                        options: PAYMENT_STATUS_FILTER_OPTIONS,
+                      },
+                    ]
+                  : []),
+              ],
         },
         tableHeader: [
           { key: 'ticket_no',               title: 'Ticket No',                                    sortable: true  },
@@ -582,6 +737,8 @@ export class TransactionReportService {
       title?: string;
       userId?: string | number;
       paymentModeId?: string | number;
+      productId?: string | number;
+      scheduleId?: string | number;
       saleChannelId?: string | number;
       externalDistributorId?: string | number;
       paymentStatus?: string;
@@ -614,6 +771,8 @@ export class TransactionReportService {
     if (options?.paymentModeId) {
       filters.push(`Payment Mode ID(s): ${options.paymentModeId}`);
     }
+    if (options?.productId) filters.push(`Event ID(s): ${options.productId}`);
+    if (options?.scheduleId) filters.push(`Schedule ID(s): ${options.scheduleId}`);
     if (options?.saleChannelId) {
       filters.push(`Sale Channel ID(s): ${options.saleChannelId}`);
     }
