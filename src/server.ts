@@ -9,6 +9,7 @@ import { startReleaseSeatsCron } from './cron/releaseSeats';
 import { startDetSyncBookingCron } from './cron/detSyncBooking';
 import { startDetCancelBookingCron } from './cron/detCancelBooking';
 import { startBookingConfirmedEmailCron } from './cron/bookingConfirmedEmail';
+import { startPosSessionExpireCron } from './cron/posSessionExpire';
 import { initSocketGateway } from './socket';
 import { initPosthogLogs, shutdownPosthogLogs } from './services/posthog-logs.service';
 
@@ -25,6 +26,7 @@ async function startServer(): Promise<void> {
     startDetSyncBookingCron();
     startDetCancelBookingCron();
     startBookingConfirmedEmailCron();
+    startPosSessionExpireCron();
     // Wrap Express app in an HTTP server so Socket.IO can share the port
     const server = http.createServer(app);
 
