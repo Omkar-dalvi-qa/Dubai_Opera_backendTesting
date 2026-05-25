@@ -12,7 +12,7 @@ import { detService } from '@/utils/det.service';
 export async function syncDetCancelBooking(): Promise<void> {
   logger.info('Syncing DET Cancel Booking performance data');
 
-  const allDETSyncBookingRecords = await await prisma.booking_record.findMany({
+  const allDETSyncBookingRecords = await prisma.booking_record.findMany({
     where: { det_status: 'DET_COMPLETED', booking_status: 'CANCELLED' },
   });
 
