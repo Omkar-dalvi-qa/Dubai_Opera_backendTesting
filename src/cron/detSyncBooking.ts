@@ -125,7 +125,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
   const groupedByTxn = await prisma.booking_record.groupBy({
     by: ['transaction_id'],
-    where: { det_status: "DET" },
+    where: { det_status: 'DET' },
     _min: { id: true },
   });
 
@@ -148,10 +148,10 @@ export async function syncDetPerformanceData(): Promise<void> {
       const scheduleId = bookingRecord.schedule_id;
 
       await prisma.booking_record.updateMany({
-        where: { transaction_id: bookingRecord.transaction_id},
+        where: { transaction_id: bookingRecord.transaction_id },
         data: {
-          det_status: "DET_PROGRESS"
-        }
+          det_status: 'DET_PROGRESS',
+        },
       });
       const scheduleDetail =
         scheduleId != null
@@ -165,9 +165,11 @@ export async function syncDetPerformanceData(): Promise<void> {
       detLogs = await prisma.det_logs.create({
         data: {
           transaction_id: bookingRecord.transaction_id,
-          det_performance_code: performanceCode ? `${performanceCode} ${bookingRecord.id}` : `${bookingRecord.id}`
-        }
-      })
+          det_performance_code: performanceCode
+            ? `${performanceCode} ${bookingRecord.id}`
+            : `${bookingRecord.id}`,
+        },
+      });
 
       if (performanceCode) {
         // console.log("product_id", product_id);
@@ -222,9 +224,9 @@ export async function syncDetPerformanceData(): Promise<void> {
               state: customerDetails?.state || '',
               countryCode: customerDetails?.countryCode || '',
             };
-            console.log("customer payload", custPayload);
+            console.log('customer payload', custPayload);
             const responseData = await detService.createCustomer(custPayload);
-            console.log("customer responseData", responseData);
+            console.log('customer responseData', responseData);
 
             await prisma.det_logs.update({
               where: { id: detLogs.id },
@@ -265,7 +267,8 @@ export async function syncDetPerformanceData(): Promise<void> {
           let reservationItems: ReservationItem[] = [];
 
           for (const reservationItemsGroup of reservationItemsGroups) {
-            const sectionCode = reservationItemsGroup?.event_pricing?.det_section_code as string ?? '';
+            const sectionCode =
+              (reservationItemsGroup?.event_pricing?.det_section_code as string) ?? '';
             const price = Number(reservationItemsGroup?.event_pricing?.price) ?? 0;
             const quantity = Number(reservationItemsGroup?.quantity) ?? 0;
             const area = reservationItemsGroup?.event_pricing?.det_section ?? '';
@@ -283,14 +286,13 @@ export async function syncDetPerformanceData(): Promise<void> {
               });
             }
           }
-  
 
           console.log(reservationItems, 'reservationItems');
 
           if (reservationItems.length > 0) {
             const reservationItem = reservationItems[0];
 
-            let finalAmount =  Number(reservationItem?.Price) * Number(reservationItem?.Quantity);
+            let finalAmount = Number(reservationItem?.Price) * Number(reservationItem?.Quantity);
             const createCart = {
               Channel: '5',
               Seller: 'AOPRA1',
@@ -324,7 +326,7 @@ export async function syncDetPerformanceData(): Promise<void> {
               },
             });
 
-            for (var i=1;i<reservationItems.length;i++) {
+            for (var i = 1; i < reservationItems.length; i++) {
               const reservationItem1 = reservationItems[i];
               finalAmount += Number(reservationItem1?.Price) * Number(reservationItem1?.Quantity);
               const createCartUpdate = {
@@ -369,7 +371,7 @@ export async function syncDetPerformanceData(): Promise<void> {
               },
               Payments: [
                 {
-                  Amount: Number(finalAmount)*100,
+                  Amount: Number(finalAmount) * 100,
                   MeansOfPayment: 'EXTERNAL',
                 },
               ],
@@ -389,14 +391,17 @@ export async function syncDetPerformanceData(): Promise<void> {
 
             await prisma.booking_record.updateMany({
               where: { transaction_id: bookingRecord.transaction_id },
-              data: { det_order_id: responseData['orderId'] as string, det_status: "DET_COMPLETED" },
+              data: {
+                det_order_id: responseData['orderId'] as string,
+                det_status: 'DET_COMPLETED',
+              },
             });
 
             console.log('bookingRecord updated', bookingRecord.id);
             const orderDetails = await detService.viewOrder(responseData['orderId'] as string);
             console.log('orderDetails', JSON.stringify(orderDetails));
 
-            const orderDetail:DETOrderDetail = orderDetails as unknown as DETOrderDetail;
+            const orderDetail: DETOrderDetail = orderDetails as unknown as DETOrderDetail;
             console.log(
               'DET order snapshot',
               orderDetail.id,
@@ -405,31 +410,31 @@ export async function syncDetPerformanceData(): Promise<void> {
             );
 
             for (const orderLine of orderDetail.orderLines) {
-
               for (const orderLineItem of orderLine.orderLineItems) {
                 // console.log('orderLineItem', orderLineItem);
                 const bookingRecordsSectionCode = await prisma.booking_record.findMany({
-                  where: { transaction_id: bookingRecord.transaction_id, det_section_code: orderLineItem.priceTypeCode,det_barcode: null },
+                  where: {
+                    transaction_id: bookingRecord.transaction_id,
+                    det_section_code: orderLineItem.priceTypeCode,
+                    det_barcode: null,
+                  },
                 });
 
-                const bookingRecordSectionCode= bookingRecordsSectionCode[0] ?? null;
+                const bookingRecordSectionCode = bookingRecordsSectionCode[0] ?? null;
                 if (bookingRecordSectionCode) {
                   await prisma.booking_record.update({
                     where: { id: bookingRecordSectionCode.id },
                     data: {
                       det_barcode: orderLineItem.barcode,
-                    }
+                    },
                   });
                 }
               }
-
             }
-
           }
         }
       }
-    }
-    catch (error) {
+    } catch (error) {
       logger.error('Error syncing DET performance data:', error);
 
       if (detLogs) {
@@ -443,7 +448,7 @@ export async function syncDetPerformanceData(): Promise<void> {
 
       await prisma.booking_record.updateMany({
         where: { transaction_id: bookingRecord.transaction_id },
-        data: { det_status: "DET" },
+        data: { det_status: 'DET' },
       });
     }
   }

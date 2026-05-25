@@ -201,6 +201,11 @@ function isPosSplitPaymentMeta(meta: unknown): boolean {
   return (meta as Record<string, unknown>)['pos_split_payment'] === true;
 }
 
+function isPosPostCheckoutAddonMeta(meta: unknown): boolean {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return false;
+  return (meta as Record<string, unknown>)['pos_post_checkout_addon'] === true;
+}
+
 function isPosSplitFinalizeMeta(meta: unknown): boolean {
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
     return false;
@@ -1622,6 +1627,12 @@ function mergeBookingReceiptAddonLines(
   ingest(a);
   ingest(b);
   return [...map.values()].filter(r => r.quantity > 0);
+}
+
+class PostCheckoutAddonPreviewRollback extends Error {
+  constructor(public readonly preview: Record<string, unknown>) {
+    super('POST_CHECKOUT_ADDON_PREVIEW_ROLLBACK');
+  }
 }
 
 export class BookingService {
@@ -8029,7 +8040,11 @@ export class BookingService {
    * Split finalize capstone rows aggregate non-empty refs from child split transactions.
    */
   private async resolveRefTransactionNumberForBooking(
-    tx: { transaction_master: { findMany: (args: unknown) => Promise<Array<{ transaction_number: string | null }>> } },
+    tx: {
+      transaction_master: {
+        findMany: (args: unknown) => Promise<Array<{ transaction_number: string | null }>>;
+      };
+    },
     transaction: { transaction_number?: string | null; meta?: unknown },
   ): Promise<string | null> {
     const direct = String(transaction.transaction_number ?? '').trim();
@@ -8053,9 +8068,7 @@ export class BookingService {
       where: { id: { in: childIds }, is_deleted: false, is_active: true },
       select: { transaction_number: true },
     });
-    const refs = children
-      .map(c => String(c.transaction_number ?? '').trim())
-      .filter(Boolean);
+    const refs = children.map(c => String(c.transaction_number ?? '').trim()).filter(Boolean);
     return refs.length > 0 ? refs.join(', ') : null;
   }
 
@@ -8759,7 +8772,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,
@@ -9026,7 +9039,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,
@@ -9038,7 +9051,6 @@ export class BookingService {
     if (!transactionId) {
       throw new Error('Transaction was not found for the given order number');
     }
-
 
     const txn = await prisma.transaction_master.findFirst({
       where: { id: transactionId, is_deleted: false, is_active: true },
@@ -9508,7 +9520,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,
@@ -9642,7 +9654,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,
@@ -9938,6 +9950,517 @@ export class BookingService {
     });
   }
 
+  /** Applicable add-ons for a paid order (reservation may be CONVERTED / expired). */
+  async getAddonsByOrderNumber(order_number: string): Promise<{
+    reservation_id: string;
+    addons: any[];
+  }> {
+    const orderNumber = String(order_number ?? '').trim();
+    if (!orderNumber) throw new AppError('order_number is required', 400);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: orderNumber, is_deleted: false },
+      select: { id: true },
+    });
+    if (!reservation?.id) throw new AppError('Reservation not found', 404);
+
+    const txn = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation.id,
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.PAID,
+      },
+      select: { id: true },
+    });
+    if (!txn) throw new AppError('Only paid orders support add-ons', 400);
+
+    const addons = await this.getAddons(reservation.id);
+    return { reservation_id: reservation.id, addons };
+  }
+
+  private async sumPaidAmountsOnReservation(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+  ): Promise<{ paid_grand_total: number; paid_sub_total: number; paid_tax_amount: number }> {
+    const paidRows = await tx.transaction_master.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.PAID,
+      },
+      select: { grand_total: true, sub_total: true, tax_amount: true },
+    });
+    return {
+      paid_grand_total: roundMoney(paidRows.reduce((s, r) => s + Number(r.grand_total ?? 0), 0)),
+      paid_sub_total: roundMoney(paidRows.reduce((s, r) => s + Number(r.sub_total ?? 0), 0)),
+      paid_tax_amount: roundMoney(paidRows.reduce((s, r) => s + Number(r.tax_amount ?? 0), 0)),
+    };
+  }
+
+  private async recalcReservationTotalsInTx(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+    discountAmount: number,
+  ): Promise<{ sub_total: number; tax_amount: number; grand_total: number; addon_amount: number }> {
+    const finalItems = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false },
+      select: {
+        quantity: true,
+        unit_price: true,
+        addon_amount: true,
+        tax_amount: true,
+        is_tax_exclusive: true,
+      },
+    });
+
+    const sub_total = finalItems.reduce((acc, item) => {
+      const base = Number(item.unit_price) * Number(item.quantity) + Number(item.addon_amount || 0);
+      return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
+    }, 0);
+
+    const tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
+
+    const addon_amount = roundMoney(
+      finalItems.reduce((acc, item) => acc + Number(item.addon_amount || 0), 0),
+    );
+
+    const grand_total = roundMoney(
+      Math.max(sub_total + tax_amount - Number(discountAmount ?? 0), 0),
+    );
+
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        sub_total: roundMoney(sub_total),
+        tax_amount: roundMoney(tax_amount),
+        grand_total,
+        addon_amount,
+      },
+    });
+
+    return {
+      sub_total: roundMoney(sub_total),
+      tax_amount: roundMoney(tax_amount),
+      grand_total,
+      addon_amount,
+    };
+  }
+
+  private async applyAddonLinesToReservationInTx(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+    items: Array<{
+      product_id: number;
+      schedule_id: number;
+      ticket_class_id: number;
+      ticket_type_id: number;
+      selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+    }>,
+  ): Promise<void> {
+    for (const line of items ?? []) {
+      const productId = Number(line.product_id);
+      const scheduleId = Number(line.schedule_id);
+      const ticketClassId = Number(line.ticket_class_id);
+      const ticketTypeId = Number(line.ticket_type_id);
+      if (
+        !Number.isFinite(productId) ||
+        !Number.isFinite(scheduleId) ||
+        !Number.isFinite(ticketClassId) ||
+        !Number.isFinite(ticketTypeId)
+      ) {
+        continue;
+      }
+
+      const dbItems = await tx.reservation_item.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          product_id: productId,
+          schedule_id: scheduleId,
+          ticket_class_id: ticketClassId,
+          ticket_type_id: ticketTypeId,
+        },
+        select: {
+          id: true,
+          quantity: true,
+          unit_price: true,
+          addon_amount: true,
+          total_price: true,
+          tax_amount: true,
+          is_tax_exclusive: true,
+          seat_slot_key: true,
+          product_id: true,
+          schedule_id: true,
+        },
+      });
+      if (dbItems.length === 0) continue;
+
+      const requestedAddons = (line.selected_addons ?? []).filter(
+        a => Number(a.quantity ?? 0) > 0 && Number.isFinite(Number(a.id)),
+      );
+
+      if (requestedAddons.length > 0 && scheduleId > 0) {
+        await this.validateEventAddonScheduleStock(tx, {
+          productId,
+          scheduleId,
+          reservationId,
+          selectedAddons: requestedAddons.map(a => ({
+            id: Number(a.id),
+            quantity: Number(a.quantity ?? 0),
+          })),
+        });
+      }
+
+      const n = dbItems.length;
+      for (let itemIdx = 0; itemIdx < dbItems.length; itemIdx++) {
+        const dbItem = dbItems[itemIdx];
+        if (!dbItem) continue;
+        const addonRows: Array<{ id: number; quantity: number; price: number }> = [];
+        for (const sel of requestedAddons) {
+          const addonId = Number(sel.id);
+          const totalQty = Math.max(0, Number(sel.quantity ?? 0));
+          // Distribute totalQty evenly across all reservation_item rows.
+          // baseQty per row, with the first (totalQty % n) rows getting +1.
+          const baseQty = Math.floor(totalQty / n);
+          const extra = itemIdx < totalQty % n ? 1 : 0;
+          const perLineQty = baseQty + extra;
+          if (perLineQty <= 0) continue;
+          const dbAddon = await tx.addon.findFirst({
+            where: { id: addonId, is_deleted: false },
+            select: { id: true, price: true },
+          });
+          if (!dbAddon) continue;
+          const unitPrice = Number(sel.price ?? dbAddon.price ?? 0);
+          addonRows.push({ id: addonId, quantity: perLineQty, price: unitPrice });
+        }
+
+        const keepAddonIds = new Set(addonRows.map(a => a.id));
+        await tx.reservation_item_addons.updateMany({
+          where: {
+            reservation_item_id: dbItem.id,
+            is_deleted: false,
+            ...(keepAddonIds.size > 0 ? { addon_id: { notIn: [...keepAddonIds] } } : {}),
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        let addonSum = 0;
+        for (const addon of addonRows) {
+          if (isBypassProductAddonValidation(addon.id)) continue;
+          const lineTotal = roundMoney(addon.price * addon.quantity);
+          addonSum += lineTotal;
+          await tx.reservation_item_addons.upsert({
+            where: {
+              reservation_item_addons_unique: {
+                reservation_item_id: dbItem.id,
+                addon_id: addon.id,
+              },
+            },
+            update: {
+              reservation_id: reservationId,
+              reservation_item_id: dbItem.id,
+              addon_id: addon.id,
+              unit_price: addon.price,
+              quantity: addon.quantity,
+              total_price: lineTotal,
+              is_deleted: false,
+              is_active: true,
+            },
+            create: {
+              reservation_id: reservationId,
+              reservation_item_id: dbItem.id,
+              addon_id: addon.id,
+              unit_price: addon.price,
+              quantity: addon.quantity,
+              total_price: lineTotal,
+              product_id: productId,
+            },
+          });
+        }
+
+        const qty = Number(dbItem.quantity) || 1;
+        const baseTicket = Number(dbItem.unit_price) * qty;
+        const oldAddon = Number(dbItem.addon_amount ?? 0);
+        const oldTotal = Number(dbItem.total_price ?? 0);
+        const taxAndOther = oldTotal - baseTicket - oldAddon;
+        const newAddon = roundMoney(addonSum);
+        const newTotal = roundMoney(baseTicket + newAddon + taxAndOther);
+
+        await tx.reservation_item.update({
+          where: { id: dbItem.id },
+          data: {
+            addon_amount: newAddon,
+            total_price: newTotal,
+          },
+        });
+      }
+    }
+  }
+
+  private async resolvePostCheckoutOrderInTx(
+    tx: Prisma.TransactionClient,
+    orderNumber: string,
+  ): Promise<{
+    reservationId: string;
+    discount_amount: number;
+    customer_id: string | null;
+    partner_id: number | null;
+    currency_id: number | null;
+    terminal_id: number | null;
+    user_id: number | null;
+    previous_grand_total: number;
+  }> {
+    const reservation = await tx.reservation.findFirst({
+      where: { order_number: orderNumber, is_deleted: false },
+      select: { id: true, discount_amount: true, grand_total: true },
+    });
+    if (!reservation?.id) throw new AppError('Reservation not found', 404);
+
+    const txnRow = await tx.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation.id,
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.PAID,
+      },
+      orderBy: { created_at: 'desc' },
+      select: {
+        customer_id: true,
+        partner_id: true,
+        currency_id: true,
+        terminal_id: true,
+        user_id: true,
+        discount_amount: true,
+      },
+    });
+    if (!txnRow) throw new AppError('Paid transaction not found', 404);
+
+    return {
+      reservationId: reservation.id,
+      discount_amount: Number(txnRow.discount_amount ?? reservation.discount_amount ?? 0),
+      customer_id: txnRow.customer_id ?? null,
+      partner_id: txnRow.partner_id ?? null,
+      currency_id: txnRow.currency_id ?? null,
+      terminal_id: txnRow.terminal_id ?? null,
+      user_id: txnRow.user_id ?? null,
+      previous_grand_total: roundMoney(Number(reservation.grand_total ?? 0)),
+    };
+  }
+
+  async reservePostCheckoutAddons(
+    order_number: string,
+    body: {
+      items: Array<{
+        product_id: number;
+        schedule_id: number;
+        ticket_class_id: number;
+        ticket_type_id: number;
+        selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+      }>;
+    },
+  ): Promise<{
+    amount_due: number;
+    paid_so_far: number;
+    previous_grand_total: number;
+    new_grand_total: number;
+    delta_grand_total: number;
+    delta_sub_total: number;
+    delta_tax_amount: number;
+  }> {
+    const orderNumber = String(order_number ?? '').trim();
+    if (!orderNumber) throw new AppError('order_number is required', 400);
+
+    try {
+      await prisma.$transaction(async tx => {
+        const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
+        const paid = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
+        await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? []);
+        const totals = await this.recalcReservationTotalsInTx(
+          tx,
+          ctx.reservationId,
+          ctx.discount_amount,
+        );
+        const deltaGrand = roundMoney(Math.max(totals.grand_total - ctx.previous_grand_total, 0));
+        const deltaSub = roundMoney(Math.max(totals.sub_total - paid.paid_sub_total, 0));
+        const deltaTax = roundMoney(Math.max(totals.tax_amount - paid.paid_tax_amount, 0));
+        const balanceDue = roundMoney(Math.max(totals.grand_total - paid.paid_grand_total, 0));
+        const amountDue = balanceDue;
+        throw new PostCheckoutAddonPreviewRollback({
+          amount_due: amountDue,
+          paid_so_far: paid.paid_grand_total,
+          previous_grand_total: ctx.previous_grand_total,
+          new_grand_total: totals.grand_total,
+          delta_grand_total: deltaGrand,
+          delta_sub_total: deltaSub,
+          delta_tax_amount: deltaTax,
+        });
+      });
+    } catch (err) {
+      const isPreviewRollback =
+        err instanceof PostCheckoutAddonPreviewRollback ||
+        (err instanceof Error && err.message === 'POST_CHECKOUT_ADDON_PREVIEW_ROLLBACK');
+      if (isPreviewRollback) {
+        const previewErr = err as PostCheckoutAddonPreviewRollback;
+        return previewErr.preview as {
+          amount_due: number;
+          paid_so_far: number;
+          previous_grand_total: number;
+          new_grand_total: number;
+          delta_grand_total: number;
+          delta_sub_total: number;
+          delta_tax_amount: number;
+        };
+      }
+      throw err;
+    }
+
+    throw new AppError('Unable to preview add-on totals', 500);
+  }
+
+  async checkoutPostCheckoutAddons(
+    user: AuthenticatedRequest['user'],
+    order_number: string,
+    body: CreateTransactionPayload & {
+      items: Array<{
+        product_id: number;
+        schedule_id: number;
+        ticket_class_id: number;
+        ticket_type_id: number;
+        selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+      }>;
+    },
+  ): Promise<{
+    transaction_id: number;
+    order_number: string;
+    amount_paid: number;
+    new_grand_total: number;
+    delta_grand_total: number;
+  }> {
+    const orderNumber = String(order_number ?? '').trim();
+    if (!orderNumber) throw new AppError('order_number is required', 400);
+    if (!user?.id) throw new AppError('Unauthorized', 401);
+
+    const { currency_id, terminal_id } = user.token_record ?? {};
+    if (!terminal_id) throw new AppError('No terminal is assigned to the user', 400);
+    if (!currency_id) throw new AppError('No currency is assigned to the user', 400);
+
+    const preview = await this.reservePostCheckoutAddons(order_number, { items: body.items });
+    if (preview.delta_grand_total <= 0 && preview.amount_due <= 0) {
+      throw new AppError(
+        'These add-ons are already on this order and fully paid. Increase quantities to add more.',
+        400,
+      );
+    }
+    const amountDue = roundMoney(preview.amount_due);
+    if (amountDue <= 0) {
+      throw new AppError('No payment is due for the selected add-ons', 400);
+    }
+
+    const paymentModeRow = await prisma.payment_mode.findFirst({
+      where: { id: Number(body.payment_mode_id), is_deleted: false },
+      select: { code: true },
+    });
+    const payCode = String(paymentModeRow?.code ?? '').toUpperCase();
+    if (!['CASH', 'CREDIT_CARD', 'DEBIT_CARD'].includes(payCode)) {
+      throw new AppError('Post-checkout add-ons support cash or card payment only', 400);
+    }
+    if (
+      (payCode === 'CREDIT_CARD' || payCode === 'DEBIT_CARD') &&
+      !String(body.transaction_number ?? '').trim()
+    ) {
+      throw new AppError('Reference transaction number is required for card payment', 400);
+    }
+
+    const currentDate = new Date();
+
+    return prisma.$transaction(async tx => {
+      const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
+      await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? []);
+      const totals = await this.recalcReservationTotalsInTx(
+        tx,
+        ctx.reservationId,
+        ctx.discount_amount,
+      );
+
+      const paidBefore = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
+      const remainingDue = roundMoney(
+        Math.max(totals.grand_total - paidBefore.paid_grand_total, 0),
+      );
+      if (Math.abs(remainingDue - amountDue) > 0.02) {
+        throw new AppError('Add-on totals changed; please preview again', 409);
+      }
+
+      let customerId = ctx.customer_id;
+      if (!customerId && body.email && body.phone) {
+        const existingCustomer = await tx.customer.findFirst({
+          where: {
+            email: body.email,
+            phone: body.phone,
+            is_deleted: false,
+            is_active: true,
+          },
+        });
+        if (existingCustomer) {
+          customerId = existingCustomer.id;
+        } else {
+          const created = await tx.customer.create({
+            data: {
+              id: generateUuidV7(),
+              email: body.email,
+              phone: body.phone,
+              name: body.customer_name ?? '',
+            },
+          });
+          customerId = created.id;
+        }
+      }
+
+      const deltaSub = roundMoney(Math.max(totals.sub_total - paidBefore.paid_sub_total, 0));
+      const deltaTax = roundMoney(Math.max(totals.tax_amount - paidBefore.paid_tax_amount, 0));
+
+      const supplemental = await tx.transaction_master.create({
+        data: {
+          reservation_id: ctx.reservationId,
+          user_id: user.id,
+          customer_id: customerId,
+          payment_mode_id: body.payment_mode_id,
+          terminal_id: Number(terminal_id),
+          currency_id: Number(currency_id),
+          partner_id: ctx.partner_id,
+          sub_total: deltaSub,
+          tax_amount: deltaTax,
+          discount_amount: 0,
+          grand_total: amountDue,
+          payment_date: currentDate,
+          transaction_number: body.transaction_number ?? null,
+          payment_notes: body.payment_notes ?? null,
+          receiver_notes: body.receiver_notes ?? null,
+          sale_notes: body.sale_notes ?? null,
+          staff_notes: body.staff_notes ?? null,
+          payment_status: payment_status.PAID,
+          meta: {
+            pos_post_checkout_addon: true,
+            order_number: orderNumber,
+            reservation_grand_total_snapshot: totals.grand_total,
+            paid_before_snapshot: paidBefore.paid_grand_total,
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return {
+        transaction_id: supplemental.id,
+        order_number: orderNumber,
+        amount_paid: amountDue,
+        new_grand_total: totals.grand_total,
+        delta_grand_total: roundMoney(totals.grand_total - ctx.previous_grand_total),
+      };
+    });
+  }
+
+  /** @deprecated Use checkoutPostCheckoutAddons — does not collect payment */
   async getBookingDetails(order_number: string): Promise<any> {
     const reservation = await prisma.reservation.findFirst({
       where: { order_number: order_number },
@@ -9953,7 +10476,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,
@@ -9998,6 +10521,10 @@ export class BookingService {
         reservation: {
           select: {
             id: true,
+            sub_total: true,
+            tax_amount: true,
+            discount_amount: true,
+            grand_total: true,
             customer_name: true,
             email: true,
             phone: true,
@@ -10105,7 +10632,14 @@ export class BookingService {
     let txnGrandTotal = Number(existingTransaction.grand_total ?? 0);
 
     const splitMeta = existingTransaction.meta;
-    if (isPosSplitFinalizeMeta(splitMeta)) {
+    if (isPosPostCheckoutAddonMeta(splitMeta) && existingTransaction.reservation) {
+      txnSubTotal = Number(existingTransaction.reservation.sub_total ?? txnSubTotal);
+      txnTaxAmount = Number(existingTransaction.reservation.tax_amount ?? txnTaxAmount);
+      txnDiscountAmount = Number(
+        existingTransaction.reservation.discount_amount ?? txnDiscountAmount,
+      );
+      txnGrandTotal = Number(existingTransaction.reservation.grand_total ?? txnGrandTotal);
+    } else if (isPosSplitFinalizeMeta(splitMeta)) {
       const metaObj =
         splitMeta && typeof splitMeta === 'object' && !Array.isArray(splitMeta)
           ? (splitMeta as Record<string, unknown>)
@@ -10540,7 +11074,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,
@@ -10779,10 +11313,11 @@ export class BookingService {
       const soldOtherReservations = soldOthers.get(key) ?? 0;
       const sameCartOtherLines = sameReservationByAddonId.get(addonId) ?? 0;
       const available = stock - soldOtherReservations - sameCartOtherLines;
+      const additionalRequested = Math.max(0, requested - sameCartOtherLines);
 
-      if (requested > available) {
+      if (additionalRequested > available) {
         throw new Error(
-          `Insufficient addon stock for "${addonName}" on this schedule. Requested ${requested}, available ${Math.max(0, available)}.`,
+          `Insufficient addon stock for "${addonName}" on this schedule. Additional requested ${additionalRequested}, available ${Math.max(0, available)}.`,
         );
       }
     }
@@ -10798,9 +11333,7 @@ export class BookingService {
         reservation: {
           is_deleted: false,
           is_active: true,
-          expires_at: {
-            gte: currentDate,
-          },
+          OR: [{ expires_at: { gte: currentDate } }, { status: reservation_status.CONVERTED }],
         },
       },
       select: {
@@ -11756,7 +12289,7 @@ export class BookingService {
         is_active: true,
       },
       orderBy: {
-        created_at: "desc",
+        created_at: 'desc',
       },
       select: {
         id: true,

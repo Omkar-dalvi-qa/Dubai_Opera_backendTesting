@@ -58,6 +58,21 @@ router.get(
   bookingController.getTransactionByOrderNumber,
 );
 router.get('/transaction/:order_number', verifyUserToken, bookingController.getBookingDetails);
+router.get(
+  '/transaction/:order_number/addons',
+  verifyUserToken,
+  bookingController.getAddonsByOrderNumber,
+);
+router.post(
+  '/transaction/:order_number/addons/reserve',
+  verifyUserToken,
+  bookingController.reservePostCheckoutAddons,
+);
+router.post(
+  '/transaction/:order_number/addons/checkout',
+  verifyUserToken,
+  bookingController.checkoutPostCheckoutAddons,
+);
 router.post(
   '/transaction/:order_number/swap-seats/preview',
 

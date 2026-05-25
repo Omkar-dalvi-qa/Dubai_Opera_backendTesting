@@ -166,7 +166,10 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const result = await bookingService.updateReservationGiftCardAdjustment(String(id ?? ''), req.body);
+      const result = await bookingService.updateReservationGiftCardAdjustment(
+        String(id ?? ''),
+        req.body,
+      );
       res.success(result, 'Reservation gift card adjustment updated');
     } catch (error) {
       console.log('updateReservationGiftCardAdjustment error:', error);
@@ -296,6 +299,58 @@ export class BookingController {
     }
   }
 
+  async getAddonsByOrderNumber(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const result = await bookingService.getAddonsByOrderNumber(String(order_number ?? ''));
+      res.success(result, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('getAddonsByOrderNumber error:', error);
+      next(error);
+    }
+  }
+
+  async reservePostCheckoutAddons(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const result = await bookingService.reservePostCheckoutAddons(
+        String(order_number ?? ''),
+        req.body,
+      );
+      res.success(result, 'Add-on amount calculated');
+    } catch (error) {
+      console.log('reservePostCheckoutAddons error:', error);
+      next(error);
+    }
+  }
+
+  async checkoutPostCheckoutAddons(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const result = await bookingService.checkoutPostCheckoutAddons(
+        req.user,
+        String(order_number ?? ''),
+        req.body,
+      );
+      res.success(result, 'Add-ons paid and applied successfully');
+    } catch (error) {
+      console.log('checkoutPostCheckoutAddons error:', error);
+      next(error);
+    }
+  }
+
   async voidTransaction(
     req: AuthenticatedRequest,
     res: Response,
@@ -359,7 +414,9 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { reservation_id } = req.params;
-      const reservation = await bookingService.getReservationById(String(reservation_id ?? ''), req.user,
+      const reservation = await bookingService.getReservationById(
+        String(reservation_id ?? ''),
+        req.user,
       );
       res.success(reservation, 'Reservation found successfully');
     } catch (error) {
@@ -373,7 +430,10 @@ export class BookingController {
     try {
       const { reservation_id } = req.params;
       const rid = String(reservation_id ?? '').trim();
-      if (!rid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid ?? ''))) {
+      if (
+        !rid ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid ?? ''))
+      ) {
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
@@ -395,7 +455,9 @@ export class BookingController {
           : undefined;
       const currencyRaw = body?.['currency_id'];
       const currency_id =
-        currencyRaw != null && String(currencyRaw).trim() !== '' && Number.isFinite(Number(currencyRaw))
+        currencyRaw != null &&
+        String(currencyRaw).trim() !== '' &&
+        Number.isFinite(Number(currencyRaw))
           ? Number(currencyRaw)
           : undefined;
       const data = await paymentService.upgPaymentForReservation(req, rid, {
@@ -424,7 +486,10 @@ export class BookingController {
     try {
       const { reservation_id } = req.params;
       const rid = String(reservation_id ?? '').trim();
-      if (!rid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid ?? ''))) {
+      if (
+        !rid ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid ?? ''))
+      ) {
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
