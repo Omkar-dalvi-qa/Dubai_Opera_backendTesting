@@ -115,11 +115,56 @@ export const getTransactionReportQuerySchema = Joi.object({
     }),
 
   /* ---------------- FILTERS ---------------- */
-  user_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'User ID must be a number',
-    'number.integer': 'User ID must be an integer',
-    'number.positive': 'User ID must be a positive number',
-  }),
+  user_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match': 'User ID must be a number or comma-separated numbers',
+    }),
+
+  payment_mode_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match':
+        'Payment mode ID must be a number or comma-separated numbers',
+    }),
+
+  sale_channel_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match':
+        'Sale channel ID must be a number or comma-separated numbers',
+    }),
+
+  external_distributor_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match':
+        'External distributor ID must be a number or comma-separated numbers',
+    }),
+
+  payment_status: Joi.string()
+    .pattern(/^(INITIATED|PAID|REFUNDED|VOID|FAILED)(,(INITIATED|PAID|REFUNDED|VOID|FAILED))*$/)
+    .optional()
+    .messages({
+      'string.pattern.base':
+        'Payment status must be valid enum value(s): INITIATED, PAID, REFUNDED, VOID, FAILED',
+    }),
 
   created_at_min: Joi.date().optional().messages({
     'date.base': 'created_at_min must be a valid date',

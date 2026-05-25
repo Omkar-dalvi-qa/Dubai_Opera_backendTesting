@@ -1,5 +1,9 @@
 import { prisma } from '@/config/prisma';
-import { TransactionReportQuery, TransactionReportRow } from './transaction-report-opera.types';
+import {
+  TransactionReportOperaConfig,
+  TransactionReportQuery,
+  TransactionReportRow,
+} from './transaction-report-opera.types';
 import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
@@ -25,6 +29,14 @@ function splitFullName(fullName: string): { firstName: string; lastName: string 
 }
 
 export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
+
+const PAYMENT_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'INITIATED', label: 'Initiated' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'REFUNDED', label: 'Refunded' },
+  { value: 'VOID', label: 'Void' },
+  { value: 'FAILED', label: 'Failed' },
+];
 
 function resolveTicketStatusReason(input: {
   is_redeemed: boolean;
@@ -82,6 +94,8 @@ function applyStatusReasonExcelCellStyle(cell: ExcelJS.Cell, status: string): vo
 }
 
 export class TransactionReportService {
+  constructor(private readonly config: TransactionReportOperaConfig = {}) {}
+
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
@@ -108,6 +122,9 @@ export class TransactionReportService {
       }
     }
 
+    const dateRangeField =
+      this.config.dateRangeField ?? 'booking_created_at';
+
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
@@ -123,11 +140,15 @@ export class TransactionReportService {
         { field: 'voucher_code' },
       ],
       filterFields: [
-        { key: 'user_id',         field: 'user_id',           type: 'number' },
-        { key: 'created_at_min',  field: 'booking_created_at', type: 'date'  },
-        { key: 'created_at_max',  field: 'booking_created_at', type: 'date'  },
+        { key: 'user_id',           field: 'user_id',           type: 'number' },
+        { key: 'payment_mode_id',   field: 'payment_mode_id',   type: 'number' },
+        { key: 'sale_channel_id',           field: 'sale_channel_id',           type: 'number' },
+        { key: 'external_distributor_id',   field: 'external_distributor_id',   type: 'number' },
+        { key: 'payment_status',            field: 'payment_status',            type: 'string' },
+        { key: 'created_at_min',            field: dateRangeField,              type: 'date'  },
+        { key: 'created_at_max',            field: dateRangeField,              type: 'date'  },
       ],
-      defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
+      defaultSort: { key: dateRangeField, sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
 
@@ -167,7 +188,7 @@ export class TransactionReportService {
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
         { is_deleted: false },
-        // { booking_status: 'CONVERTED' },
+        ...(this.config.fixedWhereConditions ?? []),
       ],
     };
 
@@ -267,15 +288,62 @@ export class TransactionReportService {
     const customerMap = new Map(customers.map(c => [c.email, c]));
 
     /* ---------------- FETCH POS USERS ---------------- */
-    const posUsers = await prisma.users.findMany({
-      where: {
-        organization_id: organization,
-        is_deleted:      false,
-        is_active:       true,
-        is_pos_user:     true,
-      },
-      select: { id: true, first_name: true, last_name: true },
-    });
+    const distributorWhere: {
+      is_deleted: boolean;
+      is_active: boolean;
+      organization_id: number;
+      distributorBusinessUnits?: { some: { business_unit_id: { in: number[] } } };
+    } = {
+      is_deleted: false,
+      is_active: true,
+      organization_id: organization,
+    };
+
+    if (isBusinessUnitUser(user.data_scope) && business_unit.length > 0) {
+      distributorWhere.distributorBusinessUnits = {
+        some: { business_unit_id: { in: business_unit } },
+      };
+    }
+
+    const showCashierFilter = this.config.showCashierFilter !== false;
+    const showSaleChannelFilter = this.config.showSaleChannelFilter !== false;
+
+    const [posUsers, paymentModes, saleChannels, externalDistributors] = await Promise.all([
+      showCashierFilter
+        ? prisma.users.findMany({
+            where: {
+              organization_id: organization,
+              is_deleted: false,
+              is_active: true,
+              is_pos_user: true,
+            },
+            select: { id: true, first_name: true, last_name: true },
+          })
+        : Promise.resolve([]),
+      prisma.payment_mode.findMany({
+        where: {
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      showSaleChannelFilter
+        ? prisma.sale_channel.findMany({
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { id: true, name: true, code: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      prisma.distributor.findMany({
+        where: distributorWhere,
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
 
     /* ---------------- TRANSFORM TO ROWS (sync — no async needed) ---------------- */
     let rows: TransactionReportRow[] = records
@@ -392,24 +460,69 @@ export class TransactionReportService {
     return {
       rows: {
         pageHeader: {
-          title:               'Transaction Report Opera',
-          key:                 'transaction-report-opera',
+          title:               this.config.pageHeaderTitle ?? 'Transaction Report Opera',
+          key:                 this.config.pageHeaderKey ?? 'transaction-report-opera',
           showSearch:          true,
           showAdd:             false,
           showActionColumn:    false,
           showBulkDelete:      false,
-          showDateRangeFilter: true,
+          showDateRangeFilter: this.config.showDateRangeFilter ?? true,
           showExportExcel:     true,
           filterBy: [
+            ...(showCashierFilter
+              ? [
+                  {
+                    key:     'user_id' as const,
+                    label:   'Cashier',
+                    type:    'multiSelect' as const,
+                    options: posUsers.map(u => ({
+                      label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
+                      value: u.id,
+                    })),
+                  },
+                ]
+              : []),
             {
-              key:     'user_id',
-              label:   'Cashier',
-              type:    'select',
-              options: posUsers.map(u => ({
-                label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
-                value: u.id,
+              key:     'payment_mode_id',
+              label:   'Payment Mode',
+              type:    'multiSelect',
+              options: paymentModes.map(pm => ({
+                label: pm.name,
+                value: pm.id,
               })),
             },
+            ...(showSaleChannelFilter
+              ? [
+                  {
+                    key:     'sale_channel_id' as const,
+                    label:   'Sale Channel',
+                    type:    'multiSelect' as const,
+                    options: saleChannels.map(sc => ({
+                      label: sc.name || sc.code,
+                      value: sc.id,
+                    })),
+                  },
+                ]
+              : []),
+            {
+              key:     'external_distributor_id',
+              label:   'Distributor',
+              type:    'multiSelect',
+              options: externalDistributors.map(d => ({
+                label: d.name,
+                value: d.id,
+              })),
+            },
+            ...(this.config.showPaymentStatusFilter !== false
+              ? [
+                  {
+                    key:     'payment_status' as const,
+                    label:   'Payment Status',
+                    type:    'multiSelect' as const,
+                    options: PAYMENT_STATUS_FILTER_OPTIONS,
+                  },
+                ]
+              : []),
           ],
         },
         tableHeader: [
@@ -467,7 +580,11 @@ export class TransactionReportService {
     rows: TransactionReportRow[],
     options?: {
       title?: string;
-      userId?: number;
+      userId?: string | number;
+      paymentModeId?: string | number;
+      saleChannelId?: string | number;
+      externalDistributorId?: string | number;
+      paymentStatus?: string;
       search?: string;
       fromDate?: string;
       toDate?: string;
@@ -479,20 +596,33 @@ export class TransactionReportService {
       useSharedStrings: true,
     });
 
-    const sheet = workbook.addWorksheet('Transaction Report Opera');
+    const defaultExcelTitle =
+      this.config.excelTitle ?? this.config.pageHeaderTitle ?? 'Transaction Report Opera';
+    const sheet = workbook.addWorksheet(defaultExcelTitle);
 
     let currentRow = 1;
 
     /* ---------------- TITLE ---------------- */
     sheet.mergeCells(`A${currentRow}:AP${currentRow}`);
-    sheet.getCell(`A${currentRow}`).value =
-      options?.title ?? 'Transaction Report Opera';
+    sheet.getCell(`A${currentRow}`).value = options?.title ?? defaultExcelTitle;
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
     currentRow += 2;
 
     /* ---------------- FILTERS ---------------- */
     const filters: string[] = [];
-    if (options?.userId) filters.push(`User ID: ${options.userId}`);
+    if (options?.userId) filters.push(`Cashier ID(s): ${options.userId}`);
+    if (options?.paymentModeId) {
+      filters.push(`Payment Mode ID(s): ${options.paymentModeId}`);
+    }
+    if (options?.saleChannelId) {
+      filters.push(`Sale Channel ID(s): ${options.saleChannelId}`);
+    }
+    if (options?.externalDistributorId) {
+      filters.push(`External Distributor ID(s): ${options.externalDistributorId}`);
+    }
+    if (options?.paymentStatus) {
+      filters.push(`Payment Status: ${options.paymentStatus}`);
+    }
     if (options?.search) filters.push(`Search: ${options.search}`);
 
     for (const filter of filters) {

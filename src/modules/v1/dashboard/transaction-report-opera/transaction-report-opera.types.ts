@@ -1,6 +1,37 @@
+export type TransactionReportOperaDateRangeField =
+  | 'booking_created_at'
+  | 'payment_date';
+
+export type TransactionReportOperaConfig = {
+  pageHeaderKey?: string;
+  pageHeaderTitle?: string;
+  excelTitle?: string;
+  /** Prisma field used for `created_at_min` / `created_at_max` date-range filters. */
+  dateRangeField?: TransactionReportOperaDateRangeField;
+  /** Extra Prisma `where` AND conditions applied on every query (e.g. success report filters). */
+  fixedWhereConditions?: Record<string, unknown>[];
+  /** Show date-range picker in listing UI (default: true). */
+  showDateRangeFilter?: boolean;
+  /** Show Payment Status multi-select in listing UI (default: true). */
+  showPaymentStatusFilter?: boolean;
+  /** Show Cashier multi-select in listing UI (default: true). */
+  showCashierFilter?: boolean;
+  /** Show Sale Channel multi-select in listing UI (default: true). */
+  showSaleChannelFilter?: boolean;
+};
+
 export type TransactionReportQuery = {
   business_unit_id?: number;
-  user_id?: number;
+  /** Single cashier id or comma-separated ids for multi-select filter */
+  user_id?: number | string;
+  /** Single payment mode id or comma-separated ids for multi-select filter */
+  payment_mode_id?: number | string;
+  /** Single sale channel id or comma-separated ids for multi-select filter */
+  sale_channel_id?: number | string;
+  /** Single external distributor id or comma-separated ids for multi-select filter */
+  external_distributor_id?: number | string;
+  /** Comma-separated `payment_status` enum values for multi-select filter */
+  payment_status?: string;
   search?: string;
   limit?: number;
   page?: number;
