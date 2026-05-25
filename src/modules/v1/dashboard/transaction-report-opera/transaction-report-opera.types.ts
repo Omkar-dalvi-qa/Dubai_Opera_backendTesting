@@ -71,11 +71,11 @@ export type TransactionReportRow = {
   product_variant: string | null;
   visitor_category: string;
 
-  // Pricing
-  ticket_price_base: number;
-  final_price: number;
-  total_amount_booking: number;
-  total_payment_base: number;
+  // Pricing (stored on booking_record)
+  sub_total: number;
+  discount_amount: number;
+  tax_amount: number;
+  grand_total: number;
 
   // Dates
   fulfillment_datetime: string;

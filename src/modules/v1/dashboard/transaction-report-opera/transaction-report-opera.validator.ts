@@ -59,14 +59,14 @@ export const getTransactionReportQuerySchema = Joi.object({
       'product_variant:desc',
 
       // Pricing
-      'ticket_price_base:asc',
-      'ticket_price_base:desc',
-      'final_price:asc',
-      'final_price:desc',
-      'total_amount_booking:asc',
-      'total_amount_booking:desc',
-      'total_payment_base:asc',
-      'total_payment_base:desc',
+      'sub_total:asc',
+      'sub_total:desc',
+      'discount_amount:asc',
+      'discount_amount:desc',
+      'tax_amount:asc',
+      'tax_amount:desc',
+      'grand_total:asc',
+      'grand_total:desc',
 
       // Dates
       'fulfillment_datetime:asc',
