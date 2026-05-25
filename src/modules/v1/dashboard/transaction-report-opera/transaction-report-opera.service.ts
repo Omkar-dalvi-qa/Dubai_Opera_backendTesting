@@ -1,5 +1,9 @@
 import { prisma } from '@/config/prisma';
-import { TransactionReportQuery, TransactionReportRow } from './transaction-report-opera.types';
+import {
+  TransactionReportOperaConfig,
+  TransactionReportQuery,
+  TransactionReportRow,
+} from './transaction-report-opera.types';
 import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
@@ -90,6 +94,8 @@ function applyStatusReasonExcelCellStyle(cell: ExcelJS.Cell, status: string): vo
 }
 
 export class TransactionReportService {
+  constructor(private readonly config: TransactionReportOperaConfig = {}) {}
+
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
@@ -116,6 +122,9 @@ export class TransactionReportService {
       }
     }
 
+    const dateRangeField =
+      this.config.dateRangeField ?? 'booking_created_at';
+
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
@@ -136,10 +145,10 @@ export class TransactionReportService {
         { key: 'sale_channel_id',           field: 'sale_channel_id',           type: 'number' },
         { key: 'external_distributor_id',   field: 'external_distributor_id',   type: 'number' },
         { key: 'payment_status',            field: 'payment_status',            type: 'string' },
-        { key: 'created_at_min',            field: 'booking_created_at',        type: 'date'  },
-        { key: 'created_at_max',    field: 'booking_created_at', type: 'date'  },
+        { key: 'created_at_min',            field: dateRangeField,              type: 'date'  },
+        { key: 'created_at_max',            field: dateRangeField,              type: 'date'  },
       ],
-      defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
+      defaultSort: { key: dateRangeField, sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
 
@@ -179,7 +188,7 @@ export class TransactionReportService {
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
         { is_deleted: false },
-        // { booking_status: 'CONVERTED' },
+        ...(this.config.fixedWhereConditions ?? []),
       ],
     };
 
@@ -444,8 +453,8 @@ export class TransactionReportService {
     return {
       rows: {
         pageHeader: {
-          title:               'Transaction Report Opera',
-          key:                 'transaction-report-opera',
+          title:               this.config.pageHeaderTitle ?? 'Transaction Report Opera',
+          key:                 this.config.pageHeaderKey ?? 'transaction-report-opera',
           showSearch:          true,
           showAdd:             false,
           showActionColumn:    false,
@@ -568,14 +577,15 @@ export class TransactionReportService {
       useSharedStrings: true,
     });
 
-    const sheet = workbook.addWorksheet('Transaction Report Opera');
+    const defaultExcelTitle =
+      this.config.excelTitle ?? this.config.pageHeaderTitle ?? 'Transaction Report Opera';
+    const sheet = workbook.addWorksheet(defaultExcelTitle);
 
     let currentRow = 1;
 
     /* ---------------- TITLE ---------------- */
     sheet.mergeCells(`A${currentRow}:AP${currentRow}`);
-    sheet.getCell(`A${currentRow}`).value =
-      options?.title ?? 'Transaction Report Opera';
+    sheet.getCell(`A${currentRow}`).value = options?.title ?? defaultExcelTitle;
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
     currentRow += 2;
 

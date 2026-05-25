@@ -1,3 +1,17 @@
+export type TransactionReportOperaDateRangeField =
+  | 'booking_created_at'
+  | 'payment_date';
+
+export type TransactionReportOperaConfig = {
+  pageHeaderKey?: string;
+  pageHeaderTitle?: string;
+  excelTitle?: string;
+  /** Prisma field used for `created_at_min` / `created_at_max` date-range filters. */
+  dateRangeField?: TransactionReportOperaDateRangeField;
+  /** Extra Prisma `where` AND conditions applied on every query (e.g. success report filters). */
+  fixedWhereConditions?: Record<string, unknown>[];
+};
+
 export type TransactionReportQuery = {
   business_unit_id?: number;
   /** Single cashier id or comma-separated ids for multi-select filter */
