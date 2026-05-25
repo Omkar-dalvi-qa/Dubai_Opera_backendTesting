@@ -2,8 +2,76 @@ import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { AppError } from '@/middleware/errorHandler';
 import { resolveScheduleAccess } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
-import { reservation_item_seat_status } from '@prisma/client';
+import { reservation_item_seat_status, seat_status, seat_type } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
+
+/** Numeric status codes — must match sbseat-layout editor / POS viewer. */
+const SEAT_TO_API_STATUS: Record<seat_status, number> = {
+  [seat_status.AVAILABLE]: 0,
+  [seat_status.HOLD]: 1,
+  [seat_status.BOOKED]: 2,
+  [seat_status.RESERVED]: 3,
+  [seat_status.BLOCKED]: 4,
+};
+
+function seatStatusToApi(value: seat_status | null | undefined): number {
+  if (value == null) return 0;
+  return SEAT_TO_API_STATUS[value] ?? 0;
+}
+
+function seatTypeToApi(value: seat_type | null | undefined): string {
+  return value ?? seat_type.NORMAL;
+}
+
+type LayoutSeatRow = {
+  id: number;
+  row: number | null;
+  name: string | null;
+  col: number | null;
+  ticket_class_id: number | null;
+  status: seat_status | null;
+  seat_id: string;
+  Xposition: number | null;
+  Yposition: number | null;
+  rotation: number | null;
+  is_table_seat: boolean | null;
+  is_round: boolean | null;
+  zone_id: string | null;
+  zone_name: string | null;
+  gate_id: string | null;
+  gate_name: string | null;
+  seat_type: seat_type | null;
+  is_standing_section: boolean | null;
+  standing_id: string | null;
+  standing_name: string | null;
+};
+
+function formatSeatForApi(row: LayoutSeatRow) {
+  return {
+    id: row.id,
+    row: row.row ?? 0,
+    name: row.name ?? '',
+    col: row.col ?? 0,
+    ticket_class_id: row.ticket_class_id ?? 0,
+    status: seatStatusToApi(row.status),
+    seat_id: row.seat_id,
+    Xposition: Number(row.Xposition) || 0,
+    Yposition: Number(row.Yposition) || 0,
+    rotation: Number(row.rotation) || 0,
+    is_table_seat: row.is_table_seat,
+    is_round: row.is_round ?? false,
+    zone_id: row.zone_id,
+    zone_name: row.zone_name,
+    gate_id: row.gate_id,
+    gate_name: row.gate_name,
+    seat_type: seatTypeToApi(row.seat_type),
+    is_standing_section: Boolean(row.is_standing_section),
+    standing_id: row.standing_id,
+    standing_name: row.standing_name,
+    is_active: true,
+    is_deleted: false,
+  };
+}
 
 type BlockedSeatEntry = {
   seat_id: string;
@@ -237,6 +305,8 @@ export class SeatLayoutService {
     const geometry = await prisma.layout_geometry.findMany({
       where: {
         screen_layout_id: layoutRecord.id,
+        is_deleted: false,
+        is_active: true,
       },
       select: {
         id: true,
@@ -247,8 +317,25 @@ export class SeatLayoutService {
       },
     });
 
-    const seatsForSchedule = dedupeSeatsForSchedule(layoutRecord.seats, scheduleId);
-    const geometryForSchedule = dedupeGeometryForSchedule(geometry, scheduleId);
+    const masterSeats = layoutRecord.seats.filter(s => s.schedule_id == null);
+    const scheduleSeats = layoutRecord.seats.filter(
+      s => s.schedule_id === scheduleId,
+    );
+    const seatByKey = new Map(masterSeats.map(s => [s.seat_id, s]));
+    for (const s of scheduleSeats) {
+      seatByKey.set(s.seat_id, s);
+    }
+    const seatsForSchedule = Array.from(seatByKey.values()).map(formatSeatForApi);
+
+    const masterGeometry = geometry.filter(g => g.schedule_id == null);
+    const scheduleGeometry = geometry.filter(g => g.schedule_id === scheduleId);
+    const geoByKey = new Map(
+      masterGeometry.map(g => [String(g.geometry_id), g]),
+    );
+    for (const g of scheduleGeometry) {
+      geoByKey.set(String(g.geometry_id), g);
+    }
+    const geometryForSchedule = Array.from(geoByKey.values());
 
     const eventPricingRecords = await prisma.event_pricing.findMany({
       where: {
@@ -322,7 +409,16 @@ export class SeatLayoutService {
       });
     });
 
-    const class_pricing = Array.from(classPricingMap.values());
+    const class_pricing = Array.from(classPricingMap.values()).map(entry => ({
+      class_id: entry.class_id,
+      class_name: entry.class_name ?? '',
+      class_color: entry.class_color,
+      price: entry.price.toString(),
+      price_variants: entry.price_variants.map(v => ({
+        name: v.name,
+        price: v.price.toString(),
+      })),
+    }));
 
     const seatIdBySlotKey = new Map<string, string>();
     for (const seat of seatsForSchedule) {
