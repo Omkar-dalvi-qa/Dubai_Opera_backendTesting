@@ -57,7 +57,17 @@ export class TransactionReportController {
 
       await transactionReportService.generateTransactionReportExcel(res, rows.data, {
         title: 'Transaction Report',
-        userId: query['user_id'] ? Number(query['user_id']) : undefined,
+        userId: query['user_id'] != null ? String(query['user_id']) : undefined,
+        paymentModeId:
+          query['payment_mode_id'] != null ? String(query['payment_mode_id']) : undefined,
+        saleChannelId:
+          query['sale_channel_id'] != null ? String(query['sale_channel_id']) : undefined,
+        externalDistributorId:
+          query['external_distributor_id'] != null
+            ? String(query['external_distributor_id'])
+            : undefined,
+        paymentStatus:
+          query['payment_status'] != null ? String(query['payment_status']) : undefined,
         search: query['search'] as string,
         fromDate: query['created_at_min'] as string,
         toDate: query['created_at_max'] as string,

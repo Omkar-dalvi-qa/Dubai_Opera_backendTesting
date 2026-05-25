@@ -1,6 +1,15 @@
 export type TransactionReportQuery = {
   business_unit_id?: number;
-  user_id?: number;
+  /** Single cashier id or comma-separated ids for multi-select filter */
+  user_id?: number | string;
+  /** Single payment mode id or comma-separated ids for multi-select filter */
+  payment_mode_id?: number | string;
+  /** Single sale channel id or comma-separated ids for multi-select filter */
+  sale_channel_id?: number | string;
+  /** Single external distributor id or comma-separated ids for multi-select filter */
+  external_distributor_id?: number | string;
+  /** Comma-separated `payment_status` enum values for multi-select filter */
+  payment_status?: string;
   search?: string;
   limit?: number;
   page?: number;

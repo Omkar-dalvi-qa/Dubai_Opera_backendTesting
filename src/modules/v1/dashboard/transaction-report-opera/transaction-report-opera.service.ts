@@ -26,6 +26,14 @@ function splitFullName(fullName: string): { firstName: string; lastName: string 
 
 export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
 
+const PAYMENT_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'INITIATED', label: 'Initiated' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'REFUNDED', label: 'Refunded' },
+  { value: 'VOID', label: 'Void' },
+  { value: 'FAILED', label: 'Failed' },
+];
+
 function resolveTicketStatusReason(input: {
   is_redeemed: boolean;
   schedule_end: Date | null;
@@ -123,9 +131,13 @@ export class TransactionReportService {
         { field: 'voucher_code' },
       ],
       filterFields: [
-        { key: 'user_id',         field: 'user_id',           type: 'number' },
-        { key: 'created_at_min',  field: 'booking_created_at', type: 'date'  },
-        { key: 'created_at_max',  field: 'booking_created_at', type: 'date'  },
+        { key: 'user_id',           field: 'user_id',           type: 'number' },
+        { key: 'payment_mode_id',   field: 'payment_mode_id',   type: 'number' },
+        { key: 'sale_channel_id',           field: 'sale_channel_id',           type: 'number' },
+        { key: 'external_distributor_id',   field: 'external_distributor_id',   type: 'number' },
+        { key: 'payment_status',            field: 'payment_status',            type: 'string' },
+        { key: 'created_at_min',            field: 'booking_created_at',        type: 'date'  },
+        { key: 'created_at_max',    field: 'booking_created_at', type: 'date'  },
       ],
       defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
@@ -267,15 +279,55 @@ export class TransactionReportService {
     const customerMap = new Map(customers.map(c => [c.email, c]));
 
     /* ---------------- FETCH POS USERS ---------------- */
-    const posUsers = await prisma.users.findMany({
-      where: {
-        organization_id: organization,
-        is_deleted:      false,
-        is_active:       true,
-        is_pos_user:     true,
-      },
-      select: { id: true, first_name: true, last_name: true },
-    });
+    const distributorWhere: {
+      is_deleted: boolean;
+      is_active: boolean;
+      organization_id: number;
+      distributorBusinessUnits?: { some: { business_unit_id: { in: number[] } } };
+    } = {
+      is_deleted: false,
+      is_active: true,
+      organization_id: organization,
+    };
+
+    if (isBusinessUnitUser(user.data_scope) && business_unit.length > 0) {
+      distributorWhere.distributorBusinessUnits = {
+        some: { business_unit_id: { in: business_unit } },
+      };
+    }
+
+    const [posUsers, paymentModes, saleChannels, externalDistributors] = await Promise.all([
+      prisma.users.findMany({
+        where: {
+          organization_id: organization,
+          is_deleted: false,
+          is_active: true,
+          is_pos_user: true,
+        },
+        select: { id: true, first_name: true, last_name: true },
+      }),
+      prisma.payment_mode.findMany({
+        where: {
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.sale_channel.findMany({
+        where: {
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true, name: true, code: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.distributor.findMany({
+        where: distributorWhere,
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
 
     /* ---------------- TRANSFORM TO ROWS (sync — no async needed) ---------------- */
     let rows: TransactionReportRow[] = records
@@ -404,11 +456,44 @@ export class TransactionReportService {
             {
               key:     'user_id',
               label:   'Cashier',
-              type:    'select',
+              type:    'multiSelect',
               options: posUsers.map(u => ({
                 label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
                 value: u.id,
               })),
+            },
+            {
+              key:     'payment_mode_id',
+              label:   'Payment Mode',
+              type:    'multiSelect',
+              options: paymentModes.map(pm => ({
+                label: pm.name,
+                value: pm.id,
+              })),
+            },
+            {
+              key:     'sale_channel_id',
+              label:   'Sale Channel',
+              type:    'multiSelect',
+              options: saleChannels.map(sc => ({
+                label: sc.name || sc.code,
+                value: sc.id,
+              })),
+            },
+            {
+              key:     'external_distributor_id',
+              label:   'Distributor',
+              type:    'multiSelect',
+              options: externalDistributors.map(d => ({
+                label: d.name,
+                value: d.id,
+              })),
+            },
+            {
+              key:     'payment_status',
+              label:   'Payment Status',
+              type:    'multiSelect',
+              options: PAYMENT_STATUS_FILTER_OPTIONS,
             },
           ],
         },
@@ -467,7 +552,11 @@ export class TransactionReportService {
     rows: TransactionReportRow[],
     options?: {
       title?: string;
-      userId?: number;
+      userId?: string | number;
+      paymentModeId?: string | number;
+      saleChannelId?: string | number;
+      externalDistributorId?: string | number;
+      paymentStatus?: string;
       search?: string;
       fromDate?: string;
       toDate?: string;
@@ -492,7 +581,19 @@ export class TransactionReportService {
 
     /* ---------------- FILTERS ---------------- */
     const filters: string[] = [];
-    if (options?.userId) filters.push(`User ID: ${options.userId}`);
+    if (options?.userId) filters.push(`Cashier ID(s): ${options.userId}`);
+    if (options?.paymentModeId) {
+      filters.push(`Payment Mode ID(s): ${options.paymentModeId}`);
+    }
+    if (options?.saleChannelId) {
+      filters.push(`Sale Channel ID(s): ${options.saleChannelId}`);
+    }
+    if (options?.externalDistributorId) {
+      filters.push(`External Distributor ID(s): ${options.externalDistributorId}`);
+    }
+    if (options?.paymentStatus) {
+      filters.push(`Payment Status: ${options.paymentStatus}`);
+    }
     if (options?.search) filters.push(`Search: ${options.search}`);
 
     for (const filter of filters) {
