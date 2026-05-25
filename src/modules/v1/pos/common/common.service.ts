@@ -320,7 +320,7 @@ export class CommonService {
     };
   }
 
-  async getLastTransactionId(user: AuthenticatedRequest['user']) {
+  async getLastOrderNumber(user: AuthenticatedRequest['user']) {
     const token_record = user.token_record;
     const currentTerminalId = token_record.terminal_id;
 
@@ -352,6 +352,7 @@ export class CommonService {
       orderBy: [{ payment_date: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
+        reservation_id: true,
       },
     });
 
@@ -359,6 +360,25 @@ export class CommonService {
       throw new Error('No transactions found in active session');
     }
 
-    return latestTransaction.id;
+    const reservationId = latestTransaction.reservation_id;
+
+    if (!reservationId) {
+      throw new Error('Reservation ID not found for the latest transaction');
+    }
+
+    const reservation = await prisma.reservation.findUnique({
+      where: {
+        id: reservationId,
+      },
+      select: {
+        order_number: true,
+      },
+    });
+
+    if (!reservation) {
+      throw new Error('Reservation not found');
+    }
+
+    return reservation.order_number;
   }
 }

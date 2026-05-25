@@ -180,8 +180,8 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
-      const transaction = await bookingService.getBookingDetails(Number(transaction_id));
+      const { order_number } = req.params;
+      const transaction = await bookingService.getBookingDetails(String(order_number));
       res.success(transaction, 'Transaction details fetched successfully');
     } catch (error) {
       console.log('getBookingDetails error:', error);
@@ -189,20 +189,20 @@ export class BookingController {
     }
   }
 
-  async getTransactionByIdSummary(
+  async getTransactionByOrderNumber(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
-      const transaction = await bookingService.getTransactionById(
+      const { order_number } = req.params;
+      const transaction = await bookingService.getTransactionByOrderNumber(
         req.user,
-        Number(transaction_id),
+        String(order_number ?? ''),
       );
       res.success(transaction, 'Transaction summary fetched successfully');
     } catch (error) {
-      console.log('getTransactionByIdSummary error:', error);
+      console.log('getTransactionByOrderNumberSummary error:', error);
       next(error);
     }
   }
@@ -213,10 +213,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.previewEventSeatSwap(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
         req.posSession?.sale_channel_id ?? null,
       );
@@ -233,10 +233,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.swapEventSeats(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
         req.posSession?.sale_channel_id ?? null,
       );
@@ -253,10 +253,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.previewPartialCancelEventSeats(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
       );
       res.success(result, 'Partial cancel preview');
@@ -272,10 +272,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.partialCancelEventSeats(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
       );
       res.success(result, 'Partial cancellation applied');
@@ -302,10 +302,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const payload = req.body;
       const transaction = await bookingService.voidTransaction(
-        Number(transaction_id),
+        String(order_number),
         req.user,
         payload,
       );

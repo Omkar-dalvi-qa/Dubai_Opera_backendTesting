@@ -53,34 +53,34 @@ router.post(
   bookingController.finalizeSplitCheckout,
 );
 router.get(
-  '/transaction/:transaction_id/summary',
+  '/transaction/:order_number/summary',
 
-  bookingController.getTransactionByIdSummary,
+  bookingController.getTransactionByOrderNumber,
 );
-router.get('/transaction/:transaction_id', verifyUserToken, bookingController.getBookingDetails);
+router.get('/transaction/:order_number', verifyUserToken, bookingController.getBookingDetails);
 router.post(
-  '/transaction/:transaction_id/swap-seats/preview',
+  '/transaction/:order_number/swap-seats/preview',
 
   bookingController.previewEventSeatSwap,
 );
 router.post(
-  '/transaction/:transaction_id/swap-seats',
+  '/transaction/:order_number/swap-seats',
 
   bookingController.swapEventSeats,
 );
 router.post(
-  '/transaction/:transaction_id/partial-cancel/preview',
+  '/transaction/:order_number/partial-cancel/preview',
 
   bookingController.previewPartialCancelEventSeats,
 );
 router.post(
-  '/transaction/:transaction_id/partial-cancel',
+  '/transaction/:order_number/partial-cancel',
 
   bookingController.partialCancelEventSeats,
 );
-// router.delete('/transaction/:transaction_id', verifyUserToken, bookingController.voidTransaction);
+
 router.post(
-  '/transaction/:transaction_id/void',
+  '/transaction/:order_number/void',
 
   bookingController.voidTransaction,
 );
