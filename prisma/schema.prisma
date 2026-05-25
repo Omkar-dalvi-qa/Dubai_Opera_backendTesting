@@ -1054,10 +1054,32 @@ model screen_layout {
   screenLayoutCapacities screen_layout_capacity[]
   seats                  seats[]
   layoutGeometries       layout_geometry[]
+  screenLayoutOverrides  screen_layout_override[]
 
   @@index([screen_id])
   @@index([screen_id, sort_order])
   @@index([screen_id, is_draft])
+}
+
+model screen_layout_override {
+  id               Int       @id @default(autoincrement())
+  screen_layout_id Int
+  schedule_id      Int
+  /// Draft name / version label (e.g. "v2", "Published 2026-04-01").
+  label            String?
+  sort_order       Int       @default(0)
+  is_draft         Boolean   @default(true)
+  published_at     DateTime?
+  sl_row_num_tot   Int       @default(0)
+  sl_col_num_tot   Int       @default(0)
+  layout_seats     Json?
+  screen_meta_data Json?
+  is_active        Boolean   @default(true)
+  is_deleted       Boolean   @default(false)
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  screen_layout screen_layout @relation(fields: [screen_layout_id], references: [id], onDelete: Cascade)
 }
 
 model screen_layout_capacity {
@@ -1077,26 +1099,21 @@ model screen_layout_capacity {
   @@index([ticket_class_id])
 }
 
-// "sl_row_num": 0,
-//       "sl_seat_name": "BB-3",
-//       "sl_col_num": 1,
-//       "screen_seat_type_id": 5,
-//       "sl_seat_status": "0",
-//       "sl_group_id": null,
-//       "seat_reserve_type_id": 1,
-//       "sl_meta_data": {
-//         "id": "00o8oqlcv",
-//         "Xposition": 1643.714377493503,
-//         "Yposition": 550.9742770919273,
-//         "rotation": 0,
-//         "isTableSeat": true,
-//         "is_round": false,
-//         "sst_seat_type": "VIP",
-//         "zone_id": "e6d07829-60f2-4b28-9ba8-c1b093d8f29e",
-//         "is_wheelchair": false
-//       }
 
-enum seat_Status {
+model blocked_type {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?  @db.LongText()
+
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  seats seats[]
+}
+
+enum seat_status {
   HOLD
   BOOKED
   RESERVED
@@ -1106,6 +1123,8 @@ enum seat_Status {
 
 enum seat_type {
   NORMAL
+  CIRCLE
+  SQUARE
   WHEELCHAIR
 }
 
@@ -1119,7 +1138,7 @@ model seats {
   col             Int? //sl_col_num
   ticket_class_id Int? //screen_seat_type_id
   class           ticket_class? @relation(fields: [ticket_class_id], references: [id])
-  status          Int? //sl_seat_status
+  status          seat_status? //sl_seat_status
   group_id        Int? //sl_group_id
   reserve_type_id Int? //seat_reserve_type_id
   seat_id         String //sl_meta_data.id
@@ -1139,17 +1158,20 @@ model seats {
   standing_id         String?
   standing_name       String?
 
-  is_active     Boolean         @default(true)
-  is_deleted    Boolean         @default(false)
-  created_at    DateTime        @default(now())
-  updated_at    DateTime        @updatedAt
+  /** Block type master (`blocked_type` table). */
+  blocked_type_id   Int?
+  blocked_type      blocked_type? @relation(fields: [blocked_type_id], references: [id])
 
-  schedule_id     Int?
-  schedule        schedule? @relation(fields: [schedule_id], references: [id])
+  is_active  Boolean  @default(true)
+  is_deleted Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  schedule_id Int?
+  schedule    schedule? @relation(fields: [schedule_id], references: [id])
 
   @@index([seat_id])
 }
-
 
 model layout_geometry {
   id               Int           @id @default(autoincrement())
@@ -1159,11 +1181,11 @@ model layout_geometry {
   type             String
   geometry         Json?
 
-  schedule_id     Int?
-  schedule        schedule? @relation(fields: [schedule_id], references: [id])
+  schedule_id Int?
+  schedule    schedule? @relation(fields: [schedule_id], references: [id])
 
-    is_active     Boolean         @default(true)
-  is_deleted    Boolean         @default(false)
+  is_active  Boolean @default(true)
+  is_deleted Boolean @default(false)
 
   @@index([screen_layout_id])
 }
@@ -1678,6 +1700,8 @@ model schedule {
   addonScheduleStocks          addon_schedule_stock[]
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
   voucherScheduleUsages        voucher_schedule_usage[]
+  layoutGeometries             layout_geometry[]
+  seats                        seats[]
 
   @@index([business_unit_id, is_deleted])
   @@index([start_datetime, end_datetime])
@@ -1685,8 +1709,6 @@ model schedule {
   @@index([end_datetime])
   @@index([product_id, is_deleted])
   @@index([time_slots])
-  layoutGeometries layout_geometry[]
-  seats seats[]
 }
 
 model schedule_sale_channel_override {
@@ -2706,6 +2728,7 @@ enum bookingEventType {
 model booking_record {
   id                              Int                 @id @default(autoincrement())
   reservation_id                  String              @db.VarChar(36)
+  order_number                    String?              
   transaction_id                  Int?
   organization_id                 Int
   organization_name               String?
@@ -4400,6 +4423,8 @@ enum product_type {
   PRIVATE_SESSION
   EVENT
   CASH_CARD
+  /** Seat layout editor: blocked-seat reason / block type master */
+  SEAT_BLOCKED_TYPE
 }
 
 enum product_status {

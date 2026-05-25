@@ -290,6 +290,43 @@ export class CashCardService {
       throw new Error('Either initial_balance or product_ids must be provided');
     }
 
+    const configProductId = payload.product_ids?.[0];
+    const cashCardConfig = configProductId
+      ? await prisma.cash_card_config.findFirst({
+          where: {
+            product_id: configProductId,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: {
+            validity_days: true,
+            max_cards_per_transaction: true,
+          },
+        })
+      : null;
+
+    if (cashCardConfig?.max_cards_per_transaction && payload.transaction_id) {
+      const existingIssuedCount = await prisma.cash_card_transaction.count({
+        where: {
+          transaction_id: payload.transaction_id,
+          ...(payload.reservation_id ? { reservation_id: payload.reservation_id } : {}),
+          transaction_type: CashCardTransactionType.ISSUE,
+          is_deleted: false,
+        },
+      });
+
+      if (existingIssuedCount >= cashCardConfig.max_cards_per_transaction) {
+        throw new Error(
+          `Max cards per transaction is ${cashCardConfig.max_cards_per_transaction}`,
+        );
+      }
+    }
+
+    const expiresAt =
+      cashCardConfig?.validity_days && cashCardConfig.validity_days > 0
+        ? new Date(Date.now() + cashCardConfig.validity_days * 24 * 60 * 60 * 1000)
+        : null;
+
     // First create the card to get the auto-incremented primary key (id)
     const createdCard = await anyPrisma.cash_card.create({
       data: {
@@ -308,7 +345,7 @@ export class CashCardService {
         card_serial: payload.card_serial,
         rfid_tag: payload.rfid_tag,
         barcode: payload.barcode,
-        expires_at: payload.expires_at,
+        expires_at: expiresAt,
         notes: payload.notes,
         issued_by: user?.id,
       },

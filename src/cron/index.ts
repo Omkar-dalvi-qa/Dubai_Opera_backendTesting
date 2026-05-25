@@ -8,3 +8,4 @@ export {
 	startBookingConfirmedEmailCron,
 	retryPendingBookingConfirmationEmails,
 } from './bookingConfirmedEmail';
+export { startPosSessionExpireCron, expireActivePosSessions } from './posSessionExpire';

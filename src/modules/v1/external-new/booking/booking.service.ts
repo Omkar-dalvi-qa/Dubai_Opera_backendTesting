@@ -930,7 +930,7 @@ export class BookingService {
       throw new Error('Transaction was not found');
     }
 
-    const transaction = await bookingService.getBookingDetails(Number(transactionId));
+    const transaction = await bookingService.getBookingDetails(String(transactionId));
     return transaction;
   }
 

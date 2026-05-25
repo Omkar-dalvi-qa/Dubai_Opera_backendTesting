@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import categoryRoutes from '@/modules/v1/dashboard/category/categories.route';
+import blockedTypesRoute from '@/modules/v1/dashboard/blocked-type/blocked-types.route';
 import contentTemplateRoutes from '@/modules/v1/dashboard/content-template/content-templates.route';
 import businessUnitRoutes from '@/modules/v1/dashboard/business-unit/business-unit.route';
 import locationRoutes from '@/modules/v1/dashboard/location/location.route';
@@ -48,7 +49,6 @@ import genderRoute from '@/modules/v1/dashboard/gender/gender.route';
 import bankRoute from '@/modules/v1/dashboard/bank/bank.route';
 
 import paymentModeRoute from '@/modules/v1/dashboard/payment-mode/payment-mode.route';
-import categoryRoute from '@/modules/v1/dashboard/category/categories.route';
 import loyaltyRoutes from '@/modules/v1/loyalty/loyalty.route';
 import printFormatBuilderRoute from '@/modules/v1/dashboard/print-format-builder/print-format-builder.route';
 import imageSetsRoute from '@/modules/v1/dashboard/image-sets/image-sets.route';
@@ -76,6 +76,12 @@ import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.
 import eventPartnersRoutes from '@/modules/v1/dashboard/event-partners/event-partners.route';
 import eventPresentersRoutes from '@/modules/v1/dashboard/event-presenters/event-presenters.route';
 import dashboardRoutes from '@/modules/v1/dashboard/dashboard/dashboard.route';
+import transactionReportOperaSuccessRoute from './transaction-report-opera-success/transaction-report-opera.route';
+import transactionReportOperaRefundRoute from './transaction-report-opera-refund/transaction-report-opera.route';
+import transactionReportOperaTicketSoldTodayRoute from './transaction-report-opera-ticket-sold-today/transaction-report-opera.route';
+import transactionReportOperaDistributorRoute from './transaction-report-opera-distributor/transaction-report-opera.route';
+import transactionReportEventRoute from './transaction-report-event/transaction-report-event.route';
+import holdSessionReportRoute from './hold-session-report/hold-session-report.route';
 
 const router = Router();
 
@@ -92,6 +98,7 @@ router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
 router.use('/time-slots', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
+router.use('/blocked-types', blockedTypesRoute);
 router.use('/content-templates', contentTemplateRoutes);
 router.use('/menus', menusRoutes);
 router.use('/countries', countryRoutes);
@@ -130,7 +137,6 @@ router.use('/banks', bankRoute);
 router.use('/distributers', distributerRoute);
 router.use('/distributors', distributerRoute); // Alias for /distributers
 router.use('/payment-modes', paymentModeRoute);
-router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);
 router.use('/print-format-builder', printFormatBuilderRoute);
 router.use('/image-sets', imageSetsRoute);
@@ -141,6 +147,12 @@ router.use('/fnb', fnbRoutes);
 router.use('/sales-summary', salesSummaryRoute);
 router.use('/transaction-report', transactionReportRoute);
 router.use('/transaction-report-opera', transactionReportOperaRoute);
+router.use('/transaction-report-success', transactionReportOperaSuccessRoute);
+router.use('/transaction-report-refund', transactionReportOperaRefundRoute);
+router.use('/ticket-sold-today', transactionReportOperaTicketSoldTodayRoute);
+router.use('/transaction-report-distributor', transactionReportOperaDistributorRoute);
+router.use('/transaction-report-event', transactionReportEventRoute);
+router.use('/hold-session-report', holdSessionReportRoute);
 router.use('/voucher-report', voucherReportRoute);
 router.use('/bank-report', bankReportRoute);
 router.use('/det-report', detReportRoute);

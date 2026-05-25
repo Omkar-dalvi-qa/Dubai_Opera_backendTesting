@@ -59,14 +59,14 @@ export const getTransactionReportQuerySchema = Joi.object({
       'product_variant:desc',
 
       // Pricing
-      'ticket_price_base:asc',
-      'ticket_price_base:desc',
-      'final_price:asc',
-      'final_price:desc',
-      'total_amount_booking:asc',
-      'total_amount_booking:desc',
-      'total_payment_base:asc',
-      'total_payment_base:desc',
+      'sub_total:asc',
+      'sub_total:desc',
+      'discount_amount:asc',
+      'discount_amount:desc',
+      'tax_amount:asc',
+      'tax_amount:desc',
+      'grand_total:asc',
+      'grand_total:desc',
 
       // Dates
       'fulfillment_datetime:asc',
@@ -81,6 +81,10 @@ export const getTransactionReportQuerySchema = Joi.object({
       // Status / Category
       'status_reason:asc',
       'status_reason:desc',
+      'payment_status:asc',
+      'payment_status:desc',
+      'booking_status:asc',
+      'booking_status:desc',
       'visitor_category:asc',
       'visitor_category:desc',
 
@@ -91,6 +95,14 @@ export const getTransactionReportQuerySchema = Joi.object({
       'partner:desc',
       'sales_channel:asc',
       'sales_channel:desc',
+
+      // Venue
+      'zone_name:asc',
+      'zone_name:desc',
+      'gate_number:asc',
+      'gate_number:desc',
+      'seats:asc',
+      'seats:desc',
 
       // External
       'external_ticket_no:asc',
@@ -103,11 +115,56 @@ export const getTransactionReportQuerySchema = Joi.object({
     }),
 
   /* ---------------- FILTERS ---------------- */
-  user_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'User ID must be a number',
-    'number.integer': 'User ID must be an integer',
-    'number.positive': 'User ID must be a positive number',
-  }),
+  user_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match': 'User ID must be a number or comma-separated numbers',
+    }),
+
+  payment_mode_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match':
+        'Payment mode ID must be a number or comma-separated numbers',
+    }),
+
+  sale_channel_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match':
+        'Sale channel ID must be a number or comma-separated numbers',
+    }),
+
+  external_distributor_id: Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string().pattern(/^\d+(,\d+)*$/),
+    )
+    .optional()
+    .messages({
+      'alternatives.match':
+        'External distributor ID must be a number or comma-separated numbers',
+    }),
+
+  payment_status: Joi.string()
+    .pattern(/^(INITIATED|PAID|REFUNDED|VOID|FAILED)(,(INITIATED|PAID|REFUNDED|VOID|FAILED))*$/)
+    .optional()
+    .messages({
+      'string.pattern.base':
+        'Payment status must be valid enum value(s): INITIATED, PAID, REFUNDED, VOID, FAILED',
+    }),
 
   created_at_min: Joi.date().optional().messages({
     'date.base': 'created_at_min must be a valid date',

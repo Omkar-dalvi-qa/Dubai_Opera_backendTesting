@@ -1200,7 +1200,7 @@ export async function getPrintPdf(
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const year = d.getFullYear();
 
-      return `${day},${month}, ${year}`;
+      return `${day},${month},${year}`;
     }
 
     // Normalize data
@@ -1243,8 +1243,8 @@ export async function convertElementsToPdf(
   paperHeight?: number
 ): Promise<Buffer> {
 
-  const width = paperWidth ? paperWidth * MM_TO_PT : 200 * MM_TO_PT;
-  const height = paperHeight ? paperHeight * MM_TO_PT : 100 * MM_TO_PT;
+  const width = paperWidth ? paperWidth * MM_TO_PT : 160 * MM_TO_PT;
+  const height = paperHeight ? paperHeight * MM_TO_PT : 80 * MM_TO_PT;
 
   const doc = new PDFDocument({
     size: [width, height],

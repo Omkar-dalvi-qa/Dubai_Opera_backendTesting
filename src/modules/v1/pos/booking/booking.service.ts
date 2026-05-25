@@ -8429,6 +8429,7 @@ export class BookingService {
             det_status: item.schedule?.det_performance_code ? 'DET' : 'NON_DET',
             reservation_id: reservationId,
             transaction_id: transactionId,
+            order_number: reservation.order_number,
             reservation_item_id: item.id,
 
             organization_id: organizationId,

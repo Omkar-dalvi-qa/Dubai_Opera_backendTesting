@@ -2,45 +2,93 @@ import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment';
 import { product_status, product_type } from '@prisma/client';
+import {
+  buildSchedulePosAccessWhere,
+  loadEventPricingsByScheduleIdForPos,
+  resolveSchedulePosAccess,
+  type EventPricingTicketRow,
+} from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 
-async function getBasePriceCardObjForEvent(eventId: number) {
-  const pricing = await prisma.event_pricing.findMany({
+async function getBasePriceCardObjForEvent(
+  eventId: number,
+  saleChannelId: number,
+  dateFilter?: { startOfDay?: Date; endOfDay?: Date },
+) {
+  const schedules = await prisma.schedule.findMany({
     where: {
       product_id: eventId,
-      is_deleted: false,
-      is_active: true,
-      pricing_tag: 'REGULAR',
-    },
-    select: {
-      ticket_class_id: true,
-      ticket_class: {
-        select: {
-          id: true,
-          name: true,
+      ...(dateFilter?.startOfDay &&
+        dateFilter?.endOfDay && {
+          start_datetime: {
+            gte: dateFilter.startOfDay,
+            lte: dateFilter.endOfDay,
+          },
+        }),
+      eventConfigs: {
+        some: {
+          is_deleted: false,
+          is_active: true,
         },
       },
-      ticket_type_id: true,
-      ticket_type: {
-        select: {
-          id: true,
-          name: true,
-        },
-      },
-      price: true,
+      ...buildSchedulePosAccessWhere(saleChannelId),
     },
+    select: { id: true },
   });
 
-  console.log('pricing===>', JSON.stringify(pricing, null, 2));
+  const scheduleIds = schedules.map(s => s.id);
+  if (!scheduleIds.length) {
+    return null;
+  }
 
-  const basePriceCard = {
+  const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveSchedulePosAccess(
+    scheduleIds,
+    saleChannelId,
+  );
+
+  if (allowedScheduleIds.size === 0) {
+    return null;
+  }
+
+  const pricingBySchedule = await loadEventPricingsByScheduleIdForPos(
+    eventId,
+    [...allowedScheduleIds],
+    saleChannelId,
+    scheduleIdsUsingOverrides,
+  );
+
+  const rowByKey = new Map<string, EventPricingTicketRow>();
+  for (const scheduleId of allowedScheduleIds) {
+    for (const row of pricingBySchedule.get(scheduleId) ?? []) {
+      const classId = row.ticket_class?.id ?? 0;
+      const typeId = row.ticket_type?.id ?? 0;
+      const key = `${classId}-${typeId}`;
+      const existing = rowByKey.get(key);
+      if (!existing) {
+        rowByKey.set(key, row);
+        continue;
+      }
+      const price = Number(row.price ?? 0);
+      const existingPrice = Number(existing.price ?? 0);
+      if (price < existingPrice) {
+        rowByKey.set(key, row);
+      }
+    }
+  }
+
+  const pricing = [...rowByKey.values()];
+  if (!pricing.length) {
+    return null;
+  }
+
+  return {
     price_on_class: true,
     priceCardClasses: pricing.map(p => ({
       ticket_class: {
-        id: p.ticket_class.id,
-        name: p.ticket_class.name,
+        id: p.ticket_class!.id,
+        name: p.ticket_class!.name,
       },
       price: p.price,
-      priceCardTicketTypes: p.ticket_type_id
+      priceCardTicketTypes: p.ticket_type
         ? [
             {
               ticket_type: {
@@ -54,8 +102,6 @@ async function getBasePriceCardObjForEvent(eventId: number) {
       for_event: true,
     })),
   };
-
-  return basePriceCard;
 }
 
 export class ProductService {
@@ -71,6 +117,7 @@ export class ProductService {
       event_tickets_view?: 'separate' | 'combined';
     },
     date?: Date,
+    saleChannelId?: number,
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
 
@@ -104,31 +151,31 @@ export class ProductService {
               AND p.product_type = 'CASH_CARD'
           `
         : product_type === 'EVENT'
-          ? ((await prisma.schedule.findMany({
-              where: {
-                is_deleted: false,
-                is_active: true,
-                ...(hasDateFilter && {
-                  start_datetime: {
-                    gte: startOfDay,
-                    lte: endOfDay,
-                  },
-                }),
-                product: {
-                  is_deleted: false,
-                  product_type: 'EVENT',
-                },
-                // "Occurrence available": at least one active, non-deleted event_config for this schedule.
-                eventConfigs: {
-                  some: {
+          ? saleChannelId
+            ? ((await prisma.schedule.findMany({
+                where: {
+                  ...(hasDateFilter && {
+                    start_datetime: {
+                      gte: startOfDay,
+                      lte: endOfDay,
+                    },
+                  }),
+                  product: {
                     is_deleted: false,
-                    is_active: true,
+                    product_type: 'EVENT',
                   },
+                  eventConfigs: {
+                    some: {
+                      is_deleted: false,
+                      is_active: true,
+                    },
+                  },
+                  ...buildSchedulePosAccessWhere(saleChannelId),
                 },
-              },
-              select: { product_id: true },
-              distinct: ['product_id'],
-            })) as Array<{ product_id: number }>)
+                select: { product_id: true },
+                distinct: ['product_id'],
+              })) as Array<{ product_id: number }>)
+            : []
           : hasDateFilter
             ? await prisma.$queryRaw<
                 {
@@ -289,8 +336,6 @@ export class ProductService {
         private_sessions: true,
       },
     });
-
-    console.log('products===>', products, date);
 
     if (!products.length) {
       return [];
@@ -514,14 +559,14 @@ export class ProductService {
 
       let basePriceCard = product.base_price_card;
       if (product.product_type === 'EVENT') {
-        basePriceCard = await getBasePriceCardObjForEvent(id);
+        if (!saleChannelId) continue;
+        basePriceCard = await getBasePriceCardObjForEvent(id, saleChannelId, {
+          startOfDay,
+          endOfDay,
+        });
       }
 
-      // console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
-
       if (!basePriceCard) continue;
-
-      // console.log('basePriceCard===>', JSON.stringify(basePriceCard, null, 2));
 
       const hasTimeSlots =
         product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);

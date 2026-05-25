@@ -27,6 +27,7 @@ export class ProductController {
           event_tickets_view: event_tickets_view as any,
         },
         dateToSend,
+        req.posSession?.sale_channel_id ?? undefined,
       );
       res.success(products, 'Products fetched successfully');
     } catch (error) {
