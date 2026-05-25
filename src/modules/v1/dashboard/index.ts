@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import categoryRoutes from '@/modules/v1/dashboard/category/categories.route';
+import blockedTypesRoute from '@/modules/v1/dashboard/blocked-type/blocked-types.route';
 import contentTemplateRoutes from '@/modules/v1/dashboard/content-template/content-templates.route';
 import businessUnitRoutes from '@/modules/v1/dashboard/business-unit/business-unit.route';
 import locationRoutes from '@/modules/v1/dashboard/location/location.route';
@@ -48,7 +49,6 @@ import genderRoute from '@/modules/v1/dashboard/gender/gender.route';
 import bankRoute from '@/modules/v1/dashboard/bank/bank.route';
 
 import paymentModeRoute from '@/modules/v1/dashboard/payment-mode/payment-mode.route';
-import categoryRoute from '@/modules/v1/dashboard/category/categories.route';
 import loyaltyRoutes from '@/modules/v1/loyalty/loyalty.route';
 import printFormatBuilderRoute from '@/modules/v1/dashboard/print-format-builder/print-format-builder.route';
 import imageSetsRoute from '@/modules/v1/dashboard/image-sets/image-sets.route';
@@ -92,6 +92,7 @@ router.use('/ticket-types', ticketTypeRoutes);
 router.use('/tax-types', taxTypeRoutes);
 router.use('/time-slots', timeSlotRangeRoutes);
 router.use('/categories', categoryRoutes);
+router.use('/blocked-types', blockedTypesRoute);
 router.use('/content-templates', contentTemplateRoutes);
 router.use('/menus', menusRoutes);
 router.use('/countries', countryRoutes);
@@ -130,7 +131,6 @@ router.use('/banks', bankRoute);
 router.use('/distributers', distributerRoute);
 router.use('/distributors', distributerRoute); // Alias for /distributers
 router.use('/payment-modes', paymentModeRoute);
-router.use('/categories', categoryRoute);
 router.use('/loyalty', loyaltyRoutes);
 router.use('/print-format-builder', printFormatBuilderRoute);
 router.use('/image-sets', imageSetsRoute);

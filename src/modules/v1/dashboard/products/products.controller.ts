@@ -104,14 +104,14 @@ export class ProductController {
       const { id } = req.params;
       const payload: UpdateProductPayload = req.body;
       
-      console.log('Controller updateProduct - Received payload:', {
-        hasCourseSessions: payload.course_sessions !== undefined,
-        courseSessionsType: typeof payload.course_sessions,
-        isArray: Array.isArray(payload.course_sessions),
-        courseSessionsValue: payload.course_sessions,
-        productType: payload.product_type,
-        bodyKeys: Object.keys(req.body),
-      });
+      // console.log('Controller updateProduct - Received payload:', {
+      //   hasCourseSessions: payload.course_sessions !== undefined,
+      //   courseSessionsType: typeof payload.course_sessions,
+      //   isArray: Array.isArray(payload.course_sessions),
+      //   courseSessionsValue: payload.course_sessions,
+      //   productType: payload.product_type,
+      //   bodyKeys: Object.keys(req.body),
+      // });
       
       const organization_id = req.user.data_scope.organization;
       const product = await productService.updateProduct(organization_id, Number(id), payload);

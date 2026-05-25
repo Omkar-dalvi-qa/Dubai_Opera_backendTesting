@@ -51,7 +51,7 @@ export const getSeatLayoutPublicParamsSchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const saveSeatLayoutBodySchema = Joi.object({
-  schedule_id: Joi.number().integer().positive().optional(),
+  event_config_id: Joi.number().integer().positive().optional(),
   screen_id: Joi.number().integer().positive().required(),
   screen_layout: Joi.alternatives().try(Joi.array(), Joi.object()).required(),
   screen_meta_data: Joi.alternatives().try(Joi.object(), Joi.array(), Joi.string()).required(),
@@ -102,4 +102,56 @@ export const patchLayoutSeatTicketClassesBodySchema = Joi.object({
 
 export const seatLayoutSeatTypesQuerySchema = Joi.object({
   event_config_id: Joi.number().integer().positive().optional(),
+}).options({ abortEarly: false, stripUnknown: true });
+
+/** sbseat-layout editor: optional schedule scope (`schedule_id` omitted = master layout). */
+export const sbLayoutScheduleQuerySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'schedule_id must be a number',
+    'number.integer': 'schedule_id must be an integer',
+    'number.positive': 'schedule_id must be positive',
+  }),
+}).options({ abortEarly: false });
+
+const sbLayoutSeatSchema = Joi.object({
+  id: Joi.number().integer().optional(),
+  row: Joi.number().integer().min(0).required(),
+  name: Joi.string().allow('').required(),
+  col: Joi.number().integer().min(0).required(),
+  ticket_class_id: Joi.number().integer().min(0).required(),
+  status: Joi.number().integer().min(0).max(10).required(),
+  seat_id: Joi.string().trim().min(1).max(200).required(),
+  Xposition: Joi.number().required(),
+  Yposition: Joi.number().required(),
+  rotation: Joi.number().optional(),
+  is_table_seat: Joi.boolean().allow(null).optional(),
+  is_round: Joi.boolean().optional(),
+  zone_id: Joi.string().allow(null, '').optional(),
+  zone_name: Joi.string().allow(null, '').optional(),
+  gate_id: Joi.string().allow(null, '').optional(),
+  gate_name: Joi.string().allow(null, '').optional(),
+  seat_type: Joi.string().optional(),
+  blocked_type_id: Joi.number().integer().positive().allow(null).optional(),
+  blocked_type_name: Joi.string().allow(null, '').optional(),
+  is_standing_section: Joi.boolean().optional(),
+  standing_id: Joi.string().allow(null, '').optional(),
+  standing_name: Joi.string().allow(null, '').optional(),
+});
+
+const sbLayoutGeometrySchema = Joi.object({
+  type: Joi.string().trim().min(1).required(),
+  geometry: Joi.object({
+    id: Joi.string().trim().min(1).required(),
+  })
+    .unknown(true)
+    .required(),
+});
+
+export const saveSbLayoutBodySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().allow(null).optional(),
+  currency_code: Joi.string().allow(null, '').optional(),
+  seats: Joi.array().items(sbLayoutSeatSchema).required(),
+  geometry: Joi.array().items(sbLayoutGeometrySchema).required(),
+  seat_classes: Joi.array().optional(),
+  blocked_seats: Joi.array().optional(),
 }).options({ abortEarly: false, stripUnknown: true });
