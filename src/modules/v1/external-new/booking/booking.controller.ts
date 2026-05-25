@@ -72,7 +72,7 @@ export class BookingController {
   async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { transaction_id } = req.params as { transaction_id: string };
-      const transactionId = Number(transaction_id);
+      const transactionId = transaction_id;
       const data = await bookingService.getTicketPdf(req, transactionId);
       res.success(data, 'Ticket PDF fetched successfully');
     } catch (error) {
