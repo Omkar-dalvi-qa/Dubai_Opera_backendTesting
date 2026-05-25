@@ -81,6 +81,10 @@ export const getTransactionReportQuerySchema = Joi.object({
       // Status / Category
       'status_reason:asc',
       'status_reason:desc',
+      'payment_status:asc',
+      'payment_status:desc',
+      'booking_status:asc',
+      'booking_status:desc',
       'visitor_category:asc',
       'visitor_category:desc',
 
@@ -91,6 +95,14 @@ export const getTransactionReportQuerySchema = Joi.object({
       'partner:desc',
       'sales_channel:asc',
       'sales_channel:desc',
+
+      // Venue
+      'zone_name:asc',
+      'zone_name:desc',
+      'gate_number:asc',
+      'gate_number:desc',
+      'seats:asc',
+      'seats:desc',
 
       // External
       'external_ticket_no:asc',

@@ -79,6 +79,215 @@ export function buildScheduleDistributorAccessWhere(
   };
 }
 
+/**
+ * POS: schedule visible when override exists for the sale channel, or linked REGULAR
+ * `event_pricing` is sold on that channel (no distributor filter).
+ */
+export function buildSchedulePosAccessWhere(
+  saleChannelId: number,
+): Prisma.scheduleWhereInput {
+  return {
+    is_deleted: false,
+    is_active: true,
+    OR: [
+      {
+        scheduleSaleChannelOverrides: {
+          some: {
+            ...activeOverrideWhere,
+            sale_channel_id: saleChannelId,
+          },
+        },
+      },
+      {
+        scheduleSaleChannelOverrides: {
+          none: activeOverrideWhere,
+        },
+        eventPricingSchedules: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            event_pricing: {
+              is_deleted: false,
+              is_active: true,
+              pricing_tag: 'REGULAR',
+              eventPricingVouchers: { none: {} },
+              eventPricingSaleChannels: {
+                some: {
+                  sale_channel_id: saleChannelId,
+                  is_deleted: false,
+                  is_active: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
+export async function resolveSchedulePosAccess(
+  scheduleIds: number[],
+  saleChannelId: number,
+): Promise<{
+  scheduleIdsUsingOverrides: Set<number>;
+  allowedScheduleIds: Set<number>;
+}> {
+  const scheduleIdsUsingOverrides = new Set<number>();
+  const allowedScheduleIds = new Set<number>();
+
+  if (scheduleIds.length === 0) {
+    return { scheduleIdsUsingOverrides, allowedScheduleIds };
+  }
+
+  const overrides = await prisma.schedule_sale_channel_override.findMany({
+    where: {
+      schedule_id: { in: scheduleIds },
+      ...activeOverrideWhere,
+    },
+    select: {
+      schedule_id: true,
+      sale_channel_id: true,
+    },
+  });
+
+  const overridesBySchedule = new Map<number, typeof overrides>();
+  for (const row of overrides) {
+    const list = overridesBySchedule.get(row.schedule_id) ?? [];
+    list.push(row);
+    overridesBySchedule.set(row.schedule_id, list);
+  }
+
+  const scheduleIdsWithoutOverrides: number[] = [];
+
+  for (const scheduleId of scheduleIds) {
+    const rows = overridesBySchedule.get(scheduleId) ?? [];
+    if (rows.length > 0) {
+      scheduleIdsUsingOverrides.add(scheduleId);
+      if (rows.some(r => r.sale_channel_id === saleChannelId)) {
+        allowedScheduleIds.add(scheduleId);
+      }
+    } else {
+      scheduleIdsWithoutOverrides.push(scheduleId);
+    }
+  }
+
+  if (scheduleIdsWithoutOverrides.length > 0) {
+    const linked = await prisma.event_pricing_schedule.findMany({
+      where: {
+        schedule_id: { in: scheduleIdsWithoutOverrides },
+        is_deleted: false,
+        is_active: true,
+        event_pricing: {
+          is_deleted: false,
+          is_active: true,
+          pricing_tag: 'REGULAR',
+          eventPricingVouchers: { none: {} },
+          eventPricingSaleChannels: {
+            some: {
+              sale_channel_id: saleChannelId,
+              is_deleted: false,
+              is_active: true,
+            },
+          },
+        },
+      },
+      select: { schedule_id: true },
+      distinct: ['schedule_id'],
+    });
+
+    for (const row of linked) {
+      allowedScheduleIds.add(row.schedule_id);
+    }
+  }
+
+  return { scheduleIdsUsingOverrides, allowedScheduleIds };
+}
+
+export async function loadEventPricingsByScheduleIdForPos(
+  productId: number,
+  scheduleIds: number[],
+  saleChannelId: number,
+  scheduleIdsUsingOverrides: Set<number>,
+): Promise<Map<number, EventPricingTicketRow[]>> {
+  const result = new Map<number, EventPricingTicketRow[]>();
+  for (const id of scheduleIds) {
+    result.set(id, []);
+  }
+  if (scheduleIds.length === 0) {
+    return result;
+  }
+
+  const pricings = await prisma.event_pricing.findMany({
+    where: {
+      product_id: productId,
+      is_deleted: false,
+      is_active: true,
+      pricing_tag: 'REGULAR',
+      eventPricingVouchers: { none: {} },
+      eventPricingSchedules: {
+        some: {
+          schedule_id: { in: scheduleIds },
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+    },
+    select: {
+      price: true,
+      ticket_class: {
+        select: { id: true, name: true },
+      },
+      ticket_type: {
+        select: { id: true, name: true },
+      },
+      eventPricingSchedules: {
+        where: {
+          schedule_id: { in: scheduleIds },
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { schedule_id: true },
+      },
+      eventPricingSaleChannels: {
+        where: {
+          sale_channel_id: saleChannelId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      },
+    },
+    orderBy: { price: 'asc' },
+  });
+
+  const matchesPosSaleChannel = (pricing: (typeof pricings)[number]) =>
+    pricing.eventPricingSaleChannels.length > 0;
+
+  for (const scheduleId of scheduleIds) {
+    const usesOverride = scheduleIdsUsingOverrides.has(scheduleId);
+    const rows: EventPricingTicketRow[] = [];
+
+    for (const pricing of pricings) {
+      const linkedToSchedule = pricing.eventPricingSchedules.some(
+        link => link.schedule_id === scheduleId,
+      );
+      if (!linkedToSchedule) continue;
+      if (!usesOverride && !matchesPosSaleChannel(pricing)) continue;
+
+      rows.push({
+        ticket_class: pricing.ticket_class,
+        ticket_type: pricing.ticket_type,
+        price: pricing.price,
+      });
+    }
+
+    result.set(scheduleId, rows);
+  }
+
+  return result;
+}
+
 export async function resolveScheduleAccess(
   scheduleIds: number[],
   ctx: ScheduleAccessContext,
@@ -86,7 +295,6 @@ export async function resolveScheduleAccess(
   scheduleIdsUsingOverrides: Set<number>;
   allowedScheduleIds: Set<number>;
 }> {
-  console.log('scheduleIds===>', scheduleIds);
   const scheduleIdsUsingOverrides = new Set<number>();
   const allowedScheduleIds = new Set<number>();
 
@@ -106,6 +314,8 @@ export async function resolveScheduleAccess(
     },
   });
 
+  // console.log('overrides===>', JSON.stringify(overrides, null, 2));
+
   const overridesBySchedule = new Map<number, typeof overrides>();
   for (const row of overrides) {
     const list = overridesBySchedule.get(row.schedule_id) ?? [];
@@ -119,9 +329,10 @@ export async function resolveScheduleAccess(
     const rows = overridesBySchedule.get(scheduleId) ?? [];
     if (rows.length > 0) {
       scheduleIdsUsingOverrides.add(scheduleId);
-      const allowed = rows.some(
-        r =>
-          r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids) ? r.distributor_ids.includes(ctx.distributorId ?? 0) : false,
+      const allowed = rows.some(r =>
+        r.sale_channel_id === ctx.saleChannelId && Array.isArray(r.distributor_ids)
+          ? r.distributor_ids.includes(ctx.distributorId ?? 0)
+          : false,
       );
       if (allowed) {
         allowedScheduleIds.add(scheduleId);
@@ -146,7 +357,9 @@ export async function resolveScheduleAccess(
               sale_channel_id: ctx.saleChannelId,
               is_deleted: false,
               is_active: true,
-              ...(ctx.distributorId ? { distributor_ids: { array_contains: [ctx.distributorId] } } : {}),
+              ...(ctx.distributorId
+                ? { distributor_ids: { array_contains: [ctx.distributorId] } }
+                : {}),
             },
           },
         },
@@ -169,6 +382,7 @@ export async function loadEventPricingsByScheduleId(
   ctx: ScheduleAccessContext,
   scheduleIdsUsingOverrides: Set<number>,
 ): Promise<Map<number, EventPricingTicketRow[]>> {
+  // console.log('loadEventPricingsByScheduleId===>', productId, scheduleIds, ctx, scheduleIdsUsingOverrides);
   const result = new Map<number, EventPricingTicketRow[]>();
   for (const id of scheduleIds) {
     result.set(id, []);
@@ -182,7 +396,6 @@ export async function loadEventPricingsByScheduleId(
       product_id: productId,
       is_deleted: false,
       is_active: true,
-      // eventPricingVouchers: { none: {} },
       eventPricingSchedules: {
         some: {
           schedule_id: { in: scheduleIds },
@@ -219,17 +432,17 @@ export async function loadEventPricingsByScheduleId(
     orderBy: { price: 'asc' },
   });
 
-  console.log('pricings===>', JSON.stringify(pricings, null, 2));
-
+  // console.log('pricings===>', JSON.stringify(pricings, null, 2));
   const matchesEventPricingSaleChannel = (pricing: (typeof pricings)[number]) =>
     pricing.eventPricingSaleChannels.some(channel =>
-      Array.isArray(channel.distributor_ids) ? channel.distributor_ids.includes(ctx.distributorId ?? 0) : false,
+      Array.isArray(channel.distributor_ids)
+        ? channel.distributor_ids.includes(ctx.distributorId ?? 0)
+        : false,
     );
-
-  console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel);
 
   for (const scheduleId of scheduleIds) {
     const usesOverride = scheduleIdsUsingOverrides.has(scheduleId);
+    // console.log('usesOverride===>', usesOverride);
     const rows: EventPricingTicketRow[] = [];
 
     for (const pricing of pricings) {
@@ -237,25 +450,19 @@ export async function loadEventPricingsByScheduleId(
         link => link.schedule_id === scheduleId,
       );
 
-      console.log('manavlinkedToSchedule===>1', linkedToSchedule);
-      console.log('manavusesOverride===>1', usesOverride);
+      // console.log('linkedToSchedule===>', linkedToSchedule);
 
-      if (!linkedToSchedule || usesOverride) continue;
-      console.log('manavlinkedToSchedule===>', linkedToSchedule);
-      console.log('manavusesOverride===>', usesOverride);
-      console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel(pricing));
-      if ((!usesOverride && !matchesEventPricingSaleChannel(pricing)) || usesOverride) continue;
-      // console.log('manavmatchesEventPricingSaleChannel===>', matchesEventPricingSaleChannel(pricing));
+      if (!linkedToSchedule) continue;
+      // console.log('linkedToSchedule===>2', matchesEventPricingSaleChannel(pricing));
+
+      if (!usesOverride && !matchesEventPricingSaleChannel(pricing)) continue;
 
       rows.push({
         ticket_class: pricing.ticket_class,
         ticket_type: pricing.ticket_type,
         price: pricing.price,
       });
-
-      console.log('manavrows===>', JSON.stringify(rows, null, 2));
     }
-
 
     result.set(scheduleId, rows);
   }

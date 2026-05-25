@@ -974,7 +974,7 @@ export class BookingService {
     };
   }
 
-  async getTicketPdf(req: ExternalRequest, transactionId: number) {
+  async getTicketPdf(req: ExternalRequest, orderNumber: string) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -983,10 +983,11 @@ export class BookingService {
 
     const tx = await prisma.transaction_master.findFirst({
       where: {
-        id: transactionId,
+        // id: transactionId,
         is_deleted: false,
         is_active: true,
         reservation: {
+          order_number: orderNumber,
           is_deleted: false,
           is_active: true,
           OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
@@ -1011,7 +1012,7 @@ export class BookingService {
       return { ticket_urls: [tx.reservation.ticket_pdf_url] };
     }
 
-    const ticketUrls = await generateTicketPdf(transactionId);
+    const ticketUrls = await generateTicketPdf(tx.id);
 
     return ticketUrls;
   }

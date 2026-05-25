@@ -1686,7 +1686,7 @@ export class BookingService {
         );
 
         let final_reservation_id: string;
-        // let order_number: string;
+        let order_number: string;
         let expire_date: Date | null = null;
 
         let sub_total = 0;
@@ -1713,6 +1713,7 @@ export class BookingService {
               is_active: true,
               expires_at: { gt: currentDate },
             },
+            select: { id: true, expires_at: true, order_number: true },
           });
 
           if (!existingReservation) {
@@ -1721,6 +1722,7 @@ export class BookingService {
 
           final_reservation_id = existingReservation.id;
           expire_date = existingReservation.expires_at;
+          order_number = existingReservation.order_number;
         } else {
           let orgRecord = null;
 
@@ -1799,7 +1801,7 @@ export class BookingService {
           }
 
           final_reservation_id = newReservation.id;
-          // order_number = newReservation.order_number;
+          order_number = newReservation.order_number;
           expire_date = newReservation.expires_at;
         }
 
@@ -2162,6 +2164,7 @@ export class BookingService {
 
         return {
           reservation_id: final_reservation_id,
+          order_number: order_number,
           partner_id: partnerSnap?.partner_id ?? null,
           is_paylater_allowed: isPayLaterAllowed,
           expiry_time: expire_date,
@@ -5358,6 +5361,13 @@ export class BookingService {
           payment_status: payment_status.PAID,
           ...(checkoutGiftMeta != null ? { meta: checkoutGiftMeta } : {}),
         },
+        include: {
+          reservation: {
+            select: {
+              order_number: true,
+            },
+          },
+        },
       });
 
       // await tx.transaction_payment.create({
@@ -8015,6 +8025,41 @@ export class BookingService {
 
 
   /**
+   * Denormalized POS payment reference for booking_record (from transaction_number).
+   * Split finalize capstone rows aggregate non-empty refs from child split transactions.
+   */
+  private async resolveRefTransactionNumberForBooking(
+    tx: { transaction_master: { findMany: (args: unknown) => Promise<Array<{ transaction_number: string | null }>> } },
+    transaction: { transaction_number?: string | null; meta?: unknown },
+  ): Promise<string | null> {
+    const direct = String(transaction.transaction_number ?? '').trim();
+    if (direct) return direct;
+
+    if (!isPosSplitFinalizeMeta(transaction.meta)) {
+      return null;
+    }
+
+    const metaObj =
+      transaction.meta && typeof transaction.meta === 'object' && !Array.isArray(transaction.meta)
+        ? (transaction.meta as Record<string, unknown>)
+        : null;
+    const childIdsRaw = metaObj?.['pos_split_child_transaction_ids'];
+    const childIds = Array.isArray(childIdsRaw)
+      ? childIdsRaw.map(x => Number(x)).filter(x => Number.isFinite(x) && x > 0)
+      : [];
+    if (childIds.length === 0) return null;
+
+    const children = await tx.transaction_master.findMany({
+      where: { id: { in: childIds }, is_deleted: false, is_active: true },
+      select: { transaction_number: true },
+    });
+    const refs = children
+      .map(c => String(c.transaction_number ?? '').trim())
+      .filter(Boolean);
+    return refs.length > 0 ? refs.join(', ') : null;
+  }
+
+  /**
    * Create a denormalized booking record for reporting purposes
    * This function aggregates all reservation and transaction data into a single table
    * to avoid joins when generating reports
@@ -8112,6 +8157,11 @@ export class BookingService {
 
       const reservation = transaction.reservation;
       const items = reservation.reservation_items || [];
+
+      const refTransactionNumber = await this.resolveRefTransactionNumberForBooking(
+        tx,
+        transaction,
+      );
 
       const organizationId =
         transaction.user?.organization_id ??
@@ -8476,6 +8526,7 @@ export class BookingService {
             payment_gateway_names: paymentGatewayNames,
             payment_gateway_transaction_ids: paymentGatewayTransactionIds,
             payment_notes: transaction.payment_notes ?? null,
+            ref_transaction_number: refTransactionNumber,
 
             /* CURRENCY */
             currency_id: transaction.currency_id,
@@ -8670,7 +8721,7 @@ export class BookingService {
   /** Same validation and per-line pricing as swap; no DB writes. */
   async previewEventSeatSwap(
     _user: AuthenticatedRequest['user'],
-    transactionId: number,
+    orderNumber: string,
     body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
     posSaleChannelId?: number | null,
   ): Promise<{
@@ -8692,6 +8743,33 @@ export class BookingService {
     const swaps = body?.swaps;
     if (!Array.isArray(swaps) || swaps.length === 0) {
       throw new AppError('swaps must be a non-empty array', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: orderNumber },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transactionId = transaction?.id;
+
+    if (!transactionId) {
+      throw new Error('Transaction was not found for the given order number');
     }
 
     const txnMeta = await prisma.transaction_master.findFirst({
@@ -8924,7 +9002,7 @@ export class BookingService {
 
   async swapEventSeats(
     _user: AuthenticatedRequest['user'],
-    transactionId: number,
+    orderNumber: string,
     body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
     posSaleChannelId?: number | null,
   ): Promise<any> {
@@ -8933,6 +9011,34 @@ export class BookingService {
     if (!Array.isArray(swaps) || swaps.length === 0) {
       throw new AppError('swaps must be a non-empty array', 400);
     }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: orderNumber },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transactionId = transaction?.id;
+
+    if (!transactionId) {
+      throw new Error('Transaction was not found for the given order number');
+    }
+
 
     const txn = await prisma.transaction_master.findFirst({
       where: { id: transactionId, is_deleted: false, is_active: true },
@@ -9364,7 +9470,7 @@ export class BookingService {
 
   async previewPartialCancelEventSeats(
     _user: AuthenticatedRequest['user'],
-    transactionId: number,
+    orderNumber: string,
     body: { reservation_item_ids: number[] },
   ): Promise<{
     refund_grand_total: number;
@@ -9386,6 +9492,33 @@ export class BookingService {
     ];
     if (uniqueIds.length !== rawIds.length) {
       throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: orderNumber },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transactionId = transaction?.id;
+
+    if (!transactionId) {
+      throw new Error('Transaction was not found for the given order number');
     }
 
     const txn = await prisma.transaction_master.findFirst({
@@ -9481,7 +9614,7 @@ export class BookingService {
 
   async partialCancelEventSeats(
     user: AuthenticatedRequest['user'],
-    transactionId: number,
+    orderNumber: string,
     body: { reservation_item_ids: number[] },
   ): Promise<any> {
     const rawIds = body?.reservation_item_ids;
@@ -9493,6 +9626,33 @@ export class BookingService {
     ];
     if (uniqueIds.length !== rawIds.length) {
       throw new AppError('Duplicate or invalid reservation_item_ids', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: orderNumber },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transactionId = transaction?.id;
+
+    if (!transactionId) {
+      throw new Error('Transaction was not found for the given order number');
     }
 
     return prisma.$transaction(async tx => {
@@ -9778,7 +9938,34 @@ export class BookingService {
     });
   }
 
-  async getBookingDetails(transaction_id: number): Promise<any> {
+  async getBookingDetails(order_number: string): Promise<any> {
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: order_number },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction_id = transaction?.id;
+
+    if (!transaction_id) {
+      throw new Error('Transaction was not found for the given order number');
+    }
+
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
         id: transaction_id,
@@ -10331,17 +10518,39 @@ export class BookingService {
     return transformedTransaction;
   }
 
-  async getTransactionById(
+  async getTransactionByOrderNumber(
     user: AuthenticatedRequest['user'],
-    transaction_id: number,
+    order_number: string,
   ): Promise<any> {
     const user_id = user.id;
     const token_record = user.token_record;
     const currentTerminalId = token_record.terminal_id;
 
-    const transactionIdNumber = Number(transaction_id);
-    if (Number.isNaN(transactionIdNumber)) {
-      throw new Error('Invalid transaction ID');
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: order_number },
+      select: {
+        id: true,
+      },
+    });
+
+    const foundTransaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction_id = foundTransaction?.id;
+
+    if (!transaction_id) {
+      throw new Error('Transaction was not found for the given order number');
     }
 
     const session = await prisma.pos_session.findFirst({
@@ -10357,7 +10566,7 @@ export class BookingService {
 
     const transaction = await prisma.transaction_master.findFirst({
       where: {
-        id: transactionIdNumber,
+        id: transaction_id,
         is_deleted: false,
         is_active: true,
         payment_status: 'PAID',
@@ -10375,6 +10584,11 @@ export class BookingService {
             name: true,
             email: true,
             phone: true,
+          },
+        },
+        reservation: {
+          select: {
+            order_number: true,
           },
         },
         payment_status: true,
@@ -10395,6 +10609,7 @@ export class BookingService {
       customer_email: transaction.customer?.email,
       customer_phone: transaction.customer?.phone,
       status: transaction.payment_status,
+      order_number: transaction.reservation?.order_number ?? null,
       payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
     };
 
@@ -10939,6 +11154,13 @@ export class BookingService {
               OR: [{ name: { contains: searchTrimmed } }, { code: { contains: searchTrimmed } }],
             },
           },
+          {
+            reservation: {
+              order_number: {
+                contains: searchTrimmed,
+              },
+            },
+          },
         ]
       : [];
 
@@ -11043,6 +11265,11 @@ export class BookingService {
               code: true,
             },
           },
+          reservation: {
+            select: {
+              order_number: true,
+            },
+          },
         },
       }),
       await prisma.transaction_master.count({
@@ -11059,6 +11286,7 @@ export class BookingService {
         : null;
       return {
         id: transaction.id,
+        order_number: transaction.reservation?.order_number ?? null,
         user_name: transaction.user.first_name + ' ' + transaction.user.last_name,
         customer_name: transaction.customer?.name,
         customer_email: transaction.customer?.email,
@@ -11496,7 +11724,7 @@ export class BookingService {
   }
 
   async voidTransaction(
-    transactionId: number,
+    orderNumber: string,
     user: AuthenticatedRequest['user'],
     body: {
       username: string;
@@ -11512,6 +11740,33 @@ export class BookingService {
     }
     if (reasonTrimmed.length > 5000) {
       throw new Error('Void reason is too long');
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { order_number: orderNumber },
+      select: {
+        id: true,
+      },
+    });
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation?.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: {
+        created_at: "desc",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const transactionId = transaction?.id;
+
+    if (!transactionId) {
+      throw new Error('Transaction was not found for the given order number');
     }
 
     const supervisorUser = await prisma.users.findFirst({

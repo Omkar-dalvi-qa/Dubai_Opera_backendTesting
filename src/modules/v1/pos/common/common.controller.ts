@@ -95,17 +95,17 @@ export class CommonController {
     }
   }
 
-  async getLastTransactionId(
+  async getLastOrderNumber(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
       const user = req.user;
-      const lastTransactionId = await commonService.getLastTransactionId(user);
-      res.success(lastTransactionId, 'Last transaction ID fetched successfully');
+      const lastOrderNumber = await commonService.getLastOrderNumber(user);
+      res.success(lastOrderNumber, 'Last order number fetched successfully');
     } catch (error) {
-      console.log('getLastTransactionId error:', error);
+      console.log('getLastOrderNumber error:', error);
       next(error);
     }
   }

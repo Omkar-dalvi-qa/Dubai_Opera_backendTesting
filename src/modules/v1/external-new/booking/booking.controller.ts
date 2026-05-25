@@ -72,7 +72,7 @@ export class BookingController {
   async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { transaction_id } = req.params as { transaction_id: string };
-      const transactionId = Number(transaction_id);
+      const transactionId = transaction_id;
       const data = await bookingService.getTicketPdf(req, transactionId);
       res.success(data, 'Ticket PDF fetched successfully');
     } catch (error) {
@@ -109,10 +109,10 @@ export class BookingController {
         res.fail('payment_mode_id is required', 400);
         return;
       }
-      if (!req.body?.emaarCustomerId) {
-        res.fail('emaarCustomerId is required', 400);
-        return;
-      }
+      // if (!req.body?.emaarCustomerId) {
+      //   res.fail('emaarCustomerId is required', 400);
+      //   return;
+      // }
       const distributorId = req.distributor?.id;
       if (!distributorId) {
         throw new AppError('Unauthorized', 401);

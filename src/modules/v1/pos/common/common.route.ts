@@ -39,10 +39,10 @@ router.get(
 );
 
 router.get(
-  '/last-transaction-id',
+  '/last-order-number',
   verifyUserToken,
   requireActivePosSession,
-  commonController.getLastTransactionId,
+  commonController.getLastOrderNumber,
 );
 
 router.get(

@@ -17,7 +17,7 @@ export async function drawTicketBody(
   bookingRef: string,
   customerName: string,
   currencyCode: string,
-): Promise<void> {
+): Promise<number> {
 
   const pageWidth =
     doc.page.width;
@@ -284,20 +284,104 @@ export async function drawTicketBody(
   const leftX =
     ticketX + 26;
 
+  const eventName =
+    (
+      product.product_name || '-'
+    ).trim();
+
+  const eventNameLength =
+    eventName.length;
+
+  /* -------------------------------------------------- */
+  /* Dynamic Font Size                                  */
+  /* -------------------------------------------------- */
+
+  let eventNameFontSize = 17;
+
+  if (eventNameLength > 90) {
+    eventNameFontSize = 9;
+  } else if (
+    eventNameLength > 75
+  ) {
+    eventNameFontSize = 10;
+  } else if (
+    eventNameLength > 60
+  ) {
+    eventNameFontSize = 11;
+  } else if (
+    eventNameLength > 45
+  ) {
+    eventNameFontSize = 12;
+  } else if (
+    eventNameLength > 38
+  ) {
+    eventNameFontSize = 14;
+  }
+
+  /* -------------------------------------------------- */
+  /* Dynamic Line Count Estimate                        */
+  /* -------------------------------------------------- */
+
+  let eventNameLines = 1;
+
+  if (eventNameLength > 90) {
+    eventNameLines = 4;
+  } else if (
+    eventNameLength > 65
+  ) {
+    eventNameLines = 3;
+  } else if (
+    eventNameLength > 38
+  ) {
+    eventNameLines = 2;
+  }
+
+  /* -------------------------------------------------- */
+  /* Dynamic Y Position                                 */
+  /* -------------------------------------------------- */
+
+  let eventNameY =
+    ticketY + 18;
+
+  if (eventNameLines === 2) {
+    eventNameY =
+      ticketY + 15;
+  }
+
+  if (eventNameLines === 3) {
+    eventNameY =
+      ticketY + 12;
+  }
+
+  if (eventNameLines >= 4) {
+    eventNameY =
+      ticketY + 10;
+  }
+  /* -------------------------------------------------- */
+  /* Event Name                                         */
+  /* -------------------------------------------------- */
+
   doc
     .font('Montserrat-Bold')
-    .fontSize(17)
+    .fontSize(eventNameFontSize)
     .fillColor(maroon)
     .text(
-      product.product_name || '-',
+      eventName,
       leftX,
-      ticketY + 18,
+      eventNameY,
       {
-        width: 258,
-        height: 38,
-        lineGap: -2,
+        width: 300,
+        height: 58,
+        lineGap: -1,
+        ellipsis: true,
       },
     );
+
+  /* -------------------------------------------------- */
+  /* Customer Label Position                            */
+  /* -------------------------------------------------- */
+
+  const customerLabelY = eventNameY + eventNameLines * (eventNameFontSize + 2) + (eventNameLines === 1 ? 10: 2);
 
   doc
     .font('Montserrat-Medium')
@@ -306,7 +390,7 @@ export async function drawTicketBody(
     .text(
       'Our Dear Guest',
       leftX,
-      ticketY + 50,
+      customerLabelY,
     );
 
   doc
@@ -316,7 +400,7 @@ export async function drawTicketBody(
     .text(
       customerName || '-',
       leftX,
-      ticketY + 62,
+      customerLabelY + 12,
     );
 
 /* ------------------------------------------------------------------ */
@@ -331,10 +415,6 @@ const leftColX =
 
 const rightColX =
   leftX + 142;
-
-const labelSize = 7;
-
-const valueSize = 12;
 
 const parsedEventTime = moment(
   product.event_start_time,
@@ -359,7 +439,10 @@ function drawDetail(
   x: number,
   y: number,
   width = 128,
+  labelSize = 7,
+  valueSize = 12,
 ) {
+
   doc
     .font('Montserrat-Medium')
     .fontSize(labelSize)
@@ -428,14 +511,27 @@ if (!zoneType) {
 
   /* Left Side */
 
-  drawDetail(
-    'Tickets',
-    String(
-      product.ticket_count || 0,
-    ),
-    leftColX,
-    centerY,
-  );
+  doc
+    .font('Montserrat-Medium')
+    .fontSize(11)
+    .fillColor(dark)
+    .text(
+      'Tickets',
+      leftColX,
+      centerY,
+    );
+
+  doc
+    .font('Montserrat-Bold')
+    .fontSize(19)
+    .fillColor(maroon)
+    .text(
+      String(
+        product.ticket_count || 0,
+      ),
+      leftColX,
+      centerY + 16,
+    );
 
   /* Right Side */
 
@@ -488,7 +584,11 @@ else {
   }
 
   leftDetails.push({
-    label: 'Seat',
+    label:
+      zoneType?.toUpperCase() ===
+      'OPEN'
+        ? 'Tickets'
+        : 'Seat',
     value: seatValue,
   });
 
@@ -715,4 +815,6 @@ else {
     );
 
   doc.restore();
+
+  return ticketY + ticketHeight;
 }
