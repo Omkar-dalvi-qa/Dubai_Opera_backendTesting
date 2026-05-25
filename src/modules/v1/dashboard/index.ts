@@ -81,6 +81,7 @@ import transactionReportOperaRefundRoute from './transaction-report-opera-refund
 import transactionReportOperaTicketSoldTodayRoute from './transaction-report-opera-ticket-sold-today/transaction-report-opera.route';
 import transactionReportOperaDistributorRoute from './transaction-report-opera-distributor/transaction-report-opera.route';
 import transactionReportEventRoute from './transaction-report-event/transaction-report-event.route';
+import holdSessionReportRoute from './hold-session-report/hold-session-report.route';
 
 const router = Router();
 
@@ -151,6 +152,7 @@ router.use('/transaction-report-refund', transactionReportOperaRefundRoute);
 router.use('/ticket-sold-today', transactionReportOperaTicketSoldTodayRoute);
 router.use('/transaction-report-distributor', transactionReportOperaDistributorRoute);
 router.use('/transaction-report-event', transactionReportEventRoute);
+router.use('/hold-session-report', holdSessionReportRoute);
 router.use('/voucher-report', voucherReportRoute);
 router.use('/bank-report', bankReportRoute);
 router.use('/det-report', detReportRoute);
