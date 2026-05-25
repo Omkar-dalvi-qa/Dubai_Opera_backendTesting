@@ -67,7 +67,9 @@ async function uploadImageFromUrl(
       buffer,
     } as Express.Multer.File);
 
-    return uploaded.path;
+    // Return the full public URL (bucket URL when bucket is configured,
+    // otherwise the local file path).
+    return uploaded.url;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(`   ⚠️  Image upload failed (${imageUrl}): ${message}`);
@@ -157,24 +159,23 @@ async function main() {
       let event_media_url = event.heroImage || '';
       let event_seo_image_url = event.heroImage || '';
 
-      if (existingProduct) {
-        const thumbPath = event.image
-          ? await uploadImageFromUrl(event.image, `${event.slug}-thumb`)
-          : null;
-        const heroPath = event.heroImage
-          ? await uploadImageFromUrl(event.heroImage, `${event.slug}-hero`)
-          : null;
+      // Upload images to bucket for every product (new & existing)
+      const thumbUrl = event.image
+        ? await uploadImageFromUrl(event.image, `${event.slug}-thumb`)
+        : null;
+      const heroUrl = event.heroImage
+        ? await uploadImageFromUrl(event.heroImage, `${event.slug}-hero`)
+        : null;
 
-        if (thumbPath) {
-          thumbnail_url = thumbPath;
-          event_thumbnail_url = thumbPath;
-          imagesUploadedCount++;
-        }
-        if (heroPath) {
-          event_media_url = heroPath;
-          event_seo_image_url = heroPath;
-          imagesUploadedCount++;
-        }
+      if (thumbUrl) {
+        thumbnail_url = thumbUrl;
+        event_thumbnail_url = thumbUrl;
+        imagesUploadedCount++;
+      }
+      if (heroUrl) {
+        event_media_url = heroUrl;
+        event_seo_image_url = heroUrl;
+        imagesUploadedCount++;
       }
 
       const productData = {
@@ -233,7 +234,7 @@ async function main() {
     console.log(`   └─ Total Products Processed: ${events.length}`);
     console.log(`   └─ New Products Inserted   : ${insertedCount}`);
     console.log(`   └─ Existing Products Updated: ${updatedCount}`);
-    console.log(`   └─ Images Uploaded (existing SKUs): ${imagesUploadedCount}`);
+    console.log(`   └─ Images Uploaded to Bucket : ${imagesUploadedCount}`);
     console.log(`\n✅ Database insertion complete!`);
 
   } catch (error: any) {
