@@ -3784,14 +3784,14 @@ export class ProductService {
   }
 
   async updateProduct(organization_id: number, id: number, payload: UpdateProductPayload) {
-    console.log('Service updateProduct - Received payload:', {
-      hasCourseSessions: payload.course_sessions !== undefined,
-      courseSessionsType: typeof payload.course_sessions,
-      isArray: Array.isArray(payload.course_sessions),
-      courseSessionsValue: payload.course_sessions,
-      productType: payload.product_type,
-      payloadKeys: Object.keys(payload),
-    });
+    // console.log('Service updateProduct - Received payload:', {
+    //   hasCourseSessions: payload.course_sessions !== undefined,
+    //   courseSessionsType: typeof payload.course_sessions,
+    //   isArray: Array.isArray(payload.course_sessions),
+    //   courseSessionsValue: payload.course_sessions,
+    //   productType: payload.product_type,
+    //   payloadKeys: Object.keys(payload),
+    // });
 
     const productId = id;
     const existingProduct = await prisma.product.findFirst({
