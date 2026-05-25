@@ -24,6 +24,27 @@ function splitFullName(fullName: string): { firstName: string; lastName: string 
   return { firstName, lastName };
 }
 
+export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
+
+function resolveTicketStatusReason(input: {
+  is_redeemed: boolean;
+  schedule_end: Date | null;
+  is_refunded: boolean;
+  now?: Date;
+}): TicketStatusReason {
+  if (input.is_refunded) {
+    return 'Refunded';
+  }
+  if (input.is_redeemed) {
+    return 'Used';
+  }
+  const now = input.now ?? new Date();
+  if (input.schedule_end && input.schedule_end.getTime() < now.getTime()) {
+    return 'Expired';
+  }
+  return 'Available';
+}
+
 export class TransactionReportService {
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
@@ -159,9 +180,36 @@ export class TransactionReportService {
         product_location_name:       true,
         product_sub_location_name:   true,
         booking_created_at:          true,
+        is_redeemed:                 true,
+        reservation_item_id:         true,
       },
       orderBy: { payment_date: 'desc' },
     });
+
+    const reservationItemIds = [
+      ...new Set(
+        records
+          .map(r => r.reservation_item_id)
+          .filter((id): id is number => typeof id === 'number' && id > 0),
+      ),
+    ];
+
+    const refundedReservationItemIds = new Set<number>();
+    if (reservationItemIds.length > 0) {
+      const refundRows = await prisma.refund_transaction.findMany({
+        where: {
+          reservation_item_id: { in: reservationItemIds },
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { reservation_item_id: true },
+      });
+      for (const row of refundRows) {
+        refundedReservationItemIds.add(row.reservation_item_id);
+      }
+    }
+
+    const now = new Date();
 
     /* ---------------- BATCH FETCH CUSTOMERS (single query) ---------------- */
     const customerEmails = [
@@ -240,7 +288,15 @@ export class TransactionReportService {
           event_end_datetime:   formatDateTime(record.schedule_end),
 
           // Status & Tracking
-          status_reason:   '—',
+          status_reason: resolveTicketStatusReason({
+            is_redeemed: record.is_redeemed,
+            schedule_end: record.schedule_end,
+            is_refunded:
+              record.payment_status === 'REFUNDED' ||
+              (record.reservation_item_id != null &&
+                refundedReservationItemIds.has(record.reservation_item_id)),
+            now,
+          }),
           last_printed_on: '—',
           last_valid_scan: '—',
 
@@ -339,7 +395,7 @@ export class TransactionReportService {
           { key: 'full_name',               title: 'Ticket Holder',                                sortable: true  },
           { key: 'event_start_datetime',    title: 'Start Date',                                   sortable: true  },
           { key: 'event_end_datetime',      title: 'End Date',                                     sortable: true  },
-          { key: 'status_reason',           title: 'Status Reason',                                sortable: true  },
+          { key: 'status_reason',           title: 'Status Reason', type: 'badge', width: 120, sortable: true  },
           { key: 'last_printed_on',         title: 'Last Printed On',                              sortable: false },
           { key: 'last_valid_scan',         title: 'Last Valid Ticket Scan',                       sortable: false },
           { key: 'visitor_category',        title: 'Visitor Category',                             sortable: true  },
