@@ -55,6 +55,12 @@ router.get(
   bookingController.getBookingDetailsByTransactionId.bind(bookingController),
 );
 
+router.get(
+  '/order-detail/:order_number',
+  validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),
+  bookingController.getBookingDetailsByOrderNumber.bind(bookingController),
+);
+
 // Redeem bookings
 router.post(
   '/redeem',
