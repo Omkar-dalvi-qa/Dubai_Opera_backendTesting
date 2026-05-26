@@ -177,6 +177,7 @@ export class SbLayoutService {
       select: {
         id: true,
         screen_id: true,
+        label: true,
         screen: {
           select: {
             business_unit: {
@@ -352,6 +353,7 @@ export class SbLayoutService {
 
     return {
       schedule_id: scheduleId,
+      label: layout.label ?? undefined,
       currency_code,
       seats,
       geometry,

@@ -1752,6 +1752,7 @@ export class SeatLayoutService {
   async updateLayoutLabel(layoutId: number, label: string | null | undefined) {
     await this.getLayoutRow(layoutId);
     const trimmed = label?.trim();
+    console.log('trimmed', trimmed);  
     return prisma.screen_layout.update({
       where: { id: layoutId },
       data: {

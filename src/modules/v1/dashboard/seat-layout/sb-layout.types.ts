@@ -44,6 +44,7 @@ export type SbLayoutSeatClassPayload = {
 
 export type SbLayoutDataPayload = {
   schedule_id?: number | null;
+  label?: string;
   currency_code?: string | null;
   seats: SbLayoutSeatPayload[];
   geometry: SbLayoutGeometryPayload[];
