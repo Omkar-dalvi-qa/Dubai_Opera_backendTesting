@@ -4,6 +4,7 @@ import { BookingService } from './booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
 import { ReserveNewPayload, ReservePayload } from './booking.types';
+import { product_type } from '@prisma/client';
 
 const bookingService = new BookingService();
 const paymentService = new PaymentService();
@@ -55,6 +56,69 @@ export class BookingController {
       const transactionId = transaction_id;
       const data = await bookingService.getBookingDetailsByTransactionId(req, transactionId);
       res.success(data, 'Booking details fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getBookingDetailsByOrderNumber(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { transaction_id } = req.params as { transaction_id: string };
+      const transactionId = transaction_id;
+      const data = await bookingService.getBookingDetailsByTransactionId(req, transactionId);
+
+      const transformedData = {
+        order_number: data.order_number,
+        reservation_id: data.reservation_id,
+        det_barcode: data.det_barcode,
+        det_order_id: data.det_order_id,
+        customer: data.customer,
+        payment_mode: data.payment_mode,
+        payment_status: data.payment_status,
+        ticket_pdf_urls: data.ticket_pdf_urls,
+        receipt_pdf_urls: data.receipt_pdf_urls,
+        sub_total: data.sub_total,
+        tax_amount: data.tax_amount,
+        discount_amount: data.discount_amount,
+        grand_total: data.grand_total,
+        reservation_items: data.reservation_items.map((item: any) => ({
+          id: item.id,
+          product_id: item.product_id,
+          product_name: item.product_name,
+          product_type: item.product_type,
+          schedule_id: item.schedule_id,
+          start_time: item.start_time,
+          end_time: item.end_time,
+          unit_price: item.unit_price,
+          quantity: item.quantity,
+          total_price: item.total_price,
+          ...(item.product_type === product_type.EVENT
+            ? {
+                ticket_class_id: item.ticket_class_id,
+                ticket_class_name: item.ticket_class.name,
+                zone_id: item.zone_id,
+                zone_name: item.zone_name,
+                gate_id: item.gate_id,
+                gate_name: item.gate_name,
+                seat_row: item.seat_row_name,
+                seat_number: item.seat_number,
+                seat_id: item.seat_id,
+              }
+            : {
+                ticket_class_id: item.ticket_class_id,
+                ticket_class_name: item.ticket_class.name,
+                ticket_type_id: item.ticket_type_id,
+                ticket_type: item.ticket_type.name,
+              }),
+          selected_addons: item.selected_addons,
+        })),
+      };
+
+      res.success(transformedData, 'Booking details fetched successfully');
     } catch (error) {
       next(error);
     }

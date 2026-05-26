@@ -10522,6 +10522,7 @@ export class BookingService {
         reservation: {
           select: {
             id: true,
+            order_number:true,
             sub_total: true,
             tax_amount: true,
             discount_amount: true,
@@ -10555,6 +10556,7 @@ export class BookingService {
                 seat_row_name: true,
                 seat_number: true,
                 seat_status: true,
+                layout_seat_id: true,
                 product: {
                   select: {
                     id: true,
@@ -10740,6 +10742,7 @@ export class BookingService {
       det_barcode: '',
       det_status: '',
       det_order_id: '',
+      order_number: existingTransaction.reservation?.order_number ?? null,
       transaction_id: existingTransaction.id,
       customer:
         existingTransaction.customer ??
@@ -10799,6 +10802,7 @@ export class BookingService {
           price: Number(addon.unit_price ?? addon.addon.price),
           quantity: Number(addon.quantity),
         })),
+        seat_id: item.layout_seat_id ?? null,
         seat_slot_key: item.seat_slot_key ?? '',
         seat_chart_id: item.seat_chart_id ?? null,
         zone_type: item.zone_type ?? null,
