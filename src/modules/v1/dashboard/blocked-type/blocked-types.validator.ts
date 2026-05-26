@@ -21,7 +21,7 @@ export const getAllBlockedTypesQuerySchema = Joi.object({
   search: Joi.string().allow('').default(''),
   is_all: Joi.boolean().default(false),
   sortBy: Joi.string()
-    .valid('id', 'name', 'created_at', 'updated_at')
+    .valid('id', 'name', 'code', 'created_at', 'updated_at')
     .default('created_at'),
   sortOrder: Joi.string().valid('asc', 'desc').default('desc'),
   sort: Joi.string().allow('').optional(),
@@ -39,12 +39,14 @@ export const deleteBulkBlockedTypeQuerySchema = Joi.object({
 
 export const createBlockedTypeBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).required(),
+  code: stringOrNull(64).optional(),
   description: stringOrNull(1000).optional(),
   is_active: Joi.boolean().default(true),
 }).options({ abortEarly: false, stripUnknown: true });
 
 export const updateBlockedTypeBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
+  code: stringOrNull(64).optional(),
   description: stringOrNull(1000).optional(),
   is_active: Joi.boolean().optional(),
 })

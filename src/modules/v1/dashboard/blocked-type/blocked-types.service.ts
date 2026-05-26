@@ -15,12 +15,13 @@ export class BlockedTypeService {
 
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort, is_active },
-      searchFields: [{ field: 'name' }, { field: 'description' }],
+      searchFields: [{ field: 'name' }, { field: 'code' }, { field: 'description' }],
       filterFields: [{ key: 'is_active', field: 'is_active', type: 'boolean' }],
       sortFields: [
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
         { key: 'name', field: 'name' },
+        { key: 'code', field: 'code' },
         { key: 'id', field: 'id' },
       ],
       defaultSort: { key: 'created_at', sortOrder: 'desc' },
@@ -41,11 +42,13 @@ export class BlockedTypeService {
       ? {
           id: true,
           name: true,
+          code: true,
           is_active: true,
         }
       : {
           id: true,
           name: true,
+          code: true,
           description: true,
           is_active: true,
           created_at: true,
@@ -85,6 +88,7 @@ export class BlockedTypeService {
       },
       tableHeader: [
         { key: 'name', title: 'Name', type: 'text', width: 220, sortable: true },
+        { key: 'code', title: 'Code', type: 'text', width: 140, sortable: true },
         {
           key: 'description',
           title: 'Description',
@@ -119,12 +123,35 @@ export class BlockedTypeService {
     return row;
   }
 
+  private normalizeBlockedTypeCode(
+    code: string | null | undefined,
+  ): string | null {
+    if (code == null) {
+      return null;
+    }
+    const trimmed = code.trim();
+    if (!trimmed) {
+      return null;
+    }
+    return trimmed.toUpperCase();
+  }
+
   async createBlockedType(payload: CreateBlockedTypePayload) {
     const { name, description, is_active = true } = payload;
     const trimmedName = name?.trim();
+    const normalizedCode = this.normalizeBlockedTypeCode(payload.code);
 
     if (!trimmedName) {
       throw new AppError('Name is required', 400);
+    }
+
+    if (normalizedCode) {
+      const duplicateCode = await prisma.blocked_type.findFirst({
+        where: { code: normalizedCode, is_deleted: false },
+      });
+      if (duplicateCode) {
+        throw new AppError('A blocked type with this code already exists', 409);
+      }
     }
 
     const duplicateName = await prisma.blocked_type.findFirst({
@@ -138,6 +165,7 @@ export class BlockedTypeService {
     return prisma.blocked_type.create({
       data: {
         name: trimmedName,
+        code: normalizedCode,
         description: description ?? null,
         is_active,
         is_deleted: false,
@@ -156,6 +184,7 @@ export class BlockedTypeService {
 
     const updateData: {
       name?: string;
+      code?: string | null;
       description?: string | null;
       is_active?: boolean;
     } = {};
@@ -179,6 +208,23 @@ export class BlockedTypeService {
       }
 
       updateData.name = trimmedName;
+    }
+
+    if (payload.code !== undefined) {
+      const normalizedCode = this.normalizeBlockedTypeCode(payload.code);
+      if (normalizedCode) {
+        const duplicateCode = await prisma.blocked_type.findFirst({
+          where: {
+            id: { not: id },
+            code: normalizedCode,
+            is_deleted: false,
+          },
+        });
+        if (duplicateCode) {
+          throw new AppError('A blocked type with this code already exists', 409);
+        }
+      }
+      updateData.code = normalizedCode;
     }
 
     if (payload.description !== undefined) {
