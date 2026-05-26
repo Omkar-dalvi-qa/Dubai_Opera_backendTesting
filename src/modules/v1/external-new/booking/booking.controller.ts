@@ -71,8 +71,8 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params as { transaction_id: string };
-      const transactionId = transaction_id;
+      const { order_number } = req.params as { order_number: string };
+      const transactionId = order_number;
       const data = await bookingService.getBookingDetailsByTransactionId(req, transactionId);
 
       const transformedData = {

@@ -237,6 +237,14 @@ export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
   }),
 });
 
+export const bookingDetailsByOrderNumberParamsSchema = Joi.object({
+  order_number: Joi.string().trim().min(1).required().messages({
+    'any.required': 'Order number is required',
+    'string.base': 'Order number must be a string',
+    'string.empty': 'Order number is required',
+  }),
+});
+
 export const redeemBookingsBodySchema = Joi.object({
   transaction_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Transaction ID is required',

@@ -9,6 +9,7 @@ import {
   // reserveBodySchema,
   reserveNewBodySchema,
   ticketPdfParamsSchema,
+  bookingDetailsByOrderNumberParamsSchema,
 } from './booking.validators';
 
 const bookingController = new BookingController();
@@ -57,7 +58,7 @@ router.get(
 
 router.get(
   '/order-detail/:order_number',
-  validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),
+  validateRequest({ params: bookingDetailsByOrderNumberParamsSchema }),
   bookingController.getBookingDetailsByOrderNumber.bind(bookingController),
 );
 
