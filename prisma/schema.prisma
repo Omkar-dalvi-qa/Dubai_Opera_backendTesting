@@ -1103,6 +1103,7 @@ model screen_layout_capacity {
 model blocked_type {
   id          Int      @id @default(autoincrement())
   name        String
+  code        String?
   description String?  @db.LongText()
 
   is_active   Boolean  @default(true)

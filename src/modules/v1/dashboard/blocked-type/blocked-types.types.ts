@@ -1,6 +1,7 @@
 export type BlockedTypeRecord = {
   id: number;
   name: string;
+  code: string | null;
   description: string | null;
   is_active: boolean;
   created_at: Date;
@@ -19,12 +20,14 @@ export type GetAllBlockedTypesParams = {
 
 export type CreateBlockedTypePayload = {
   name: string;
+  code?: string | null;
   description?: string | null;
   is_active?: boolean;
 };
 
 export type UpdateBlockedTypePayload = {
   name?: string;
+  code?: string | null;
   description?: string | null;
   is_active?: boolean;
 };
