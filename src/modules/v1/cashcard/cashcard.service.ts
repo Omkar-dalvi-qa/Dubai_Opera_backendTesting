@@ -1563,7 +1563,6 @@ export class CashCardService {
         {
           holder_phone: {
             contains: search,
-            mode: 'insensitive',
           },
         },
       ];

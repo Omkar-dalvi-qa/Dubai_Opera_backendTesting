@@ -109,9 +109,8 @@ export class OrganiserService {
     };
 
     if (searchTrimmed) {
-      (listWhere as { name?: { contains: string; mode: string } }).name = {
+      (listWhere as { name?: { contains: string } }).name = {
         contains: searchTrimmed,
-        mode: 'insensitive',
       };
     }
 

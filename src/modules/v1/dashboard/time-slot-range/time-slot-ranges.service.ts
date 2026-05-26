@@ -203,7 +203,6 @@ export class TimeSlotRangeService {
               business_unit: {
                 name: {
                   contains: searchTerm,
-                  mode: 'insensitive' as const,
                 },
               },
             },

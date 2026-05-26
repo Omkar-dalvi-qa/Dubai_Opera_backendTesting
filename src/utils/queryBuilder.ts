@@ -66,6 +66,15 @@ function isNullString(v: any) {
     return typeof v === "string" && v.trim().toLowerCase() === "null";
 }
 
+/**
+ * Case-insensitive substring match for search filters.
+ * `mode: 'insensitive'` is PostgreSQL-only; this project uses MySQL, which applies
+ * case-insensitivity via column collation for `contains` / LIKE.
+ */
+function buildContainsFilter(query: string): { contains: string } {
+    return { contains: query };
+}
+
 // --- MAIN ---
 export const buildPrismaQuery = <T>({
     query,
@@ -83,7 +92,7 @@ export const buildPrismaQuery = <T>({
         const q = String(query.search).trim();
         if (q.length > 0) {
             searchCondition = searchFields.map((f) => {
-                const value = { contains: q, mode: "insensitive" };
+                const value = buildContainsFilter(q);
                 return f.model
                     ? buildNestedObject(f.model, f.field, value)
                     : { [f.field]: value };
