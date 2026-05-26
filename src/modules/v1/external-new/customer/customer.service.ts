@@ -137,34 +137,25 @@ export class CustomerService {
     _req: ExternalRequest,
     q: { emaar_id?: string; email?: string },
   ): Promise<any> {
-    const customerId = q?.emaar_id;
-    if (!customerId) {
-      throw new Error('emaar_id is required');
+    const { emaar_id, email } = q ?? {};
+    if (!emaar_id && !email) {
+      throw new Error('emaar_id or email is required');
     }
-    const txns = await prisma.transaction_master.findMany({
+
+    const records = await prisma.booking_record.findMany({
       where: {
-        customer_id: customerId,
         is_deleted: false,
         is_active: true,
         payment_status: 'PAID',
+        ...(emaar_id && email
+          ? { OR: [{ customer_id: emaar_id }, { customer_email: email }] }
+          : emaar_id
+            ? { customer_id: emaar_id }
+            : { customer_email: email }),
       },
-      select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
       orderBy: { payment_date: 'desc' },
-      // take: 50,
     });
 
-    const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
-    const items = transactionIds.length
-      ? await prisma.booking_record.findMany({
-          where: {
-            customer_id: customerId,
-            transaction_id: { in: transactionIds },
-          },
-          orderBy: { id: 'desc' },
-          //take: 500,
-        })
-      : [];
-
-    return { transactions: txns, items };
+    return { records };
   }
 }
