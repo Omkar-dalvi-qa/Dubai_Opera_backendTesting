@@ -78,6 +78,7 @@ type BlockedSeatEntry = {
   blocked_at: Date;
   blocked_by: 'system' | 'user';
   blocked_reason: string;
+  blocked_type_code: string | null;
 };
 
 function buildSeatSlotKeyFromSeat(
@@ -289,6 +290,12 @@ export class SeatLayoutService {
             standing_id: true,
             standing_name: true,
             schedule_id: true,
+            blocked_type_id: true,
+            blocked_type: {
+              select: {
+                code: true,
+              },
+            },
           },
         },
       },
@@ -453,6 +460,14 @@ export class SeatLayoutService {
       },
     });
 
+    const blockedTypeCodeBySeatId = new Map<string, string | null>();
+    for (const seat of seatByKey.values()) {
+      const seatId = String(seat.seat_id ?? '').trim();
+      if (!seatId) continue;
+      const code = seat.blocked_type?.code?.trim() ?? null;
+      blockedTypeCodeBySeatId.set(seatId, code);
+    }
+
     const blockedSeatById = new Map<string, BlockedSeatEntry>();
     const statusBySeatId = new Map<string, reservation_item_seat_status>();
 
@@ -475,6 +490,20 @@ export class SeatLayoutService {
             ? 'user'
             : 'system',
         blocked_reason: blockedReasonFromStatus(status),
+        blocked_type_code: blockedTypeCodeBySeatId.get(seatId) ?? null,
+      });
+    }
+
+    for (const seat of seatByKey.values()) {
+      if (seat.status !== seat_status.BLOCKED) continue;
+      const seatId = String(seat.seat_id ?? '').trim();
+      if (!seatId || blockedSeatById.has(seatId)) continue;
+      blockedSeatById.set(seatId, {
+        seat_id: seatId,
+        blocked_at: new Date(),
+        blocked_by: 'system',
+        blocked_reason: 'blocked',
+        blocked_type_code: blockedTypeCodeBySeatId.get(seatId) ?? null,
       });
     }
 
