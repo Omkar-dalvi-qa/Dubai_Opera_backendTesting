@@ -15,18 +15,11 @@ const router = Router();
 
 router.use(verifyExternalAccessKey);
 
-
-// router.get(
-//   '/seat-price',
-//   validateRequest({ body: getSeatPriceBodySchema }),
-//   seatLayoutController.getSeatPrice.bind(seatLayoutController),
-// );
-
-// router.get(
-//   '/:schedule_id',
-//   validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
-//   seatLayoutController.getSeatLayoutBySchedule.bind(seatLayoutController),
-// );
+router.get(
+  '/by-schedule/:schedule_id',
+  validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
+  seatLayoutController.getSeatLayoutByScheduleNewByScheduleId.bind(seatLayoutController),
+);
 
 router.get(
   '/:schedule_id',
@@ -34,20 +27,7 @@ router.get(
   seatLayoutController.getSeatLayoutByScheduleNew.bind(seatLayoutController),
 );
 
-// router.get(
-//   '/:layout_chart_id/:event_config_id',
-//   validateRequest({ params: getSeatLayoutPublicParamsSchema }),
-//   seatLayoutController.getSeatLayoutPublic.bind(seatLayoutController),
-// );
 
-// router.get(
-//   '/business-units/:business_unit_id/seat-layout-socket-policy',
-//   validateRequest({
-//     params: seatLayoutSocketPolicyParamsSchema,
-//     query: seatLayoutSocketPolicyQuerySchema,
-//   }),
-//   seatLayoutController.getSeatLayoutSocketPolicy.bind(seatLayoutController),
-// );
 
 
 
