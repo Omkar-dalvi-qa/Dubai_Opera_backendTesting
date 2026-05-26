@@ -75,7 +75,7 @@ export class ProductService {
       status: 'PUBLISHED',
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
-      // id: { in: allowedProductIds },
+      id: { in: allowedProductIds },
       ...(categorySlug && {
         category: {
           slug: categorySlug,
