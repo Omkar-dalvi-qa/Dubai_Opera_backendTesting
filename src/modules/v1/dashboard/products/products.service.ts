@@ -22,6 +22,7 @@ import {
   EventPresenterPayload,
   EventTimelinePayload,
   ProductAddonScheduleStockEntry,
+  EventAddonSortEntry,
   ProductTranslationPayload,
   UpdateProductPayload,
 } from './products.types';
@@ -638,6 +639,9 @@ export class ProductService {
             registration_end_date: ec.registration_end_date
               ? new Date(ec.registration_end_date as string | Date)
               : null,
+            pos_sales_cutoff_datetime: ec.pos_sales_cutoff_datetime
+              ? new Date(ec.pos_sales_cutoff_datetime as string | Date)
+              : null,
             schedule_id: effectiveScheduleId,
             is_active: ec.is_active ?? true,
             is_deleted: false,
@@ -667,6 +671,9 @@ export class ProductService {
             registration_end_date: ec.registration_end_date
               ? new Date(ec.registration_end_date as string | Date)
               : null,
+            pos_sales_cutoff_datetime: ec.pos_sales_cutoff_datetime
+              ? new Date(ec.pos_sales_cutoff_datetime as string | Date)
+              : null,
             schedule_id: effectiveScheduleId,
             is_active: ec.is_active ?? true,
             is_deleted: false,
@@ -684,6 +691,76 @@ export class ProductService {
           ec.schedule_sale_channel_overrides,
         );
       }
+    }
+  }
+
+  private getEventAddonSortDelegate(tx: any) {
+    const delegate = tx?.event_addon_sort;
+    if (!delegate) {
+      throw new Error(
+        'Prisma client is missing event_addon_sort. Restart the backend after running `npx prisma generate`.',
+      );
+    }
+    return delegate;
+  }
+
+  private async syncEventAddonSort(
+    tx: any,
+    productId: number,
+    selectedAddonIds: number[],
+    sortsPayload?: EventAddonSortEntry[] | null,
+  ) {
+    const eventAddonSort = this.getEventAddonSortDelegate(tx);
+    const addonIds = Array.from(
+      new Set(
+        selectedAddonIds.filter(
+          (addonId): addonId is number =>
+            Number.isInteger(addonId) && addonId > 0,
+        ),
+      ),
+    );
+
+    if (addonIds.length === 0) {
+      await eventAddonSort.deleteMany({
+        where: { product_id: productId },
+      });
+      return;
+    }
+
+    await eventAddonSort.deleteMany({
+      where: {
+        product_id: productId,
+        addon_id: { notIn: addonIds },
+      },
+    });
+
+    const sortByAddon = new Map<number, number>();
+    for (const entry of sortsPayload ?? []) {
+      if (addonIds.includes(entry.addon_id)) {
+        sortByAddon.set(entry.addon_id, Math.max(0, Number(entry.sort_order) || 0));
+      }
+    }
+    addonIds.forEach((addonId, index) => {
+      if (!sortByAddon.has(addonId)) {
+        sortByAddon.set(addonId, index + 1);
+      }
+    });
+
+    for (const [addon_id, sort_order] of sortByAddon) {
+      await eventAddonSort.upsert({
+        where: {
+          product_id_addon_id: {
+            product_id: productId,
+            addon_id,
+          },
+        },
+        create: {
+          product_id: productId,
+          addon_id,
+          sort_order,
+        },
+        update: { sort_order },
+      });
     }
   }
 
@@ -3046,6 +3123,7 @@ export class ProductService {
         productDataAny.event_cast_and_crew_description ?? null;
       product.event_thumbnail_url = productDataAny.event_thumbnail_url ?? null;
       product.event_media_url = productDataAny.event_media_url ?? null;
+      product.event_tags = productDataAny.event_tags ?? null;
       product.event_seo_title = productDataAny.event_seo_title ?? null;
       product.event_seo_description = productDataAny.event_seo_description ?? null;
       product.event_seo_keywords = productDataAny.event_seo_keywords ?? [];
@@ -3067,6 +3145,7 @@ export class ProductService {
             is_seat_booking_enabled: ec.is_seat_booking_enabled ?? false,
             registration_start_date: ec.registration_start_date ?? null,
             registration_end_date: ec.registration_end_date ?? null,
+            pos_sales_cutoff_datetime: ec.pos_sales_cutoff_datetime ?? null,
             is_active: ec.is_active ?? true,
             schedule_sale_channel_overrides: Array.isArray(
               ec.schedule?.scheduleSaleChannelOverrides,
@@ -3202,6 +3281,18 @@ export class ProductService {
         ([addon_id, schedule_stocks]) => ({
           addon_id,
           schedule_stocks,
+        }),
+      );
+
+      const eventAddonSortRows = await prisma.event_addon_sort.findMany({
+        where: { product_id: productDataAny.id },
+        orderBy: [{ sort_order: 'asc' }, { addon_id: 'asc' }],
+        select: { addon_id: true, sort_order: true },
+      });
+      product.event_addon_sorts = eventAddonSortRows.map(
+        (row: { addon_id: number; sort_order: number }) => ({
+          addon_id: row.addon_id,
+          sort_order: row.sort_order,
         }),
       );
     }
@@ -3504,6 +3595,7 @@ export class ProductService {
         payload.event_cast_and_crew_description ?? null;
       baseProductData.event_thumbnail_url = payload.event_thumbnail_url ?? null;
       baseProductData.event_media_url = payload.event_media_url ?? null;
+      baseProductData.event_tags = payload.event_tags ?? null;
       baseProductData.event_seo_title = payload.event_seo_title ?? null;
       baseProductData.event_seo_description = payload.event_seo_description ?? null;
       baseProductData.event_seo_keywords = payload.event_seo_keywords ?? [];
@@ -3583,6 +3675,12 @@ export class ProductService {
               newProduct.id,
               addons || [],
               addon_schedule_stocks,
+            );
+            await this.syncEventAddonSort(
+              tx,
+              newProduct.id,
+              addons || [],
+              payload.event_addon_sorts,
             );
           }
 
@@ -3975,6 +4073,9 @@ export class ProductService {
       if (payload.event_media_url !== undefined) {
         updateData.event_media_url = payload.event_media_url;
       }
+      if (payload.event_tags !== undefined) {
+        updateData.event_tags = payload.event_tags;
+      }
       if (payload.event_seo_title !== undefined) {
         updateData.event_seo_title = payload.event_seo_title;
       }
@@ -4008,6 +4109,7 @@ export class ProductService {
       updateData.event_cast_and_crew_description = null;
       updateData.event_thumbnail_url = null;
       updateData.event_media_url = null;
+      updateData.event_tags = null;
       updateData.event_seo_title = null;
       updateData.event_seo_description = null;
       updateData.event_seo_keywords = [];
@@ -4200,7 +4302,30 @@ export class ProductService {
             payload.addons,
             payload.addon_schedule_stocks,
           );
+          await this.syncEventAddonSort(
+            tx,
+            productId,
+            payload.addons,
+            payload.event_addon_sorts,
+          );
         }
+      }
+
+      if (
+        targetProductType === 'EVENT' &&
+        payload.event_addon_sorts !== undefined &&
+        payload.addons === undefined
+      ) {
+        const selectedAddonIds = await tx.product_addon.findMany({
+          where: { product_id: productId },
+          select: { addon_id: true },
+        });
+        await this.syncEventAddonSort(
+          tx,
+          productId,
+          selectedAddonIds.map((row: { addon_id: number }) => row.addon_id),
+          payload.event_addon_sorts,
+        );
       }
 
       if (

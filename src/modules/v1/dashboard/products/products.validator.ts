@@ -459,6 +459,13 @@ const eventConfigSchema = Joi.object({
   registration_end_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Registration end must be a valid date',
   }),
+  pos_sales_cutoff_datetime: Joi.alternatives()
+    .try(Joi.date(), Joi.string().isoDate(), Joi.string())
+    .allow(null)
+    .optional()
+    .messages({
+      'date.base': 'POS sales cutoff must be a valid datetime',
+    }),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
   }),
@@ -634,6 +641,14 @@ export const createProductBodySchema = Joi.object({
             }),
           )
           .default([]),
+      }),
+    )
+    .optional(),
+  event_addon_sorts: Joi.array()
+    .items(
+      Joi.object({
+        addon_id: Joi.number().integer().positive().required(),
+        sort_order: Joi.number().integer().min(0).required(),
       }),
     )
     .optional(),
@@ -951,6 +966,7 @@ export const createProductBodySchema = Joi.object({
   event_cast_and_crew_description: stringOrNull(50000).optional(),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),
+  event_tags: stringOrNull(2000).optional(),
   event_seo_title: stringOrNull(500).optional(),
   event_seo_description: stringOrNull(50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
@@ -1130,6 +1146,14 @@ export const updateProductBodySchema = Joi.object({
             }),
           )
           .default([]),
+      }),
+    )
+    .optional(),
+  event_addon_sorts: Joi.array()
+    .items(
+      Joi.object({
+        addon_id: Joi.number().integer().positive().required(),
+        sort_order: Joi.number().integer().min(0).required(),
       }),
     )
     .optional(),
@@ -1446,6 +1470,7 @@ export const updateProductBodySchema = Joi.object({
   event_cast_and_crew_description: stringOrNull(50000).optional(),
   event_thumbnail_url: stringOrNull(2000).optional(),
   event_media_url: stringOrNull(2000).optional(),
+  event_tags: stringOrNull(2000).optional(),
   event_seo_title: stringOrNull(500).optional(),
   event_seo_description: stringOrNull(50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({

@@ -421,6 +421,7 @@ export class VoucherPromotionService {
       bxgy_type: voucher.bxgy_type ?? null,
       usage_limits: {
         max_redemptions: voucher.max_redemptions,
+        max_transactions: voucher.max_transactions,
         max_redemptions_per_day: voucher.max_redemptions_per_day,
         max_redemptions_per_week: voucher.max_redemptions_per_week,
         max_redemptions_per_month: voucher.max_redemptions_per_month,
@@ -949,6 +950,7 @@ export class VoucherPromotionService {
           bxgy_type: voucher_type === 'BXGY' ? normalizeBogoType(bxgy_type as string | null) : null,
           ...{
             max_redemptions: usageScalars.max_redemptions,
+            max_transactions: usageScalars.max_transactions,
             max_redemptions_per_user: usageScalars.max_redemptions_per_user,
             max_redemptions_per_day: usageScalars.max_redemptions_per_day,
             max_redemptions_per_week: usageScalars.max_redemptions_per_week,
@@ -1301,6 +1303,7 @@ export class VoucherPromotionService {
       if (payload.usage_limits !== undefined) {
         const u = mapUsageLimitsToVoucherScalars(payload.usage_limits);
         updateData.max_redemptions = u.max_redemptions;
+        updateData.max_transactions = u.max_transactions;
         updateData.max_redemptions_per_user = u.max_redemptions_per_user;
         updateData.max_redemptions_per_day = u.max_redemptions_per_day;
         updateData.max_redemptions_per_week = u.max_redemptions_per_week;

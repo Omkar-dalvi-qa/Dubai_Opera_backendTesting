@@ -55,6 +55,8 @@ export interface ApplicabilityRule {
 /** Maps to redemption caps + `min_cart_items` on `voucher`. */
 export interface UsageLimits {
   max_redemptions?: number | null;
+  /** Maximum distinct transactions (checkouts) this voucher can be applied on. */
+  max_transactions?: number | null;
   max_redemptions_per_day?: number | null;
   max_redemptions_per_week?: number | null;
   max_redemptions_per_month?: number | null;

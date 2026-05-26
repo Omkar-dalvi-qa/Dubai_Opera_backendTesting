@@ -204,6 +204,11 @@ const usageLimitsSchema = Joi.object({
     'number.integer': 'Max redemptions must be an integer',
     'number.min': 'Max redemptions must be at least 0',
   }),
+  max_transactions: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'Max transactions must be a number',
+    'number.integer': 'Max transactions must be an integer',
+    'number.min': 'Max transactions must be at least 0',
+  }),
   max_redemptions_per_day: Joi.number().integer().min(0).allow(null).optional().messages({
     'number.base': 'Max redemptions per day must be a number',
     'number.integer': 'Max redemptions per day must be an integer',
