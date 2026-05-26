@@ -166,10 +166,7 @@ export class CustomerService {
         ...customerFilter,
         ...dateFilter,
       },
-      orderBy:
-        type === 'upcoming'
-          ? { schedule_date: 'asc' }
-          : { schedule_date: 'desc' },
+      orderBy: type === 'upcoming' ? { schedule_date: 'asc' } : { schedule_date: 'desc' },
     });
 
     return { type: type ?? 'all', records };
