@@ -40,7 +40,11 @@ export class BookingController {
   async checkout(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await bookingService.checkout(req);
-      res.success(data, 'Checkout completed');
+      const transformedData = {
+        order_number: data.reservation.order_number,
+        reservation_id: data.reservation_id,
+      }
+      res.success(transformedData, 'Checkout completed');
     } catch (error) {
       next(error);
     }
