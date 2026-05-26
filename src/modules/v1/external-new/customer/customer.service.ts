@@ -151,11 +151,15 @@ export class CustomerService {
           ? { customer_id: emaar_id }
           : { customer_email: email };
 
+    // Use schedule_start (actual event start time) so that an event on today
+    // that hasn't started yet is correctly counted as upcoming, and one that
+    // already started is correctly counted as past.
+    // Exclude rows where schedule_start is null (non-scheduled products).
     const dateFilter =
       type === 'past'
-        ? { schedule_date: { lt: now } }
+        ? { schedule_start: { not: null, lt: now } }
         : type === 'upcoming'
-          ? { schedule_date: { gte: now } }
+          ? { schedule_start: { not: null, gte: now } }
           : {};
 
     const records = await prisma.booking_record.findMany({
@@ -166,7 +170,7 @@ export class CustomerService {
         ...customerFilter,
         ...dateFilter,
       },
-      orderBy: type === 'upcoming' ? { schedule_date: 'asc' } : { schedule_date: 'desc' },
+      orderBy: type === 'upcoming' ? { schedule_start: 'asc' } : { schedule_start: 'desc' },
     });
 
     return { type: type ?? 'all', records };
