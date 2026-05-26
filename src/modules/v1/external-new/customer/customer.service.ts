@@ -135,27 +135,43 @@ export class CustomerService {
 
   async getBookingHistory(
     _req: ExternalRequest,
-    q: { emaar_id?: string; email?: string },
+    q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
   ): Promise<any> {
-    const { emaar_id, email } = q ?? {};
+    const { emaar_id, email, type } = q ?? {};
     if (!emaar_id && !email) {
       throw new Error('emaar_id or email is required');
     }
+
+    const now = new Date();
+
+    const customerFilter =
+      emaar_id && email
+        ? { OR: [{ customer_id: emaar_id }, { customer_email: email }] }
+        : emaar_id
+          ? { customer_id: emaar_id }
+          : { customer_email: email };
+
+    const dateFilter =
+      type === 'past'
+        ? { schedule_date: { lt: now } }
+        : type === 'upcoming'
+          ? { schedule_date: { gte: now } }
+          : {};
 
     const records = await prisma.booking_record.findMany({
       where: {
         is_deleted: false,
         is_active: true,
         payment_status: 'PAID',
-        ...(emaar_id && email
-          ? { OR: [{ customer_id: emaar_id }, { customer_email: email }] }
-          : emaar_id
-            ? { customer_id: emaar_id }
-            : { customer_email: email }),
+        ...customerFilter,
+        ...dateFilter,
       },
-      orderBy: { payment_date: 'desc' },
+      orderBy:
+        type === 'upcoming'
+          ? { schedule_date: 'asc' }
+          : { schedule_date: 'desc' },
     });
 
-    return { records };
+    return { type: type ?? 'all', records };
   }
 }
