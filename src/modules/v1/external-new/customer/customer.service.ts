@@ -25,17 +25,25 @@ function formatBookingDateTime(scheduleStart: Date | null): string {
 }
 
 function formatSeatsGroup(records: CustomerBookingHistoryRecord[]): string {
-  const section =
-    records[0]?.zone_name ?? records[0]?.seat_name ?? records[0]?.ticket_class_name ?? '';
-  const seatNumbers = records
-    .map(record => String(record.seat_number ?? record.seat_name ?? '').trim())
-    .filter(Boolean);
+  const byClass = new Map<string, string[]>();
 
-  if (section && seatNumbers.length > 0) {
-    return `${section} ${seatNumbers.join(', ')}`;
+  for (const record of records) {
+    const klass = String(record.ticket_class_name ?? 'Regular').trim() || 'Regular';
+    const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+    if (!seatLabel) continue;
+
+    const existing = byClass.get(klass);
+    if (existing) existing.push(seatLabel);
+    else byClass.set(klass, [seatLabel]);
   }
 
-  return seatNumbers.join(', ') || '—';
+  if (byClass.size === 0) {
+    return '—';
+  }
+
+  return [...byClass.entries()]
+    .map(([klass, seats]) => `${klass} - ${seats.join(',')}`)
+    .join('\n');
 }
 
 function groupBookingHistoryRecords(
