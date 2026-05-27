@@ -17,7 +17,7 @@ import {
   EventPricingCompTicket,
 } from '@prisma/client';
 import { generateUuidV7 } from '@/utils/entity-id';
-import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { AuthenticatedRequest, PosSession } from '@/middleware/authmiddleware';
 import {
   CreateTransactionPayload,
   RegisterSplitPaymentPayload,
@@ -1693,8 +1693,6 @@ export class BookingService {
       throw new Error('Sale channel was not found');
     }
 
-    console.log('saleChannelId===>', saleChannelId);
-
     return prisma
       .$transaction(async tx => {
         const resolvedCustomerId = await resolveReservationCustomerId(
@@ -1801,6 +1799,7 @@ export class BookingService {
                   user_id: user?.id ?? null,
                   source: data.source ?? 'DIRECT',
                   external_distributor_id: data.external_distributor_id ?? null,
+                  sale_channel_id: saleChannelId,
                   partner_id:
                     data.partner_id != null && Number(data.partner_id) > 0
                       ? Number(data.partner_id)
@@ -5292,7 +5291,7 @@ export class BookingService {
   ): Promise<any> {
     const currentDate = new Date();
     const { currency_id, terminal_id } = user.token_record;
-    // console.log("manav===>1", terminal_id)
+
     if (!terminal_id) {
       throw new Error('No terminal is assigned to the user');
     }
@@ -8193,6 +8192,19 @@ export class BookingService {
                   cash_card: true,
                 },
               },
+              sale_channel: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                }
+              },
+              external_distributor: {
+                select: {
+                  id: true,
+                  name: true,
+                }
+              },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
                 include: {
@@ -8527,6 +8539,11 @@ export class BookingService {
             transaction_id: transactionId,
             order_number: reservation.order_number,
             reservation_item_id: item.id,
+            external_distributor_id: reservation.external_distributor_id ?? null,
+            external_distributor_name: reservation.external_distributor?.name ?? null,
+            sale_channel_id: reservation.sale_channel_id ?? null,
+            sale_channel_name: reservation.sale_channel?.name ?? null,
+            sale_channel_code: reservation.sale_channel?.code ?? null,
 
             organization_id: organizationId,
             organization_name: organization?.name ?? null,

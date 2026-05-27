@@ -2592,11 +2592,13 @@ model reservation {
   gift_card_applied       Boolean            @default(false)
   gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
   customer_id             String?            @db.VarChar(36)
+  sale_channel_id         Int?
 
   cash_card_transactions cash_card_transaction[]
   offers_logs            offers_log[]
   customer               customer?                 @relation(fields: [customer_id], references: [id])
   external_distributor   distributor?              @relation(fields: [external_distributor_id], references: [id])
+  sale_channel           sale_channel?             @relation(fields: [sale_channel_id], references: [id])
   partner                event_partner?            @relation(fields: [partner_id], references: [id])
   presenter              event_presenter?          @relation(fields: [presenter_id], references: [id])
   terminal               terminal?                 @relation(fields: [terminal_id], references: [id])
@@ -3388,6 +3390,7 @@ model sale_channel {
   eventPricingSaleChannels        event_pricing_sale_channel[]
 
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
+  reservations           reservation[]
 }
 
 model distributor {
