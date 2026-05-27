@@ -137,19 +137,12 @@ export class CustomerService {
     _req: ExternalRequest,
     q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
   ): Promise<any> {
-    const { emaar_id, email, type } = q ?? {};
-    if (!emaar_id && !email) {
-      throw new Error('emaar_id or email is required');
-    }
+    const { type } = q ?? {};
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
 
     const now = new Date();
 
-    const customerFilter =
-      emaar_id && email
-        ? { OR: [{ customer_id: emaar_id }, { customer_email: email }] }
-        : emaar_id
-          ? { customer_id: emaar_id }
-          : { customer_email: email };
+    const customerFilter = { customer_id: customerId };
 
     // Use schedule_start (actual event start time) so that an event on today
     // that hasn't started yet is correctly counted as upcoming, and one that
