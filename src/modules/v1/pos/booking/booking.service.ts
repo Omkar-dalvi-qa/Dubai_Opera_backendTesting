@@ -17,7 +17,7 @@ import {
   EventPricingCompTicket,
 } from '@prisma/client';
 import { generateUuidV7 } from '@/utils/entity-id';
-import { AuthenticatedRequest, PosSession } from '@/middleware/authmiddleware';
+import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   CreateTransactionPayload,
   RegisterSplitPaymentPayload,
@@ -8203,6 +8203,7 @@ export class BookingService {
                 select: {
                   id: true,
                   name: true,
+                  det_seller_code: true
                 }
               },
               reservation_items: {
@@ -8249,9 +8250,6 @@ export class BookingService {
                     select: { det_section_code: true },
                   },
                 },
-              },
-              external_distributor: {
-                select: { det_seller_code: true },
               },
               offers_logs: {
                 where: { is_deleted: false },
