@@ -2,7 +2,7 @@ import * as cron from 'node-cron';
 import { payment_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
+import { sendBookingConfirmedEmail } from '@/utils/booking-confirm-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
@@ -125,10 +125,10 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
         logger.info(`Email sent for transaction ${tx.id}`);
       } catch (error: any) {
-        // logger.error(
-        //   { error: error.message, transactionId: tx.id },
-        //   'Email sent failed for transaction',
-        // );
+        logger.error(
+          { error: error?.message ?? error, transactionId: tx.id },
+          'Email send failed for transaction',
+        );
       }
     }
   } catch (error: any) {

@@ -36,6 +36,7 @@ export interface CreateAddonPayload {
   name: string;
   description?: string | null;
   product_type?: 'SINGLE' | 'EVENT';
+  addon_type?: 'FNB' | 'MERCHANDISE';
   is_required?: boolean;
   quantity_equals_ticket_count?: boolean;
   default_stock_quantity?: number;
@@ -59,6 +60,7 @@ export interface UpdateAddonPayload {
   name?: string;
   description?: string | null;
   product_type?: 'SINGLE' | 'EVENT';
+  addon_type?: 'MERCHANDISE' | 'FNB';
   is_required?: boolean;
   quantity_equals_ticket_count?: boolean;
   default_stock_quantity?: number;

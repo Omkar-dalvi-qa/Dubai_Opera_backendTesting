@@ -8,17 +8,17 @@ import QRCode from 'qrcode';
    ========================================================= */
 
 export async function generatePrintHTML(options: {
-  transaction_id: number;
+  order_number: string;
   format_type: string;
 }) {
-  const { transaction_id, format_type } = options;
+  const { order_number, format_type } = options;
 
-  if (!transaction_id || !format_type) {
-    throw new Error('Transaction ID and format type are required');
+  if (!order_number || !format_type) {
+    throw new Error('Order number and format type are required');
   }
 
   /* ================= FETCH DATA ================= */
-  const reservationData = await getReservationPrintData(transaction_id);
+  const reservationData = await getReservationPrintData(order_number);
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items were found');
@@ -151,16 +151,16 @@ export async function generatePrintHTML(options: {
    ========================================================= */
 
 export async function generatePrintElementsJSON(options: {
-  transaction_id: number;
+  order_number: string;
   format_type: string;
 }) {
-  const { transaction_id, format_type } = options;
+  const { order_number, format_type } = options;
 
-  if (!transaction_id || !format_type) {
-    throw new Error('Transaction ID and format type are required');
+  if (!order_number || !format_type) {
+    throw new Error('Order number and format type are required');
   }
 
-  const reservationData = await getReservationPrintData(transaction_id);
+  const reservationData = await getReservationPrintData(order_number);
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items were found');
@@ -420,7 +420,34 @@ export async function generatePrintElementsJSON(options: {
    RESERVATION PRINT DATA
    ========================================================= */
 
-export async function getReservationPrintData(transaction_id: number) {
+export async function getReservationPrintData(order_number: string) {
+  const reservation = await prisma.reservation.findFirst({
+    where: { order_number: order_number },
+    select: {
+      id: true,
+    },
+  });
+
+  const latestTransaction = await prisma.transaction_master.findFirst({
+    where: {
+      reservation_id: reservation?.id,
+      is_deleted: false,
+      is_active: true,
+    },
+    orderBy: {
+      created_at: 'desc',
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  const transaction_id = latestTransaction?.id;
+
+  if (!transaction_id) {
+    throw new Error('Transaction was not found for the given order number');
+  }
+
   // Fetch reservation with items and related product & business unit
   const transaction = await prisma.transaction_master.findFirst({
     where: {
@@ -1114,7 +1141,7 @@ function groupItemsByBusinessUnitAndProduct(items: any[]) {
 
 export async function getPrintPdf(
   format_type: string,
-  transaction_id: number,
+  order_number: string,
 ) {
   const printLayout = await prisma.print_format_builder.findFirst({
     where: { format_type },
@@ -1144,10 +1171,10 @@ export async function getPrintPdf(
 
   if (format_type === "ticket") {
     const ticketsData = await prisma.booking_record.findMany({
-      where: { transaction_id },
+      where: { order_number },
       select: {
         id: true,
-        transaction_id: true,
+        order_number: true,
         reservation_id: true,
         schedule_date: true,
         schedule_start: true,

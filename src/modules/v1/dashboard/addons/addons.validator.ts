@@ -98,6 +98,10 @@ export const createAddonBodySchema = Joi.object({
     'string.base': 'Product type must be a string',
     'any.only': 'Product type must be either SINGLE or EVENT',
   }),
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE').default('FNB').messages({
+    'string.base': 'Addon type must be a string',
+    'any.only': 'Addon type must be either FNB or MERCHANDISE',
+  }),
   is_required: Joi.boolean().default(false).messages({
     'boolean.base': 'Is required must be a boolean',
   }),
@@ -230,6 +234,10 @@ export const updateAddonBodySchema = Joi.object({
   product_type: Joi.string().valid('SINGLE', 'EVENT').optional().messages({
     'string.base': 'Product type must be a string',
     'any.only': 'Product type must be either SINGLE or EVENT',
+  }),
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE').optional().messages({
+    'string.base': 'Addon type must be a string',
+    'any.only': 'Addon type must be either FNB or MERCHANDISE',
   }),
   is_required: Joi.boolean().optional().messages({
     'boolean.base': 'Is required must be a boolean',

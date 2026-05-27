@@ -233,6 +233,7 @@ export class AddonService {
       name,
       description,
       product_type = 'SINGLE',
+      addon_type = 'FNB',
       is_required = false,
       quantity_equals_ticket_count = false,
       default_stock_quantity = 0,
@@ -281,6 +282,7 @@ export class AddonService {
         name,
         description: description ?? null,
         product_type,
+        addon_type,
         is_required,
         quantity_equals_ticket_count,
         default_stock_quantity,
@@ -352,6 +354,16 @@ export class AddonService {
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
+    }
+    if (payload.product_type !== undefined) {
+      updateData.product_type = payload.product_type;
+      if (payload.product_type === 'EVENT') {
+        updateData.valid_from = null;
+        updateData.valid_to = null;
+      }
+    }
+    if (payload.addon_type !== undefined) {
+      updateData.addon_type = payload.addon_type;
     }
     if (payload.product_type !== undefined) {
       updateData.product_type = payload.product_type;
