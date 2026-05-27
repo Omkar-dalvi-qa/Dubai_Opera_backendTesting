@@ -22,6 +22,8 @@ type BookingRecordRow = {
 	total_price: unknown;
 	currency_code: string | null;
 	customer_name: string | null;
+	is_addon_purchased: boolean;
+	reservation_item_id: number;
 };
 
 type GroupedProductInfo = {
@@ -39,6 +41,16 @@ type GroupedProductInfo = {
 	gate_name: string | null;
 	zone_name: string | null;
 	zone_type: string | null;
+	addons?: Addon[];
+};
+
+type Addon = {
+	id: number;
+	name: string;
+	addon_type: string;
+	price: number;
+	total_price: number;
+	quantity: number;
 };
 
 const uploadService = new UploadService();
@@ -68,7 +80,7 @@ function formatOrganiserNames(value: string[] | string | null): string {
 	return `${arr.slice(0, -1).join(', ')} and ${last}`;
 }
 
-function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInfo[] {
+async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<GroupedProductInfo[]> {
 	const bookingRowId = record.id;
 	const productName = String(record.product_name ?? '').trim() || 'Product';
 	const productClass = String(record.ticket_class_name ?? '').trim() || '-';
@@ -108,6 +120,38 @@ function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInf
 		zone_type: zone_type,
 	};
 
+	let addons: Addon[] = [];
+
+	const foundAddons = await prisma.reservation_item_addons.findMany({
+		where: {
+			reservation_item_id: record.reservation_item_id,
+		},
+		select: {
+			id: true,
+			reservation_item_id: true,
+			unit_price: true,
+			addon: {
+				select: {
+					id: true,
+					name: true,
+					addon_type: true,
+					price: true,
+				},
+			},
+			total_price: true,
+			quantity: true,
+		},
+	});
+
+	if (foundAddons.length > 0) {
+		addons = foundAddons.map(addon => ({
+			...addon.addon,
+			price: Number(addon.unit_price ?? 0),
+			total_price: Number(addon.total_price?.toFixed(2)),
+			quantity: Number(addon.quantity),
+		}));
+	}
+
 	if (seatLabel) {
 		return [
 			{
@@ -115,6 +159,7 @@ function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInf
 				seats: [seatLabel],
 				ticket_count: 1,
 				total_price: unitPrice,
+				addons,
 			},
 		];
 	}
@@ -124,6 +169,7 @@ function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInf
 		seats: [],
 		ticket_count: 1,
 		total_price: unitPrice,
+		addons,
 	}));
 }
 
@@ -178,6 +224,8 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				orderBy: { id: 'asc' },
 				select: {
 					id: true,
+					reservation_item_id: true,
+					is_addon_purchased: true,
 					order_number: true,
 					product_name: true,
 					product_type: true,
@@ -211,8 +259,13 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
 				: '';
 
-			const seatTickets = (bookingRecords as unknown as BookingRecordRow[])
-				.flatMap(record => buildSeatTicketsFromRecord(record));
+			const seatTicketsNested = await Promise.all(
+				(bookingRecords as unknown as BookingRecordRow[]).map(record =>
+					buildSeatTicketsFromRecord(record),
+				),
+				);
+
+			const seatTickets = seatTicketsNested.flat();
 
 			let index = 0;
 			for (const ticket of seatTickets) {
