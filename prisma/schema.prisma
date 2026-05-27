@@ -2103,7 +2103,8 @@ model addon {
   name                         String
   description                  String?                   @db.LongText()
   product_type                 product_type              @default(SINGLE)
-  is_required                  Boolean                   @default(false)
+  addon_type                   addon_type                @default(FNB)
+  is_required                  Boolean                   @default(false)  
   quantity_equals_ticket_count Boolean                   @default(false)
   default_stock_quantity       Int                       @default(0)
   image_url                    String?
@@ -2569,8 +2570,6 @@ model reservation {
   gift_card_applied       Boolean            @default(false)
   gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
   customer_id             String?            @db.VarChar(36)
-  receipt_pdf_url         Json               @default("[]")
-  ticket_pdf_url          Json               @default("[]")
 
   cash_card_transactions cash_card_transaction[]
   offers_logs            offers_log[]
@@ -2753,6 +2752,7 @@ model booking_record {
   sub_total                       Decimal             @default(0) @db.Decimal(10, 2)
   tax_amount                      Decimal             @default(0) @db.Decimal(10, 2)
   discount_amount                 Decimal             @default(0) @db.Decimal(10, 2)
+  is_addon_purchased              Boolean             @default(false)
   addon_amount                    Decimal             @default(0) @db.Decimal(10, 2)
   addon_ids                       Json?
   addon_names                     Json?
@@ -2834,6 +2834,7 @@ model booking_record {
   unit_price                      Decimal             @db.Decimal(10, 2)
   is_redeemed                     Boolean             @default(false)
   redeemed_at                     DateTime?
+  last_printed_at                 DateTime?
   zone_name                       String?
   gate_name                       String?
   partner_id                      Int?
@@ -2869,6 +2870,9 @@ model booking_record {
   gift_card_numbers         Json?
   gift_card_amounts         Json?
   gift_card_balances        Json?
+
+  ticket_pdf_url            String?
+  receipt_pdf_url           String?
 
   @@index([reservation_id])
   @@index([transaction_id])
@@ -4425,6 +4429,11 @@ enum product_type {
   CASH_CARD
   /** Seat layout editor: blocked-seat reason / block type master */
   SEAT_BLOCKED_TYPE
+}
+
+enum addon_type {
+  FNB
+  MERCHANDISE
 }
 
 enum product_status {
