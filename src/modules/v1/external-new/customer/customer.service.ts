@@ -73,7 +73,12 @@ function groupBookingHistoryRecords(
       );
       const currencySymbol = first.currency_symbol ?? first.currency_code ?? 'AED';
       const seatNumbers = groupRecords
-        .map(record => String(record.seat_number ?? record.seat_name ?? '').trim())
+        .map(record => {
+          const klass = String(record.ticket_class_name ?? 'Regular').trim() || 'Regular';
+          const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+          if (!seatLabel) return '';
+          return `${klass}-${seatLabel}`;
+        })
         .filter(Boolean);
 
       return {
