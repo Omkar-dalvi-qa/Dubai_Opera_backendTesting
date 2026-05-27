@@ -14,13 +14,21 @@ import Joi from "joi";
   });
 
   export const getUserCashCardsQuerySchema = Joi.object({
-    mobile: Joi.string().trim().required().messages({
-      'any.required': 'mobile is required',
-      'string.empty': 'mobile is required',
+    mobile: Joi.string().trim().min(1).optional().messages({
+      'string.base': 'mobile must be a string',
+      'string.empty': 'mobile cannot be empty',
     }),
-    email: Joi.string().trim().optional(),
+    email: Joi.string().email().trim().min(1).optional().messages({
+      'string.email': 'email must be a valid email address',
+      'string.empty': 'email cannot be empty',
+    }),
     is_active: Joi.boolean().optional(),
-  }).options({ abortEarly: false });
+  })
+    .or('mobile', 'email')
+    .messages({
+      'object.missing': 'mobile or email is required',
+    })
+    .options({ abortEarly: false });
 
   export const verifyCashCardPinExternalBodySchema = Joi.object({
     reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
