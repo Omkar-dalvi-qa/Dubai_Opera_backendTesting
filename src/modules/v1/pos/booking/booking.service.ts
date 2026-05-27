@@ -1228,7 +1228,7 @@ const getPriceForEvent = async (
       ticket_type_id: ticketTypeId,
       is_deleted: false,
       is_active: true,
-      pricing_tag: tag,
+      // pricing_tag: tag,
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,
