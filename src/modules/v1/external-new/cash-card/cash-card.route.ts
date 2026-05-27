@@ -1,7 +1,13 @@
 import { Router } from 'express';
 import { CashCardController } from './cash-card.controller';
 import { validateRequest } from '@/middleware/validateRequest';
-import { cashCardReserveBodySchema, getAllCashCardsQuerySchema, getUserCashCardsQuerySchema, removeGiftCardBodySchema, verifyCashCardPinExternalBodySchema } from './cash-card.validator';
+import {
+  cashCardReserveBodySchema,
+  getAllCashCardsQuerySchema,
+  getUserCashCardsQuerySchema,
+  removeGiftCardBodySchema,
+  verifyCashCardPinExternalBodySchema,
+} from './cash-card.validator';
 
 const cashCardController = new CashCardController();
 const router = Router();
@@ -26,7 +32,7 @@ router.post(
 
 router.post(
   '/remove',
-  validateRequest({ body: removeGiftCardBodySchema}),
+  validateRequest({ body: removeGiftCardBodySchema }),
   cashCardController.removeGiftCard.bind(cashCardController),
 );
 
