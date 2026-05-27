@@ -340,6 +340,29 @@ export class SeatLayoutService {
     }
     const geometryForSchedule = Array.from(geoByKey.values());
 
+    console.log('geometryForSchedule===>', JSON.stringify({
+      is_active: true,
+      is_deleted: false,
+      product_id: eventConfigRecord.product_id,
+      eventPricingVouchers: { none: {} },
+      eventPricingSchedules: {
+        some: {
+          schedule_id: scheduleId,
+          is_active: true,
+          is_deleted: false,
+        },
+      },
+      ...(!usesScheduleSaleChannelOverrides && {
+        eventPricingSaleChannels: {
+          some: {
+            sale_channel_id: accessCtx.saleChannelId,
+            is_active: true,
+            is_deleted: false,
+          },
+        },
+      }),
+    }, null, 2));
+
     const eventPricingRecords = await prisma.event_pricing.findMany({
       where: {
         is_active: true,
