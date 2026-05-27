@@ -17,8 +17,6 @@ import type {
 } from '@/modules/v1/pos/booking/booking.types';
 import { BookingService as PosBookingService } from '@/modules/v1/pos/booking/booking.service';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
-import { config } from '@/config';
-import { booking_record } from '@prisma/client';
 import {
   fetchAddonsForReservation,
   mapPayloadAddonsToReservationSelected,
@@ -868,42 +866,6 @@ export class BookingService {
       createTransactionPayload,
     );
 
-    if (config.WEBSITE_CMS_URL && distributorId === 1) {
-      //assuming id 1 for Dubai opera website
-      try {
-        const bookingRecords = transaction.bookingRecord;
-
-        await Promise.all(
-          bookingRecords.map((record: booking_record) =>
-            fetch(`${config.WEBSITE_CMS_URL}/api/booking`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                externalUserId: record.customer_id,
-                eventId: record.product_id,
-                eventName: record.product_name,
-                eventDate: record.schedule_date,
-                eventTime: record.schedule_start,
-                eventVenue: record.screen_name,
-                eventCategory: record.product_category,
-                eventSeason: record.event_season_name,
-                seatInfo: `${record.seat_name} ${record.seat_number}`,
-                totalAmount: Number(record.total_price),
-                paymentStatus: record.payment_status,
-                paymentMethod: record.payment_mode_name,
-                // ticketURL:      null,
-                status: record.booking_status,
-              }),
-            }),
-          ),
-        );
-      } catch (err) {
-        console.error('Website CMS booking API call failed:', err);
-      }
-    }
-
     return transaction;
   }
 
@@ -998,7 +960,7 @@ export class BookingService {
         pdf_generated: true,
         reservation: {
           select: {
-            ticket_pdf_url: true,
+            id: true,
           },
         },
       },
@@ -1008,8 +970,28 @@ export class BookingService {
       throw new Error('Transaction was not found');
     }
 
-    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
-      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
+    const normalizePdfUrls = (value: unknown): string[] => {
+      if (Array.isArray(value)) return value.filter(Boolean) as string[];
+      if (typeof value === 'string' && value.trim()) return [value];
+      return [];
+    };
+
+    const bookingRecords = await prisma.booking_record.findMany({
+      where: {
+        reservation_id: tx.reservation?.id ?? '',
+        is_deleted: false,
+      },
+      select: {
+        ticket_pdf_url: true,
+      },
+    });
+
+    const ticketUrlsFromRecords = bookingRecords.flatMap((record) =>
+      normalizePdfUrls(record.ticket_pdf_url),
+    );
+
+    if (tx.pdf_generated && ticketUrlsFromRecords.length > 0) {
+      return { ticket_urls: ticketUrlsFromRecords };
     }
 
     const ticketUrls = await generateTicketPdf(tx.id);
