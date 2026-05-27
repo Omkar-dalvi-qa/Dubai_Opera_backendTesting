@@ -113,6 +113,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 			reservation: {
 				select: {
 					id: true,
+					order_number: true,
 					gift_card_applied: true,
 					gift_card_amount: true,
 				},
@@ -136,6 +137,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		},
 		orderBy: { id: 'asc' },
 		select: {
+			id: true,
 			product_name: true,
 			product_type: true,
 			ticket_class_name: true,
@@ -158,7 +160,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		return [];
 	}
 
-	const bookingRef = String(transaction.reservation?.id ?? transaction.id);
+	const bookingRef = String(transaction.reservation?.order_number).trim();
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 	const currency = bookingRecords[0]?.currency_code ?? '-';
 	const paymentDate = transaction.payment_date
@@ -203,10 +205,10 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		buffer: receiptPdfBuffer,
 	} as Express.Multer.File);
 
-	await (prisma as any).reservation.update({
-		where: { id: transaction.reservation?.id },
+	await prisma.booking_record.updateMany({
+		where: { id: { in: bookingRecords.map(r => r.id) } },
 		data: {
-			receipt_pdf_url: [uploadedReceipt.path],
+			receipt_pdf_url: uploadedReceipt.path,
 		},
 	});
 
