@@ -542,19 +542,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/transaction-report',
-        label: 'Transaction Report',
-        icon: 'FileText',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/transaction-report',
+      //   label: 'Transaction Report',
+      //   icon: 'FileText',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
         key: '/transaction-report-opera',
         label: 'All Transactions',
