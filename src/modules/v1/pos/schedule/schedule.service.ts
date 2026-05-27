@@ -889,6 +889,9 @@ export class ScheduleService {
             product_id: product_id,
             is_deleted: false,
             is_active: true,
+            eventPricingVouchers:{
+              none: {}
+            },
             eventPricingSchedules: {
               some: {
                 schedule_id: s.id,

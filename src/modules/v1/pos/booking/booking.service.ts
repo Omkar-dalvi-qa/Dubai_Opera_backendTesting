@@ -1236,6 +1236,9 @@ const getPriceForEvent = async (
           is_active: true,
         },
       },
+      eventPricingVouchers:{
+        none: {}
+      },
       ...(!usesScheduleSaleChannelOverrides && {
         eventPricingSaleChannels: {
           some: {
