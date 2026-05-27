@@ -2,8 +2,111 @@ import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { generateUuidV7 } from '@/utils/entity-id';
+import moment from 'moment-timezone';
+import type { Prisma } from '@prisma/client';
+import type {
+  CustomerBookingHistoryItem,
+  CustomerBookingHistoryRecord,
+  CustomerBookingHistoryResponse,
+} from './customer.types';
 
 const bookingService = new BookingService();
+const BOOKING_HISTORY_TIMEZONE = 'Asia/Dubai';
+
+function getBookingGroupKey(record: CustomerBookingHistoryRecord): string {
+  return record.order_number?.trim() || record.reservation_id;
+}
+
+function formatBookingDateTime(scheduleStart: Date | null): string {
+  if (!scheduleStart) {
+    return '—';
+  }
+  return moment(scheduleStart).tz(BOOKING_HISTORY_TIMEZONE).format('MMMM D, YYYY • h:mm A');
+}
+
+function formatSeatsGroup(records: CustomerBookingHistoryRecord[]): string {
+  const byClass = new Map<string, string[]>();
+
+  for (const record of records) {
+    const klass = String(record.ticket_class_name ?? 'Regular').trim() || 'Regular';
+    const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+    if (!seatLabel) continue;
+
+    const existing = byClass.get(klass);
+    if (existing) existing.push(seatLabel);
+    else byClass.set(klass, [seatLabel]);
+  }
+
+  if (byClass.size === 0) {
+    return '—';
+  }
+
+  return [...byClass.entries()]
+    .map(([klass, seats]) => `${klass} - ${seats.join(',')}`)
+    .join('\n');
+}
+
+function groupBookingHistoryRecords(
+  records: CustomerBookingHistoryRecord[],
+): CustomerBookingHistoryItem[] {
+  const grouped = new Map<string, CustomerBookingHistoryRecord[]>();
+
+  for (const record of records) {
+    const key = getBookingGroupKey(record);
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.push(record);
+    } else {
+      grouped.set(key, [record]);
+    }
+  }
+
+  return [...grouped.values()]
+    .map(groupRecords => {
+      const first = groupRecords[0];
+      if (!first) {
+        return null;
+      }
+      const totalPrice = groupRecords.reduce(
+        (sum, record) => sum + Number(record.total_price ?? 0),
+        0,
+      );
+      const currencySymbol = first.currency_symbol ?? first.currency_code ?? 'AED';
+      const seatNumbers = groupRecords
+        .map(record => {
+          const klass = String(record.ticket_class_name ?? 'Regular').trim() || 'Regular';
+          const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+          if (!seatLabel) return '';
+          return `${klass}-${seatLabel}`;
+        })
+        .filter(Boolean);
+
+      return {
+        order_number: first.order_number,
+        reservation_id: first.reservation_id,
+        transaction_id: first.transaction_id,
+        event_title: first.product_name,
+        date_time: formatBookingDateTime(first.schedule_start),
+        schedule_start: first.schedule_start?.toISOString() ?? null,
+        schedule_end: first.schedule_end?.toISOString() ?? null,
+        seats: formatSeatsGroup(groupRecords),
+        seat_numbers: seatNumbers,
+        total_price: totalPrice,
+        currency_code: first.currency_code,
+        currency_symbol: first.currency_symbol,
+        price_label: `${currencySymbol} ${totalPrice.toLocaleString('en-US', {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        })}`,
+        booking_status: first.booking_status,
+        ticket_count: groupRecords.length,
+        booking_ids: groupRecords.map(record => record.id),
+        event_thumbnail_url: first.event_thumbnail_url,
+        venue: first.screen_name,
+      };
+    })
+    .filter((booking): booking is CustomerBookingHistoryItem => booking != null);
+}
 
 export class CustomerService {
   async upsertCustomer(
@@ -113,6 +216,30 @@ export class CustomerService {
     return auth.customer_id;
   }
 
+  private buildBookingHistoryCustomerFilter(q: {
+    emaar_id?: string;
+    email?: string;
+  }): Prisma.booking_recordWhereInput {
+    const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
+    const email = q.email != null ? String(q.email).trim() : '';
+
+    if (!emaarId && !email) {
+      throw new Error('emaar_id or email is required');
+    }
+
+    if (emaarId && email) {
+      return {
+        OR: [{ customer_id: emaarId }, { customer_email: email }],
+      };
+    }
+
+    if (emaarId) {
+      return { customer_id: emaarId };
+    }
+
+    return { customer_email: email };
+  }
+
   async getCart(_req: ExternalRequest, q: { emaar_id?: string; email?: string }): Promise<any> {
     const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
     const now = new Date();
@@ -136,13 +263,11 @@ export class CustomerService {
   async getBookingHistory(
     _req: ExternalRequest,
     q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
-  ): Promise<any> {
+  ): Promise<CustomerBookingHistoryResponse> {
     const { type } = q ?? {};
-    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const customerFilter = this.buildBookingHistoryCustomerFilter(q);
 
     const now = new Date();
-
-    const customerFilter = { customer_id: customerId };
 
     // Use schedule_start (actual event start time) so that an event on today
     // that hasn't started yet is correctly counted as upcoming, and one that
@@ -160,12 +285,36 @@ export class CustomerService {
         is_deleted: false,
         is_active: true,
         payment_status: 'PAID',
+        product_type: { in: ['SINGLE', 'EVENT'] },
         ...customerFilter,
         ...dateFilter,
+      },
+      select: {
+        id: true,
+        order_number: true,
+        reservation_id: true,
+        transaction_id: true,
+        product_id: true,
+        product_name: true,
+        product_type: true,
+        schedule_start: true,
+        schedule_end: true,
+        zone_name: true,
+        seat_name: true,
+        seat_number: true,
+        ticket_class_name: true,
+        total_price: true,
+        currency_code: true,
+        currency_symbol: true,
+        booking_status: true,
+        event_thumbnail_url: true,
+        screen_name: true,
       },
       orderBy: type === 'upcoming' ? { schedule_start: 'asc' } : { schedule_start: 'desc' },
     });
 
-    return { type: type ?? 'all', records };
+    const bookings = groupBookingHistoryRecords(records as CustomerBookingHistoryRecord[]);
+
+    return { type: type ?? 'all', bookings };
   }
 }

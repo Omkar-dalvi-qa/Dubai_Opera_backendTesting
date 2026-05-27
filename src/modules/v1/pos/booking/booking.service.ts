@@ -1236,11 +1236,11 @@ const getPriceForEvent = async (
           is_active: true,
         },
       },
-      eventPricingVouchers:{
+      eventPricingVouchers: {
         none: {
           is_active: true,
           is_deleted: false,
-        }
+        },
       },
       ...(!usesScheduleSaleChannelOverrides && {
         eventPricingSaleChannels: {
@@ -2948,7 +2948,6 @@ export class BookingService {
         });
       }
 
-
       const bypassAddonId = BYPASS_PRODUCT_ADDON_VALIDATION_ID;
       const bypassSel = (item.selected_addons ?? []).find(
         (a: any) => Number(a.id) === bypassAddonId,
@@ -3008,10 +3007,7 @@ export class BookingService {
       const addonIds = selectedAddons
         .map((a: any) => Number(a.id))
         .filter(
-          (id: number) =>
-            Number.isFinite(id) &&
-            id > 0 &&
-            !isBypassProductAddonValidation(id),
+          (id: number) => Number.isFinite(id) && id > 0 && !isBypassProductAddonValidation(id),
         );
 
       const addonConfigs =
@@ -3030,11 +3026,7 @@ export class BookingService {
           : [];
 
       for (const addon of selectedAddons) {
-        if (
-          isBypassProductAddonValidation(
-            Number(addon.id),
-          )
-        ) {
+        if (isBypassProductAddonValidation(Number(addon.id))) {
           continue;
         }
 
@@ -3044,14 +3036,9 @@ export class BookingService {
           continue;
         }
 
-        const addonConfig = addonConfigs.find(
-          (a) => a.id === Number(addon.id),
-        );
+        const addonConfig = addonConfigs.find(a => a.id === Number(addon.id));
 
-        const quantityEqualsTicketCount =
-          Boolean(
-            addonConfig?.quantity_equals_ticket_count,
-          );
+        const quantityEqualsTicketCount = Boolean(addonConfig?.quantity_equals_ticket_count);
 
         // ------------------------------------------
         // PER TICKET ADDON
@@ -3065,12 +3052,10 @@ export class BookingService {
 
           await tx.reservation_item_addons.upsert({
             where: {
-              reservation_item_addons_unique:
-                {
-                  reservation_item_id:
-                    reservationItem.id,
-                  addon_id: addon.id,
-                },
+              reservation_item_addons_unique: {
+                reservation_item_id: reservationItem.id,
+                addon_id: addon.id,
+              },
             },
             update: {
               reservation_id: final_reservation_id,
@@ -3100,12 +3085,10 @@ export class BookingService {
         else {
           await tx.reservation_item_addons.upsert({
             where: {
-              reservation_item_addons_unique:
-                {
-                  reservation_item_id:
-                    reservationItem.id,
-                  addon_id: addon.id,
-                },
+              reservation_item_addons_unique: {
+                reservation_item_id: reservationItem.id,
+                addon_id: addon.id,
+              },
             },
             update: {
               reservation_id: final_reservation_id,
@@ -8197,14 +8180,14 @@ export class BookingService {
                   id: true,
                   name: true,
                   code: true,
-                }
+                },
               },
               external_distributor: {
                 select: {
                   id: true,
                   name: true,
-                  det_seller_code: true
-                }
+                  det_seller_code: true,
+                },
               },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
@@ -10634,7 +10617,7 @@ export class BookingService {
         reservation: {
           select: {
             id: true,
-            order_number:true,
+            order_number: true,
             sub_total: true,
             tax_amount: true,
             discount_amount: true,
@@ -10858,13 +10841,15 @@ export class BookingService {
       return [];
     };
 
-    const ticket_pdf_urls = bookingRecords.flatMap((record) =>
+    const ticket_pdf_urls = bookingRecords.flatMap(record =>
       normalizePdfUrls(record.ticket_pdf_url),
     );
     const receipt_pdf_url =
-      bookingRecords.map((record) => record.receipt_pdf_url).find((url) => {
-        return typeof url === 'string' && url.trim();
-      }) ?? '';
+      bookingRecords
+        .map(record => record.receipt_pdf_url)
+        .find(url => {
+          return typeof url === 'string' && url.trim();
+        }) ?? '';
 
     const transformedTransaction = {
       det_barcode: '',
