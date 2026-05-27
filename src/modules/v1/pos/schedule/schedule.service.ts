@@ -890,7 +890,10 @@ export class ScheduleService {
             is_deleted: false,
             is_active: true,
             eventPricingVouchers:{
-              none: {}
+              none: {
+                is_active: true,
+                is_deleted: false,
+              }
             },
             eventPricingSchedules: {
               some: {

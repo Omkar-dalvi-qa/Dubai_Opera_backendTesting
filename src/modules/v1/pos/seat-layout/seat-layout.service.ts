@@ -344,7 +344,10 @@ export class SeatLayoutService {
       is_active: true,
       is_deleted: false,
       product_id: eventConfigRecord.product_id,
-      eventPricingVouchers: { none: {} },
+      eventPricingVouchers: { none: {
+        is_active: true,
+        is_deleted: false,
+      } },
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,
@@ -368,7 +371,10 @@ export class SeatLayoutService {
         is_active: true,
         is_deleted: false,
         product_id: eventConfigRecord.product_id,
-        eventPricingVouchers: { none: {} },
+        eventPricingVouchers: { none: {
+          is_active: true,
+          is_deleted: false,
+        } },
         eventPricingSchedules: {
           some: {
             schedule_id: scheduleId,
