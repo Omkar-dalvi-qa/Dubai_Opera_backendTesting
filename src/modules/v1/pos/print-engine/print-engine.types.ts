@@ -1,4 +1,4 @@
 export interface GeneratePrintData {
   format_type: string;
-  transaction_id: number;
+  order_number: string;
 }
