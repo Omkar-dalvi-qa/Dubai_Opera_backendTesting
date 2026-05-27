@@ -11,7 +11,7 @@ import { startDetCancelBookingCron } from './cron/detCancelBooking';
 import { startBookingConfirmedEmailCron } from './cron/bookingConfirmedEmail';
 import { startPosSessionExpireCron } from './cron/posSessionExpire';
 import { initSocketGateway } from './socket';
-import { initPosthogLogs, shutdownPosthogLogs } from './services/posthog-logs.service';
+import { initPosthogLogs, installPosthogExceptionHandlers, shutdownPosthogLogs } from './services/posthog-logs.service';
 
 /**
  * Server startup function.
@@ -22,6 +22,7 @@ async function startServer(): Promise<void> {
   try {
     await connectDatabase();
     await initPosthogLogs();
+    await installPosthogExceptionHandlers();
     startReleaseSeatsCron();
     startDetSyncBookingCron();
     startDetCancelBookingCron();
