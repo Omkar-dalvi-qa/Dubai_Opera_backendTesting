@@ -60,7 +60,7 @@ router.delete(
 );
 
 router.get(
-  '/transaction/:transaction_id',
+  '/transaction/:order_number',
   verifyUserToken,
   printFormatBuilderController.getReservationPrintData,
 );

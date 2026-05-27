@@ -212,15 +212,15 @@ export class PrintFormatBuilderController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params as { transaction_id?: string };
+      const { order_number } = req.params as { order_number?: string };
       // const organizationId = req.user?.data_scope?.organization as string | undefined;
 
-      if (!transaction_id) {
-        res.fail('Transaction ID is required');
+      if (!order_number) {
+        res.fail('Order number is required');
         return;
       }
 
-      const data = await printFormatBuilderService.getReservationPrintData(Number(transaction_id));
+      const data = await printFormatBuilderService.getReservationPrintData(order_number);
       res.success(data, 'Reservation print data fetched successfully');
     } catch (error) {
       console.log('error ====>', error);
