@@ -1981,6 +1981,39 @@ export class VoucherPromotionService {
         }
       }
 
+      if (voucher.max_transactions != null) {
+        const usedTransactions = await prismaClient.booking_record.groupBy({
+          by: ['transaction_id'],
+          where: {
+            voucher_id: voucher.id,
+            is_deleted: false,
+            transaction_id: { not: null },
+          },
+        });
+        const usedTxIds = new Set(
+          usedTransactions
+            .map((row: { transaction_id: number | null }) => row.transaction_id)
+            .filter((id: number | null): id is number => id != null),
+        );
+
+        let currentTxId: number | null = null;
+        if (reservationId) {
+          const currentBooking = await prismaClient.booking_record.findFirst({
+            where: { reservation_id: reservationId, is_deleted: false },
+            select: { transaction_id: true },
+          });
+          currentTxId = currentBooking?.transaction_id ?? null;
+        }
+
+        const isNewTransaction =
+          currentTxId == null || !usedTxIds.has(currentTxId);
+        if (isNewTransaction && usedTxIds.size >= voucher.max_transactions) {
+          throw new Error(
+            `Voucher has reached maximum transactions limit (${voucher.max_transactions})`,
+          );
+        }
+      }
+
       if (voucher.max_redemptions_per_user != null && (customerEmail || customerPhone)) {
         const count = await prismaClient.booking_record.count({
           where: {

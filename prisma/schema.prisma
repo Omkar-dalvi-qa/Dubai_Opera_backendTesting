@@ -1103,6 +1103,7 @@ model screen_layout_capacity {
 model blocked_type {
   id          Int      @id @default(autoincrement())
   name        String
+  code        String?
   description String?  @db.LongText()
 
   is_active   Boolean  @default(true)
@@ -1868,6 +1869,7 @@ model product {
   event_timeline_programme        String?                        @db.LongText()
   event_media_url                 String?
   event_thumbnail_url             String?
+  event_tags                      String?                        
   event_seo_description           String?                        @db.LongText()
   event_seo_image_alt_text        String?
   event_seo_image_url             String?
@@ -1880,6 +1882,8 @@ model product {
   draft_password                  String?
   voucher_id                      Int?
   screen_id                       Int?
+
+
   screen                          screen?                        @relation(fields: [screen_id], references: [id])
   accessRuleProducts              access_rule_product[]
   bundles                         bundle[]                       @relation("ChildProduct")
@@ -1912,6 +1916,7 @@ model product {
   voucher                         voucher?                       @relation(fields: [voucher_id], references: [id])
   product_addon                   product_addon[]
   addonScheduleStocks             addon_schedule_stock[]
+  eventAddonSorts                 event_addon_sort[]
   product_attribute_value         product_attribute_value[]
   productDistributionChannels     product_distribution_channel[]
   images                          product_image[]
@@ -2121,9 +2126,26 @@ model addon {
   addonAvailabilities          addon_availability[]
   productAddons                product_addon[]
   addonScheduleStocks          addon_schedule_stock[]
+  eventAddonSorts              event_addon_sort[]
   reservationItemAddons        reservation_item_addons[]
 
   @@index([is_deleted, is_active])
+}
+
+/// Per-event-product display order for linked addons (`product_addon`).
+model event_addon_sort {
+  id         Int      @id @default(autoincrement())
+  product_id Int
+  addon_id   Int
+  sort_order Int      @default(0)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  product    product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  addon      addon    @relation(fields: [addon_id], references: [id])
+
+  @@unique([product_id, addon_id])
+  @@index([product_id])
+  @@index([addon_id])
 }
 
 model addon_availability {
@@ -3531,6 +3553,7 @@ model voucher {
   min_transaction_amount        Decimal?                          @db.Decimal(10, 2)
   min_cart_items                Int?
   max_redemptions               Int?
+  max_transactions              Int?
   max_redemptions_per_user      Int?
   max_redemptions_per_day       Int?
   max_redemptions_per_week      Int?
@@ -3927,6 +3950,8 @@ model event_config {
   is_seat_booking_enabled          Boolean        @default(false)
   registration_end_date            DateTime?
   registration_start_date          DateTime?
+  /// Last moment POS may sell tickets for this occurrence.
+  pos_sales_cutoff_datetime        DateTime?
   layout                           screen_layout? @relation(fields: [layout_id], references: [id])
   price_card                       price_card?    @relation(fields: [price_card_id], references: [id])
   product                          product        @relation(fields: [product_id], references: [id])

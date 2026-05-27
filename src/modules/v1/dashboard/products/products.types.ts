@@ -67,6 +67,11 @@ export interface ProductAddonScheduleStockEntry {
   schedule_stocks: ProductAddonScheduleStockItem[];
 }
 
+export interface EventAddonSortEntry {
+  addon_id: number;
+  sort_order: number;
+}
+
 export interface ProductPrice {
   sale_channel_id: number;
   price_card_id: number;
@@ -107,6 +112,7 @@ export interface CreateProductPayload {
   category_id?: number;
   addons?: number[];
   addon_schedule_stocks?: ProductAddonScheduleStockEntry[];
+  event_addon_sorts?: EventAddonSortEntry[];
   attributes?: number[];
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
@@ -170,6 +176,7 @@ export interface CreateProductPayload {
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
+  event_tags?: string | null;
   event_seo_title?: string | null;
   event_seo_description?: string | null;
   event_seo_keywords?: string[];
@@ -198,6 +205,7 @@ export interface UpdateProductPayload {
   category_id?: number;
   addons?: number[];
   addon_schedule_stocks?: ProductAddonScheduleStockEntry[];
+  event_addon_sorts?: EventAddonSortEntry[];
   attributes?: number[];
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
@@ -260,6 +268,7 @@ export interface UpdateProductPayload {
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
+  event_tags?: string | null;
   event_seo_title?: string | null;
   event_seo_description?: string | null;
   event_seo_keywords?: string[];
@@ -338,6 +347,7 @@ export interface EventConfigPayload {
   is_seat_booking_enabled?: boolean;
   registration_start_date?: Date | string | null;
   registration_end_date?: Date | string | null;
+  pos_sales_cutoff_datetime?: Date | string | null;
   is_active?: boolean;
   /** When present, replaces `schedule_sale_channel_override` rows for this occurrence's schedule. */
   schedule_sale_channel_overrides?: ScheduleSaleChannelOverridePayload[] | null;

@@ -763,6 +763,19 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
+      {
+        key: '/reservations',
+        label: 'Reservations',
+        icon: 'FileText',
+        sort_order: 18,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation

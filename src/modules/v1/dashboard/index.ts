@@ -76,6 +76,7 @@ import eventSeriesRoutes from '@/modules/v1/dashboard/event-series/event-series.
 import eventPartnersRoutes from '@/modules/v1/dashboard/event-partners/event-partners.route';
 import eventPresentersRoutes from '@/modules/v1/dashboard/event-presenters/event-presenters.route';
 import dashboardRoutes from '@/modules/v1/dashboard/dashboard/dashboard.route';
+import reservationsRoutes from '@/modules/v1/dashboard/reservations/reservations.route';
 import transactionReportOperaSuccessRoute from './transaction-report-opera-success/transaction-report-opera.route';
 import transactionReportOperaRefundRoute from './transaction-report-opera-refund/transaction-report-opera.route';
 import transactionReportOperaTicketSoldTodayRoute from './transaction-report-opera-ticket-sold-today/transaction-report-opera.route';
@@ -87,6 +88,7 @@ const router = Router();
 
 // router.use('/auth', authRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/reservations', reservationsRoutes);
 router.use('/roles', rolesRoutes);
 router.use('/users', usersRoutes);
 router.use('/organizations', organizationsRoutes);

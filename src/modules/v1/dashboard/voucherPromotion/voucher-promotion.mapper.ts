@@ -92,6 +92,7 @@ export function mapApplicabilityRules(
 
 export type UsageLimitsInput = {
   max_redemptions?: number | null;
+  max_transactions?: number | null;
   max_redemptions_per_day?: number | null;
   max_redemptions_per_week?: number | null;
   max_redemptions_per_month?: number | null;
@@ -104,6 +105,7 @@ export function mapUsageLimitsToVoucherScalars(usage: UsageLimitsInput | undefin
   const u = usage ?? {};
   return {
     max_redemptions: toIntOrNull(u.max_redemptions),
+    max_transactions: toIntOrNull(u.max_transactions),
     max_redemptions_per_user: toIntOrNull(u.max_redemptions_per_user),
     max_redemptions_per_day: toIntOrNull(u.max_redemptions_per_day),
     max_redemptions_per_week: toIntOrNull(u.max_redemptions_per_week),

@@ -40,3 +40,10 @@ export const customerUpdateBodySchema = Joi.object({
   })
     .or('emaar_id', 'email')
     .options({ abortEarly: false });
+
+  export const getBookingHistoryQuerySchema = getCartQuerySchema.keys({
+    type: Joi.string().valid('past', 'upcoming').optional().messages({
+      'any.only': 'type must be past or upcoming',
+      'string.base': 'type must be a string',
+    }),
+  });

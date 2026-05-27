@@ -2,7 +2,7 @@ import pino from 'pino';
 import fs from 'fs';
 import path from 'path';
 import { config } from './env';
-import { emitPosthogLog } from '@/services/posthog-logs.service';
+import { capturePosthogException, emitPosthogLog } from '@/services/posthog-logs.service';
 
 const MONTH_NAMES = [
   'jan',
@@ -98,6 +98,17 @@ function emitLogToPosthog(
         : level === 'debug' || level === 'trace'
           ? 'debug'
           : 'info';
+
+  if (normalizedLevel === 'error') {
+    const errCandidate = (safePayload['err'] ?? safePayload['error']) as unknown;
+    if (errCandidate) {
+      void capturePosthogException(errCandidate, {
+        source: 'pino',
+        environment: config.NODE_ENV,
+      });
+    }
+  }
+
   void emitPosthogLog(normalizedLevel, {
     environment: config.NODE_ENV,
     ...safePayload,

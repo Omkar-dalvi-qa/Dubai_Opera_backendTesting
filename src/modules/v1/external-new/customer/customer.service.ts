@@ -135,36 +135,37 @@ export class CustomerService {
 
   async getBookingHistory(
     _req: ExternalRequest,
-    q: { emaar_id?: string; email?: string },
+    q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
   ): Promise<any> {
-    const customerId = q?.emaar_id;
-    if (!customerId) {
-      throw new Error('emaar_id is required');
-    }
-    const txns = await prisma.transaction_master.findMany({
+    const { type } = q ?? {};
+    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+
+    const now = new Date();
+
+    const customerFilter = { customer_id: customerId };
+
+    // Use schedule_start (actual event start time) so that an event on today
+    // that hasn't started yet is correctly counted as upcoming, and one that
+    // already started is correctly counted as past.
+    // Exclude rows where schedule_start is null (non-scheduled products).
+    const dateFilter =
+      type === 'past'
+        ? { schedule_start: { not: null, lt: now } }
+        : type === 'upcoming'
+          ? { schedule_start: { not: null, gte: now } }
+          : {};
+
+    const records = await prisma.booking_record.findMany({
       where: {
-        customer_id: customerId,
         is_deleted: false,
         is_active: true,
         payment_status: 'PAID',
+        ...customerFilter,
+        ...dateFilter,
       },
-      select: { id: true, reservation_id: true, payment_date: true, grand_total: true },
-      orderBy: { payment_date: 'desc' },
-      // take: 50,
+      orderBy: type === 'upcoming' ? { schedule_start: 'asc' } : { schedule_start: 'desc' },
     });
 
-    const transactionIds = txns.map(t => Number(t.id)).filter(id => id > 0);
-    const items = transactionIds.length
-      ? await prisma.booking_record.findMany({
-          where: {
-            customer_id: customerId,
-            transaction_id: { in: transactionIds },
-          },
-          orderBy: { id: 'desc' },
-          //take: 500,
-        })
-      : [];
-
-    return { transactions: txns, items };
+    return { type: type ?? 'all', records };
   }
 }

@@ -6,6 +6,17 @@ import bcrypt from 'bcryptjs';
 import moment from 'moment';
 import { Prisma } from '@prisma/client';
 
+const ORGANISER_ANALYTICS_DATE_FORMAT = 'DD-MM-YYYY';
+
+function parseOrganiserAnalyticsBoundaryDate(
+  raw: string,
+  boundary: 'start' | 'end',
+): Date | null {
+  const parsed = moment.utc(raw, ORGANISER_ANALYTICS_DATE_FORMAT, true);
+  if (!parsed.isValid()) return null;
+  return boundary === 'start' ? parsed.startOf('day').toDate() : parsed.endOf('day').toDate();
+}
+
 export class OrganiserService {
   async loginOrganiser(req: ExternalRequest) {
     if (!req.distributor) {
@@ -109,9 +120,8 @@ export class OrganiserService {
     };
 
     if (searchTrimmed) {
-      (listWhere as { name?: { contains: string; mode: string } }).name = {
+      (listWhere as { name?: { contains: string } }).name = {
         contains: searchTrimmed,
-        mode: 'insensitive',
       };
     }
 
@@ -197,14 +207,14 @@ export class OrganiserService {
 
     const fromRaw = date_from?.trim() ? String(date_from).trim() : '';
     const toRaw = date_to?.trim() ? String(date_to).trim() : '';
-    if (fromRaw && !moment.utc(fromRaw).startOf('day').toDate()) {
+    const from = fromRaw ? parseOrganiserAnalyticsBoundaryDate(fromRaw, 'start') : null;
+    const to = toRaw ? parseOrganiserAnalyticsBoundaryDate(toRaw, 'end') : null;
+    if (fromRaw && !from) {
       throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
     }
-    if (toRaw && !moment.utc(toRaw).endOf('day').toDate()) {
+    if (toRaw && !to) {
       throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
     }
-    const from = fromRaw ? moment.utc(fromRaw).startOf('day').toDate() : null;
-    const to = toRaw ? moment.utc(toRaw).endOf('day').toDate() : null;
     if (from && to && from > to) {
       throw new Error('date_from must be on or before date_to');
     }

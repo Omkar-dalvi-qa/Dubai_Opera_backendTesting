@@ -62,7 +62,10 @@ export function buildScheduleDistributorAccessWhere(
             event_pricing: {
               is_deleted: false,
               is_active: true,
-              eventPricingVouchers: { none: {} },
+              eventPricingVouchers: { none: {
+                is_active: true,
+                is_deleted: false,
+              } },
               eventPricingSaleChannels: {
                 some: {
                   sale_channel_id: saleChannelId,
@@ -109,8 +112,11 @@ export function buildSchedulePosAccessWhere(
             event_pricing: {
               is_deleted: false,
               is_active: true,
-              pricing_tag: 'REGULAR',
-              eventPricingVouchers: { none: {} },
+              // pricing_tag: 'REGULAR',
+              eventPricingVouchers: { none: {
+                is_active: true,
+                is_deleted: false,
+              } },
               eventPricingSaleChannels: {
                 some: {
                   sale_channel_id: saleChannelId,
@@ -181,8 +187,11 @@ export async function resolveSchedulePosAccess(
         event_pricing: {
           is_deleted: false,
           is_active: true,
-          pricing_tag: 'REGULAR',
-          eventPricingVouchers: { none: {} },
+          // pricing_tag: 'REGULAR',
+          eventPricingVouchers: { none: {
+            is_active: true,
+            is_deleted: false,
+          } },
           eventPricingSaleChannels: {
             some: {
               sale_channel_id: saleChannelId,
@@ -223,8 +232,11 @@ export async function loadEventPricingsByScheduleIdForPos(
       product_id: productId,
       is_deleted: false,
       is_active: true,
-      pricing_tag: 'REGULAR',
-      eventPricingVouchers: { none: {} },
+      // pricing_tag: 'REGULAR',
+      eventPricingVouchers: { none: {
+        is_active: true,
+        is_deleted: false,
+      } },
       eventPricingSchedules: {
         some: {
           schedule_id: { in: scheduleIds },
@@ -351,7 +363,10 @@ export async function resolveScheduleAccess(
         event_pricing: {
           is_deleted: false,
           is_active: true,
-          eventPricingVouchers: { none: {} },
+          eventPricingVouchers: { none: {
+            is_active: true,
+            is_deleted: false,
+          } },
           eventPricingSaleChannels: {
             some: {
               sale_channel_id: ctx.saleChannelId,
