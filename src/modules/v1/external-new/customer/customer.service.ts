@@ -3,6 +3,7 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import moment from 'moment-timezone';
+import type { Prisma } from '@prisma/client';
 import type {
   CustomerBookingHistoryItem,
   CustomerBookingHistoryRecord,
@@ -202,6 +203,30 @@ export class CustomerService {
     return auth.customer_id;
   }
 
+  private buildBookingHistoryCustomerFilter(q: {
+    emaar_id?: string;
+    email?: string;
+  }): Prisma.booking_recordWhereInput {
+    const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
+    const email = q.email != null ? String(q.email).trim() : '';
+
+    if (!emaarId && !email) {
+      throw new Error('emaar_id or email is required');
+    }
+
+    if (emaarId && email) {
+      return {
+        OR: [{ customer_id: emaarId }, { customer_email: email }],
+      };
+    }
+
+    if (emaarId) {
+      return { customer_id: emaarId };
+    }
+
+    return { customer_email: email };
+  }
+
   async getCart(_req: ExternalRequest, q: { emaar_id?: string; email?: string }): Promise<any> {
     const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
     const now = new Date();
@@ -227,11 +252,9 @@ export class CustomerService {
     q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
   ): Promise<CustomerBookingHistoryResponse> {
     const { type } = q ?? {};
-    const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
+    const customerFilter = this.buildBookingHistoryCustomerFilter(q);
 
     const now = new Date();
-
-    const customerFilter = { customer_id: customerId };
 
     // Use schedule_start (actual event start time) so that an event on today
     // that hasn't started yet is correctly counted as upcoming, and one that
