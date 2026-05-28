@@ -11,9 +11,9 @@
   const termsQr = firstItem.tnc_qr_url || (typeof termsQrUrl !== 'undefined' ? termsQrUrl : '');
   const walletUrl = typeof walletPassUrl !== 'undefined' ? walletPassUrl : '#';
   const ticketEntries = items.length ? items : [];
-  const addOns = items.flatMap(item =>
-    Array.isArray(item.addons) ? item.addons : []
-  );
+  const addOns = Array.isArray(addons)
+    ? addons
+    : items.flatMap(item => (Array.isArray(item.addons) ? item.addons : []));
 
   const hasAddOns = addOns.length > 0;
 %>

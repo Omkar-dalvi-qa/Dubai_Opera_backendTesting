@@ -3,6 +3,9 @@ import { generateReceiptPDF } from '@/templates/receipt-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 
 type BookingRecordRow = {
+	id: number;
+	reservation_item_id: number;
+	reservation_id: string;
 	product_name: string;
 	product_type: string;
 	ticket_class_name: string;
@@ -16,55 +19,184 @@ type BookingRecordRow = {
 	tax_amounts: unknown[];
 	customer_name: string | null;
 	currency_code: string | null;
+	is_addon_purchased: boolean;
+	is_tax_exclusive: boolean;
 };
 
 const uploadService = new UploadService();
 
-function buildReceiptLines(bookingRecords: BookingRecordRow[]): Array<{
-	description: string;
-	quantity: number;
-	unitPrice: number;
-	amount: number;
-	vatAmount: number;
-	lineTotal: number;
-}> {
-	const grouped = new Map<
-		string,
-		{ description: string; quantity: number; amount: number; vatAmount: number; lineTotal: number }
-	>();
+async function buildReceiptLines(
+  bookingRecords: BookingRecordRow[],
+): Promise<
+  Array<{
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    amount: number;
+    vatAmount: number;
+    lineTotal: number;
+  }>
+> {
+  const grouped = new Map<
+    string,
+    {
+      description: string;
+      quantity: number;
+      amount: number;
+      vatAmount: number;
+      lineTotal: number;
+    }
+  >();
 
-	for (const row of bookingRecords) {
-		const productName = String(row.product_name ?? '').trim() || 'Item';
-		const ticketClass = String(row.ticket_class_name ?? '').trim() || '-';
-		const productType = String(row.product_type ?? '').trim() || 'Item';
+  // ---------------------------------------------
+  // Fetch all reservation item addons at once
+  // ---------------------------------------------
 
-		const key = `${productName}|${ticketClass}`;
+  const reservationItemIds = bookingRecords
+    .map(row => Number(row.reservation_item_id))
+    .filter(id => Number.isFinite(id));
 
-		const existing = grouped.get(key) ?? {
-			description: productType === 'CASH_CARD'
-				? productName
-				: `${productName} - ${ticketClass}`,
+  const addons = await prisma.reservation_item_addons.findMany({
+    where: {
+      reservation_item_id: {
+        in: reservationItemIds,
+      },
+      is_deleted: false,
+      is_active: true,
+    },
+    include: {
+      addon: true,
+    },
+  });
+
+  const addonsByReservationItemId = new Map<number, typeof addons>();
+
+  for (const addon of addons) {
+    const key = addon.reservation_item_id;
+
+    if (!addonsByReservationItemId.has(key)) {
+      addonsByReservationItemId.set(key, []);
+    }
+
+    addonsByReservationItemId.get(key)!.push(addon);
+  }
+
+  // ---------------------------------------------
+  // Process booking records
+  // ---------------------------------------------
+
+  for (const row of bookingRecords) {
+    const productName = String(row.product_name ?? '').trim() || 'Item';
+
+    const ticketClass = String(row.ticket_class_name ?? '').trim() || '-';
+    const productType = String(row.product_type ?? '').trim() || 'Item';
+    const key = `${productName}|${ticketClass}`;
+    const existing = grouped.get(key) ?? {
+      description:
+        productType === 'CASH_CARD'
+          ? productName
+          : `${productName} - ${ticketClass}`,
+      quantity: 0,
+      amount: 0,
+      vatAmount: 0,
+      lineTotal: 0,
+    };
+
+    // ------------------------------------------------
+    // Base product totals
+    // ------------------------------------------------
+
+	const subTotal = Number(row.sub_total ?? 0);
+	const taxAmount = Number(row.tax_amount ?? 0);
+	const isTaxInclusive = row.is_tax_exclusive === false;
+
+    existing.quantity += Number(row.quantity ?? 0);
+    existing.amount += Number(row.sub_total ?? 0);
+    existing.vatAmount += Number(row.tax_amount ?? 0);
+    existing.lineTotal += isTaxInclusive ? subTotal : subTotal + taxAmount;
+
+    // ------------------------------------------------
+    // Addons
+    // ------------------------------------------------
+
+    const reservationItemAddons =
+      addonsByReservationItemId.get(
+        Number(row.reservation_item_id),
+      ) ?? [];
+
+	for (const addonRow of reservationItemAddons) {
+		const addonName =
+			String(addonRow.addon?.name ?? '').trim() || 'Addon';
+
+		const addonKey = `ADDON|${addonName}`;
+		const addonExisting = grouped.get(addonKey) ?? {
+			description: addonName,
 			quantity: 0,
 			amount: 0,
 			vatAmount: 0,
 			lineTotal: 0,
 		};
 
-		existing.quantity += Number(row.quantity ?? 0);
-		existing.amount += Number(row.sub_total ?? 0);
-		existing.vatAmount += Number(row.tax_amount ?? 0);
-		existing.lineTotal += Number(row.sub_total ?? 0) + Number(row.tax_amount ?? 0);
+		const addonQty = Number(addonRow.quantity ?? 0);
+		const addonTotal = Number(addonRow.total_price ?? 0);
 
-		grouped.set(key, existing);
+		// ---------------------------------------------
+		// TAX INCLUSIVE extraction
+		// ---------------------------------------------
+
+		const itemSubTotal = Number(row.sub_total ?? 0);
+		const itemTax = Number(row.tax_amount ?? 0);
+		const inferredTaxPercent =
+			itemSubTotal > 0
+			? (itemTax / itemSubTotal) * 100
+			: 0;
+		let addonBaseAmount = addonTotal;
+		let addonVatAmount = 0;
+
+		if (inferredTaxPercent > 0) {
+			addonBaseAmount =
+			addonTotal / (1 + inferredTaxPercent / 100);
+
+			addonVatAmount =
+			addonTotal - addonBaseAmount;
+		}
+
+		addonBaseAmount = Math.round(addonBaseAmount * 100) / 100;
+		addonVatAmount = Math.round(addonVatAmount * 100) / 100;
+		addonExisting.quantity += addonQty;
+		addonExisting.amount += addonBaseAmount;
+		addonExisting.vatAmount += addonVatAmount;
+		addonExisting.lineTotal += addonTotal;
+		grouped.set(addonKey, addonExisting);
 	}
+    grouped.set(key, existing);
+  }
 
-	return Array.from(grouped.values()).map((line) => ({
-		description: line.description,
-		quantity: line.quantity,
-		unitPrice: line.quantity > 0 ? line.amount / line.quantity : 0,
-		amount: line.amount,
-		vatAmount: line.vatAmount,
-		lineTotal: line.lineTotal,
+  // ---------------------------------------------
+  // Final formatting
+  // ---------------------------------------------
+
+	return Array.from(grouped.entries())
+		.sort(([aKey], [bKey]) => {
+			const aIsAddon = aKey.startsWith('ADDON|');
+			const bIsAddon = bKey.startsWith('ADDON|');
+
+			// Normal products first
+			if (aIsAddon !== bIsAddon) {
+			return aIsAddon ? 1 : -1;
+			}
+
+			return 0;
+		})
+		.map(([, line]) => ({
+			description: line.description,
+			quantity: line.quantity,
+			unitPrice: line.quantity > 0
+				? Math.round((line.amount / line.quantity) * 100) / 100
+				: 0,
+			amount: Math.round(line.amount * 100) / 100,
+			vatAmount: Math.round(line.vatAmount * 100) / 100,
+			lineTotal: Math.round(line.lineTotal * 100) / 100,
 	}));
 }
 
@@ -138,6 +270,8 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		orderBy: { id: 'asc' },
 		select: {
 			id: true,
+			reservation_id: true,
+			reservation_item_id: true,
 			product_name: true,
 			product_type: true,
 			ticket_class_name: true,
@@ -153,6 +287,8 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 			tax_amounts: true,
 			customer_name: true,
 			currency_code: true,
+			is_addon_purchased: true,
+			is_tax_exclusive: true,
 		},
 	});
 
@@ -174,8 +310,8 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		return total;
 	}, 0);
 
-	const receiptLines = buildReceiptLines(bookingRecords as unknown as BookingRecordRow[]);
-	const taxBreakdown = buildTaxBreakdown(bookingRecords as unknown as BookingRecordRow[]);
+	const receiptLines = await buildReceiptLines(bookingRecords as BookingRecordRow[]);
+	const taxBreakdown = buildTaxBreakdown(bookingRecords as BookingRecordRow[]);
 
 	const receiptPdfBuffer = await generateReceiptPDF({
 		invoiceNumber: `TX-${transaction.id}`,
