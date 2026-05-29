@@ -1,6 +1,6 @@
 import { AddonItem } from '../types';
-
 import { COLORS } from '../constants';
+import { loadQrBuffer } from '../utils/qr';
 
 const {
   maroon,
@@ -11,7 +11,7 @@ const {
 export async function drawAddonBody(
   doc: any,
   addons: AddonItem[],
-  qrBuffer: Buffer,
+  bookingRef: string,
   currencyCode: string,
   pageIndex: number,
 ): Promise<number> {
@@ -97,136 +97,132 @@ export async function drawAddonBody(
 
   const pageAddons = addons.slice(pageIndex * 3, pageIndex * 3 + 3);
 
-  pageAddons.forEach((addon, index) => {
+  for (const [index, addon] of pageAddons.entries()) {
+    const cardX = startX + index * (cardWidth + cardGap);
+    const qrBuffer = await loadQrBuffer(`${bookingRef}-${addon.id}`);
 
-      const cardX =
-        startX +
-        index *
-          (cardWidth + cardGap);
+    /* Card */
 
-      /* Card */
+    doc
+      .lineWidth(1)
+      .dash(1.5, {
+        space: 1.5,
+      })
+      .strokeColor(border)
+      .roundedRect(
+        cardX,
+        startY,
+        cardWidth,
+        cardHeight,
+        8,
+      )
+      .stroke();
 
-      doc
-        .lineWidth(1)
-        .dash(1.5, {
-          space: 1.5,
-        })
-        .strokeColor(border)
-        .roundedRect(
-          cardX,
-          startY,
-          cardWidth,
-          cardHeight,
-          8,
-        )
-        .stroke();
+    doc.undash();
 
-      doc.undash();
+    /* Badge */
 
-      /* Badge */
+    const badgeWidth = 58;
 
-      const badgeWidth = 58;
+    const badgeX =
+      cardX +
+      (cardWidth - badgeWidth) / 2;
 
-      const badgeX =
-        cardX +
-        (cardWidth - badgeWidth) / 2;
+    doc
+      .roundedRect(
+        badgeX,
+        startY + 10,
+        badgeWidth,
+        12,
+        6,
+      )
+      .fill(maroon);
 
-      doc
-        .roundedRect(
-          badgeX,
-          startY + 10,
-          badgeWidth,
-          12,
-          6,
-        )
-        .fill(maroon);
-
-      doc
-        .font('Montserrat-Bold')
-        .fontSize(5)
-        .fillColor('#FFFFFF')
-        .text(
-          addon.type.toUpperCase(),
-          badgeX,
-          startY + 14,
-          {
-            width: badgeWidth,
-            align: 'center',
-            lineBreak: false,
-          },
-        );
-
-      /* Name */
-
-      doc
-        .font('Montserrat-SemiBold')
-        .fontSize(10)
-        .fillColor(dark)
-        .text(
-          addon.addon_name,
-          cardX + 14,
-          startY + 30,
-          {
-            width: cardWidth - 28,
-            align: 'center',
-          },
-        );
-
-      /* Qty */
-
-      doc
-        .font('Montserrat-Medium')
-        .fontSize(7)
-        .fillColor(maroon)
-        .text(
-          `Qty ${addon.quantity} · ${currencyCode} ${addon.price}`,
-          cardX + 14,
-          startY + 45,
-          {
-            width: cardWidth - 28,
-            align: 'center',
-            lineBreak: false,
-          },
-        );
-
-      /* QR */
-
-      const qrSize = 105;
-
-      const qrX =
-        cardX +
-        (cardWidth - qrSize) / 2;
-
-      const qrY =
-        startY + 65;
-
-      doc.image(
-        qrBuffer,
-        qrX,
-        qrY,
+    doc
+      .font('Montserrat-Bold')
+      .fontSize(5)
+      .fillColor('#FFFFFF')
+      .text(
+        addon.addon_type.toUpperCase(),
+        badgeX,
+        startY + 14,
         {
-          width: qrSize,
+          width: badgeWidth,
+          align: 'center',
+          lineBreak: false,
         },
       );
 
-      /* Code */
+    /* Name */
 
-      doc
-        .font('Montserrat-Medium')
-        .fontSize(5.5)
-        .fillColor(maroon)
-        .text(
-          `RDM-${261490 + index}`,
-          cardX,
-          qrY + qrSize + 8,
-          {
-            width: cardWidth,
-            align: 'center',
-            lineBreak: false,
-          },
-        );
-    },
-  );
+    doc
+      .font('Montserrat-SemiBold')
+      .fontSize(10)
+      .fillColor(dark)
+      .text(
+        addon.name,
+        cardX + 14,
+        startY + 30,
+        {
+          width: cardWidth - 28,
+          align: 'center',
+        },
+      );
+
+    /* Qty */
+
+    doc
+      .font('Montserrat-Medium')
+      .fontSize(7)
+      .fillColor(maroon)
+      .text(
+        `Qty ${addon.quantity} · ${currencyCode} ${addon.total_price.toFixed(2)}`,
+        cardX + 14,
+        startY + 45,
+        {
+          width: cardWidth - 28,
+          align: 'center',
+          lineBreak: false,
+        },
+      );
+
+    /* QR */
+
+    const qrSize = 105;
+
+    const qrX =
+      cardX +
+      (cardWidth - qrSize) / 2;
+
+    const qrY =
+      startY + 65;
+
+    doc.image(
+      qrBuffer,
+      qrX,
+      qrY,
+      {
+        width: qrSize,
+      },
+    );
+
+    /* Code */
+
+    doc
+      .font('Montserrat-Medium')
+      .fontSize(5.5)
+      .fillColor(maroon)
+      .text(
+        `${bookingRef}-${addon.id}`,
+        cardX,
+        qrY + qrSize + 8,
+        {
+          width: cardWidth,
+          align: 'center',
+          lineBreak: false,
+        },
+      );
+  }
 
   /* RETURN END Y */
 

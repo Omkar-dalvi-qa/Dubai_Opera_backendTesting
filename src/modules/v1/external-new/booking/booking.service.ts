@@ -17,8 +17,6 @@ import type {
 } from '@/modules/v1/pos/booking/booking.types';
 import { BookingService as PosBookingService } from '@/modules/v1/pos/booking/booking.service';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
-import { config } from '@/config';
-import { booking_record } from '@prisma/client';
 import {
   fetchAddonsForReservation,
   mapPayloadAddonsToReservationSelected,
@@ -29,6 +27,7 @@ const bookingService = new PosBookingService();
 function validateReserveNewItemsByProductType(
   items: ReserveNewItem[],
   productTypeById: Map<number, product_type>,
+  eventConfigByScheduleId: Map<number, { is_seat_booking_enabled: boolean }>,
 ): void {
   items.forEach((item, index) => {
     if (item.is_deleted) {
@@ -62,9 +61,37 @@ function validateReserveNewItemsByProductType(
     }
 
     if (productType === product_type.EVENT) {
-      const seatId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
-      if (!seatId) {
-        throw new Error(`${itemLabel}: seat_id is required for events`);
+      const scheduleId = Number(item.schedule_id);
+      const eventConfig = eventConfigByScheduleId.get(scheduleId);
+      if (!eventConfig) {
+        throw new Error(`${itemLabel}: event_config not found for schedule_id ${scheduleId}`);
+      }
+
+      if (eventConfig.is_seat_booking_enabled) {
+        const seatId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+        if (!seatId) {
+          throw new Error(`${itemLabel}: seat_id is required for events with seat booking enabled`);
+        }
+      } else {
+        const seatId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+        if (seatId) {
+          throw new Error(`${itemLabel}: seat_id must not be provided when seat booking is disabled`);
+        }
+
+        const tcId = Number(item.ticket_class_id);
+        if (!Number.isInteger(tcId) || tcId <= 0) {
+          throw new Error(`${itemLabel}: ticket_class_id is required when seat booking is disabled`);
+        }
+
+        const ttId = Number(item.ticket_type_id);
+        if (!Number.isInteger(ttId) || ttId <= 0) {
+          throw new Error(`${itemLabel}: ticket_type_id is required when seat booking is disabled`);
+        }
+
+        const qty = Number(item.quantity);
+        if (!Number.isInteger(qty) || qty < 1) {
+          throw new Error(`${itemLabel}: quantity is required when seat booking is disabled`);
+        }
       }
     }
   });
@@ -509,10 +536,7 @@ export class BookingService {
     ];
     const eventScheduleIds = [
       ...new Set(
-        items
-          .filter(i => typeof i.seat_id === 'string' && i.seat_id.trim() !== '')
-          .map(i => Number(i.schedule_id))
-          .filter(id => id > 0),
+        items.map(i => Number(i.schedule_id)).filter(id => id > 0),
       ),
     ];
 
@@ -591,6 +615,7 @@ export class BookingService {
             where: { schedule_id: { in: eventScheduleIds }, is_deleted: false },
             select: {
               schedule_id: true,
+              is_seat_booking_enabled: true,
               layout: { select: { chart_id: true } },
             },
           })
@@ -598,14 +623,24 @@ export class BookingService {
     ]);
 
     const productTypeById = new Map(products.map(p => [p.id, p.product_type]));
-    validateReserveNewItemsByProductType(items, productTypeById);
+    const eventConfigByScheduleId = new Map<number, { is_seat_booking_enabled: boolean }>();
 
     const chartIdByScheduleId = new Map<number, string>();
     for (const ec of eventConfigs) {
-      if (ec.schedule_id != null) {
-        chartIdByScheduleId.set(ec.schedule_id, String(ec.layout?.chart_id ?? '').trim());
+      if (ec.schedule_id == null) continue;
+      const scheduleId = Number(ec.schedule_id);
+      if (!Number.isFinite(scheduleId) || scheduleId <= 0) continue;
+      const prev = eventConfigByScheduleId.get(scheduleId);
+      const is_seat_booking_enabled = (prev?.is_seat_booking_enabled ?? false) || ec.is_seat_booking_enabled;
+      eventConfigByScheduleId.set(scheduleId, { is_seat_booking_enabled });
+      if (ec.is_seat_booking_enabled) {
+        chartIdByScheduleId.set(scheduleId, String(ec.layout?.chart_id ?? '').trim());
+      } else if (!chartIdByScheduleId.has(scheduleId)) {
+        chartIdByScheduleId.set(scheduleId, String(ec.layout?.chart_id ?? '').trim());
       }
     }
+
+    validateReserveNewItemsByProductType(items, productTypeById, eventConfigByScheduleId);
 
     const tcNameById = new Map(ticketClasses.map(t => [t.id, t.name]));
     const ttNameById = new Map(ticketTypes.map(t => [t.id, t.name]));
@@ -640,23 +675,45 @@ export class BookingService {
       let quantity: number;
 
       if (productType === product_type.EVENT) {
-        if (!adultTicketType) {
-          throw new Error('Adult ticket type was not found for this organization');
-        }
+        const scheduleId = Number(item.schedule_id);
+        const eventConfig = eventConfigByScheduleId.get(scheduleId);
+        const seatBookingEnabled = eventConfig?.is_seat_booking_enabled ?? false;
 
-        const seatMetaId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
-        const seat = seatByMetaId.get(seatMetaId);
-        if (!seat) {
-          throw new Error(`items[${index}]: seat ${seatMetaId || '(empty)'} was not found`);
-        }
+        if (seatBookingEnabled) {
+          if (!adultTicketType) {
+            throw new Error('Adult ticket type was not found for this organization');
+          }
 
-        tcId = Number(seat.ticket_class_id);
-        if (!Number.isInteger(tcId) || tcId <= 0) {
-          throw new Error(`items[${index}]: seat ${seatMetaId} has no ticket class configured`);
-        }
+          const seatMetaId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+          const seat = seatByMetaId.get(seatMetaId);
+          if (!seat) {
+            throw new Error(`items[${index}]: seat ${seatMetaId || '(empty)'} was not found`);
+          }
 
-        ttId = adultTicketType.id;
-        quantity = 1;
+          tcId = Number(seat.ticket_class_id);
+          if (!Number.isInteger(tcId) || tcId <= 0) {
+            throw new Error(
+              `items[${index}]: seat ${seatMetaId} has no ticket class configured`,
+            );
+          }
+
+          ttId = adultTicketType.id;
+          quantity = 1;
+        } else {
+          tcId = Number(item.ticket_class_id);
+          ttId = Number(item.ticket_type_id);
+          quantity = Number(item.quantity);
+
+          if (!Number.isInteger(tcId) || tcId <= 0) {
+            throw new Error(`items[${index}]: ticket_class_id is invalid`);
+          }
+          if (!Number.isInteger(ttId) || ttId <= 0) {
+            throw new Error(`items[${index}]: ticket_type_id is invalid`);
+          }
+          if (!Number.isInteger(quantity) || quantity < 1) {
+            throw new Error(`items[${index}]: quantity is invalid`);
+          }
+        }
       } else {
         tcId = Number(item.ticket_class_id);
         ttId = Number(item.ticket_type_id);
@@ -677,7 +734,9 @@ export class BookingService {
           id: ttId,
           name:
             productType === product_type.EVENT
-              ? adultTicketType!.name
+              ? eventConfigByScheduleId.get(Number(item.schedule_id))?.is_seat_booking_enabled
+                ? adultTicketType!.name
+                : (ttNameById.get(ttId) ?? `Type #${ttId}`)
               : (ttNameById.get(ttId) ?? `Type #${ttId}`),
         },
         price: 0,
@@ -695,11 +754,13 @@ export class BookingService {
       return row;
     });
 
-    const hasEventItems = items.some(
+    const hasSeatBookingEventItems = items.some(
       item =>
-        !item.is_deleted && productTypeById.get(Number(item.product_id)) === product_type.EVENT,
+        !item.is_deleted &&
+        productTypeById.get(Number(item.product_id)) === product_type.EVENT &&
+        eventConfigByScheduleId.get(Number(item.schedule_id))?.is_seat_booking_enabled,
     );
-    const selected_seats = hasEventItems
+    const selected_seats = hasSeatBookingEventItems
       ? buildSelectedSeatsFromEventItems(items, productTypeById, seatByMetaId, chartIdByScheduleId)
       : [];
 
@@ -868,42 +929,6 @@ export class BookingService {
       createTransactionPayload,
     );
 
-    if (config.WEBSITE_CMS_URL && distributorId === 1) {
-      //assuming id 1 for Dubai opera website
-      try {
-        const bookingRecords = transaction.bookingRecord;
-
-        await Promise.all(
-          bookingRecords.map((record: booking_record) =>
-            fetch(`${config.WEBSITE_CMS_URL}/api/booking`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                externalUserId: record.customer_id,
-                eventId: record.product_id,
-                eventName: record.product_name,
-                eventDate: record.schedule_date,
-                eventTime: record.schedule_start,
-                eventVenue: record.screen_name,
-                eventCategory: record.product_category,
-                eventSeason: record.event_season_name,
-                seatInfo: `${record.seat_name} ${record.seat_number}`,
-                totalAmount: Number(record.total_price),
-                paymentStatus: record.payment_status,
-                paymentMethod: record.payment_mode_name,
-                // ticketURL:      null,
-                status: record.booking_status,
-              }),
-            }),
-          ),
-        );
-      } catch (err) {
-        console.error('Website CMS booking API call failed:', err);
-      }
-    }
-
     return transaction;
   }
 
@@ -981,38 +1006,48 @@ export class BookingService {
 
     const distributorId = Number(req.distributor.id);
 
-    const tx = await prisma.transaction_master.findFirst({
+    const reservation = await prisma.reservation.findFirst({
       where: {
-        // id: transactionId,
+        order_number: orderNumber,
         is_deleted: false,
         is_active: true,
-        reservation: {
-          order_number: orderNumber,
-          is_deleted: false,
-          is_active: true,
-          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
-        },
+        external_distributor_id: distributorId,
       },
       select: {
         id: true,
         pdf_generated: true,
-        reservation: {
-          select: {
-            ticket_pdf_url: true,
-          },
-        },
       },
     });
 
-    if (!tx) {
-      throw new Error('Transaction was not found');
+    if (!reservation) {
+      throw new Error('Reservation was not found');
     }
 
-    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
-      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
+    const normalizePdfUrls = (value: unknown): string[] => {
+      if (Array.isArray(value)) return value.filter(Boolean) as string[];
+      if (typeof value === 'string' && value.trim()) return [value];
+      return [];
+    };
+
+    const bookingRecords = await prisma.booking_record.findMany({
+      where: {
+        reservation_id: reservation?.id ?? '',
+        is_deleted: false,
+      },
+      select: {
+        ticket_pdf_url: true,
+      },
+    });
+
+    const ticketUrlsFromRecords = bookingRecords.flatMap((record) =>
+      normalizePdfUrls(record.ticket_pdf_url),
+    );
+
+    if (reservation.pdf_generated && ticketUrlsFromRecords.length > 0) {
+      return { ticket_urls: ticketUrlsFromRecords };
     }
 
-    const ticketUrls = await generateTicketPdf(tx.id);
+    const ticketUrls = await generateTicketPdf(orderNumber);
 
     return ticketUrls;
   }

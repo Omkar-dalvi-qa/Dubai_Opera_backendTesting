@@ -542,19 +542,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      {
-        key: '/transaction-report',
-        label: 'Transaction Report',
-        icon: 'FileText',
-        sort_order: 2,
-        permissions: {
-          is_allowed: true,
-          read: true,
-          create: true,
-          update: true,
-          delete: true,
-        },
-      },
+      // {
+      //   key: '/transaction-report',
+      //   label: 'Transaction Report',
+      //   icon: 'FileText',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
         key: '/transaction-report-opera',
         label: 'All Transactions',
@@ -753,6 +753,19 @@ const menuSeed: MenuGroup[] = [
       {
         key: '/addon-report',
         label: 'Addon Report',
+        icon: 'FileText',
+        sort_order: 18,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
+      {
+        key: '/reservations',
+        label: 'Reservations',
         icon: 'FileText',
         sort_order: 18,
         permissions: {

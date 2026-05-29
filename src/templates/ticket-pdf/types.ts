@@ -1,9 +1,11 @@
 export type AddonItem = {
-    addon_id: number;
-    addon_name: string;
-    type: string;
+    id: number;
+    name: string;
+    addon_type: string;
     quantity: number;
     price: number;
+    total_price: number;
+    
 };
 
 export type TicketProductInfo = {

@@ -1,4 +1,3 @@
-
 import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -41,10 +40,17 @@ export class SessionService {
       },
       select: {
         id: true,
+        name: true,
+        code: true,
       },
     });
     
-    const modifiedSession = {...session, sale_channel_id: saleChannel?.id ?? null}
+    const modifiedSession = {
+      ...session, 
+      sale_channel_id: saleChannel?.id ?? null,
+      sale_channel_name: saleChannel?.name ?? null,
+      sale_channel_code: saleChannel?.code ?? null,
+    };
 
     return modifiedSession;
   }

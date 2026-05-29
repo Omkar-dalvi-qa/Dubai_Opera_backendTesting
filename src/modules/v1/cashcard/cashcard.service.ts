@@ -142,13 +142,25 @@ export class CashCardService {
 
   async getCashCardsByUser(query: any) {
     const mobile = String(query?.mobile ?? '').trim();
-    if (!mobile) {
-      throw new Error('mobile is required');
+    const email = String(query?.email ?? '').trim();
+
+    if (!mobile && !email) {
+      throw new Error('mobile or email is required');
     }
+
+    const identityFilter =
+      mobile && email
+        ? {
+            OR: [{ holder_phone: mobile }, { holder_email: email }],
+          }
+        : mobile
+          ? { holder_phone: mobile }
+          : { holder_email: email };
+
     const where: any = {
       is_deleted: false,
       is_active: true,
-      holder_phone: mobile,
+      ...identityFilter,
     };
 
     const cards = await prisma.cash_card.findMany({
@@ -316,9 +328,7 @@ export class CashCardService {
       });
 
       if (existingIssuedCount >= cashCardConfig.max_cards_per_transaction) {
-        throw new Error(
-          `Max cards per transaction is ${cashCardConfig.max_cards_per_transaction}`,
-        );
+        throw new Error(`Max cards per transaction is ${cashCardConfig.max_cards_per_transaction}`);
       }
     }
 
@@ -1563,7 +1573,6 @@ export class CashCardService {
         {
           holder_phone: {
             contains: search,
-            mode: 'insensitive',
           },
         },
       ];

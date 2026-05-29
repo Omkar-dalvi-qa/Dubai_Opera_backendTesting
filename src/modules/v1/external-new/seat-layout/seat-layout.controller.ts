@@ -173,6 +173,26 @@ export class SeatLayoutController {
     }
   }
 
+  async getSeatLayoutByScheduleNewByScheduleId(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      console.log('getSeatLayoutBySchedule===>', req.distributor);
+      if (!req.distributor) {
+        throw new Error('The distributor is not authenticated');
+      }
+      const p = req.params as { schedule_id?: string };
+      const scheduleId = Number(p.schedule_id);
+      const data = await seatLayoutService.getSeatLayoutPublicNewByScheduleId(req, scheduleId);
+
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getSeatLayoutSocketPolicy(
     req: ExternalRequest,
     res: Response,

@@ -15,6 +15,7 @@ import {
   TaxType,
   VenueType,
   EventPricingCompTicket,
+  email_resend_reason,
 } from '@prisma/client';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -1228,12 +1229,18 @@ const getPriceForEvent = async (
       ticket_type_id: ticketTypeId,
       is_deleted: false,
       is_active: true,
-      pricing_tag: tag,
+      // pricing_tag: tag,
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,
           is_deleted: false,
           is_active: true,
+        },
+      },
+      eventPricingVouchers: {
+        none: {
+          is_active: true,
+          is_deleted: false,
         },
       },
       ...(!usesScheduleSaleChannelOverrides && {
@@ -1687,8 +1694,6 @@ export class BookingService {
       throw new Error('Sale channel was not found');
     }
 
-    console.log('saleChannelId===>', saleChannelId);
-
     return prisma
       .$transaction(async tx => {
         const resolvedCustomerId = await resolveReservationCustomerId(
@@ -1795,6 +1800,7 @@ export class BookingService {
                   user_id: user?.id ?? null,
                   source: data.source ?? 'DIRECT',
                   external_distributor_id: data.external_distributor_id ?? null,
+                  sale_channel_id: saleChannelId,
                   partner_id:
                     data.partner_id != null && Number(data.partner_id) > 0
                       ? Number(data.partner_id)
@@ -2943,67 +2949,105 @@ export class BookingService {
         });
       }
 
-      if (planIdx === 0) {
-        const bypassAddonId = BYPASS_PRODUCT_ADDON_VALIDATION_ID;
-        const bypassSel = (item.selected_addons ?? []).find(
-          (a: any) => Number(a.id) === bypassAddonId,
-        );
-        const bypassQty = Number(bypassSel?.quantity ?? 0);
+      const bypassAddonId = BYPASS_PRODUCT_ADDON_VALIDATION_ID;
+      const bypassSel = (item.selected_addons ?? []).find(
+        (a: any) => Number(a.id) === bypassAddonId,
+      );
+      const bypassQty = Number(bypassSel?.quantity ?? 0);
 
-        if (bypassSel && Number.isFinite(bypassQty) && bypassQty > 0) {
-          let bypassUnitPrice = Number(bypassSel.price ?? 0);
-          if (!Number.isFinite(bypassUnitPrice) || bypassUnitPrice < 0) {
-            const bypassRow = await tx.addon.findFirst({
-              where: { id: bypassAddonId, is_deleted: false },
-              select: { price: true },
-            });
-            bypassUnitPrice = Number(bypassRow?.price ?? 0);
-          }
-
-          await tx.reservation_item_addons.upsert({
-            where: {
-              reservation_item_addons_unique: {
-                reservation_item_id: reservationItem.id,
-                addon_id: bypassAddonId,
-              },
-            },
-            update: {
-              reservation_id: final_reservation_id,
-              reservation_item_id: reservationItem.id,
-              addon_id: bypassAddonId,
-              unit_price: bypassUnitPrice,
-              quantity: bypassQty,
-              total_price: bypassUnitPrice * bypassQty,
-              is_deleted: false,
-              is_active: true,
-            },
-            create: {
-              reservation_id: final_reservation_id,
-              reservation_item_id: reservationItem.id,
-              addon_id: bypassAddonId,
-              unit_price: bypassUnitPrice,
-              quantity: bypassQty,
-              total_price: bypassUnitPrice * bypassQty,
-              product_id: item.product_id,
-            },
+      if (bypassSel && Number.isFinite(bypassQty) && bypassQty > 0) {
+        let bypassUnitPrice = Number(bypassSel.price ?? 0);
+        if (!Number.isFinite(bypassUnitPrice) || bypassUnitPrice < 0) {
+          const bypassRow = await tx.addon.findFirst({
+            where: { id: bypassAddonId, is_deleted: false },
+            select: { price: true },
           });
-        } else {
-          await tx.reservation_item_addons.updateMany({
-            where: {
-              reservation_item_id: reservationItem.id,
-              addon_id: bypassAddonId,
-              is_deleted: false,
-            },
-            data: { is_deleted: true, is_active: false },
-          });
+          bypassUnitPrice = Number(bypassRow?.price ?? 0);
         }
 
-        for (const addon of item.selected_addons ?? []) {
-          if (isBypassProductAddonValidation(Number(addon.id))) {
-            continue;
-          }
-          const qty = Number(addon.quantity ?? 0);
-          if (!Number.isFinite(qty) || qty <= 0) {
+        await tx.reservation_item_addons.upsert({
+          where: {
+            reservation_item_addons_unique: {
+              reservation_item_id: reservationItem.id,
+              addon_id: bypassAddonId,
+            },
+          },
+          update: {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: bypassAddonId,
+            unit_price: bypassUnitPrice,
+            quantity: bypassQty,
+            total_price: bypassUnitPrice * bypassQty,
+            is_deleted: false,
+            is_active: true,
+          },
+          create: {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: bypassAddonId,
+            unit_price: bypassUnitPrice,
+            quantity: bypassQty,
+            total_price: bypassUnitPrice * bypassQty,
+            product_id: item.product_id,
+          },
+        });
+      } else {
+        await tx.reservation_item_addons.updateMany({
+          where: {
+            reservation_item_id: reservationItem.id,
+            addon_id: bypassAddonId,
+            is_deleted: false,
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+      }
+
+      const selectedAddons = item.selected_addons ?? [];
+
+      const addonIds = selectedAddons
+        .map((a: any) => Number(a.id))
+        .filter(
+          (id: number) => Number.isFinite(id) && id > 0 && !isBypassProductAddonValidation(id),
+        );
+
+      const addonConfigs =
+        addonIds.length > 0
+          ? await tx.addon.findMany({
+              where: {
+                id: {
+                  in: addonIds,
+                },
+              },
+              select: {
+                id: true,
+                quantity_equals_ticket_count: true,
+              },
+            })
+          : [];
+
+      for (const addon of selectedAddons) {
+        if (isBypassProductAddonValidation(Number(addon.id))) {
+          continue;
+        }
+
+        const qty = Number(addon.quantity ?? 0);
+
+        if (!Number.isFinite(qty) || qty <= 0) {
+          continue;
+        }
+
+        const addonConfig = addonConfigs.find(a => a.id === Number(addon.id));
+
+        const quantityEqualsTicketCount = Boolean(addonConfig?.quantity_equals_ticket_count);
+
+        // ------------------------------------------
+        // PER TICKET ADDON
+        // ------------------------------------------
+        if (quantityEqualsTicketCount) {
+          const shouldAttachAddon = planIdx < qty;
+
+          if (!shouldAttachAddon) {
             continue;
           }
 
@@ -3019,8 +3063,43 @@ export class BookingService {
               reservation_item_id: reservationItem.id,
               addon_id: addon.id,
               unit_price: addon.price,
+              quantity: 1,
+              total_price: addon.price,
+              is_deleted: false,
+              is_active: true,
+            },
+            create: {
+              reservation_id: final_reservation_id,
+              reservation_item_id: reservationItem.id,
+              addon_id: addon.id,
+              unit_price: addon.price,
+              quantity: 1,
+              total_price: addon.price,
+              product_id: item.product_id,
+            },
+          });
+        }
+
+        // ------------------------------------------
+        // NORMAL SINGLE ROW
+        // ------------------------------------------
+        else {
+          await tx.reservation_item_addons.upsert({
+            where: {
+              reservation_item_addons_unique: {
+                reservation_item_id: reservationItem.id,
+                addon_id: addon.id,
+              },
+            },
+            update: {
+              reservation_id: final_reservation_id,
+              reservation_item_id: reservationItem.id,
+              addon_id: addon.id,
+              unit_price: addon.price,
               quantity: addon.quantity,
               total_price: addon.price * addon.quantity,
+              is_deleted: false,
+              is_active: true,
             },
             create: {
               reservation_id: final_reservation_id,
@@ -5196,7 +5275,7 @@ export class BookingService {
   ): Promise<any> {
     const currentDate = new Date();
     const { currency_id, terminal_id } = user.token_record;
-    // console.log("manav===>1", terminal_id)
+
     if (!terminal_id) {
       throw new Error('No terminal is assigned to the user');
     }
@@ -8097,6 +8176,20 @@ export class BookingService {
                   cash_card: true,
                 },
               },
+              sale_channel: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                },
+              },
+              external_distributor: {
+                select: {
+                  id: true,
+                  name: true,
+                  det_seller_code: true,
+                },
+              },
               reservation_items: {
                 where: { is_deleted: false, is_active: true },
                 include: {
@@ -8141,9 +8234,6 @@ export class BookingService {
                     select: { det_section_code: true },
                   },
                 },
-              },
-              external_distributor: {
-                select: { det_seller_code: true },
               },
               offers_logs: {
                 where: { is_deleted: false },
@@ -8431,6 +8521,11 @@ export class BookingService {
             transaction_id: transactionId,
             order_number: reservation.order_number,
             reservation_item_id: item.id,
+            external_distributor_id: reservation.external_distributor_id ?? null,
+            external_distributor_name: reservation.external_distributor?.name ?? null,
+            sale_channel_id: reservation.sale_channel_id ?? null,
+            sale_channel_name: reservation.sale_channel?.name ?? null,
+            sale_channel_code: reservation.sale_channel?.code ?? null,
 
             organization_id: organizationId,
             organization_name: organization?.name ?? null,
@@ -8521,6 +8616,7 @@ export class BookingService {
             addon_unit_prices: addonUnitPrices,
             addon_total_prices: addonTotalPrices,
             addon_unit_taxes: [],
+            is_addon_purchased: addonIds.length > 0,
 
             /* TAXES */
             tax_type_ids: taxTypeIds,
@@ -9438,6 +9534,17 @@ export class BookingService {
         supplementalPaymentId = payRow.id;
       }
 
+      // update email flag to resend email for updated swapped seats
+      await tx.reservation.update({
+        where: { order_number: orderNumber },
+        data: {
+          is_swapped: true,
+          email_resend_reason: email_resend_reason.SEAT_SWAP,
+          email_sent: false,
+          pdf_generated: false,
+        },
+      });
+
       const updatedTxn = await tx.transaction_master.findFirst({
         where: { id: transactionId },
         select: {
@@ -9856,6 +9963,14 @@ export class BookingService {
           },
         });
 
+        // update email flag to resend email for partial or fully cancelled seats
+        await tx.reservation.update({
+          where: { order_number: orderNumber },
+          data: {
+            is_partially_cancelled: true,
+          },
+        });
+
         refundRounded = roundMoney(oldGrand - grand_total);
       }
       let partialCancelPaymentId: number | null = null;
@@ -9928,6 +10043,18 @@ export class BookingService {
           refund_amount: lineRefund,
         });
       }
+
+      // update email flag to resend email for partial or fully cancelled seats
+      await tx.reservation.update({
+        where: { order_number: orderNumber },
+        data: {
+          email_sent: false,
+          pdf_generated: false,
+          email_resend_reason: isFullCancellation
+            ? email_resend_reason.FULL_CANCELLATION
+            : email_resend_reason.PARTIAL_CANCELLATION,
+        },
+      });
 
       const updatedTxn = await tx.transaction_master.findFirst({
         where: { id: transactionId },
@@ -10506,7 +10633,6 @@ export class BookingService {
         payment_status: true,
         is_swapped: true,
         is_refunded: true,
-        pdf_generated: true,
         customer: {
           select: {
             name: true,
@@ -10522,7 +10648,7 @@ export class BookingService {
         reservation: {
           select: {
             id: true,
-            order_number:true,
+            order_number: true,
             sub_total: true,
             tax_amount: true,
             discount_amount: true,
@@ -10532,8 +10658,6 @@ export class BookingService {
             phone: true,
             gift_card_applied: true,
             gift_card_amount: true,
-            ticket_pdf_url: true,
-            receipt_pdf_url: true,
             reservation_items: {
               where: { is_deleted: false, is_active: true },
               select: {
@@ -10731,12 +10855,32 @@ export class BookingService {
       }
     }
 
-    let ticket_pdf_urls: string[] = Array.isArray(existingTransaction.reservation?.ticket_pdf_url)
-      ? (existingTransaction.reservation.ticket_pdf_url as string[])
-      : [];
-    let receipt_pdf_urls: string[] = Array.isArray(existingTransaction.reservation?.receipt_pdf_url)
-      ? (existingTransaction.reservation.receipt_pdf_url as string[])
-      : [];
+    const bookingRecords = await prisma.booking_record.findMany({
+      where: {
+        reservation_id: existingTransaction.reservation?.id ?? '',
+        is_deleted: false,
+      },
+      select: {
+        ticket_pdf_url: true,
+        receipt_pdf_url: true,
+      },
+    });
+
+    const normalizePdfUrls = (value: unknown): string[] => {
+      if (Array.isArray(value)) return value.filter(Boolean) as string[];
+      if (typeof value === 'string' && value.trim()) return [value];
+      return [];
+    };
+
+    const ticket_pdf_urls = bookingRecords.flatMap(record =>
+      normalizePdfUrls(record.ticket_pdf_url),
+    );
+    const receipt_pdf_url =
+      bookingRecords
+        .map(record => record.receipt_pdf_url)
+        .find(url => {
+          return typeof url === 'string' && url.trim();
+        }) ?? '';
 
     const transformedTransaction = {
       det_barcode: '',
@@ -10756,7 +10900,7 @@ export class BookingService {
       payment_mode: existingTransaction.payment_mode?.name,
       payment_status: existingTransaction.payment_status,
       ticket_pdf_urls,
-      receipt_pdf_urls,
+      receipt_pdf_url,
       sub_total: txnSubTotal,
       tax_amount: txnTaxAmount,
       discount_amount: txnDiscountAmount,

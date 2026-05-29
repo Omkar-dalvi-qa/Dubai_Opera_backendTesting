@@ -33,7 +33,7 @@ export class CustomerController {
 
   async getBookingHistory(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const q = req.query as { emaar_id?: string; email?: string };
+      const q = req.query as { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' };
       const data = await customerService.getBookingHistory(req, q);
       res.success(data, 'Booking history fetched successfully');
     } catch (error) {

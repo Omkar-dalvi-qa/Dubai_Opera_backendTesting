@@ -2108,7 +2108,8 @@ model addon {
   name                         String
   description                  String?                   @db.LongText()
   product_type                 product_type              @default(SINGLE)
-  is_required                  Boolean                   @default(false)
+  addon_type                   addon_type                @default(FNB)
+  is_required                  Boolean                   @default(false)  
   quantity_equals_ticket_count Boolean                   @default(false)
   default_stock_quantity       Int                       @default(0)
   image_url                    String?
@@ -2591,13 +2592,18 @@ model reservation {
   gift_card_applied       Boolean            @default(false)
   gift_card_amount        Decimal            @default(0.00) @db.Decimal(10, 2)
   customer_id             String?            @db.VarChar(36)
-  receipt_pdf_url         Json               @default("[]")
-  ticket_pdf_url          Json               @default("[]")
+  sale_channel_id         Int?
+  is_swapped              Boolean            @default(false)
+  is_partially_cancelled  Boolean            @default(false)
+  email_sent              Boolean            @default(false)
+  email_resend_reason     email_resend_reason?
+  pdf_generated           Boolean            @default(false)
 
   cash_card_transactions cash_card_transaction[]
   offers_logs            offers_log[]
   customer               customer?                 @relation(fields: [customer_id], references: [id])
   external_distributor   distributor?              @relation(fields: [external_distributor_id], references: [id])
+  sale_channel           sale_channel?             @relation(fields: [sale_channel_id], references: [id])
   partner                event_partner?            @relation(fields: [partner_id], references: [id])
   presenter              event_presenter?          @relation(fields: [presenter_id], references: [id])
   terminal               terminal?                 @relation(fields: [terminal_id], references: [id])
@@ -2775,6 +2781,7 @@ model booking_record {
   sub_total                       Decimal             @default(0) @db.Decimal(10, 2)
   tax_amount                      Decimal             @default(0) @db.Decimal(10, 2)
   discount_amount                 Decimal             @default(0) @db.Decimal(10, 2)
+  is_addon_purchased              Boolean             @default(false)
   addon_amount                    Decimal             @default(0) @db.Decimal(10, 2)
   addon_ids                       Json?
   addon_names                     Json?
@@ -2856,6 +2863,7 @@ model booking_record {
   unit_price                      Decimal             @db.Decimal(10, 2)
   is_redeemed                     Boolean             @default(false)
   redeemed_at                     DateTime?
+  last_printed_at                 DateTime?
   zone_name                       String?
   gate_name                       String?
   partner_id                      Int?
@@ -2891,6 +2899,9 @@ model booking_record {
   gift_card_numbers         Json?
   gift_card_amounts         Json?
   gift_card_balances        Json?
+
+  ticket_pdf_url            String?
+  receipt_pdf_url           String?
 
   @@index([reservation_id])
   @@index([transaction_id])
@@ -2988,8 +2999,6 @@ model transaction_master {
   presenter_id                     Int?
   request                          Json?
   response                         Json?
-  email_sent                       Boolean                           @default(false)
-  pdf_generated                    Boolean                           @default(false)
   barcode_scan_links               barcode_scan_link[]
   courseEnrollments                course_enrollment[]
   courseScheduleTransactionMappers course_schedule_customer_mapper[]
@@ -3384,6 +3393,7 @@ model sale_channel {
   eventPricingSaleChannels        event_pricing_sale_channel[]
 
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
+  reservations           reservation[]
 }
 
 model distributor {
@@ -4452,6 +4462,11 @@ enum product_type {
   SEAT_BLOCKED_TYPE
 }
 
+enum addon_type {
+  FNB
+  MERCHANDISE
+}
+
 enum product_status {
   DRAFT
   PUBLISHED
@@ -4741,4 +4756,12 @@ enum PlaySessionStatus {
   COMPLETED
   EXPIRED
   CANCELLED
+}
+
+enum email_resend_reason {
+  SEAT_SWAP
+  RESERVATION_REMINDER
+  EVENT_UPDATE
+  PARTIAL_CANCELLATION
+  FULL_CANCELLATION
 }

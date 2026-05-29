@@ -1,158 +1,1727 @@
-<!DOCTYPE html>
-<html>
-	<head>
-		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Booking Confirmed</title>
-	</head>
-	<body
-		style="
-			margin: 0;
-			padding: 0;
-			background: #ffffff;
-			font-family: Verdana, Arial, sans-serif;
-			color: #333333;
-		"
-	>
-		<table
-			role="presentation"
-			border="0"
-			cellpadding="0"
-			cellspacing="0"
-			width="100%"
-			style="background: #ffffff"
-		>
-			<tr>
-				<td align="center" style="padding: 16px">
-					<table
-						role="presentation"
-						border="0"
-						cellpadding="0"
-						cellspacing="0"
-						width="700"
-						style="width: 100%; max-width: 700px; background: #ffffff"
-					>
-						<tr>
-							<td style="padding: 0">
-								<img
-									src="https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/email-banner-24-25-1777015409944-833756619.jpg"
-									alt="Header"
-									style="display: block; width: 100%; height: auto; border: 0"
-								/>
-							</td>
-						</tr>
+<%
+  const assetsData = assets || {};
+  const items = Array.isArray(eventProductInfo) ? eventProductInfo : [];
+  const firstItem = items[0] || {};
+  const headerTitle = firstItem.product_name || 'Booking Confirmed';
+  const detailsEventStartTime = firstItem.event_start_time || '-';
+  const detailsScreenName = firstItem.screen_name || '-';
+  const preheaderText = `Your e-ticket for ${headerTitle} at ${detailsScreenName}.`;
+  const heroImageSrc = firstItem.event_thumbnail_url || '';
+  const ticketQr = typeof ticketQrUrl !== 'undefined' ? ticketQrUrl : '';
+  const termsQr = firstItem.tnc_qr_url || (typeof termsQrUrl !== 'undefined' ? termsQrUrl : '');
+  const walletUrl = typeof walletPassUrl !== 'undefined' ? walletPassUrl : '#';
+  const ticketEntries = items.length ? items : [];
+  const addOns = Array.isArray(addons)
+    ? addons
+    : items.flatMap(item => (Array.isArray(item.addons) ? item.addons : []));
 
-						<tr>
-							<td style="padding: 24px 28px 12px 28px">
-								<p style="margin: 0 0 14px 0; font-size: 16px">Dear <%= customerName %></p>
-								<p style="margin: 0 0 14px 0; font-size: 14px">
-									Your ticket(s) for the below show are attached to this email.
-								</p>
-								<p style="margin: 0 0 6px 0; font-size: 14px">Booking Reference #</p>
-								<p style="margin: 0 0 12px 0; font-size: 32px; color: #767070; font-weight: 700">
-									<%= bookingRef %>
-								</p>
-								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-									<strong>Total Order Price</strong>: <%= currency %> <%= amount %>
-								</p>
-							<% 
-								const taxBreakdownList = Array.isArray(taxBreakdown) ? taxBreakdown : [];
-								if (taxBreakdownList.length > 0) {
-									taxBreakdownList.forEach(function(tax) {
-										const taxLabel = tax.nature === 'PERCENTAGE' ? `${tax.name} (${tax.value}%)` : tax.name;
-									%>
-										<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-											<strong><%= taxLabel %></strong>: <%= currency %> <%= tax.amount %>
-										</p>
-									<% });
-								} else { %>
-									<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-										<strong>Total Tax</strong>: <%= currency %> <%= tax %>
-									</p>
-								<% } %>
+  const hasAddOns = addOns.length > 0;
+%>
+<!DOCTYPE html
+  PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml"
+  xmlns:o="urn:schemas-microsoft-com:office:office">
 
-							<% if (giftCardApplied) { %>
-								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-									<strong>Gift Card Amount:</strong> <%= currency %> <%= giftCardAmount %>
-								</p>
-							<% } %>
-							<% if (offerApplied) { %>
-								<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f">
-									<strong>Offer Discount:</strong> <%= currency %> <%= offerDiscountAmount %>
-								</p>
-							<% } %>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>Dubai Opera - E-Ticket</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="crossorigin" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap"
+    rel="stylesheet" />
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings>
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <style type="text/css">
+    .font-montserrat { font-family: Arial, Helvetica, sans-serif; }
+    .font-optima { font-family: Georgia, 'Times New Roman', serif; }
+  </style>
+  <![endif]-->
+  <style type="text/css">
+    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap');
 
-							<p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
-								<strong>Payment Date</strong>: <%= paymentDate %>
-							</p>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+    }
+
+    * {
+      -ms-text-size-adjust: 100%;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    table,
+    td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+    }
+
+    table {
+      border-spacing: 0;
+      border-collapse: collapse;
+      margin: 0 auto;
+    }
+
+    img {
+      -ms-interpolation-mode: bicubic;
+      border: 0;
+      height: auto;
+      line-height: 100%;
+      outline: none;
+      text-decoration: none;
+    }
+
+    .font-montserrat {
+      font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+    }
+
+    .font-optima {
+      font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif;
+    }
+
+    .ticket-frame-cell {
+      background-image: url('<%= assetsData.borderImage || '' %>');
+      background-repeat: no-repeat;
+      background-position: center center;
+      background-size: 100% 100%;
+    }
+
+    @media screen and (max-width: 600px) {
+      .email-container {
+        width: 100%;
+        max-width: 600px;
+      }
+
+      .fluid {
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+      }
+
+      .square-mobile {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1 / 1;
+        object-fit: cover;
+      }
+
+      .stack {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+      }
+
+      .stack-center {
+        text-align: center;
+      }
+
+      .pad-mobile {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      .hide-mobile {
+        display: none;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+        mso-hide: all;
+      }
+
+      .show-mobile {
+        display: table;
+        width: 100%;
+        max-width: 100%;
+      }
+
+      .partner-stack {
+        display: block;
+        width: 100%;
+        text-align: center;
+        padding-bottom: 28px;
+      }
+
+      .ticket-pad-mobile {
+        padding: 24px 18px;
+      }
+
+      .info-pad-mobile {
+        padding: 20px 18px;
+      }
+
+      .ticket-dark-mobile {
+        border-color: #641D21;
+      }
+
+      .ticket-frame {
+        width: 100%;
+        max-width: 100%;
+        min-width: 320px;
+      }
+
+      .ticket-frame-cell {
+        width: 100%;
+        max-width: 100%;
+        min-width: 320px;
+        padding: 3.5% 6% 6% 6%;
+        height: auto;
+        min-height: auto;
+        background-color: #ffffff;
+        background-image: url('<%= assetsData.borderMobileImage || '' %>');
+        background-repeat: no-repeat;
+        background-position: center top;
+        background-size: 100% 100%;
+        border: none;
+        border-radius: 0;
+      }
+
+      .ticket-content-desktop {
+        display: none;
+        width: 0;
+        max-height: 0;
+        overflow: hidden;
+        mso-hide: all;
+      }
+
+      .ticket-mobile-layout {
+        display: table;
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        margin: 0 auto;
+      }
+
+      .ticket-mobile-stub {
+        height: auto;
+        min-height: 200px;
+        max-height: none;
+        padding: 0;
+        vertical-align: top;
+        overflow: hidden;
+      }
+
+      .ticket-mobile-stub-pad {
+        padding-top: 0px;
+      }
+
+      .ticket-mobile-qr-wrap {
+        width: 55%;
+        max-width: 200px;
+        margin: 0 auto;
+      }
+
+      .ticket-mobile-qr {
+        width: 100%;
+        max-width: 160px;
+        height: auto;
+      }
+
+      .ticket-mobile-wallet-wrap {
+        width: 55%;
+        max-width: 160px;
+        margin: 0 auto;
+      }
+
+      .ticket-mobile-wallet {
+        width: 100%;
+        max-width: 160px;
+      }
+
+      .ticket-mobile-wallet-icon {
+        width: 100%;
+        max-width: 24px;
+        height: auto;
+      }
+
+      .ticket-mobile-wallet-sub {
+        font-size: 7px;
+      }
+
+      .ticket-mobile-wallet-title {
+        font-size: 11px;
+      }
+
+      .ticket-mobile-wallet-pad {
+        padding: 5px 10px 5px 6px;
+      }
+
+      .ticket-mobile-wallet-icon-pad {
+        padding: 5px 0 5px 8px;
+      }
+
+      .ticket-mobile-perforation {
+        height: 44px;
+        max-height: 44px;
+        padding: 0;
+        font-size: 0;
+        line-height: 0;
+      }
+
+      .ticket-mobile-body {
+        height: auto;
+        min-height: 400px;
+        padding: 0 10%;
+        vertical-align: top;
+      }
+
+      .ticket-mobile-center {
+        text-align: center;
+      }
+
+      .ticket-mobile-grid-label {
+        text-align: center;
+      }
+
+      .ticket-mobile-grid-value {
+        text-align: center;
+      }
+
+      .text-on-ticket-mobile {
+        color: #641D21;
+      }
+
+      .label-on-ticket-mobile {
+        color: #7a6e67;
+      }
+
+      .dash-mobile {
+        display: none;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+        mso-hide: all;
+      }
+
+      .partner-stack img.partner-logo {
+        width: 250px;
+        max-width: 250px;
+        height: auto;
+        display: block;
+        margin: 12px auto 0 auto;
+      }
+
+      .partner-stack .partner-label {
+        font-size: 20px;
+        letter-spacing: 1px;
+        color: #7a6e67;
+        padding-bottom: 12px;
+      }
+
+      .info-text-col {
+        width: 100% !important;
+        max-width: 100% !important;
+        display: table !important;
+        float: none !important;
+        margin-bottom: 24px !important;
+      }
+
+      .info-qr-col {
+        width: 100% !important;
+        max-width: 100% !important;
+        display: table !important;
+        float: none !important;
+        text-align: center !important;
+      }
+
+      .info-container-pad {
+        padding: 20px 16px !important;
+      }
+    }
+  </style>
+</head>
+
+<body
+  style="margin: 0; padding: 0; background-color: #ffffff; font-family: 'Montserrat', Arial, Helvetica, sans-serif; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
+
+  <div
+    style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #ffffff;">
+    <%= preheaderText %>
+  </div>
+
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+    style="background-color: #ffffff; border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+    <tr>
+      <td align="center" valign="top" style="padding: 0; margin: 0; background-color: #ffffff;">
+
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container"
+          style="width: 600px; max-width: 600px; margin: 0 auto; border-collapse: collapse; background-color: #ffffff; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+
+          <tr>
+            <td class="pad-mobile" style="padding: 24px 20px 20px 20px; background-color: #ffffff;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                style="border-collapse: collapse;">
+                <tr>
+                  <td align="left" valign="middle" width="50%" style="width: 50%; padding: 0; vertical-align: middle;">
+                    <% if (assetsData.operaLogo) { %>
+                      <img src="<%= assetsData.operaLogo %>" width="140" alt="Dubai Opera"
+                        style="display: block; width: 80px; height: auto; border: 0;" />
+                    <% } %>
+                  </td>
+                  <td align="right" valign="middle" width="50%"
+                    style="width: 50%; padding: 0; vertical-align: middle; text-align: right;">
+                    <% if (assetsData.seasonImage) { %>
+                      <img src="<%= assetsData.seasonImage %>" width="100" alt="Season"
+                        style="display: block; width: 50px; height: auto; border: 0; margin-left: auto;" />
+                    <% } %>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="pad-mobile" style="padding: 0 12px; background-color: #ffffff;">
+              <% if (heroImageSrc) { %>
+                <img src="<%= heroImageSrc %>" width="576" alt="Event image"
+                  class="fluid square-mobile"
+                  style="display: block; width: 576px; max-width: 100%; height: auto; border: 0; border-radius: 16px;" />
+              <% } %>
+            </td>
+          </tr>
+
+          <tr>
+            <td height="16" style="height: 16px; font-size: 0; line-height: 0; background-color: #ffffff;">&nbsp;</td>
+          </tr>
+
+          <% ticketEntries.forEach(function(info, ticketIndex) {
+            const eventTitle = info.product_name;
+            const eventStartTime = info.event_start_time;
+            const gateName = info.gate_name;
+            const sectionName = info.zone_name;
+            const seatLabel = info.seat_label || '-';
+            const ticketPrice = Number(info.total_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const currencyCode = currency;
+            const badgeLabel = String(info.product_class || 'ADMIT ONE').toUpperCase();
+            const doorsOpenTime = info.doors_open_time || '-';
+            const ticketQr = info.ticket_qr_url;
+            const tncQrUrl = info.tnc_qr_url;
+          %>
+          <tr>
+            <td class="pad-mobile" align="center" style="padding: 0 12px; background-color: #ffffff;">
+              <!--[if mso]>
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="576" align="center" style="width: 576px; border: 2px solid #641D21; border-collapse: collapse;">
+              <tr><td style="padding: 42px 48px 40px 42px;">
+              <![endif]-->
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="576"
+                class="ticket-dark-mobile ticket-frame fluid" align="center"
+                style="width: 576px; max-width: 576px; margin: 0 auto; border-collapse: collapse;">
+                <tr>
+                  <td class="ticket-frame-cell" align="center" valign="top" width="576"
+                    style="width: 576px; min-height: 238px; padding: 42px 30px 40px 42px; vertical-align: top; background-repeat: no-repeat; background-position: center center; background-size: 100% 100%;">
+
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                      class="show-mobile ticket-mobile-layout" align="center"
+                      style="display: none; width: 100%; max-width: 100%; margin: 0 auto; border-collapse: collapse;">
+                      <tr>
+                        <td class="ticket-mobile-stub ticket-mobile-stub-pad ticket-mobile-center" valign="top"
+                          align="center"
+                          style="padding: 8px 0 0 0; text-align: center; vertical-align: top; overflow: hidden;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                            align="center" style="border-collapse: collapse;">
+                            <tr>
+                              <td align="center" style="padding: 0;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                                  style="margin: 0 auto; border-collapse: collapse; min-width: 104px;">
+                                  <tr>
+                                    <td align="center" bgcolor="#641D21"
+                                      style="background-color: #641D21; padding: 4px 8px; border-radius: 5px; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 10px; color: #ffffff; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; text-align: center;">
+                                      <%= badgeLabel %></td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td align="center" style="padding: 0;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="160"
+                                  class="ticket-mobile-qr-wrap" align="center"
+                                  style="width: 72%; max-width: 200px; margin: 0 auto; border-collapse: collapse;">
+                                  <tr>
+                                    <td align="center" style="padding: 0;">
+                                      <% if (ticketQr) { %>
+                                        <img src="<%= ticketQr %>" width="160" alt="Ticket QR Code" class="ticket-mobile-qr"
+                                          style="display: block; width: 160px; max-width: 100%; height: auto; border: 0;" />
+                                      <% } %>
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="6" style="height: 6px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td align="center"
+                                style="padding: 0 0 4px 0; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 10px; color: #641D21; letter-spacing: 0.3px; text-align: center; line-height: 1.4;">
+                                <%= bookingRef %></td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td class="ticket-mobile-perforation" height="44"
+                          style="height: 44px; max-height: 44px; padding: 0; font-size: 0; line-height: 0;">&nbsp;</td>
+                      </tr>
+                      <tr>
+                        <td class="ticket-mobile-body ticket-mobile-center" valign="top" align="center"
+                          style="padding: 0; text-align: center; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                            align="center" style="margin: 0 auto; border-collapse: collapse;">
+                            <tr>
+                              <td height="12" style="height: 12px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td class="text-on-ticket-mobile ticket-mobile-center" align="center"
+                                style="padding: 0; font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 22px; font-weight: normal; color: #641D21; line-height: 1.3; text-align: center; mso-line-height-rule: exactly;">
+                                <%= eventTitle %>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="14" style="height: 14px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td class="label-on-ticket-mobile ticket-mobile-center" align="center"
+                                style="padding: 0; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-align: center;">
+                                Our Dear Guest</td>
+                            </tr>
+                            <tr>
+                              <td class="text-on-ticket-mobile ticket-mobile-center" align="center"
+                                style="padding: 4px 0 0 0; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 20px; font-weight: 600; color: #641D21; line-height: 1.2; text-align: center;">
+                                <%= customerName %></td>
+                            </tr>
+                            <tr>
+                              <td height="18" style="height: 18px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 0;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                  align="center" style="border-collapse: collapse;">
+                                  <tr>
+                                    <td width="50%" valign="top" align="center"
+                                      style="width: 50%; padding: 0 6px 12px 0; vertical-align: top; text-align: center;">
+                                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                        align="center" style="border-collapse: collapse;">
+                                        <tr>
+                                          <td class="ticket-mobile-grid-label"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-transform: uppercase;">
+                                            Door</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-value"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 16px; color: #641D21; line-height: 1.3;">
+                                            <%= gateName %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-label"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-transform: uppercase;">
+                                            Section</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-value"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 16px; color: #641D21; line-height: 1.3;">
+                                            <%= sectionName %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-label"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-transform: uppercase;">
+                                            Seat
+                                          </td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-value"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 16px; color: #641D21; line-height: 1.3;">
+                                            <%= seatLabel %></td>
+                                        </tr>
+                                      </table>
+                                    </td>
+                                    <td width="50%" valign="top" align="center"
+                                      style="width: 50%; padding: 0 0 12px 0; vertical-align: top; text-align: center;">
+                                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                        align="center" style="border-collapse: collapse;">
+                                        <tr>
+                                          <td class="ticket-mobile-grid-label"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-transform: uppercase;">
+                                            Event Date &amp; Time</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-value"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 16px; color: #641D21; line-height: 1.3;">
+                                            <%= eventStartTime %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-label"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-transform: uppercase;">
+                                            Doors open</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-value"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 16px; color: #641D21; line-height: 1.3;">
+                                            <%= doorsOpenTime %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-label"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.4; text-transform: uppercase;">
+                                            <%= currencyCode %></td>
+                                        </tr>
+                                        <tr>
+                                          <td class="ticket-mobile-grid-value"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 16px; color: #641D21; line-height: 1.3;">
+                                            <%= ticketPrice %></td>
+                                        </tr>
+                                      </table>
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="22" style="height: 22px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td align="center" style="padding: 0;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="78%"
+                                  class="ticket-mobile-wallet-wrap" align="center"
+                                  style="width: 78%; max-width: 220px; margin: 0 auto; border-collapse: collapse;">
+                                  <tr>
+                                    <td align="center">
+                                      <a href="<%= walletUrl %>" target="_blank" style="text-decoration: none;">
+                                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                                          bgcolor="#000000"
+                                          style="background-color: #000000; border-radius: 7px; border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+                                          <tr>
+                                            <td valign="middle" class="ticket-mobile-wallet-icon-pad"
+                                              style="padding: 5px 0 5px 8px; vertical-align: middle;">
+                                              <% if (assetsData.walletLogo) { %>
+                                                <img src="<%= assetsData.walletLogo %>" alt="Wallet" width="18" height="18"
+                                                  class="ticket-mobile-wallet-icon"
+                                                  style="display: block; width: 18px; height: 18px; border: 0;" />
+                                              <% } %>
+                                            </td>
+                                            <td valign="middle" class="ticket-mobile-wallet-pad"
+                                              style="padding: 5px 10px 5px 6px; vertical-align: middle;">
+                                              <div class="ticket-mobile-wallet-sub"
+                                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #ffffff; line-height: 1.2;">
+                                                Add to</div>
+                                              <div class="ticket-mobile-wallet-title"
+                                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 12px; color: #ffffff; font-weight: 600; line-height: 1.2;">
+                                                Apple Wallet</div>
+                                            </td>
+                                          </tr>
+                                        </table>
+                                      </a>
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="448"
+                      class="ticket-content ticket-content-desktop hide-mobile" align="center"
+                      style="width: 475px; max-width: 475px; margin: 0 auto; border-collapse: collapse;">
+                      <tr>
+                        <td class="stack ticket-col-left ticket-inner-mobile" width="278" valign="top"
+                          style="width: 278px; max-width: 278px; padding: 0 28px 0 0; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                            style="border-collapse: collapse;">
+                            <tr>
+                              <td class="text-on-ticket-mobile"
+                                style="padding: 0; font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 22px; font-weight: normal; color: #641D21; line-height: 1.3; mso-line-height-rule: exactly;">
+                                <%= eventTitle %>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="10" style="height: 10px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td class="label-on-ticket-mobile"
+                                style="padding: 0; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35;">
+                                Our Dear Guest</td>
+                            </tr>
+                            <tr>
+                              <td class="text-on-ticket-mobile"
+                                style="padding: 2px 0 0 0; font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 18px; font-weight: normal; color: #641D21; line-height: 1.15;">
+                                <%= customerName %></td>
+                            </tr>
+                            <tr>
+                              <td height="14" style="height: 14px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 0;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                  style="border-collapse: collapse;">
+                                  <tr>
+                                    <td width="50%" valign="top"
+                                      style="width: 50%; padding: 0 6px 8px 0; vertical-align: top;">
+                                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                        style="border-collapse: collapse;">
+                                        <tr>
+                                          <td class="label-on-ticket-mobile"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35; text-transform: uppercase;">
+                                            Door</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="text-on-ticket-mobile"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 14px; color: #641D21; line-height: 1.25;">
+                                            <%= gateName %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="label-on-ticket-mobile"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35; text-transform: uppercase;">
+                                            Section</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="text-on-ticket-mobile"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 14px; color: #641D21; line-height: 1.25;">
+                                            <%= sectionName %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="label-on-ticket-mobile"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35; text-transform: uppercase;">
+                                            Seat</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="text-on-ticket-mobile"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 14px; color: #641D21; line-height: 1.25;">
+                                            <%= seatLabel %></td>
+                                        </tr>
+                                      </table>
+                                    </td>
+                                    <td width="50%" valign="top" style="width: 50%; padding: 0; vertical-align: top;">
+                                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                        style="border-collapse: collapse;">
+                                        <tr>
+                                          <td class="label-on-ticket-mobile"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35; text-transform: uppercase;">
+                                            Event Date &amp; Time</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="text-on-ticket-mobile"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 14px; color: #641D21; line-height: 1.25;">
+                                            <%= eventStartTime %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="label-on-ticket-mobile"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35; text-transform: uppercase;">
+                                            Doors open</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="text-on-ticket-mobile"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 14px; color: #641D21; line-height: 1.25;">
+                                            <%= doorsOpenTime %></td>
+                                        </tr>
+                                        <tr>
+                                          <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                                        </tr>
+                                        <tr>
+                                          <td class="label-on-ticket-mobile"
+                                            style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; letter-spacing: 0.2px; line-height: 1.35; text-transform: uppercase;">
+                                            <%= currencyCode %></td>
+                                        </tr>
+                                        <tr>
+                                          <td class="text-on-ticket-mobile"
+                                            style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 14px; color: #641D21; line-height: 1.25;">
+                                            <%= ticketPrice %></td>
+                                        </tr>
+                                      </table>
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+
+                        <td class="stack stack-center hide-mobile ticket-col-right" width="142" valign="middle"
+                          align="center"
+                          style="width: 142px; max-width: 142px; padding: 0; vertical-align: middle; text-align: center;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                            width="100%" style="margin: 0 auto; border-collapse: collapse;">
+                            <tr>
+                              <td align="center">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                                  style="margin: 0 auto; border-collapse: collapse;">
+                                  <tr>
+                                    <td align="center" bgcolor="#641D21"
+                                      style="background-color: #641D21; padding: 4px 8px; border-radius: 5px; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #ffffff; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; text-align: center; min-width: 104px;">
+                                      <%= badgeLabel %>
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="10" style="height: 10px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td align="center">
+                                <% if (ticketQr) { %>
+                                  <img src="<%= ticketQr %>" width="104" height="104" alt="Ticket QR Code"
+                                    style="display: block; width: 104px; height: 104px; border: 0; margin: 0 auto;" />
+                                <% } %>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="6" style="height: 6px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td align="center"
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #641D21; letter-spacing: 0.15px; text-align: center; line-height: 1.35;">
+                                #<%= bookingRef %></td>
+                            </tr>
+                            <tr>
+                              <td height="8" style="height: 8px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td align="center">
+                                <a href="<%= walletUrl %>" target="_blank" style="text-decoration: none;">
+                                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                                    bgcolor="#641D21"
+                                    style="background-color: #641D21; border-radius: 7px; border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+                                    <tr>
+                                      <td valign="middle" style="padding: 5px 0 5px 8px; vertical-align: middle;">
+                                        <% if (assetsData.walletLogo) { %>
+                                          <img src="<%= assetsData.walletLogo %>" alt="Wallet" width="16" height="16"
+                                            style="display: block; width: 16px; height: 16px; border: 0;" />
+                                        <% } %>
+                                      </td>
+                                      <td valign="middle"
+                                        style="padding: 5px 10px 5px 6px; vertical-align: middle;">
+                                        <div
+                                          style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 7px; color: #ffffff; line-height: 1.2;">
+                                          Add to</div>
+                                        <div
+                                          style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 10px; color: #ffffff; font-weight: 600; line-height: 1.2;">
+                                          Apple Wallet</div>
+                                      </td>
+                                    </tr>
+                                  </table>
+                                </a>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+
+                  </td>
+                </tr>
+              </table>
+              <!--[if mso]>
+              </td></tr></table>
+              <![endif]-->
+            </td>
+          </tr>
+
+          <tr>
+            <td height="20" style="height: 20px; font-size: 0; line-height: 0; background-color: #ffffff;">&nbsp;</td>
+          </tr>
+          <% }); %>
+
+          <tr>
+            <td class="pad-mobile" style="padding: 0 12px; background-color: #ffffff;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                style="width: 100%; border: 1px solid #641D21; border-radius: 8px; background-color: #ffffff; border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+                <tr>
+                  <td class="info-pad-mobile" style="padding: 28px 24px;">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                      style="border-collapse: collapse;">
+                      <tr>
+                        <td class="stack" width="255" valign="top"
+                          style="width: 255px; max-width: 255px; padding: 0 16px 0 0; vertical-align: top;">
+                          <table
+                            role="presentation"
+                            cellspacing="0"
+                            cellpadding="0"
+                            border="0"
+                            align="left"
+                            style="border-collapse: collapse; margin: 0;"
+                          >
+                            <tr>
+                              <td bgcolor="#641D21"
+                                style="background-color: #641D21; align: left; padding: 6px 14px; border-radius: 5px; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 10px; color: #ffffff; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px;">
+                                This is your e-ticket</td>
+                            </tr>
+                          </table>
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                            style="border-collapse: collapse;">
+                            <tr>
+                              <td height="14" style="height: 14px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td
+                                style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 20px; font-weight: normal; color: #641D21; line-height: 1.25;">
+                                Event Information</td>
+                            </tr>
+                            <tr>
+                              <td height="12" style="height: 12px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 11px; color: #363636; line-height: 1.65;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                  style="border-collapse: collapse;">
+                                  <tr>
+                                    <td width="10" valign="top"
+                                      style="width: 10px; padding: 0 0 4px 0; vertical-align: top; color: #363636;">
+                                      &#8226;</td>
+                                    <td valign="top" style="padding: 0 0 4px 0;"><span
+                                        style="font-weight: 600; color: #363636;">Venue:</span> <%= detailsScreenName %></td>
+                                  </tr>
+                                  <tr>
+                                    <td width="10" valign="top"
+                                      style="width: 10px; padding: 0 0 4px 0; vertical-align: top; color: #363636;">
+                                      &#8226;</td>
+                                    <td valign="top" style="padding: 0 0 4px 0;"><span
+                                        style="font-weight: 600; color: #363636;">Schedule:</span> <%= detailsEventStartTime %></td>
+                                  </tr>
+                                  <tr>
+                                    <td width="10" valign="top"
+                                      style="width: 10px; padding: 0; vertical-align: top; color: #363636;">&#8226;</td>
+                                    <td valign="top" style="padding: 0;"><span
+                                        style="font-weight: 600; color: #363636;">Booking Ref:</span> <%= bookingRef %></td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+
+                        <td class="stack" width="285" valign="top"
+                          style="width: 285px; max-width: 285px; padding: 0; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                            style="border-collapse: collapse;">
+                            <tr>
+                              <td align="left" style="padding: 0 0 6px 0; text-align: left;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="left"
+                                  style="border-collapse: collapse;">
+                                  <tr>
+                                    <td valign="middle" style="padding-right: 8px;">
+                                      <span
+                                        style="font-family: Arial, Helvetica, sans-serif; font-size: 18px; line-height: 1; color: #641D21; font-weight: bold; display: inline-block;">
+                                        ⓘ
+                                      </span>
+                                    </td>
+                                    <td valign="middle"
+                                      style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 18px; line-height: 1.1; color: #641D21; font-weight: bold;">
+                                      Important Information
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 10px; color: #363636; line-height: 1.45;">
+                                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                                style="border-collapse: collapse;">
+                                  <tr>
+                                    <td width="10" valign="top"
+                                      style="width: 10px; padding: 0 0 4px 0; vertical-align: top;">&#8226;</td>
+                                    <td valign="top" style="padding: 0 0 4px 0;">Please arrive at least 30 minutes
+                                      before the show begins.</td>
+                                  </tr>
+                                  <tr>
+                                    <td width="10" valign="top"
+                                      style="width: 10px; padding: 0 0 4px 0; vertical-align: top;">&#8226;</td>
+                                    <td valign="top" style="padding: 0 0 4px 0;">Present your e-ticket (digital or
+                                      printed) at the entrance.</td>
+                                  </tr>
+                                  <tr>
+                                    <td width="10" valign="top"
+                                      style="width: 10px; padding: 0 0 4px 0; vertical-align: top;">&#8226;</td>
+                                    <td valign="top" style="padding: 0 0 4px 0;">Valid photo ID is required for entry.
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <td width="10" valign="top" style="width: 10px; padding: 0; vertical-align: top;">
+                                      &#8226;</td>
+                                    <td valign="top" style="padding: 0;">Tickets are non-refundable and non-transferable.
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
+                            </tr>
+                            <tr>
+                              <td height="12" style="height: 12px; font-size: 0; line-height: 0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                              <td
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 9px; color: #641D21; font-weight: 600; line-height: 1.4; padding: 0;">
+                                * Late comers will not be allowed in after the show has begun.
+                              </td>
+                            </tr>
+                            <tr>
+                              <td align="left" style="padding: 16px 0 0 0;">
+                                <% if (termsQr) { %>
+                                  <img
+                                    src="<%= termsQr %>"
+                                    width="90"
+                                    height="90"
+                                    alt="Terms QR"
+                                    style="display:block; width:80px; height:80px; border:0;"
+                                  />
+                                <% } %>
+
+                                <div
+                                  style="
+                                    font-family:'Montserrat', Arial, Helvetica, sans-serif;
+                                    font-size: 9px;
+                                    line-height:1.4;
+                                    width: 80px;
+                                    color:#641D21;
+                                    text-align:center;
+                                    padding-top:8px;
+                                  "
+                                >
+                                  Full set of Terms &amp;<br />
+                                  Conditions
+                                </div>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td height="28" style="height: 28px; font-size: 0; line-height: 0; background-color: #ffffff;">&nbsp;</td>
+          </tr>
+
+          <% if (hasAddOns) { %>
+
+            <tr>
+              <td height="10"
+                style="height: 10px; font-size: 0; line-height: 0; background-color: #ffffff;">
+                &nbsp;
+              </td>
+            </tr>
+            
+            <!-- Voucher Header -->
+            <tr>
+              <td align="center"
+                style="padding: 10px 20px 24px 20px; background-color: #ffffff;">
+            
+                <div
+                  style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 11px; font-weight: 600; color: #7a6e67; text-transform: uppercase; letter-spacing: 2px; padding-bottom: 6px;">
+                  Dubai Opera &middot; 25/26
+                </div>
+            
+                <div
+                  style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 28px; color: #641D21; line-height: 1.25; font-weight: normal; padding-bottom: 6px;">
+                  Add-ons Pickup Voucher
+                </div>
+            
+                <div
+                  style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 11px; font-weight: 500; color: #7a6e67; letter-spacing: 0.5px;">
+                  Merchandise &middot; Food &amp; Beverage
+                </div>
+            
+              </td>
+            </tr>
+            
+            <!-- Your Add-ons Title -->
+            <tr>
+              <td class="add-ons-title-cell"
+                align="left"
+                style="padding: 24px 20px 16px 20px; background-color: #ffffff;">
+            
+                <span class="add-ons-title-text"
+                  style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 24px; font-weight: 700; color: #641D21; text-align: left;">
+                  Your Add-ons
+                </span>
+            
+              </td>
+            </tr>
+            
+            <!-- Add-ons Grid -->
+            <tr>
+              <td class="pad-mobile"
+                align="left"
+                style="
+                  padding: 0 12px;
+                  background-color: #ffffff;
+                  text-align: left;
+                ">
+
+                <table
+                  role="presentation"
+                  cellspacing="0"
+                  cellpadding="0"
+                  border="0"
+                  align="left"
+                  style="
+                    border-collapse: collapse;
+                    margin: 0;
+                  ">
+
+                  <% for (let i = 0; i < addOns.length; i += 3) { %>
+
+                    <tr>
+
+                      <% addOns.slice(i, i + 3).forEach(function(addon) { %>
+
+                        <td
+                          valign="top"
+                          align="left"
+                          style="
+                            width: 192px;
+                            padding: 0 12px 16px 0;
+                            vertical-align: top;
+                            text-align: left;
+                          ">
+
+                          <table
+                            role="presentation"
+                            cellspacing="0"
+                            cellpadding="0"
+                            border="0"
+                            width="180"
+                            style="
+                              width: 180px;
+                              border-collapse: separate;
+                            ">
+
+                            <tr>
+                              <td
+                                style="
+                                  border: 1px dashed #641D21;
+                                  border-radius: 8px;
+                                  overflow: hidden;
+                                  background-color: #ffffff;
+                                ">
+
+                                <table
+                                  role="presentation"
+                                  cellspacing="0"
+                                  cellpadding="0"
+                                  border="0"
+                                  width="100%"
+                                  style="background-color: #ffffff;">
+
+                                  <tr>
+                                    <td
+                                      align="center"
+                                      style="
+                                        padding: 16px 12px 14px 12px;
+                                        vertical-align: top;
+                                      ">
+
+                                      <!-- Badge -->
+                                      <table
+                                        role="presentation"
+                                        cellspacing="0"
+                                        cellpadding="0"
+                                        border="0"
+                                        style="margin-bottom: 10px;">
+
+                                        <tr>
+                                          <td
+                                            bgcolor="#641D21"
+                                            style="
+                                              background-color: #641D21;
+                                              padding: 3px 10px;
+                                              border-radius: 10px;
+                                              font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                              font-size: 8px;
+                                              color: #ffffff;
+                                              font-weight: 700;
+                                              text-transform: uppercase;
+                                              letter-spacing: 0.8px;
+                                            ">
+
+                                            <%= addon.type %>
+
+                                          </td>
+                                        </tr>
+
+                                      </table>
+
+                                      <!-- Title -->
+                                      <div
+                                        style="
+                                          font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                          font-size: 12px;
+                                          font-weight: 700;
+                                          color: #000000;
+                                          line-height: 1.3;
+                                          margin-bottom: 4px;
+                                        ">
+
+                                        <%= addon.name %>
+
+                                      </div>
+
+                                      <!-- Qty & Price -->
+                                      <div
+                                        style="
+                                          font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                          font-size: 10px;
+                                          color: #7a6e67;
+                                          margin-bottom: 12px;
+                                        ">
+
+                                        Qty <%= addon.quantity %>
+                                        &nbsp;&middot;&nbsp;
+
+                                        <span
+                                          style="
+                                            color: #641D21;
+                                            font-weight: 600;
+                                          ">
+
+                                          <%= currency %>
+                                          <%= Number(addon.price || 0).toFixed(2) %>
+
+                                        </span>
+
+                                      </div>
+
+                                      <!-- QR -->
+                                      <% if (addon.qr_url) { %>
+
+                                        <img
+                                          src="<%= addon.qr_url %>"
+                                          width="120"
+                                          height="120"
+                                          alt="Voucher QR"
+                                          style="
+                                            display: block;
+                                            width: 120px;
+                                            height: 120px;
+                                            border: 0;
+                                            margin: 0 auto 12px auto;
+                                          " />
+
+                                      <% } %>
+
+                                      <!-- REF -->
+                                      <div
+                                        style="
+                                          font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                          font-size: 9px;
+                                          color: #7a6e67;
+                                          letter-spacing: 0.5px;
+                                        ">
+
+                                        <%= bookingRef %>-<%= addon.id %>
+
+                                      </div>
+
+                                    </td>
+                                  </tr>
+
+                                </table>
+
+                              </td>
+                            </tr>
+
+                          </table>
+
+                        </td>
+
+                      <% }); %>
+
+                    </tr>
+
+                  <% } %>
+
+                </table>
+
+              </td>
+            </tr>
+            
+            <tr>
+              <td height="20"
+                style="height: 20px; font-size: 0; line-height: 0; background-color: #ffffff;">
+                &nbsp;
+              </td>
+            </tr>
+            
 
 
-							<p style="margin: 18px 0 8px 0; font-size: 14px">Booking Details:</p>
-									<%
-									  const items = Array.isArray(eventProductInfo) ? eventProductInfo : [];
-									%>
-									<% if (items.length > 0) { %>
-										<% items.forEach(function(info) { %>
-											<div style="margin: 0 0 16px 0; padding-bottom: 14px; border-bottom: 1px solid #ececec;">
-												<p style="margin: 0 0 10px 0; font-size: 24px; color: #767070; font-weight: 700;">
-													<%= info.product_name %>
-												</p>
-												<p style="margin: 0 0 8px 0; font-size: 13px; color: #767070; font-weight: 600;">
-													Date : <%= info.event_start_time %>
-												</p>
-												<p style="margin: 0 0 8px 0; font-size: 14px; color: #7f7f7f;">
-													<strong><%= info.product_class %> x <%= info.seats.length %></strong>
-												</p>
-												<p style="margin: 0; font-size: 14px; color: #7f7f7f;">
-													<strong>Seats : </strong><%= info.seats && info.seats.length ? info.seats.join(', ') : '-' %>
-												</p>
-											</div>
-										<% }); %>
-									<% } else { %>
-										<p style="margin: 0 0 10px 0; font-size: 24px; color: #767070; font-weight: 700;">
-											<%= showTitle %>
-										</p>
-										<p style="margin: 0 0 8px 0; font-size: 16px; color: #767070; font-weight: 700;">
-											Date : <%= showDateTime %>
-										</p>
-										<p style="margin: 0 0 8px 0; font-size: 14px; color: #7f7f7f;">
-											<strong><%= ticketSummary %></strong>
-										</p>
-										<p style="margin: 0; font-size: 14px; color: #7f7f7f;">
-											<strong>Seats : </strong><%= seats %>
-										</p>
-									<% } %>
-							</td>
-						</tr>
+            <tr>
+              <td class="pad-mobile"
+                style="padding: 12px; background-color: #ffffff;">
+            
+                <table
+                  role="presentation"
+                  cellspacing="0"
+                  cellpadding="0"
+                  border="0"
+                  width="100%"
+                  style="
+                    width: 100%;
+                    border: 1px solid #8A2C2C;
+                    border-radius: 8px;
+                    background-color: #ffffff;
+                    border-collapse: separate;
+                  ">
+            
+                  <tr>
+                    <td
+                      class="info-container-pad"
+                      style="padding: 20px;">
+            
+                      <table
+                        role="presentation"
+                        cellspacing="0"
+                        cellpadding="0"
+                        border="0"
+                        width="100%"
+                        style="border-collapse: collapse;">
+            
+                        <tr>
+            
+                          <!-- LEFT CONTENT -->
+                          <td
+                            width="430"
+                            valign="middle"
+                            align="left"
+                            style="
+                              width: 430px;
+                              vertical-align: middle;
+                              padding-right: 20px;
+                              text-align: left;
+                            ">
+            
+                            <!-- HEADING -->
+                            <table
+                              role="presentation"
+                              cellspacing="0"
+                              cellpadding="0"
+                              border="0"
+                              align="left"
+                              style="
+                                border-collapse: collapse;
+                                margin: 0 0 12px 0;
+                              ">
+                              <tr>
+                                <td
+                                  valign="middle"
+                                  style="
+                                    padding-right: 8px;
+                                    vertical-align: middle;
+                                  ">
+            
+                                  <span
+                                    style="
+                                      font-family: Arial, Helvetica, sans-serif;
+                                      font-size: 18px;
+                                      line-height: 1;
+                                      color: #641D21;
+                                      font-weight: bold;
+                                      display: inline-block;
+                                    ">
+                                    ⓘ
+                                  </span>
+                                </td>
+                                <td
+                                  valign="middle"
+                                  align="left"
+                                  style="
+                                    font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif;
+                                    font-size: 18px;
+                                    line-height: 1.1;
+                                    color: #641D21;
+                                    font-weight: bold;
+                                    text-align: left;
+                                    vertical-align: middle;
+                                  ">
+                                  Important Information
+                                </td>
+                              </tr>
+                            </table>
+            
+                            <!-- SPACER -->
+                            <table
+                              role="presentation"
+                              cellspacing="0"
+                              cellpadding="0"
+                              border="0"
+                              width="100%"
+                              style="border-collapse: collapse;">
+                              <tr>
+                                <td height="4"
+                                  style="height: 4px; font-size: 0; line-height: 0;">
+                                  &nbsp;
+                                </td>
+                              </tr>
+                            </table>
+            
+                            <!-- BULLETS -->
+                            <table
+                              role="presentation"
+                              cellspacing="0"
+                              cellpadding="0"
+                              border="0"
+                              width="100%"
+                              style="border-collapse: collapse;">
+                              <!-- ITEM -->
+                              <tr>
+                                <td
+                                  width="12"
+                                  valign="top"
+                                  style="
+                                    width: 12px;
+                                    color: #7B2025;
+                                    font-size: 11px;
+                                    line-height: 1.45;
+                                    vertical-align: top;
+                                  ">
+                                  •
+                                </td>
+                                <td
+                                  valign="top"
+                                  style="
+                                    font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                    font-size: 9px;
+                                    color: #6D2A2A;
+                                    line-height: 1.45;
+                                    padding-bottom: 6px;
+                                  ">
+                                  Pickup at the venue — collect your add-ons from the merchandise / F&amp;B counter.
+                                </td>
+                              </tr>
+            
+                              <!-- ITEM -->
+                              <tr>
+                                <td
+                                  width="12"
+                                  valign="top"
+                                  style="
+                                    width: 12px;
+                                    color: #7B2025;
+                                    font-size: 9px;
+                                    line-height: 1.45;
+                                    vertical-align: top;
+                                  ">
+                                  •
+                                </td>
+                                <td
+                                  valign="top"
+                                  style="
+                                    font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                    font-size: 9px;
+                                    color: #6D2A2A;
+                                    line-height: 1.45;
+                                    padding-bottom: 6px;
+                                  ">
+                                  Present this redemption ticket (digital or printed) at the counter.
+            
+                                </td>
+            
+                              </tr>
+            
+                              <!-- ITEM -->
+                              <tr>
+            
+                                <td
+                                  width="12"
+                                  valign="top"
+                                  style="
+                                    width: 12px;
+                                    color: #7B2025;
+                                    font-size: 9px;
+                                    line-height: 1.45;
+                                    vertical-align: top;
+                                  ">
+                                  •
+                                </td>
+            
+                                <td
+                                  valign="top"
+                                  style="
+                                    font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                    font-size: 9px;
+                                    color: #6D2A2A;
+                                    line-height: 1.45;
+                                    padding-bottom: 6px;
+                                  ">
+            
+                                  Pickup window: from 7:00 PM until 30 minutes after intermission.
+            
+                                </td>
+            
+                              </tr>
+            
+                              <!-- ITEM -->
+                              <tr>
+            
+                                <td
+                                  width="12"
+                                  valign="top"
+                                  style="
+                                    width: 12px;
+                                    color: #7B2025;
+                                    font-size: 11px;
+                                    line-height: 1.45;
+                                    vertical-align: top;
+                                  ">
+                                  •
+                                </td>
+            
+                                <td
+                                  valign="top"
+                                  style="
+                                    font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                    font-size: 9px;
+                                    color: #6D2A2A;
+                                    line-height: 1.45;
+                                    padding-bottom: 10px;
+                                  ">
+            
+                                  Add-ons are non-refundable and non-transferable.
+            
+                                </td>
+            
+                              </tr>
+            
+                              <!-- HIGHLIGHT -->
+                              <tr>
+            
+                                <td colspan="2"
+                                  style="
+                                    font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    color: #7B2025;
+                                    line-height: 1.45;
+                                  ">
+            
+                                  * This needs to be picked at the venue — items cannot be delivered or refunded if not collected.
+            
+                                </td>
+            
+                              </tr>
+            
+                            </table>
+            
+                          </td>
+            
+                          <!-- RIGHT QR -->
+                          <td
+                            width="90"
+                            valign="middle"
+                            align="center"
+                            style="
+                              width: 90px;
+                              vertical-align: middle;
+                              text-align: center;
+                            ">
+            
+                            <% if (termsQr) { %>
+            
+                              <img
+                                src="<%= termsQr %>"
+                                width="80"
+                                height="80"
+                                alt="Terms QR"
+                                style="
+                                  display: block;
+                                  width: 80px;
+                                  height: 80px;
+                                  border: 0;
+                                  margin: 0 auto 8px auto;
+                                " />
+            
+                            <% } %>
+            
+                            <div
+                              style="
+                                font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+                                font-size: 8px;
+                                line-height: 1.3;
+                                color: #641D21;
+                                text-align: center;
+                              ">
+            
+                              Full set of Terms &amp;<br />
+                              Conditions
+            
+                            </div>
+            
+                          </td>
+            
+                        </tr>
+            
+                      </table>
+            
+                    </td>
+                  </tr>
+            
+                </table>
+            
+              </td>
+            </tr>
+            
+            <% } %>
+          <tr>
+            <td class="pad-mobile" align="center"
+              style="padding: 0 12px 36px 12px; text-align: center; background-color: #ffffff;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                style="border-collapse: collapse;">
+                <tr>
+                  <td align="center"
+                    style="font-family: Optima, 'Optima LT Pro', 'Optima Nova', Candara, Calibri, Arial, sans-serif; font-size: 22px; font-weight: normal; color: #641D21; text-align: center; padding: 0 0 28px 0;">
+                    Our Partners
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 0;">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
+                      style="border-collapse: collapse;">
+                      <tr>
+                        <td class="partner-stack" width="25%" valign="top" align="center"
+                          style="width: 25%; padding: 0 8px; text-align: center; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                            style="margin: 0 auto; border-collapse: collapse;">
+                            <tr>
+                              <td class="partner-label" align="center"
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; text-transform: uppercase; letter-spacing: 0.8px; line-height: 1.4; padding-bottom: 12px;">
+                                Official Partners</td>
+                            </tr>
+                            <tr>
+                              <td align="center">
+                                <% if (assetsData.americalExpressLogo || assetsData.hsbcLogo) { %>
+                                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                                    style="margin: 0 auto; border-collapse: collapse;">
+                                    <tr>
+                                      <% if (assetsData.americalExpressLogo) { %>
+                                        <td align="center" style="padding: 0 6px;">
+                                          <img class="partner-logo" src="<%= assetsData.americalExpressLogo %>" width="94"
+                                            alt="American Express"
+                                            style="display: block; width: 94px; max-width: 100%; height: auto; border: 0;" />
+                                        </td>
+                                      <% } %>
+                                      <% if (assetsData.hsbcLogo) { %>
+                                        <td align="center" style="padding: 0 6px;">
+                                          <img class="partner-logo" src="<%= assetsData.hsbcLogo %>" width="94"
+                                            alt="HSBC"
+                                            style="display: block; width: 94px; max-width: 100%; height: auto; border: 0;" />
+                                        </td>
+                                      <% } %>
+                                    </tr>
+                                  </table>
+                                <% } %>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                        <td class="partner-stack" width="25%" valign="top" align="center"
+                          style="width: 25%; padding: 0 8px; text-align: center; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                            style="margin: 0 auto; border-collapse: collapse;">
+                            <tr>
+                              <td class="partner-label" align="center"
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; text-transform: uppercase; letter-spacing: 0.8px; line-height: 1.4; padding-bottom: 12px;">
+                                Fragrance Partner</td>
+                            </tr>
+                            <tr>
+                              <td align="center">
+                                <% if (assetsData.amouageLogo) { %>
+                                  <img class="partner-logo" src="<%= assetsData.amouageLogo %>" width="110"
+                                    alt="Amouage"
+                                    style="display: block; width: 110px; max-width: 100%; height: auto; border: 0; margin: 0 auto;" />
+                                <% } %>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                        <td class="partner-stack" width="25%" valign="top" align="center"
+                          style="width: 25%; padding: 0 8px; text-align: center; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                            style="margin: 0 auto; border-collapse: collapse;">
+                            <tr>
+                              <td class="partner-label" align="center"
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; text-transform: uppercase; letter-spacing: 0.8px; line-height: 1.4; padding-bottom: 12px;">
+                                Community Partner</td>
+                            </tr>
+                            <tr>
+                              <td align="center">
+                                <% if (assetsData.americanHospitalLogo) { %>
+                                  <img class="partner-logo" src="<%= assetsData.americanHospitalLogo %>" width="100"
+                                    alt="American Hospital"
+                                    style="display: block; width: 60px; max-width: 100%; height: auto; border: 0; margin: 0 auto;" />
+                                <% } %>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                        <td class="partner-stack" width="25%" valign="top" align="center"
+                          style="width: 25%; padding: 0 8px; text-align: center; vertical-align: top;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center"
+                            style="margin: 0 auto; border-collapse: collapse;">
+                            <tr>
+                              <td class="partner-label" align="center"
+                                style="font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 8px; color: #7a6e67; text-transform: uppercase; letter-spacing: 0.8px; line-height: 1.4; padding-bottom: 12px;">
+                                Ballet &amp; Dance Sponsor</td>
+                            </tr>
+                            <tr>
+                              <td align="center">
+                                <% if (assetsData.vanClifLogo) { %>
+                                  <img class="partner-logo" src="<%= assetsData.vanClifLogo %>" width="116"
+                                    alt="Van Cleef &amp; Arpels"
+                                    style="display: block; width: 80px; max-width: 100%; height: auto; border: 0; margin: 0 auto;" />
+                                <% } %>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
 
-						<tr>
-							<td style="background: #f5f5f5; padding: 28px">
-								<p style="margin: 0 0 12px 0; font-size: 14px"><strong>Terms and Conditions</strong></p>
-								<ol style="margin: 0; padding-left: 18px; color: #717171; font-size: 11px; line-height: 1.5">
-									<li>Latecomers will not be admitted into the auditorium once the performance has begun. Entry will only be permitted during intermission, if applicable.</li>
-									<li>Refunds and exchanges are not permitted. Dubai Opera at its sole discretion may offer a refund or exchange if an event is cancelled or rescheduled.</li>
-									<li>Dubai Opera reserves the right to add, withdraw, reschedule or substitute artists and/or vary advertised programmes, prices, seating arrangements and audience capacity without prior notice.</li>
-									<li>Entry may be subject to age restrictions specified on dubaiopera.com.</li>
-									<li>Removing any part of, altering or defacing the ticket will invalidate it.</li>
-									<li>This ticket is only valid for the date, time and event shown.</li>
-									<li>The ticket holder agrees to submit to any search for prohibited items including, but not limited to, recording devices and controlled or dangerous substances.</li>
-									<li>Any use of mobile phones, cameras and other electronic devices inside the auditorium is strictly prohibited.</li>
-									<li>The ticket holder voluntarily assumes all risk and danger incidental to the event whether occurring prior to, during or subsequent to the actual event, including any death, personal injury, loss, damage or liability.</li>
-									<li>Food and beverages purchased outside Dubai Opera are not permitted. No food and beverages may enter the auditorium.</li>
-									<li>Ticket(s) that are duplicated, resold or used for advertising, promotion or other commercial purposes will be subject to immediate cancellation.</li>
-									<li>Lost, stolen or damaged tickets may be re-issued to the original purchaser if their authenticity can be verified (subject to a replacement fee).</li>
-									<li>Dubai Opera reserves the right without refund or compensation to refuse admission/evict any person(s) whose conduct is disorderly/inappropriate or who poses a threat to security or to the enjoyment of the event by others.</li>
-									<li>Valet is available at AED 70 however, the valet service will stop 30 minutes before the show starts.</li>
-								</ol>
-							</td>
-						</tr>
-					</table>
-				</td>
-			</tr>
-		</table>
-        <hr/>
-		<div style="max-width: 700px; margin: 10px auto 0 auto; padding: 0 16px 24px 16px; font-size: 15px; line-height: 1.5">
-			The content of this electronic communication is intended solely for the use of the individual or entity to whom it is addressed and any others who are specifically authorized to receive it. It may contain confidential or legally privileged information. If you are not the intended recipient you are hereby notified that any disclosure, copying, distribution or otherwise placing reliance on the contents of this information is prohibited and may be unlawful in certain legal jurisdictions. If you have received this communication in error please notify the sender immediately by responding to this email and then delete it from your system.
-		</div>
-	</body>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+
 </html>

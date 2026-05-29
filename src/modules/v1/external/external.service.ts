@@ -2738,6 +2738,7 @@ export class ExternalService {
         is_deleted: false,
         is_active: true,
         reservation: {
+          order_number: true,
           is_deleted: false,
           is_active: true,
           OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
@@ -2745,7 +2746,6 @@ export class ExternalService {
       },
       select: {
         id: true,
-        pdf_generated: true,
         reservation: {
           select: {
             ticket_pdf_url: true,
@@ -2758,11 +2758,7 @@ export class ExternalService {
       throw new Error('Transaction was not found');
     }
 
-    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
-      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
-    }
-
-    const ticketUrls = await generateTicketPdf(transactionId);
+    const ticketUrls = await generateTicketPdf(tx.reservation?.order_number ?? '');
 
     return ticketUrls;
   }
