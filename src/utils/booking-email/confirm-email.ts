@@ -65,7 +65,7 @@ async function buildBookingConfirmedEmailHtml(args: {
     if (args.bookingRef) {
       try {
         ticketQrUrl = await generateQrCodeUrl(args.bookingRef);
-        tncQrUrl = await generateQrCodeUrl('https://uat-operawebsite.enpointe.io/en/terms-of-service');
+        tncQrUrl = await generateQrCodeUrl('https://uat-opera.enpointe.io/en/terms-of-service');
       } catch (error) {
         console.error('QR generation failed:', error);
       }
@@ -151,49 +151,38 @@ async function buildBookingConfirmedEmailHtml(args: {
   `;
 }
 
-export async function sendBookingConfirmedEmail(transactionId: number): Promise<void> {
-  const transaction = await prisma.transaction_master.findFirst({
-    where: { id: transactionId, is_deleted: false },
+export async function sendBookingConfirmedEmail(orderNumber: string, emailSubject: string): Promise<void> {
+  const reservation = await prisma.reservation.findFirst({
+    where: { order_number: orderNumber, is_deleted: false },
     select: {
-      id: true,
-      email_sent: true,
-      created_at: true,
-      sub_total: true,
-      tax_amount: true,
-      grand_total: true,
-      customer: { select: { email: true } },
-      currency: { select: { code: true } },
-      reservation: {
-        select: {
-          id: true,
-          order_number: true,
-          email: true,
-          gift_card_amount: true,
-          gift_card_applied: true,
-          reservation_items: {
-            select: { product_type: true },
-          },
-        },
-      },
+		id: true,
+		email_sent: true,
+		created_at: true,
+		sub_total: true,
+		tax_amount: true,
+		grand_total: true,
+		customer: { select: { email: true } },
+		order_number: true,
+		email: true,
+		gift_card_amount: true,
+		gift_card_applied: true,
+		reservation_items: {
+			select: { product_type: true },
+		},
     },
   });
 
-  const reservation = transaction?.reservation;
-  if (!transaction || transaction.email_sent || !reservation) return;
+  if (!reservation) return;
 
+  const reservationId = reservation.id;
   const bookingRef = String(reservation.order_number ?? '').trim();
-  const toEmail = transaction.customer?.email || reservation.email || '';
+  const toEmail = reservation.customer?.email || reservation.email || '';
 
   if (!toEmail) return;
 
-  const currency = transaction.currency?.code || '';
-  const paymentDate = transaction.created_at
-    ? new Date(transaction.created_at).toISOString().split('T')[0] || ''
-    : '';
-
   const allBookingRecords = await prisma.booking_record.findMany({
     where: {
-      transaction_id: transactionId,
+      reservation_id: reservationId,
       is_deleted: false,
       is_active: true,
     },
@@ -234,10 +223,18 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
       ticket_pdf_url: true,
       receipt_pdf_url: true,
 	  is_addon_purchased: true,
+	  payment_date: true,
     },
   });
 
   if (!allBookingRecords.length) return;
+
+  const paymentDate = allBookingRecords[0]?.payment_date
+    ? new Date(allBookingRecords[0]?.payment_date).toISOString().split('T')[0] || ''
+    : '';
+
+  const currency = allBookingRecords[0]?.currency_code || '';
+
   const addonPurchased = allBookingRecords.some(r => r.is_addon_purchased);
   let addons: Addon[] = [];
   if (addonPurchased) {
@@ -371,7 +368,7 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 		addons,
       });
 
-      subject = `Booking Confirmed - ${bookingRef}`;
+      subject = `${emailSubject} - #${bookingRef}`;
     }
 
     if (type === 'SINGLE') {
@@ -405,13 +402,13 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
 		addons,
       });
 
-      subject = `Booking Confirmed - ${bookingRef}`;
+      subject = `Booking Confirmed - #${bookingRef}`;
     }
 
     if (type === 'CASH_CARD') {
       const ccTxRows = await prisma.cash_card_transaction.findMany({
         where: {
-          transaction_id: transactionId,
+          reservation_id: reservationId,
           is_deleted: false,
         },
         select: {
@@ -461,7 +458,7 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
         cashCards,
       });
 
-      subject = `Gift Card Received - ${bookingRef}`;
+      subject = `Gift Card Received - #${bookingRef}`;
     }
 
     if (html) {
@@ -474,8 +471,8 @@ export async function sendBookingConfirmedEmail(transactionId: number): Promise<
     }
   }
 
-  await prisma.transaction_master.update({
-    where: { id: transactionId },
+  await prisma.reservation.update({
+    where: { id: reservationId },
     data: { email_sent: true },
   });
 }

@@ -72,8 +72,8 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { order_number } = req.params as { order_number: string };
-      const transactionId = order_number;
-      const data = await bookingService.getBookingDetailsByTransactionId(req, transactionId);
+      const orderNumber = order_number;
+      const data = await bookingService.getBookingDetailsByTransactionId(req, orderNumber);
 
       const transformedData = {
         order_number: data.order_number,
@@ -139,9 +139,9 @@ export class BookingController {
 
   async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { transaction_id } = req.params as { transaction_id: string };
-      const transactionId = transaction_id;
-      const data = await bookingService.getTicketPdf(req, transactionId);
+      const { order_number } = req.params as { order_number: string };
+      const orderNumber = order_number;
+      const data = await bookingService.getTicketPdf(req, orderNumber);
       res.success(data, 'Ticket PDF fetched successfully');
     } catch (error) {
       next(error);

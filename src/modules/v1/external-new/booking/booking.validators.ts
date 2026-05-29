@@ -273,10 +273,10 @@ export const redeemBookingsBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const ticketPdfParamsSchema = Joi.object({
-  transaction_id: Joi.string().trim().min(1).required().messages({
-    'any.required': 'Transaction ID is required',
-    'string.base': 'Transaction ID must be a string',
-    'string.empty': 'Transaction ID is required',
+  order_number: Joi.string().trim().min(1).required().messages({
+    'any.required': 'Order number is required',
+    'string.base': 'Order number must be a string',
+    'string.empty': 'Order number is required',
   }),
 });
 

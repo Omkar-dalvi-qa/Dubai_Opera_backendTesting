@@ -237,39 +237,36 @@ function buildTaxBreakdown(bookingRecords: BookingRecordRow[]): Array<{
 	}));
 }
 
-export async function generateReceiptPdf(transactionId: number): Promise<string[]> {
-	const transaction = await prisma.transaction_master.findFirst({
-		where: { id: transactionId, is_deleted: false },
+export async function generateReceiptPdf(orderNumber: string): Promise<string[]> {
+	const reservation = await prisma.reservation.findFirst({
+		where: { order_number: orderNumber, is_deleted: false },
 		select: {
 			id: true,
-			reservation: {
-				select: {
-					id: true,
-					order_number: true,
-					gift_card_applied: true,
-					gift_card_amount: true,
-				},
-			},
-			payment_date: true,
+			order_number: true,
+			gift_card_applied: true,
+			gift_card_amount: true,
 			sub_total: true,
 			tax_amount: true,
 			grand_total: true,
 		},
 	});
 
-	if (!transaction?.reservation?.id) {
+	if (!reservation) {
 		return [];
 	}
 
+	const reservationId = reservation.id;
+
 	const bookingRecords = await prisma.booking_record.findMany({
 		where: {
-			transaction_id: transactionId,
+			reservation_id: reservationId,
 			is_deleted: false,
 			is_active: true,
 		},
 		orderBy: { id: 'asc' },
 		select: {
 			id: true,
+			transaction_id: true,
 			reservation_id: true,
 			reservation_item_id: true,
 			product_name: true,
@@ -289,6 +286,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 			currency_code: true,
 			is_addon_purchased: true,
 			is_tax_exclusive: true,
+			payment_date: true,
 		},
 	});
 
@@ -296,11 +294,11 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		return [];
 	}
 
-	const bookingRef = String(transaction.reservation?.order_number).trim();
+	const bookingRef = String(reservation?.order_number).trim();
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 	const currency = bookingRecords[0]?.currency_code ?? '-';
-	const paymentDate = transaction.payment_date
-		? new Date(transaction.payment_date).toISOString().split('T')[0] ?? ''
+	const paymentDate = bookingRecords[0]?.payment_date
+		? new Date(bookingRecords[0]?.payment_date).toISOString().split('T')[0] ?? ''
 		: '';
 	const offerApplied = bookingRecords.some(record => record.offer_applied);
 	const offerDiscountAmount = bookingRecords.reduce((total, record) => {
@@ -314,7 +312,7 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 	const taxBreakdown = buildTaxBreakdown(bookingRecords as BookingRecordRow[]);
 
 	const receiptPdfBuffer = await generateReceiptPDF({
-		invoiceNumber: `TX-${transaction.id}`,
+		invoiceNumber: `${bookingRecords[0]?.transaction_id}`,
 		invoiceDate: paymentDate,
 		customerName,
 		customerAccountNumber: '-',
@@ -322,14 +320,14 @@ export async function generateReceiptPdf(transactionId: number): Promise<string[
 		customerPoNumber: '-',
 		currency,
 		lines: receiptLines,
-		subtotal: Number(transaction.sub_total ?? 0),
-		vatTotal: Number(transaction.tax_amount ?? 0),
-		grandTotal: Number(Number(transaction.sub_total ?? 0) + Number(transaction.tax_amount ?? 0)),
-		giftCardApplied: Boolean(transaction.reservation?.gift_card_applied),
-		giftCardAmount: Number(transaction.reservation?.gift_card_amount ?? 0),
+		subtotal: Number(reservation.sub_total ?? 0),
+		vatTotal: Number(reservation.tax_amount ?? 0),
+		grandTotal: Number(Number(reservation.sub_total ?? 0) + Number(reservation.tax_amount ?? 0)),
+		giftCardApplied: Boolean(reservation?.gift_card_applied),
+		giftCardAmount: Number(reservation?.gift_card_amount ?? 0),
 		offerApplied,
 		offerDiscountAmount,
-		paymentReceived: Number(transaction.grand_total ?? 0),
+		paymentReceived: Number(reservation.grand_total ?? 0),
 		taxBreakdown,
 	});
 

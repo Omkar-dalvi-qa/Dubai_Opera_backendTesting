@@ -1006,31 +1006,21 @@ export class BookingService {
 
     const distributorId = Number(req.distributor.id);
 
-    const tx = await prisma.transaction_master.findFirst({
+    const reservation = await prisma.reservation.findFirst({
       where: {
-        // id: transactionId,
+        order_number: orderNumber,
         is_deleted: false,
         is_active: true,
-        reservation: {
-          order_number: orderNumber,
-          is_deleted: false,
-          is_active: true,
-          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
-        },
+        external_distributor_id: distributorId,
       },
       select: {
         id: true,
         pdf_generated: true,
-        reservation: {
-          select: {
-            id: true,
-          },
-        },
       },
     });
 
-    if (!tx) {
-      throw new Error('Transaction was not found');
+    if (!reservation) {
+      throw new Error('Reservation was not found');
     }
 
     const normalizePdfUrls = (value: unknown): string[] => {
@@ -1041,7 +1031,7 @@ export class BookingService {
 
     const bookingRecords = await prisma.booking_record.findMany({
       where: {
-        reservation_id: tx.reservation?.id ?? '',
+        reservation_id: reservation?.id ?? '',
         is_deleted: false,
       },
       select: {
@@ -1053,11 +1043,11 @@ export class BookingService {
       normalizePdfUrls(record.ticket_pdf_url),
     );
 
-    if (tx.pdf_generated && ticketUrlsFromRecords.length > 0) {
+    if (reservation.pdf_generated && ticketUrlsFromRecords.length > 0) {
       return { ticket_urls: ticketUrlsFromRecords };
     }
 
-    const ticketUrls = await generateTicketPdf(tx.id);
+    const ticketUrls = await generateTicketPdf(orderNumber);
 
     return ticketUrls;
   }

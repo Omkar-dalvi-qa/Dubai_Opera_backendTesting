@@ -15,6 +15,7 @@ import {
   TaxType,
   VenueType,
   EventPricingCompTicket,
+  email_resend_reason,
 } from '@prisma/client';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -9533,6 +9534,17 @@ export class BookingService {
         supplementalPaymentId = payRow.id;
       }
 
+      // update email flag to resend email for updated swapped seats
+      await tx.reservation.update({
+        where: { order_number: orderNumber },
+        data: {
+          is_swapped: true,
+          email_resend_reason: email_resend_reason.SEAT_SWAP,
+          email_sent: false,
+          pdf_generated: false,
+        },
+      });
+
       const updatedTxn = await tx.transaction_master.findFirst({
         where: { id: transactionId },
         select: {
@@ -9951,6 +9963,14 @@ export class BookingService {
           },
         });
 
+        // update email flag to resend email for partial or fully cancelled seats
+        await tx.reservation.update({
+          where: { order_number: orderNumber },
+          data: {
+            is_partially_cancelled: true,
+          },
+        });
+
         refundRounded = roundMoney(oldGrand - grand_total);
       }
       let partialCancelPaymentId: number | null = null;
@@ -10023,6 +10043,18 @@ export class BookingService {
           refund_amount: lineRefund,
         });
       }
+
+      // update email flag to resend email for partial or fully cancelled seats
+      await tx.reservation.update({
+        where: { order_number: orderNumber },
+        data: {
+          email_sent: false,
+          pdf_generated: false,
+          email_resend_reason: isFullCancellation
+            ? email_resend_reason.FULL_CANCELLATION
+            : email_resend_reason.PARTIAL_CANCELLATION,
+        },
+      });
 
       const updatedTxn = await tx.transaction_master.findFirst({
         where: { id: transactionId },
@@ -10601,7 +10633,6 @@ export class BookingService {
         payment_status: true,
         is_swapped: true,
         is_refunded: true,
-        pdf_generated: true,
         customer: {
           select: {
             name: true,

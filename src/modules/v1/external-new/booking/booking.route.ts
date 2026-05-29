@@ -71,7 +71,7 @@ router.post(
 
 // ticket pdf
 router.get(
-  '/ticket-pdf/:transaction_id',
+  '/ticket-pdf/:order_number',
   validateRequest({ params: ticketPdfParamsSchema }),
   bookingController.getTicketPdf.bind(bookingController),
 );

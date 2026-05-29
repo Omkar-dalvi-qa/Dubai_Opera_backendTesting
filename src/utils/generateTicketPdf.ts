@@ -173,32 +173,30 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 	}));
 }
 
-export async function generateTicketPdf(transactionId: number): Promise<string[]> {
-	const transaction = await prisma.transaction_master.findFirst({
-		where: { id: transactionId, is_deleted: false },
+export async function generateTicketPdf(orderNumber: string): Promise<string[]> {
+	const reservation = await prisma.reservation.findFirst({
+		where: { order_number: orderNumber, is_deleted: false },
 		select: {
 			id: true,
-			reservation_id: true,
-			reservation: {
+			order_number: true,
+			reservation_items: {
 				select: {
-					order_number: true,
-					reservation_items: {
-						select: {
-							product_type: true,
-						}
-					}
+					product_type: true,
 				}
+
 			},
 			created_at: true,
 			grand_total: true,
 		},
 	});
 
-	if (!transaction?.reservation_id) {
+	if (!reservation) {
 		return [];
 	}
 
-	const productTypes = transaction?.reservation?.reservation_items?.map(
+	const reservationId = reservation.id;
+
+	const productTypes = reservation?.reservation_items?.map(
 		item => item.product_type
 	) || [];
 
@@ -216,7 +214,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 		if (normalizedType === 'EVENT') {
 			const bookingRecords = await prisma.booking_record.findMany({
 				where: {
-					transaction_id: transactionId,
+					reservation_id: reservationId,
 					product_type: normalizedType,
 					is_deleted: false,
 					is_active: true,
@@ -244,6 +242,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 					total_price: true,
 					currency_code: true,
 					customer_name: true,
+					payment_date: true,
 				},
 			});
 
@@ -251,12 +250,12 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				continue;
 			}
 
-			const bookingRef = String(transaction.reservation?.order_number).trim();
+			const bookingRef = String(reservation?.order_number).trim();
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
-			const amount = Number(transaction.grand_total ?? 0).toFixed(2);
+			const amount = Number(reservation.grand_total ?? 0).toFixed(2);
 			const currency = bookingRecords[0]?.currency_code ?? '-';
-			const paymentDate = transaction.created_at
-				? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
+			const paymentDate = bookingRecords[0]?.payment_date
+				? new Date(bookingRecords[0]?.payment_date).toISOString().split('T')[0] ?? ''
 				: '';
 
 			const seatTicketsNested = await Promise.all(
