@@ -207,6 +207,8 @@ export class SeatLayoutService {
     const geometry = await prisma.layout_geometry.findMany({
       where: {
         screen_layout_id: layoutRecord.id,
+        is_deleted: false,
+        is_active: true,
       },
       select: {
         id: true,

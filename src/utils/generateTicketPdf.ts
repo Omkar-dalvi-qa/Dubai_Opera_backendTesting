@@ -22,6 +22,8 @@ type BookingRecordRow = {
 	total_price: unknown;
 	currency_code: string | null;
 	customer_name: string | null;
+	is_addon_purchased: boolean;
+	reservation_item_id: number;
 };
 
 type GroupedProductInfo = {
@@ -39,6 +41,16 @@ type GroupedProductInfo = {
 	gate_name: string | null;
 	zone_name: string | null;
 	zone_type: string | null;
+	addons?: Addon[];
+};
+
+type Addon = {
+	id: number;
+	name: string;
+	addon_type: string;
+	price: number;
+	total_price: number;
+	quantity: number;
 };
 
 const uploadService = new UploadService();
@@ -68,7 +80,7 @@ function formatOrganiserNames(value: string[] | string | null): string {
 	return `${arr.slice(0, -1).join(', ')} and ${last}`;
 }
 
-function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInfo[] {
+async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<GroupedProductInfo[]> {
 	const bookingRowId = record.id;
 	const productName = String(record.product_name ?? '').trim() || 'Product';
 	const productClass = String(record.ticket_class_name ?? '').trim() || '-';
@@ -108,6 +120,38 @@ function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInf
 		zone_type: zone_type,
 	};
 
+	let addons: Addon[] = [];
+
+	const foundAddons = await prisma.reservation_item_addons.findMany({
+		where: {
+			reservation_item_id: record.reservation_item_id,
+		},
+		select: {
+			id: true,
+			reservation_item_id: true,
+			unit_price: true,
+			addon: {
+				select: {
+					id: true,
+					name: true,
+					addon_type: true,
+					price: true,
+				},
+			},
+			total_price: true,
+			quantity: true,
+		},
+	});
+
+	if (foundAddons.length > 0) {
+		addons = foundAddons.map(addon => ({
+			...addon.addon,
+			price: Number(addon.unit_price ?? 0),
+			total_price: Number(addon.total_price?.toFixed(2)),
+			quantity: Number(addon.quantity),
+		}));
+	}
+
 	if (seatLabel) {
 		return [
 			{
@@ -115,6 +159,7 @@ function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInf
 				seats: [seatLabel],
 				ticket_count: 1,
 				total_price: unitPrice,
+				addons,
 			},
 		];
 	}
@@ -124,35 +169,34 @@ function buildSeatTicketsFromRecord(record: BookingRecordRow): GroupedProductInf
 		seats: [],
 		ticket_count: 1,
 		total_price: unitPrice,
+		addons,
 	}));
 }
 
-export async function generateTicketPdf(transactionId: number): Promise<string[]> {
-	const transaction = await prisma.transaction_master.findFirst({
-		where: { id: transactionId, is_deleted: false },
+export async function generateTicketPdf(orderNumber: string): Promise<string[]> {
+	const reservation = await prisma.reservation.findFirst({
+		where: { order_number: orderNumber, is_deleted: false },
 		select: {
 			id: true,
-			reservation_id: true,
-			reservation: {
+			order_number: true,
+			reservation_items: {
 				select: {
-					order_number: true,
-					reservation_items: {
-						select: {
-							product_type: true,
-						}
-					}
+					product_type: true,
 				}
+
 			},
 			created_at: true,
 			grand_total: true,
 		},
 	});
 
-	if (!transaction?.reservation_id) {
+	if (!reservation) {
 		return [];
 	}
 
-	const productTypes = transaction?.reservation?.reservation_items?.map(
+	const reservationId = reservation.id;
+
+	const productTypes = reservation?.reservation_items?.map(
 		item => item.product_type
 	) || [];
 
@@ -170,7 +214,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 		if (normalizedType === 'EVENT') {
 			const bookingRecords = await prisma.booking_record.findMany({
 				where: {
-					transaction_id: transactionId,
+					reservation_id: reservationId,
 					product_type: normalizedType,
 					is_deleted: false,
 					is_active: true,
@@ -178,6 +222,8 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				orderBy: { id: 'asc' },
 				select: {
 					id: true,
+					reservation_item_id: true,
+					is_addon_purchased: true,
 					order_number: true,
 					product_name: true,
 					product_type: true,
@@ -196,6 +242,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 					total_price: true,
 					currency_code: true,
 					customer_name: true,
+					payment_date: true,
 				},
 			});
 
@@ -203,16 +250,21 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				continue;
 			}
 
-			const bookingRef = String(transaction.reservation?.order_number).trim();
+			const bookingRef = String(reservation?.order_number).trim();
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
-			const amount = Number(transaction.grand_total ?? 0).toFixed(2);
+			const amount = Number(reservation.grand_total ?? 0).toFixed(2);
 			const currency = bookingRecords[0]?.currency_code ?? '-';
-			const paymentDate = transaction.created_at
-				? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
+			const paymentDate = bookingRecords[0]?.payment_date
+				? new Date(bookingRecords[0]?.payment_date).toISOString().split('T')[0] ?? ''
 				: '';
 
-			const seatTickets = (bookingRecords as unknown as BookingRecordRow[])
-				.flatMap(record => buildSeatTicketsFromRecord(record));
+			const seatTicketsNested = await Promise.all(
+				(bookingRecords as unknown as BookingRecordRow[]).map(record =>
+					buildSeatTicketsFromRecord(record),
+				),
+				);
+
+			const seatTickets = seatTicketsNested.flat();
 
 			let index = 0;
 			for (const ticket of seatTickets) {

@@ -1,9 +1,14 @@
+import { config } from '@/config/env';
 import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { PostHog } from 'posthog-node';
+
+function isPosthogEnabled(): boolean {
+  return config.IS_PRODUCTION;
+}
 type PosthogConfig = {
   host: string;
   token: string;
@@ -81,6 +86,10 @@ async function resolvePosthogConfig(): Promise<PosthogConfig | null> {
 }
 
 async function ensureInitialized(): Promise<void> {
+  if (!isPosthogEnabled()) {
+    initDone = true;
+    return;
+  }
   if (initDone) return;
   if (initPromise) return initPromise;
 
@@ -123,6 +132,7 @@ async function ensureInitialized(): Promise<void> {
 
 /** Call after database is connected so integration settings can be loaded. */
 export async function initPosthogLogs(): Promise<void> {
+  if (!isPosthogEnabled()) return;
   await ensureInitialized();
   if (posthogLogger) {
     emitPosthogLogSync('info', { source: 'server' }, 'PostHog logs initialized');
@@ -172,6 +182,7 @@ export async function capturePosthogException(
   properties: Record<string, unknown> = {},
   distinctId = 'server',
 ): Promise<void> {
+  if (!isPosthogEnabled()) return;
   try {
     await ensureInitialized();
     if (!posthogClient) return;
@@ -196,6 +207,7 @@ export async function capturePosthogException(
 }
 
 export async function installPosthogExceptionHandlers(): Promise<void> {
+  if (!isPosthogEnabled()) return;
   if (exceptionHandlersInstalled) return;
   exceptionHandlersInstalled = true;
 
@@ -268,6 +280,7 @@ export async function emitPosthogLog(
   payload: Record<string, unknown>,
   message?: string,
 ): Promise<void> {
+  if (!isPosthogEnabled()) return;
   try {
     await ensureInitialized();
     emitPosthogLogSync(level, payload, message);

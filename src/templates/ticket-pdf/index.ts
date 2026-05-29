@@ -28,7 +28,7 @@ export async function generateTicketPDFOpera(
         );
 
     const qrBufferTnC = await loadQrBuffer(
-        'https://uat-operawebsite.enpointe.io/en/terms-of-service'
+        'https://uat-opera.enpointe.io/en/terms-of-service'
     );
 
     return new Promise<Buffer>(
@@ -183,7 +183,7 @@ export async function generateTicketPDFOpera(
                     const addonEndY = await drawAddonBody(
                         doc,
                         product.addons,
-                        qrBuffer,
+                        ticketData.bookingRef,
                         ticketData.currency,
                         addonPageIndex,
                     );
