@@ -6,16 +6,14 @@ import { AppError } from '@/middleware/errorHandler';
 import { DateTime } from 'luxon';
 
 export class ScannerService {
-  async getBookingDetails(req: AuthenticatedRequest, transaction_id:number) {
+  async getBookingDetails(req: AuthenticatedRequest, order_number:string) {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
 
-    const transactionId = transaction_id;
-
     const booking_record = await prisma.booking_record.findMany({
       where: {
-        transaction_id: transactionId,
+        order_number: order_number,
         is_deleted: false,
         is_active: true,
         product_type: product_type.EVENT,

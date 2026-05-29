@@ -10,7 +10,7 @@ const router = Router();
 router.use(verifyUserToken);
 
 router.get(
-  '/booking-details/:transaction_id',
+  '/booking-details/:order_number',
   scannerController.getBookingDetails.bind(scannerController),
 );
 

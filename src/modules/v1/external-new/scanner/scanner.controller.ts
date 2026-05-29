@@ -6,8 +6,8 @@ const scannerService = new ScannerService();
 export class ScannerController {
   async getBookingDetails(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { transaction_id } = req.params as { transaction_id: string };
-      const data = await scannerService.getBookingDetails(req, Number(transaction_id));
+      const { order_number } = req.params as { order_number: string };
+      const data = await scannerService.getBookingDetails(req, order_number);
       res.success(data, 'Booking details fetched successfully');
     } catch (error) {
       next(error);
