@@ -100,7 +100,7 @@ export class ScannerService {
 
     const booking_record = await prisma.booking_record.findMany({
       where: {
-        transaction_id: payload.transaction_id,
+        order_number: payload.order_number,
         business_unit_id: payload.business_unit_id,
         product_id: payload.product_id,
         is_deleted: false,

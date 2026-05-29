@@ -1,11 +1,10 @@
 import Joi from 'joi';
 
 export const redeemBookingsBodySchema = Joi.object({
-  transaction_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Transaction ID is required',
-    'number.base': 'Transaction ID must be a number',
-    'number.integer': 'Transaction ID must be an integer',
-    'number.positive': 'Transaction ID must be a positive number',
+  order_number: Joi.string().required().messages({
+    'any.required': 'Order number is required',
+    'string.base': 'Order number must be a string',
+    'string.empty': 'Order number is required',
   }),
   business_unit_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Business unit ID is required',

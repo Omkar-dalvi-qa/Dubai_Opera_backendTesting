@@ -1,7 +1,7 @@
 
 
 export interface RedeemBookingsPayload {
-    transaction_id: number;
+    order_number: string;
     business_unit_id: number;
     product_id: number;
     booking_ids: number[];
