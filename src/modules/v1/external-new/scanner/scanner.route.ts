@@ -9,7 +9,10 @@ const router = Router();
 
 router.use(verifyUserToken);
 
-router.get('/booking-details', scannerController.getBookingDetails.bind(scannerController));
+router.get(
+  '/booking-details/:transaction_id',
+  scannerController.getBookingDetails.bind(scannerController),
+);
 
 router.post(
   '/redeem',
