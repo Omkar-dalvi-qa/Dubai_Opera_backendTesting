@@ -15,18 +15,18 @@ import {
 const bookingController = new BookingController();
 const router = Router();
 
-// Reserve
-// router.post(
-//   '/reserve',
-//   validateRequest({ body: reserveBodySchema }),
-//   bookingController.reserve.bind(bookingController),
-// )
+// Redeem bookings
+router.post(
+  '/redeem',
+  validateRequest({ body: redeemBookingsBodySchema }),
+  bookingController.redeemBookings.bind(bookingController),
+);
 
 router.post(
   '/reserve',
   validateRequest({ body: reserveNewBodySchema }),
   bookingController.reserveNew.bind(bookingController),
-)
+);
 
 // Extend Time
 router.put(
@@ -62,13 +62,6 @@ router.get(
   bookingController.getBookingDetailsByOrderNumber.bind(bookingController),
 );
 
-// Redeem bookings
-router.post(
-  '/redeem',
-  validateRequest({ body: redeemBookingsBodySchema }),
-  bookingController.redeemBookings.bind(bookingController),
-);
-
 // ticket pdf
 router.get(
   '/ticket-pdf/:transaction_id',
@@ -77,9 +70,6 @@ router.get(
 );
 
 // payment
-router.post(
-  '/upg-payment/:reservation_id',
-  bookingController.payment.bind(bookingController),
-);
+router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
 
 export default router;

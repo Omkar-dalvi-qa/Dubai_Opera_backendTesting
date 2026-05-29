@@ -1,0 +1,65 @@
+import { Request, Response, NextFunction } from 'express';
+
+import { AuthService } from './auth.service';
+import {
+  LoginPayload,
+  ForgotPasswordPayload,
+  ResetPasswordPayload,
+  UserProperty,
+} from './auth.types';
+
+const authService = new AuthService();
+
+export class AuthController {
+  async login(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: LoginPayload = req.body;
+      const result = await authService.login(payload);
+      res.success(result, 'Login successful');
+    } catch (error) {
+      console.log('error ====>', error);
+      next(error);
+    }
+  }
+
+  async forgotPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: ForgotPasswordPayload = req.body;
+      const result = await authService.forgotPassword(payload);
+      res.success(result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resetPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: ResetPasswordPayload = req.body;
+      const result = await authService.resetPassword(payload);
+      res.success(result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setUserActiveProperties(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload: UserProperty = req.body;
+      const token = req.headers.authorization?.split(' ')[1] ?? '';
+      const result = await authService.setUserActiveProperties(token, payload);
+      res.success(result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const token = req.headers.authorization?.split(' ')[1] ?? '';
+      const result = await authService.logout(token);
+      res.success(result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+}
