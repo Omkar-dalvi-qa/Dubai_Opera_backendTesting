@@ -98,35 +98,37 @@ export class ProductService {
     const connectOrDisconnect = (id: unknown): { connect: { id: number } } | { disconnect: true } =>
       id == null ? { disconnect: true } : { connect: { id: Number(id) } };
 
-    if (updateData.business_unit_id !== undefined) {
-      data.business_unit = connectOrDisconnect(updateData.business_unit_id);
+    if (updateData['business_unit_id'] !== undefined) {
+      data.business_unit = connectOrDisconnect(updateData['business_unit_id']);
     }
-    if (updateData.location_id !== undefined) {
-      data.location = connectOrDisconnect(updateData.location_id);
+    if (updateData['location_id'] !== undefined) {
+      data.location = connectOrDisconnect(updateData['location_id']);
     }
-    if (updateData.sub_location_id !== undefined) {
-      data.sub_location = connectOrDisconnect(updateData.sub_location_id);
+    if (updateData['sub_location_id'] !== undefined) {
+      data.sub_location = connectOrDisconnect(updateData['sub_location_id']);
     }
-    if (updateData.category_id !== undefined) {
-      data.category = connectOrDisconnect(updateData.category_id);
+    if (updateData['category_id'] !== undefined) {
+      data.category = connectOrDisconnect(updateData['category_id']);
     }
-    if (updateData.event_series_id !== undefined) {
-      data.event_series = connectOrDisconnect(updateData.event_series_id);
+    if (updateData['event_series_id'] !== undefined) {
+      data.event_series = connectOrDisconnect(updateData['event_series_id']);
     }
-    if (updateData.event_season_id !== undefined) {
-      data.event_season = connectOrDisconnect(updateData.event_season_id);
+    if (updateData['event_season_id'] !== undefined) {
+      data.event_season = connectOrDisconnect(updateData['event_season_id']);
     }
-    if (updateData.screen_id !== undefined) {
-      data.screen = connectOrDisconnect(updateData.screen_id);
+    if (updateData['screen_id'] !== undefined) {
+      data.screen = connectOrDisconnect(updateData['screen_id']);
     }
-    if (updateData.default_layout_id !== undefined) {
-      data.default_layout = connectOrDisconnect(updateData.default_layout_id);
+    if (updateData['default_layout_id'] !== undefined) {
+      data.default_layout = connectOrDisconnect(updateData['default_layout_id']);
     }
-    if (updateData.organization_id !== undefined) {
-      data.organization = { connect: { id: Number(updateData.organization_id) } };
+    if (updateData['organization_id'] !== undefined) {
+      data.organization = {
+        connect: { id: Number(updateData['organization_id']) },
+      };
     }
-    if (updateData.voucher_id !== undefined) {
-      data.voucher = connectOrDisconnect(updateData.voucher_id);
+    if (updateData['voucher_id'] !== undefined) {
+      data.voucher = connectOrDisconnect(updateData['voucher_id']);
     }
 
     return data;
