@@ -7,6 +7,8 @@ import {
   detPriceMapperUpdateBodySchema,
   detScheduleSyncBodySchema,
   detSyncBodySchema,
+  getDetPriceMapperQuerySchema,
+  getDetPriceMapperVoucherQuerySchema,
   getAllProductsQuerySchema,
   getProductsByDistributionChannelQuerySchema,
   productIdParamsSchema,
@@ -61,10 +63,20 @@ router.get(
 );
 
 router.get(
+  '/det/price-mapper',
+  verifyUserToken,
+  validateRequest({
+    query: getDetPriceMapperVoucherQuerySchema,
+  }),
+  productController.getProductDetPriceMapperByVoucher,
+);
+
+router.get(
   '/:id/det/price-mapper',
   verifyUserToken,
   validateRequest({
     params: productIdParamsSchema,
+    query: getDetPriceMapperQuerySchema,
   }),
   productController.getProductDetPriceMapper,
 );

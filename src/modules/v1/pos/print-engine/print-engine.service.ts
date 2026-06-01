@@ -10,7 +10,7 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class PrintEngineService {
   async generatePrintData(params: GeneratePrintData, user: AuthenticatedRequest['user']) {
-    const { format_type, transaction_id } = params;
+    const { format_type, order_number } = params;
     const terminal_id = user.token_record.terminal_id;
     const terminal = await prisma.terminal.findUnique({
       where: { id: terminal_id },
@@ -24,13 +24,13 @@ export class PrintEngineService {
       terminal.device_os === 'linux' ||
       terminal.device_os === 'macos'
     ) {
-      const data = await generatePrintElementsJSON({ format_type, transaction_id });
+      const data = await generatePrintElementsJSON({ format_type, order_number });
       return { type: 'json' as const, printData: data };
     } else if (terminal.device_os === 'windows') {
-      const pdfBuffer = await getPrintPdf(format_type, transaction_id);
-      return { type: 'pdf' as const, printData: { base64: pdfBuffer.toString('base64') } };
+      const {pdfBuffer, orientation} = await getPrintPdf(format_type, order_number);
+      return { type: 'pdf' as const, printData: { base64: pdfBuffer.toString('base64'), orientation } };
     } else {
-      const data = await generatePrintHTML({ format_type, transaction_id });
+      const data = await generatePrintHTML({ format_type, order_number });
       return { type: 'html' as const, printData: data };
     }
   }
@@ -69,6 +69,11 @@ export class PrintEngineService {
       orderBy: [{ payment_date: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
+        reservation: {
+          select: {
+            order_number: true,
+          },
+        }
       },
     });
 
@@ -79,7 +84,7 @@ export class PrintEngineService {
     return this.generatePrintData(
       {
         format_type: 'receipt',
-        transaction_id: latestTransaction.id,
+        order_number: latestTransaction.reservation?.order_number || '',
       },
       user,
     );

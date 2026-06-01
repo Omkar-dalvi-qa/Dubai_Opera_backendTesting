@@ -1,5 +1,6 @@
 import { prisma } from '../../src/config/prisma';
 import { product_type, product_status, course_type } from '@prisma/client';
+import { slugify } from '../../src/utils/commonFunctions';
 
 function addDays(d: Date, days: number): Date {
   const out = new Date(d);
@@ -46,7 +47,8 @@ const courses = [
     sku: 'ADULT-ACADEMY-WEEKLY-001',
     name: 'Adult Academy',
     short_description: 'Professional adult training program with weekly sessions',
-    description: 'Comprehensive adult training program designed for skill development. Weekly sessions with experienced instructors covering fundamentals and advanced techniques.',
+    description:
+      'Comprehensive adult training program designed for skill development. Weekly sessions with experienced instructors covering fundamentals and advanced techniques.',
     status: 'PUBLISHED' as product_status,
     course_type: 'FIXED' as course_type,
     business_unit_code: 'ICE-RNK',
@@ -62,7 +64,11 @@ const courses = [
     skill_level: 'INTERMEDIATE' as const,
     format: 'IN_PERSON' as const,
     prerequisites: [],
-    learning_objectives: ['Master fundamental techniques', 'Build advanced skills', 'Improve performance'],
+    learning_objectives: [
+      'Master fundamental techniques',
+      'Build advanced skills',
+      'Improve performance',
+    ],
     materials_included: ['Training equipment', 'Course materials'],
     materials_required: ['Comfortable attire', 'Water bottle'],
     is_featured: true,
@@ -107,7 +113,8 @@ const courses = [
     sku: 'FIXED-DATES-COURSE-001',
     name: 'Intensive Training Program',
     short_description: 'Fixed schedule intensive training with specific dates',
-    description: 'Structured intensive training program with predetermined dates. Perfect for participants who prefer a fixed schedule and want to complete the program within a specific timeframe.',
+    description:
+      'Structured intensive training program with predetermined dates. Perfect for participants who prefer a fixed schedule and want to complete the program within a specific timeframe.',
     status: 'PUBLISHED' as product_status,
     course_type: 'FIXED' as course_type,
     business_unit_code: 'ICE-RNK',
@@ -123,7 +130,11 @@ const courses = [
     skill_level: 'ADVANCED' as const,
     format: 'IN_PERSON' as const,
     prerequisites: ['Basic knowledge required'],
-    learning_objectives: ['Advanced technique mastery', 'Performance optimization', 'Competition preparation'],
+    learning_objectives: [
+      'Advanced technique mastery',
+      'Performance optimization',
+      'Competition preparation',
+    ],
     materials_included: ['All training equipment', 'Course workbook'],
     materials_required: ['Professional gear', 'Notebook'],
     is_featured: false,
@@ -139,7 +150,11 @@ const courses = [
         time_slot_name: '14:00-15:00',
         days_of_week: ['TUE', 'THU', 'SAT'],
         attribute_name: 'Foundation 1',
-        specific_dates: generateDatesForDays(addDays(now, 14), addDays(now, 45), ['TUE', 'THU', 'SAT']).slice(0, 10),
+        specific_dates: generateDatesForDays(addDays(now, 14), addDays(now, 45), [
+          'TUE',
+          'THU',
+          'SAT',
+        ]).slice(0, 10),
       },
     ],
   },
@@ -148,7 +163,8 @@ const courses = [
     sku: 'SESSION-BASED-COURSE-001',
     name: 'Flexible Session Training',
     short_description: 'Pay per session with flexible scheduling',
-    description: 'Flexible training program where you pay per session. Choose your preferred days and number of sessions. Perfect for those who want to learn at their own pace.',
+    description:
+      'Flexible training program where you pay per session. Choose your preferred days and number of sessions. Perfect for those who want to learn at their own pace.',
     status: 'PUBLISHED' as product_status,
     course_type: 'FIXED' as course_type,
     business_unit_code: 'ICE-RNK',
@@ -217,19 +233,28 @@ export async function seedCourses(organization_id: number): Promise<void> {
       });
 
       if (!businessUnit) {
-        console.error(`❌ Business unit "${course.business_unit_code}" not found. Skipping course "${course.name}".`);
+        console.error(
+          `❌ Business unit "${course.business_unit_code}" not found. Skipping course "${course.name}".`,
+        );
         continue;
       }
 
       // Find instructors
       const instructors = await prisma.users.findMany({
-        where: { business_unit_id: businessUnit.id, is_instructor: true, is_deleted: false, is_active: true },
+        where: {
+          business_unit_id: businessUnit.id,
+          is_instructor: true,
+          is_deleted: false,
+          is_active: true,
+        },
         select: { id: true },
         take: 2, // Use up to 2 instructors
       });
 
       if (instructors.length === 0) {
-        console.warn(`⚠️  No instructors found for business unit "${course.business_unit_code}". Skipping course "${course.name}".`);
+        console.warn(
+          `⚠️  No instructors found for business unit "${course.business_unit_code}". Skipping course "${course.name}".`,
+        );
         continue;
       }
 
@@ -283,8 +308,9 @@ export async function seedCourses(organization_id: number): Promise<void> {
         console.log(`  ✅ Updated course: ${course.name}`);
       } else {
         const tempSku = `${course.business_unit_code}-TEMP-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        const slug = slugify(course.name);
         productRecord = await prisma.product.create({
-          data: { sku: tempSku, ...baseData },
+          data: { sku: tempSku, slug, ...baseData },
         });
         const finalSku = `${course.business_unit_code}-${productRecord.id.toString().padStart(6, '0')}`;
         productRecord = await prisma.product.update({
@@ -298,8 +324,8 @@ export async function seedCourses(organization_id: number): Promise<void> {
       // Link instructors (upsert)
       for (const instructor of instructors) {
         const existingLink = await prisma.course_instructor.findFirst({
-          where: { 
-            product_id: productRecord.id, 
+          where: {
+            product_id: productRecord.id,
             instructor_id: instructor.id,
           },
         });
@@ -307,9 +333,9 @@ export async function seedCourses(organization_id: number): Promise<void> {
           // Update if exists (even if deleted, restore it)
           await prisma.course_instructor.update({
             where: { id: existingLink.id },
-            data: { 
-              is_active: true, 
-              is_deleted: false 
+            data: {
+              is_active: true,
+              is_deleted: false,
             },
           });
         } else {
@@ -332,7 +358,9 @@ export async function seedCourses(organization_id: number): Promise<void> {
         });
 
         if (!priceCard) {
-          console.warn(`⚠️  Price card "${pricing.price_card_name}" not found. Skipping pricing for course "${course.name}".`);
+          console.warn(
+            `⚠️  Price card "${pricing.price_card_name}" not found. Skipping pricing for course "${course.name}".`,
+          );
           continue;
         }
 
@@ -346,7 +374,8 @@ export async function seedCourses(organization_id: number): Promise<void> {
         if (pricing.pricing_type === 'SESSION_BASED') {
           pricingData.pricing_type = 'SESSION_BASED';
           pricingData.days_per_week = null;
-          pricingData.session_count = ('session_count' in pricing && pricing.session_count) ? pricing.session_count : 1;
+          pricingData.session_count =
+            'session_count' in pricing && pricing.session_count ? pricing.session_count : 1;
         } else if (pricing.pricing_type === 'WEEKLY') {
           pricingData.pricing_type = 'WEEKLY';
           pricingData.days_per_week = pricing.days_per_week;
@@ -391,18 +420,20 @@ export async function seedCourses(organization_id: number): Promise<void> {
             is_deleted: false,
             is_active: true,
           },
-          select: { 
+          select: {
             time_slot_range_id: true,
             time_slot_range: {
-              select: { id: true, start_time: true, end_time: true }
-            }
+              select: { id: true, start_time: true, end_time: true },
+            },
           },
         });
 
         const timeSlot = timeSlotMapper?.time_slot_range;
 
         if (!timeSlot) {
-          console.warn(`⚠️  No time slot found for business unit "${course.business_unit_code}". Skipping session.`);
+          console.warn(
+            `⚠️  No time slot found for business unit "${course.business_unit_code}". Skipping session.`,
+          );
           continue;
         }
 
@@ -431,7 +462,11 @@ export async function seedCourses(organization_id: number): Promise<void> {
         if ('specific_dates' in session && session.specific_dates) {
           sessionDates = session.specific_dates;
         } else if (course.start_date && course.end_date) {
-          sessionDates = generateDatesForDays(course.start_date, course.end_date, session.days_of_week);
+          sessionDates = generateDatesForDays(
+            course.start_date,
+            course.end_date,
+            session.days_of_week,
+          );
         }
 
         // Create or update course session
@@ -471,7 +506,9 @@ export async function seedCourses(organization_id: number): Promise<void> {
         }
       }
 
-      console.log(`  ✅ Course "${course.name}" seeded successfully with ${course.sessions.length} session(s) and ${course.pricing.length} pricing entry/entries\n`);
+      console.log(
+        `  ✅ Course "${course.name}" seeded successfully with ${course.sessions.length} session(s) and ${course.pricing.length} pricing entry/entries\n`,
+      );
     } catch (error) {
       console.error(`❌ Error seeding course ${course.name}:`, error);
     }

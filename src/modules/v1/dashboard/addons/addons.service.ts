@@ -37,15 +37,16 @@ function convertTimeStringToDateTime(timeString: string | Date): Date {
 
 export class AddonService {
   async getAllAddons(params: GetAllAddonsParams) {
-    const { page, limit, search, sort, is_all, is_active, is_required, created_at_min, created_at_max } = params;
+    const { page, limit, search, sort, is_all, is_active, is_required, product_type, created_at_min, created_at_max } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
     console.log(params)
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort, is_active, is_required, created_at_min, created_at_max },
+      query: { search, sort, is_active, is_required, product_type, created_at_min, created_at_max },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_required', field: 'is_required', type: 'boolean' },
         { key: 'is_active', field: 'is_active', type: 'boolean' },
+        { key: 'product_type', field: 'product_type', type: 'enum' },
         { key: 'created_at_min', field: 'valid_from', type: 'date' },
         { key: 'created_at_max', field: 'valid_to', type: 'date' },
         // { key: 'valid_from_min', field: 'valid_from', type: 'date' },
@@ -72,6 +73,8 @@ export class AddonService {
     const where: any = {
       ...queryWhere,
       is_deleted: false,
+
+      show_on_product_page:true
     };
 
     const [addons, total] = await Promise.all([
@@ -229,7 +232,11 @@ export class AddonService {
     const {
       name,
       description,
+      product_type = 'SINGLE',
+      addon_type = 'FNB',
       is_required = false,
+      quantity_equals_ticket_count = false,
+      default_stock_quantity = 0,
       image_url,
       price = 0,
       sort_order = 0,
@@ -237,7 +244,7 @@ export class AddonService {
       valid_to,
       days_of_week = [],
       is_active = true,
-      availability,
+      availability = [],
     } = payload;
 
     // Check for duplicate name
@@ -245,6 +252,8 @@ export class AddonService {
       where: {
         name,
         is_deleted: false,
+
+        show_on_product_page:true
       },
     });
 
@@ -272,12 +281,16 @@ export class AddonService {
       data: {
         name,
         description: description ?? null,
+        product_type,
+        addon_type,
         is_required,
+        quantity_equals_ticket_count,
+        default_stock_quantity,
         image_url: image_url ?? null,
         price: toDecimal(price),
         sort_order,
-        valid_from: valid_from ? new Date(valid_from) : null,
-        valid_to: valid_to ? new Date(valid_to) : null,
+        valid_from: product_type === 'EVENT' ? null : valid_from ? new Date(valid_from) : null,
+        valid_to: product_type === 'EVENT' ? null : valid_to ? new Date(valid_to) : null,
         days_of_week: days_of_week || [],
         is_active,
         is_deleted: false,
@@ -313,6 +326,7 @@ export class AddonService {
       where: {
         id: id,
         is_deleted: false,
+        show_on_product_page:true
       },
     });
 
@@ -329,6 +343,7 @@ export class AddonService {
           id: { not: id },
           name: payload.name,
           is_deleted: false,
+          show_on_product_page:true
         },
       });
 
@@ -340,8 +355,31 @@ export class AddonService {
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
     }
+    if (payload.product_type !== undefined) {
+      updateData.product_type = payload.product_type;
+      if (payload.product_type === 'EVENT') {
+        updateData.valid_from = null;
+        updateData.valid_to = null;
+      }
+    }
+    if (payload.addon_type !== undefined) {
+      updateData.addon_type = payload.addon_type;
+    }
+    if (payload.product_type !== undefined) {
+      updateData.product_type = payload.product_type;
+      if (payload.product_type === 'EVENT') {
+        updateData.valid_from = null;
+        updateData.valid_to = null;
+      }
+    }
     if (payload.is_required !== undefined) {
       updateData.is_required = payload.is_required;
+    }
+    if (payload.quantity_equals_ticket_count !== undefined) {
+      updateData.quantity_equals_ticket_count = payload.quantity_equals_ticket_count;
+    }
+    if (payload.default_stock_quantity !== undefined) {
+      updateData.default_stock_quantity = payload.default_stock_quantity;
     }
     if (payload.image_url !== undefined) {
       updateData.image_url = payload.image_url ?? null;
@@ -448,6 +486,7 @@ export class AddonService {
       where: {
         id: id,
         is_deleted: false,
+        show_on_product_page:true
       },
     });
 
@@ -490,6 +529,7 @@ export class AddonService {
       where: {
         id: { in: ids },
         is_deleted: false,
+        show_on_product_page:true
       },
       select: { id: true },
     });

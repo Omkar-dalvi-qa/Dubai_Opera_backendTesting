@@ -1,8 +1,8 @@
 import * as cron from 'node-cron';
-import { payment_status } from '@prisma/client';
+import { reservation_status, email_resend_reason } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-import { sendBookingConfirmedEmail } from '@/utils/bookingConfirmed.email';
+import { sendBookingConfirmedEmail } from '@/utils/booking-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
@@ -18,81 +18,54 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   isProcessing = true;
 
   try {
-    const pendingTransactions = await prisma.transaction_master.findMany({
+    const pendingReservations = await prisma.reservation.findMany({
       where: {
         is_deleted: false,
         customer_id: { not: null },
         email_sent: false,
-        payment_status: payment_status.PAID,
-        // OR: [
-        //   { meta: { equals: Prisma.DbNull } },
-        //   {
-        //     meta: {
-        //       path: ['pos_split_payment'],
-        //       not: true,
-        //     },
-        //   },
-        // ],
+        status: reservation_status.CONVERTED,
       },
       orderBy: { id: 'asc' },
       take: EMAIL_BATCH_SIZE,
       select: {
         id: true,
+        order_number: true,
+        email_sent: true,
         pdf_generated: true,
-        meta: true,
+        is_swapped: true,
+        is_partially_cancelled: true,
+        email_resend_reason: true,
       },
     });
 
-    const eligibleTransactions = pendingTransactions.filter((tx) => {
-      const meta = tx.meta;
-      if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return true;
-      return (meta as Record<string, unknown>)['pos_split_payment'] !== true;
-    });
-
-    if (eligibleTransactions.length === 0) {
-      // logger.info('No pending transactions to send emails');
+    if (pendingReservations.length === 0) {
+      logger.info('No pending reservation to send emails');
       return;
     }
 
-    logger.info(`Processing ${eligibleTransactions.length} transactions`);
+    logger.info(`Processing ${pendingReservations.length} reservations`);
 
-    for (const tx of eligibleTransactions) {
+    for (const reservation of pendingReservations) {
       try {
-        // -------------------------------
-        // STEP 0: DB LOCK (prevents duplicate processing across instances)
-        // -------------------------------
-        const locked = await prisma.transaction_master.updateMany({
-          where: {
-            id: tx.id,
-            email_sent: false,
-          },
-          data: {}, // no-op update acts as a lock
-        });
-
-        if (locked.count === 0) {
-          logger.info(`Skipped (already processing): ${tx.id}`);
-          continue;
-        }
-
         // -------------------------------
         // STEP 1: Generate Attachments if needed
         // -------------------------------
-        if (!tx.pdf_generated) {
-          logger.info(`Generating attachments for transaction ${tx.id}`);
+        if (!reservation.pdf_generated) {
+          logger.info(`Generating attachments for order ${reservation.order_number}`);
 
           let ticketError  = false;
           let receiptError = false;
 
           // Run in parallel
           const [ticketResult, receiptResult] = await Promise.allSettled([
-            generateTicketPdf(tx.id).catch(err => {
+            generateTicketPdf(reservation.order_number).catch(err => {
               ticketError = true;
-              logger.error({ error: err, transactionId: tx.id }, 'Ticket PDF generation failed');
+              logger.error({ error: err, orderNumber: reservation.order_number }, 'Ticket PDF generation failed');
               return [] as string[];
             }),
-            generateReceiptPdf(tx.id).catch(err => {
+            generateReceiptPdf(reservation.order_number).catch(err => {
               receiptError = true;
-              logger.error({ error: err, transactionId: tx.id }, 'Receipt PDF generation failed');
+              logger.error({ error: err, orderNumber: reservation.order_number }, 'Receipt PDF generation failed');
               return [] as string[];
             }),
           ]);
@@ -103,32 +76,46 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
           if (anyPdfError) {
             logger.error(
-              { transactionId: tx.id, ticketError, receiptError },
+              { orderNumber: reservation.order_number, ticketError, receiptError },
               'Attachments generation failed — skipping email, will retry next cycle',
             );
             continue; // do NOT mark pdf_generated or email_sent — retry next run
           }
 
           // Mark PDF as generated only after both succeed
-          await prisma.transaction_master.update({
-            where: { id: tx.id },
+          await prisma.reservation.update({
+            where: { order_number: reservation.order_number },
             data:  { pdf_generated: true },
           });
 
-          logger.info(`Attachments generated for transaction ${tx.id}`);
+          logger.info(`Attachments generated for order ${reservation.order_number}`);
         }
 
         // -------------------------------
         // STEP 2: Send Email
         // -------------------------------
-        await sendBookingConfirmedEmail(tx.id);
+        let emailSubject = 'Booking Confirmed';
 
-        logger.info(`Email sent for transaction ${tx.id}`);
+        if (reservation.email_resend_reason) {
+          switch (reservation.email_resend_reason) {
+            case email_resend_reason.SEAT_SWAP:
+              emailSubject = 'Booking Updated';
+              break;
+
+            case email_resend_reason.PARTIAL_CANCELLATION:
+              emailSubject = 'Booking Partially Cancelled';
+              break;
+          }
+        }
+
+        await sendBookingConfirmedEmail(reservation.order_number, emailSubject);
+
+        logger.info(`Email sent for order ${reservation.order_number}`);
       } catch (error: any) {
-        // logger.error(
-        //   { error: error.message, transactionId: tx.id },
-        //   'Email sent failed for transaction',
-        // );
+        logger.error(
+          { error: error?.message ?? error, orderNumber: reservation.order_number },
+          'Email send failed for order',
+        );
       }
     }
   } catch (error: any) {

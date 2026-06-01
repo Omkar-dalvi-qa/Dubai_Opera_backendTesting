@@ -4,6 +4,7 @@ import { prisma } from '@/config/prisma';
 import { config } from '@/config/env';
 import { UserDataScope } from '@/types';
 import { checkUserDataScope } from '@/utils/commonFunctions';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { Prisma, terminal_status } from '@prisma/client';
 
 import { AuthService } from '@/modules/v1/auth/auth.service';
@@ -271,7 +272,7 @@ export class EmaarPaasAuthService {
     const existingCustomer =
       (await prisma.customer.findFirst({
         where: {
-          email: { equals: email, mode: 'insensitive' },
+          email: { equals: email },
           is_deleted: false,
         },
         select: { id: true, name: true, email: true, phone: true },
@@ -281,6 +282,7 @@ export class EmaarPaasAuthService {
       existingCustomer ??
       (await prisma.customer.create({
         data: {
+          id: generateUuidV7(),
           name: customerName,
           email,
           phone: customerPhone,
@@ -298,7 +300,7 @@ export class EmaarPaasAuthService {
 
     const user = await prisma.users.findFirst({
       where: {
-        email: { equals: email, mode: 'insensitive' },
+        email: { equals: email },
         is_deleted: false,
       },
       select: {

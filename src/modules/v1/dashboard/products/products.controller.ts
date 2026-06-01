@@ -104,14 +104,14 @@ export class ProductController {
       const { id } = req.params;
       const payload: UpdateProductPayload = req.body;
       
-      console.log('Controller updateProduct - Received payload:', {
-        hasCourseSessions: payload.course_sessions !== undefined,
-        courseSessionsType: typeof payload.course_sessions,
-        isArray: Array.isArray(payload.course_sessions),
-        courseSessionsValue: payload.course_sessions,
-        productType: payload.product_type,
-        bodyKeys: Object.keys(req.body),
-      });
+      // console.log('Controller updateProduct - Received payload:', {
+      //   hasCourseSessions: payload.course_sessions !== undefined,
+      //   courseSessionsType: typeof payload.course_sessions,
+      //   isArray: Array.isArray(payload.course_sessions),
+      //   courseSessionsValue: payload.course_sessions,
+      //   productType: payload.product_type,
+      //   bodyKeys: Object.keys(req.body),
+      // });
       
       const organization_id = req.user.data_scope.organization;
       const product = await productService.updateProduct(organization_id, Number(id), payload);
@@ -327,6 +327,21 @@ export class ProductController {
     }
   }
 
+  async getProductDetPriceMapperByVoucher(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const voucherId = Number(req.query['voucher_id']);
+      const result =
+        await productDetService.getVoucherLinkedEventProductsResponse(voucherId);
+      res.success(result, 'Voucher event products fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getProductDetPriceMapper(
     req: AuthenticatedRequest,
     res: Response,
@@ -334,8 +349,20 @@ export class ProductController {
   ): Promise<void> {
     try {
       const productId = Number(req.params['id']);
-      const result =
-        await productDetService.getProductDetPriceMapperByProductId(productId);
+      const voucherIdRaw = req.query['voucher_id'];
+      const voucherId =
+        voucherIdRaw != null && String(voucherIdRaw).trim() !== ''
+          ? Number(voucherIdRaw)
+          : undefined;
+      const result = await productDetService.getProductDetPriceMapperByProductId(
+        productId,
+        {
+          voucherId:
+            voucherId != null && Number.isFinite(voucherId) && voucherId > 0
+              ? voucherId
+              : undefined,
+        },
+      );
       res.success(result, 'DET price mapper fetched successfully');
     } catch (error) {
       next(error);

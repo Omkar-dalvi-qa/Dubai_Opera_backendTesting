@@ -134,7 +134,7 @@ export class RefundReportService {
       .map(record => {
         const refundTransaction = refundTransactionMap.get(record.transaction_id!);
         const txnDate = record.payment_date!;
-        const addonNames = record.addon_names?.length ? record.addon_names.join(', ') : '-';
+        const addonNames = Array.isArray(record.addon_names) ? record.addon_names.join(', ') : '-';
         const approvedBy = refundTransaction?.refund_approved_by_user
           ? `${refundTransaction.refund_approved_by_user.first_name} ${refundTransaction.refund_approved_by_user.last_name}`
           : '-';

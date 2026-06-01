@@ -46,7 +46,7 @@
 							<td style="padding: 24px 28px 12px 28px">
 								<p style="margin: 0 0 14px 0; font-size: 16px">Dear <%= customerName %></p>
 								<p style="margin: 0 0 14px 0; font-size: 14px">
-									Your ticket(s) for the below show are attached to this email.
+									Your ticket(s) for the below product are booked.
 								</p>
 								<p style="margin: 0 0 6px 0; font-size: 14px">Booking Reference #</p>
 								<p style="margin: 0 0 12px 0; font-size: 32px; color: #767070; font-weight: 700">
@@ -102,9 +102,14 @@
 												<p style="margin: 0 0 8px 0; font-size: 13px; color: #767070; font-weight: 600;">
 													Date : <%= info.event_start_time %>
 												</p>
-												<p style="margin: 0 0 8px 0; font-size: 14px; color: #7f7f7f;">
-													<strong><%= info.ticket_class %><% if (info.ticket_type) { %> - <%= info.ticket_type %><% } %> x <%= info.ticket_count %></strong>
-												</p>
+												<% 
+													const lineItems = Array.isArray(info.items) ? info.items : [];
+													lineItems.forEach(function(item) {
+												%>
+													<p style="margin: 0 0 6px 0; font-size: 14px; color: #7f7f7f;">
+														<strong><%= item.ticket_class %><% if (item.ticket_type && item.ticket_type !== '-') { %> - <%= item.ticket_type %><% } %> x <%= item.ticket_count %></strong>
+													</p>
+												<% }); %>
 											</div>
 										<% }); %>
 									<% } else { %>

@@ -9,11 +9,29 @@ export interface ReserveItem {
   ticket_type_id: number;
   quantity: number;
   /** Event seat pricing path in POS; send when required by your catalog. */
-//   base_price_card_id?: number | null;
+  //   base_price_card_id?: number | null;
   /** Soft-remove this line when upserting an existing reservation. */
   is_deleted?: boolean;
   /** Add-ons for this line item (`selected_addons` is accepted as an alias). */
   selected_addons?: ReserveAddon[];
+  addons?: ReserveAddon[];
+}
+
+
+export interface ReserveNewItem {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id?: number;
+  ticket_type_id?: number;
+  quantity?: number;
+  /** Event seat pricing path in POS; send when required by your catalog. */
+  //   base_price_card_id?: number | null;
+  /** Soft-remove this line when upserting an existing reservation. */
+  is_deleted?: boolean;
+  seat_id?: string;
+  /** Add-ons for this line item (`selected_addons` is accepted as an alias). */
+  selected_addons?: ReserveAddon[];
+  addons?: ReserveAddon[];
 }
 
 export interface ReserveSeat {
@@ -43,22 +61,37 @@ export interface ReserveSeat {
 
 export interface ReservePayload {
   /** When set, updates this open reservation (must belong to the same distributor). */
-  reservation_id?: number;
+  reservation_id?: string;
   customer_name: string;
   email: string;
   phone: string;
   items: ReserveItem[];
   selected_seats?: ReserveSeat[];
+  voucher?: VoucherPayload;
+}
+
+export interface ReserveNewPayload {
+  /** When set, updates this open reservation (must belong to the same distributor). */
+  reservation_id?: string;
+  customer_name: string;
+  email: string;
+  phone: string;
+  items: ReserveNewItem[];
+  voucher?: VoucherPayload;
+}
+
+export interface VoucherPayload {
+  voucher_code: string;
+  card_number?: string;
 }
 
 export interface CheckoutPayload {
-  reservation_id: number;
+  reservation_id: string;
   pos_user_id?: number;
   customer_name: string;
   email: string;
   phone: string;
   payment_mode_id: number;
-
   payment_notes?: string;
 }
 

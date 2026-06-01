@@ -46,12 +46,7 @@ export const getOffersByBankCardBodySchema = Joi.object({
 });
 
 export const getOffersParamsSchema = Joi.object({
-  reservation_id: Joi.number().integer().min(0).required().messages({
-    'any.required': 'Reservation ID is required',
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.min': 'Reservation ID must be 0 or greater',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
 });
 
 export const getOffersByProductParamsSchema = Joi.object({

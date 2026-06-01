@@ -2,7 +2,10 @@ export interface Addon {
   id: number;
   name: string;
   description: string | null;
+  product_type: 'SINGLE' | 'EVENT';
   is_required: boolean;
+  quantity_equals_ticket_count: boolean;
+  default_stock_quantity: number;
   image_url: string | null;
   price: number;
   sort_order: number;
@@ -24,6 +27,7 @@ export interface GetAllAddonsParams {
   is_limited: boolean;
   is_active?: boolean;
   is_required?: boolean;
+  product_type?: 'SINGLE' | 'EVENT';
   created_at_min?: string;
   created_at_max?: string;
 }
@@ -31,7 +35,11 @@ export interface GetAllAddonsParams {
 export interface CreateAddonPayload {
   name: string;
   description?: string | null;
+  product_type?: 'SINGLE' | 'EVENT';
+  addon_type?: 'FNB' | 'MERCHANDISE';
   is_required?: boolean;
+  quantity_equals_ticket_count?: boolean;
+  default_stock_quantity?: number;
   image_url?: string | null;
   price?: number;
   sort_order?: number;
@@ -51,7 +59,11 @@ interface AddonAvailability {
 export interface UpdateAddonPayload {
   name?: string;
   description?: string | null;
+  product_type?: 'SINGLE' | 'EVENT';
+  addon_type?: 'MERCHANDISE' | 'FNB';
   is_required?: boolean;
+  quantity_equals_ticket_count?: boolean;
+  default_stock_quantity?: number;
   image_url?: string | null;
   price?: number;
   sort_order?: number;

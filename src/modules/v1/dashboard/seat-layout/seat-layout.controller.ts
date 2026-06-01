@@ -1,8 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import { SeatLayoutService } from './seat-layout.service';
+import { SbLayoutService } from './sb-layout.service';
 import type { SaveSeatLayoutBody } from './seat-layout.types';
+import type { SaveSbLayoutBody } from './sb-layout.types';
 
 const seatLayoutService = new SeatLayoutService();
+const sbLayoutService = new SbLayoutService();
+
+function parseScheduleIdQuery(req: Request): number | undefined {
+  const q = (req.query as { schedule_id?: string })['schedule_id'];
+  if (q == null || String(q).trim() === '') return undefined;
+  const n = Number(String(q).trim());
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 export class SeatLayoutController {
   async getSeatLayoutPublic(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -203,6 +213,7 @@ export class SeatLayoutController {
       const layout = await seatLayoutService.saveLayoutByLayoutId(layoutId, body);
       res.success(layout, 'Seat layout saved successfully');
     } catch (error) {
+      console.error("Error saving seat layout", (error as Error).message);
       next(error);
     }
   }
@@ -212,6 +223,35 @@ export class SeatLayoutController {
       const screenId = Number(req.params['screenId']);
       const Records = await seatLayoutService.getSeatTypesForScreen(screenId);
       res.success({ Records }, 'Seat types fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** sbseat-layout editor — load seats + geometry from `seats` / `layout_geometry` tables. */
+  async getSbLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const scheduleId = parseScheduleIdQuery(req);
+      const data = await sbLayoutService.getSbLayoutByLayoutId(layoutId, scheduleId);
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** sbseat-layout editor — persist to `seats` / `layout_geometry` (master or per schedule). */
+  async saveSbLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const scheduleId = parseScheduleIdQuery(req);
+      const body = req.body as SaveSbLayoutBody;
+      const data = await sbLayoutService.saveSbLayoutByLayoutId(
+        layoutId,
+        body,
+        scheduleId ?? body.schedule_id ?? null,
+      );
+      res.success(data, 'Seat layout saved successfully');
     } catch (error) {
       next(error);
     }

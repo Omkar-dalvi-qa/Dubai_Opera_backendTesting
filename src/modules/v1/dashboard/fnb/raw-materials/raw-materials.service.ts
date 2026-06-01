@@ -71,7 +71,7 @@ export class FnbRawMaterialsService {
         organization_id,
         is_deleted: false,
         ...(Number.isFinite(cat) ? { category_id: cat } : {}),
-        ...(code ? { code: { contains: code, mode: 'insensitive' } } : {}),
+        ...(code ? { code: { contains: code } } : {}),
         ...(active === 'true' ? { is_active: true } : active === 'false' ? { is_active: false } : {}),
       },
       orderBy: { id: 'desc' },

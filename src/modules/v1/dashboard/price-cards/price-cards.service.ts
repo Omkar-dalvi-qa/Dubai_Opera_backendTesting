@@ -23,7 +23,6 @@ export class PriceCardService {
 
     const futureDayUsage = await tx.schedule.findFirst({
       where: {
-        // price_card_id: priceCardId,
         schedulePriceCards: {
           some: {
             price_card_id: priceCardId,
@@ -43,7 +42,6 @@ export class PriceCardService {
 
     const todaySchedules = await tx.schedule.findMany({
       where: {
-        // price_card_id: priceCardId,
         schedulePriceCards: {
           some: {
             price_card_id: priceCardId,
@@ -380,8 +378,8 @@ export class PriceCardService {
   }
 
   async createPriceCard(payload: CreatePriceCardPayload, organization_id: number) {
+    const name = payload.name.trim().toUpperCase();
     const {
-      name,
       description,
       color,
       is_active = true,
@@ -520,7 +518,7 @@ export class PriceCardService {
     const updateData: any = {};
 
     if (payload.name !== undefined) {
-      updateData.name = payload.name;
+      updateData.name = payload.name.trim().toUpperCase();
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;

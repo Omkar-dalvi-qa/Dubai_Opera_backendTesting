@@ -25,13 +25,30 @@ export class TicketClassService {
         is_deleted: false,
         is_active: true,
         start_datetime: { gte: startOfTomorrowUtc },
-        // price_card: {
-        //   is: {
-        //     priceCardClasses: {
-        //       some: { ticket_class_id: ticketClassId },
-        //     },
-        //   },
-        // },
+        OR: [
+          {
+            schedulePriceCards: {
+              some: {
+                price_card: {
+                  priceCardClasses: {
+                    some: {
+                      ticket_class_id: ticketClassId,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          {
+            eventPricingSchedules:{
+              some: {
+                event_pricing:{
+                  ticket_class_id: ticketClassId,
+                },
+              },
+            }
+          }
+        ],
       },
       select: { id: true },
     });
@@ -53,6 +70,30 @@ export class TicketClassService {
         //     },
         //   },
         // },
+        OR: [
+          {
+            schedulePriceCards: {
+              some: {
+                price_card: {
+                  priceCardClasses: {
+                    some: {
+                      ticket_class_id: ticketClassId,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          {
+            eventPricingSchedules:{
+              some: {
+                event_pricing:{
+                  ticket_class_id: ticketClassId,
+                },
+              },
+            }
+          }
+        ],
       },
       select: {
         start_datetime: true,
@@ -83,7 +124,7 @@ export class TicketClassService {
     });
     if (hasTodayUpcomingScheduleUsage) {
       throw new Error(
-        'Ticket class cannot be deleted because it is used in a price card for an upcoming schedule',
+        'Ticket class cannot be deleted because it is used in a price card for an upcoming schedule1',
       );
     }
   }
@@ -91,7 +132,7 @@ export class TicketClassService {
   async getAllTicketClasses(params: GetAllTicketClassesParams, organization_id: number) {
     const { page, limit, search, sort, is_all, is_limited, is_active } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
-    
+
     const { where: queryWhere, orderBy } = buildPrismaQuery({
       query: { search, sort, is_active },
       searchFields: [{ field: 'name' }, { field: 'description' }],
@@ -129,6 +170,7 @@ export class TicketClassService {
           id: true,
           name: true,
           description: true,
+          color: true,
           is_active: true,
           created_at: true,
           updated_at: true,
@@ -187,6 +229,13 @@ export class TicketClassService {
           sortable: false,
         },
         {
+          key: 'color',
+          title: 'Color',
+          type: 'color',
+          width: 80,
+          sortable: false,
+        },
+        {
           key: 'is_active',
           title: 'Active',
           type: 'boolean',
@@ -227,12 +276,12 @@ export class TicketClassService {
       ...ticketClassData,
     };
 
-
     return ticketClass;
   }
 
   async createTicketClass(payload: TicketClassPayload, organization_id: number) {
-    const { business_unit_id, name, description, is_active = true } = payload;
+    const { business_unit_id, description, color, is_active = true } = payload;
+    const name = payload.name.trim().toUpperCase();
 
     if (business_unit_id) {
       const businessUnit = await prisma.business_unit.findFirst({
@@ -264,6 +313,7 @@ export class TicketClassService {
       data: {
         name,
         description: description ?? null,
+        color: color ?? null,
         is_active,
         is_deleted: false,
         organization_id: organization_id,
@@ -307,7 +357,8 @@ export class TicketClassService {
       }
     }
 
-    const nextName = payload.name ?? existingTicketClass.name;
+    const nextName =
+      payload.name !== undefined ? payload.name.trim().toUpperCase() : existingTicketClass.name;
 
     const duplicateName = await prisma.ticket_class.findFirst({
       where: {
@@ -328,10 +379,13 @@ export class TicketClassService {
       updateData.business_unit_id = nextBusinessUnitId;
     }
     if (payload.name !== undefined) {
-      updateData.name = payload.name;
+      updateData.name = nextName;
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
+    }
+    if (payload.color !== undefined) {
+      updateData.color = payload.color ?? null;
     }
     if (payload.is_active !== undefined) {
       updateData.is_active = payload.is_active;

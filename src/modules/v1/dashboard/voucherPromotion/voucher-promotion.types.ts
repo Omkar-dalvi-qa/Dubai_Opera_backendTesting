@@ -55,6 +55,8 @@ export interface ApplicabilityRule {
 /** Maps to redemption caps + `min_cart_items` on `voucher`. */
 export interface UsageLimits {
   max_redemptions?: number | null;
+  /** Maximum distinct transactions (checkouts) this voucher can be applied on. */
+  max_transactions?: number | null;
   max_redemptions_per_day?: number | null;
   max_redemptions_per_week?: number | null;
   max_redemptions_per_month?: number | null;
@@ -62,6 +64,22 @@ export interface UsageLimits {
   max_redemptions_per_user?: number | null;
   /** Stored as `voucher.min_cart_items`. */
   min_tickets_per_redemption?: number | null;
+}
+
+/** Per-schedule redemption cap for EVENT vouchers (`voucher_schedule_usage`). */
+export interface VoucherScheduleUsageRule {
+  product_id: number;
+  schedule_id: number;
+  max_redemptions?: number | null;
+}
+
+export interface EventScheduleOption {
+  product_id: number;
+  product_name: string;
+  schedule_id: number;
+  schedule_name: string | null;
+  start_datetime: string | null;
+  end_datetime: string | null;
 }
 
 export interface Sponsor {
@@ -108,6 +126,12 @@ export interface CreateVoucherPromotionPayload {
 
   business_unit_id?: number | null;
 
+  /** SINGLE = applicability rules; EVENT = multi-event pricing. */
+  product_type?: 'SINGLE' | 'EVENT' | string;
+
+  /** EVENT vouchers: linked event product ids (also mapped to applicability when empty). */
+  product_ids?: number[];
+
   /** When true, each applicability rule must include `price_card_id`. */
   is_price_card_based?: boolean;
 
@@ -131,6 +155,9 @@ export interface CreateVoucherPromotionPayload {
   applicability?: ApplicabilityRule[];
 
   usage_limits: UsageLimits;
+
+  /** EVENT vouchers: max redemptions per event schedule. */
+  schedule_usage?: VoucherScheduleUsageRule[];
 
   sponsors?: Sponsor[];
 

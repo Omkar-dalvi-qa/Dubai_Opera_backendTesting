@@ -417,25 +417,41 @@ export class DashboardService {
 
     const activeBuId = query.active_bu_id ? Number(query.active_bu_id) : null;
 
+    /* ---------------- CURRENT WEEK: MON 00:00 → SUN 23:59 ---------------- */
     const now = new Date();
+    const dayOfWeek = now.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+
+    // days since last Monday (Sunday → 6 days back, Monday → 0 days back)
+    const daysSinceMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+
     const startDate = new Date(now);
-    startDate.setDate(startDate.getDate() - 6); // last 7 days including today
-    startDate.setHours(0, 0, 0, 0);
+    startDate.setDate(now.getDate() - daysSinceMonday);
+    startDate.setHours(0, 0, 0, 0); // Monday 00:00:00
+
+    const endDate = new Date(startDate);
+    endDate.setDate(startDate.getDate() + 6);
+    endDate.setHours(23, 59, 59, 999); // Sunday 23:59:59
 
     const where: any = {
       organization_id: organization,
-      is_deleted: false,
-      booking_status: 'CONVERTED',
-      booking_created_at: { gte: startDate },
-      ...(activeBuId ? { product_business_unit_id: activeBuId } : {}),
-      ...(!activeBuId && business_unit?.length ? { product_business_unit_id: { in: business_unit } } : {}),
+      is_deleted:      false,
+      booking_status:  'CONVERTED',
+      booking_created_at: {
+        gte: startDate,
+        lte: endDate,
+      },
+      ...(activeBuId
+        ? { product_business_unit_id: activeBuId }
+        : business_unit?.length
+          ? { product_business_unit_id: { in: business_unit } }
+          : {}),
     };
 
     const records = await prisma.booking_record.findMany({
       where,
       select: {
         booking_created_at: true,
-        total_price: true,
+        total_price:        true,
       },
     });
 
@@ -444,12 +460,12 @@ export class DashboardService {
 
     for (const r of records) {
       if (!r.booking_created_at) continue;
-      const d = r.booking_created_at.getDay(); // 0 = Sun, 1 = Mon, ...
-      const index = d === 0 ? 6 : d - 1; // map to MON..SUN index
-      const slot = result[index];
+      const d     = r.booking_created_at.getDay(); // 0 = Sun, 1 = Mon, ...
+      const index = d === 0 ? 6 : d - 1;           // map to MON..SUN index
+      const slot  = result[index];
       if (!slot) continue;
       slot.bookings += 1;
-      slot.revenue += Number(r.total_price ?? 0);
+      slot.revenue  += Number(r.total_price ?? 0);
     }
 
     return result;
@@ -524,6 +540,78 @@ export class DashboardService {
       ...(!activeBuId && business_unit?.length ? { product_business_unit_id: { in: business_unit } } : {}),
     };
 
+    // Step 1: Get all unique customer_ids from bookings
+    const uniqueCustomers = await prisma.booking_record.findMany({
+      where: bookingWhere,
+      select: { customer_id: true },
+      distinct: ['customer_id'],
+    });
+
+    const customerIds = uniqueCustomers
+      .map((c) => c.customer_id)
+      .filter((id): id is string => id != null && id.length > 0);
+
+    if (customerIds.length === 0) {
+      return [
+        { name: 'Child (0–4)',     value: 0, color: '#60A5FA' },
+        { name: 'Youth (5–17)',    value: 0, color: '#A78BFA' },
+        { name: 'Adult (18–59)',   value: 0, color: '#34D399' },
+        { name: 'Senior (60+)',    value: 0, color: '#FBBF24' },
+      ];
+    }
+
+    // Step 2: Fetch dateOfBirth for those customers
+    const customers = await prisma.customer.findMany({
+      where: { id: { in: customerIds } },
+      select: { id: true, dateOfBirth: true },
+    });
+
+    // Step 3: Calculate age and group into 4 buckets
+    const today = new Date();
+
+    const groups = { child: 0, youth: 0, adult: 0, senior: 0 };
+
+    for (const customer of customers) {
+      if (!customer.dateOfBirth) continue;
+
+      const dateOfBirth = new Date(customer.dateOfBirth);
+      let age = today.getFullYear() - dateOfBirth.getFullYear();
+      const monthDiff = today.getMonth() - dateOfBirth.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dateOfBirth.getDate())) {
+        age--; // birthday hasn't occurred yet this year
+      }
+
+      if (age < 5)        groups.child++;
+      else if (age < 18)  groups.youth++;
+      else if (age < 60)  groups.adult++;
+      else                groups.senior++;
+    }
+
+    return [
+      { name: 'Child (0–4)',   value: groups.child,  color: '#60A5FA' },
+      { name: 'Youth (5–17)',  value: groups.youth,  color: '#A78BFA' },
+      { name: 'Adult (18–59)', value: groups.adult,  color: '#34D399' },
+      { name: 'Senior (60+)',  value: groups.senior, color: '#FBBF24' },
+    ];
+  }
+
+  private async getTicketClassBreakdownData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
+    const { organization, business_unit } = user.data_scope;
+
+    if (!organization) {
+      throw new Error('User is not assigned to an organization');
+    }
+
+    const activeBuId = query.active_bu_id ? Number(query.active_bu_id) : null;
+
+    const bookingWhere: any = {
+      organization_id: organization,
+      is_deleted: false,
+      booking_status: 'CONVERTED',
+      ...(activeBuId ? { product_business_unit_id: activeBuId } : {}),
+      ...(!activeBuId && business_unit?.length ? { product_business_unit_id: { in: business_unit } } : {}),
+    };
+
     // Group by ticket_class_name to segment customers
     const segmentCounts = await prisma.booking_record.groupBy({
       by: ['ticket_class_name'],
@@ -540,48 +628,6 @@ export class DashboardService {
         color: colors[index % colors.length],
       }))
       .sort((a, b) => b.value - a.value);
-  }
-
-  private async getRepeaterVisitsData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
-    const { organization, business_unit } = user.data_scope;
-
-    if (!organization) {
-      throw new Error('User is not assigned to an organization');
-    }
-
-    const activeBuId = query.active_bu_id ? Number(query.active_bu_id) : null;
-
-    const bookingWhere: any = {
-      organization_id: organization,
-      is_deleted: false,
-      booking_status: 'CONVERTED',
-      customer_id: { not: null },
-      ...(activeBuId ? { product_business_unit_id: activeBuId } : {}),
-      ...(!activeBuId && business_unit?.length ? { product_business_unit_id: { in: business_unit } } : {}),
-    };
-
-    // Get all customer IDs and count their bookings
-    const customerBookings = await prisma.booking_record.groupBy({
-      by: ['customer_id'],
-      where: bookingWhere,
-      _count: true,
-    });
-
-    let returningCount = 0;
-    let newCount = 0;
-
-    customerBookings.forEach(cb => {
-      if (cb._count > 1) {
-        returningCount += 1;
-      } else {
-        newCount += 1;
-      }
-    });
-
-    return [
-      { name: 'Returning', value: returningCount },
-      { name: 'New', value: newCount },
-    ];
   }
   
   private async getKeyMetrics(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
@@ -782,7 +828,7 @@ export class DashboardService {
   }
 
   async getDashboardData(query: DashBoardQuery, user: AuthenticatedRequest['user']) {
-    const [currency, recentBookingsData, activeShiftsData, terminalData, keyMetrics, bookingsRevenueData, channelSplitData, customerSegmentationData, repeaterVisits] = await Promise.all([
+    const [currency, recentBookingsData, activeShiftsData, terminalData, keyMetrics, bookingsRevenueData, channelSplitData, customerSegmentationData, ticketClassBreakdownData] = await Promise.all([
       this.getOrganizationCurrency(user.data_scope.organization),
       this.getRecentBookings(query, user),
       this.getActiveShifts(query, user),
@@ -791,7 +837,7 @@ export class DashboardService {
       this.getBookingsRevenueOverTime(query, user),
       this.getChannelSplitData(query, user),
       this.getCustomerSegmentationData(query, user),
-      this.getRepeaterVisitsData(query, user),
+      this.getTicketClassBreakdownData(query, user),
     ]);
 
     return {
@@ -802,7 +848,7 @@ export class DashboardService {
       bookingsRevenueData,
       channelSplitData,
       customerSegmentationData,
-      repeaterVisits,
+      ticketClassBreakdownData,
       currency,
     };
   }

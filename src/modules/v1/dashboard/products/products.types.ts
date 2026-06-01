@@ -52,6 +52,26 @@ export interface BundleItem {
   quantity?: number;
 }
 
+export interface ProductAddonScheduleStockItem {
+  schedule_id: number;
+  stock: number;
+  is_active?: boolean;
+  /** Units already sold/reserved on this schedule (excludes expired/cancelled reservations). */
+  sold_quantity?: number;
+  /** Remaining sellable units: max(0, stock - sold_quantity) when active. */
+  available_quantity?: number;
+}
+
+export interface ProductAddonScheduleStockEntry {
+  addon_id: number;
+  schedule_stocks: ProductAddonScheduleStockItem[];
+}
+
+export interface EventAddonSortEntry {
+  addon_id: number;
+  sort_order: number;
+}
+
 export interface ProductPrice {
   sale_channel_id: number;
   price_card_id: number;
@@ -91,6 +111,8 @@ export interface CreateProductPayload {
   images?: ProductImage[];
   category_id?: number;
   addons?: number[];
+  addon_schedule_stocks?: ProductAddonScheduleStockEntry[];
+  event_addon_sorts?: EventAddonSortEntry[];
   attributes?: number[];
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
@@ -139,6 +161,7 @@ export interface CreateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
+  event_presenters?: EventPresenterPayload[];
   event_default_duration?: number | null;
   event_season_id?: number | null;
   /** Default venue screen for this event product (optional). */
@@ -149,9 +172,11 @@ export interface CreateProductPayload {
   event_dress_code_image_url?: string | null;
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
+  event_timeline_programme?: string | null;
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
+  event_tags?: string | null;
   event_seo_title?: string | null;
   event_seo_description?: string | null;
   event_seo_keywords?: string[];
@@ -179,6 +204,8 @@ export interface UpdateProductPayload {
   images?: ProductImage[];
   category_id?: number;
   addons?: number[];
+  addon_schedule_stocks?: ProductAddonScheduleStockEntry[];
+  event_addon_sorts?: EventAddonSortEntry[];
   attributes?: number[];
   bundle_items?: BundleItem[];
   product_prices?: ProductPrice[];
@@ -226,6 +253,7 @@ export interface UpdateProductPayload {
   is_grouping?: boolean;
   event_series_id?: number | null;
   event_organisers?: EventOrganiserPayload[];
+  event_presenters?: EventPresenterPayload[];
   event_default_duration?: number | null;
   event_season_id?: number | null;
   /** Default venue screen for this event product (optional). */
@@ -236,9 +264,11 @@ export interface UpdateProductPayload {
   event_dress_code_image_url?: string | null;
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
+  event_timeline_programme?: string | null;
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
+  event_tags?: string | null;
   event_seo_title?: string | null;
   event_seo_description?: string | null;
   event_seo_keywords?: string[];
@@ -297,6 +327,11 @@ export interface PrivateSessionConfig {
   min_duration_unit?: 'HOURS' | 'MINUTES' | null;
 }
 
+export interface ScheduleSaleChannelOverridePayload {
+  sale_channel_id: number;
+  distributor_ids?: number[];
+}
+
 export interface EventConfigPayload {
   id?: number;
   schedule_id?: number | null;
@@ -312,7 +347,10 @@ export interface EventConfigPayload {
   is_seat_booking_enabled?: boolean;
   registration_start_date?: Date | string | null;
   registration_end_date?: Date | string | null;
+  pos_sales_cutoff_datetime?: Date | string | null;
   is_active?: boolean;
+  /** When present, replaces `schedule_sale_channel_override` rows for this occurrence's schedule. */
+  schedule_sale_channel_overrides?: ScheduleSaleChannelOverridePayload[] | null;
 }
 
 export interface EventCastAndCrewPayload {
@@ -326,6 +364,11 @@ export interface EventCastAndCrewPayload {
 export interface EventOrganiserPayload {
   id?: number;
   organiser_id: number;
+}
+
+export interface EventPresenterPayload {
+  id?: number;
+  presenter_id: number;
 }
 
 export interface EventTimelinePayload {
@@ -355,6 +398,7 @@ export interface ProductTranslationPayload {
   event_dress_code_description?: string | null;
   event_timeline_heading?: string | null;
   event_timeline_subheading?: string | null;
+  event_timeline_programme?: string | null;
   event_cast_and_crew_description?: string | null;
   event_thumbnail_url?: string | null;
   event_media_url?: string | null;
@@ -371,9 +415,19 @@ export interface GetAllTimeSlotRangesParams {
   sub_location_id?: number | null;
 }
 
+/** Event product ids linked to a voucher (event_pricing + applicability). */
+export interface VoucherEventProductIdsResponse {
+  voucher_id: number;
+  /** Alias for Applicability1 auto-select. */
+  product_ids: number[];
+  voucher_event_product_ids: number[];
+}
+
 export interface ProductDetPriceMapperResponse {
   product_id: number;
-  combined_performance_json: Record<string, unknown>;
+  /** Present when `voucher_id` query param is supplied on GET price-mapper. */
+  voucher_event_product_ids?: number[];
+  // combined_performance_json: Record<string, unknown>;
   class_list: {
     ticket_class_id: number | null;
     ticket_class_name: string;

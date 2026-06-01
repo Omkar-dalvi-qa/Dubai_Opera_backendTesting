@@ -10,6 +10,30 @@ import { JsonObject } from '@prisma/client/runtime/client';
 import type { Prisma } from '@prisma/client';
 
 export class DistributerService {
+  private async isDetIntegrationActive(organizationId: number): Promise<boolean> {
+    const integration = await prisma.integration.findFirst({
+      where: {
+        organization_id: organizationId,
+        is_deleted: false,
+        title: { equals: 'DET' },
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    return Boolean(integration);
+  }
+
+  private normalizeDetSellerCode(
+    detSellerCode: string | null | undefined,
+    detActive: boolean,
+  ): string | null {
+    if (!detActive) {
+      return null;
+    }
+    const trimmed = detSellerCode?.trim();
+    return trimmed ? trimmed : null;
+  }
+
   // private ensureIntegrationGroupId(settings: any | null | undefined): {
   //   groupId: string;
   //   settings: any;
@@ -54,7 +78,7 @@ export class DistributerService {
     const rows = await tx.event_pricing_sale_channel.findMany({
       where: {
         is_deleted: false,
-        distributor_ids: { has: distributorId },
+        distributor_ids: { array_contains: [distributorId] },
         event_pricing: {
           is_deleted: false,
           ...(allowedList.length > 0 ? { product_id: { notIn: allowedList } } : {}),
@@ -64,8 +88,11 @@ export class DistributerService {
     });
 
     for (const row of rows) {
-      const next = (row.distributor_ids ?? []).filter(d => d !== distributorId);
-      if (next.length === row.distributor_ids.length) continue;
+      const next = (Array.isArray(row.distributor_ids) ? row.distributor_ids : []).filter(
+        (d): d is number => Number.isFinite(d) && d !== distributorId,
+      );
+      if (next.length === (Array.isArray(row.distributor_ids) ? row.distributor_ids.length : 0))
+        continue;
       await tx.event_pricing_sale_channel.update({
         where: { id: row.id },
         data: { distributor_ids: { set: next } },
@@ -117,71 +144,73 @@ export class DistributerService {
       prisma.distributor.count({ where }),
     ]);
 
-    const dataToSend = query.is_all ? rows : {
-      pageHeader: {
-        title: 'Distributers',
-        key: 'distributers',
-        showSearch: true,
-        showAdd: true,
-        addType: 'page', // drawer,modal,page
-        // showDateRangeFilter: true,
-        filterBy: [
-          {
-            key: 'is_active',
-            label: 'Status',
-            type: 'boolean',
-            options: [
+    const dataToSend = query.is_all
+      ? rows
+      : {
+          pageHeader: {
+            title: 'Distributers',
+            key: 'distributers',
+            showSearch: true,
+            showAdd: true,
+            addType: 'page', // drawer,modal,page
+            // showDateRangeFilter: true,
+            filterBy: [
               {
-                label: 'Active',
-                value: true,
-              },
-              {
-                label: 'Inactive',
-                value: false,
+                key: 'is_active',
+                label: 'Status',
+                type: 'boolean',
+                options: [
+                  {
+                    label: 'Active',
+                    value: true,
+                  },
+                  {
+                    label: 'Inactive',
+                    value: false,
+                  },
+                ],
               },
             ],
           },
-        ],
-      },
-      tableHeader: [
-        {
-          key: 'name',
-          title: 'Name',
-          type: 'text',
-          width: 200,
-          sortable: true,
-        },
-        {
-          key: 'location',
-          title: 'Location',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'contact_phone',
-          title: 'Contact Phone',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'contact_email',
-          title: 'Contact Email',
-          type: 'text',
-          width: 150,
-          sortable: false,
-        },
-        {
-          key: 'is_active',
-          title: 'Active',
-          type: 'boolean',
-          width: 100,
-          sortable: true,
-        },
-      ],
-      data: rows,
-    };
+          tableHeader: [
+            {
+              key: 'name',
+              title: 'Name',
+              type: 'text',
+              width: 200,
+              sortable: true,
+            },
+            {
+              key: 'location',
+              title: 'Location',
+              type: 'text',
+              width: 150,
+              sortable: false,
+            },
+            {
+              key: 'contact_phone',
+              title: 'Contact Phone',
+              type: 'text',
+              width: 150,
+              sortable: false,
+            },
+            {
+              key: 'contact_email',
+              title: 'Contact Email',
+              type: 'text',
+              width: 150,
+              sortable: false,
+            },
+            {
+              key: 'is_active',
+              title: 'Active',
+              type: 'boolean',
+              width: 100,
+              sortable: true,
+            },
+          ],
+          data: rows,
+        };
 
     return { data: dataToSend, total };
   }
@@ -276,6 +305,7 @@ export class DistributerService {
       contact_phone_country_code: distributor.contact_phone_country_code ?? undefined,
       is_active: distributor.is_active,
       notes: distributor.notes ?? undefined,
+      det_seller_code: distributor.det_seller_code ?? null,
 
       business_unit_ids: distributor.distributorBusinessUnits.map(bu => bu.business_unit_id),
       product_ids: distributor.distributorProducts.map(p => p.product_id),
@@ -304,6 +334,7 @@ export class DistributerService {
       contact_phone,
       contact_phone_country_code,
       notes,
+      det_seller_code,
       is_active,
       business_unit_ids,
       product_ids: productIdsRaw,
@@ -325,6 +356,9 @@ export class DistributerService {
       throw new Error('Distributor already exists');
     }
 
+    const detActive = await this.isDetIntegrationActive(organization_id);
+    const resolvedDetSellerCode = this.normalizeDetSellerCode(det_seller_code, detActive);
+
     const product_ids = productIdsRaw ?? [];
 
     const create = await prisma.$transaction(async tx => {
@@ -337,6 +371,7 @@ export class DistributerService {
           contact_phone: contact_phone ?? null,
           contact_phone_country_code: contact_phone_country_code ?? null,
           notes: notes ?? null,
+          det_seller_code: resolvedDetSellerCode,
           is_active: is_active ?? true,
           is_deleted: false,
           organization_id: organization_id,
@@ -363,11 +398,7 @@ export class DistributerService {
         });
       }
 
-      await this.stripDistributorFromEventPricingOutsideProducts(
-        tx,
-        distributor.id,
-        product_ids,
-      );
+      await this.stripDistributorFromEventPricingOutsideProducts(tx, distributor.id, product_ids);
 
       const finalSecret =
         api_secret && String(api_secret).trim().length > 0
@@ -459,6 +490,10 @@ export class DistributerService {
       if (!existing) throw new Error('Distributor was not found');
 
       const shouldRefreshToken = payload.refresh_token === true;
+      const organizationId = existing.organization_id;
+      const detActive =
+        organizationId != null ? await this.isDetIntegrationActive(organizationId) : false;
+      const resolvedDetSellerCode = this.normalizeDetSellerCode(payload.det_seller_code, detActive);
 
       const update = await prisma.$transaction(async tx => {
         const distributor = await tx.distributor.update({
@@ -471,6 +506,7 @@ export class DistributerService {
             contact_phone: payload.contact_phone ?? null,
             contact_phone_country_code: payload.contact_phone_country_code ?? null,
             notes: payload.notes ?? null,
+            det_seller_code: resolvedDetSellerCode,
             is_active: payload.is_active ?? true,
             start_date: payload.start_date ? new Date(payload.start_date) : null,
             end_date: payload.end_date ? new Date(payload.end_date) : null,

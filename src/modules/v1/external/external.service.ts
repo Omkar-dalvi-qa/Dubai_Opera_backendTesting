@@ -24,6 +24,7 @@ import type {
   UpsertReservationPayload,
 } from '@/modules/v1/pos/booking/booking.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { CourseService } from '@/modules/v1/course/course.service';
 import { ProductService } from '@/modules/v1/pos/product/product.service';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
@@ -1010,7 +1011,7 @@ async function externalBuildDiscountedPriceCardFromClassPrices(params: {
 
 /** After apply: one row per ticket class; `price` from the first line for that class (lowest `ticket_type_id`, then `id`). */
 async function externalBuildDiscountedPriceCardFromReservationItems(params: {
-  reservationId: number;
+  reservationId: string;
   productId: number;
 }): Promise<{ class_id: number; class_name: string; price: number }[]> {
   const items = await prisma.reservation_item.findMany({
@@ -1172,10 +1173,10 @@ export class ExternalService {
     const searchTerm = (search as string | undefined)?.trim();
     if (searchTerm) {
       where.OR = [
-        { name: { contains: searchTerm, mode: 'insensitive' } },
-        { sku: { contains: searchTerm, mode: 'insensitive' } },
-        { description: { contains: searchTerm, mode: 'insensitive' } },
-        { short_description: { contains: searchTerm, mode: 'insensitive' } },
+        { name: { contains: searchTerm } },
+        { sku: { contains: searchTerm } },
+        { description: { contains: searchTerm } },
+        { short_description: { contains: searchTerm } },
       ];
     }
 
@@ -1807,11 +1808,11 @@ export class ExternalService {
     const searchTerm = (search as string | undefined)?.trim();
     if (searchTerm) {
       where.OR = [
-        { name: { contains: searchTerm, mode: 'insensitive' } },
-        { code: { contains: searchTerm, mode: 'insensitive' } },
-        { phone_primary: { contains: searchTerm, mode: 'insensitive' } },
-        { email_primary: { contains: searchTerm, mode: 'insensitive' } },
-        { registration_number: { contains: searchTerm, mode: 'insensitive' } },
+        { name: { contains: searchTerm } },
+        { code: { contains: searchTerm } },
+        { phone_primary: { contains: searchTerm } },
+        { email_primary: { contains: searchTerm } },
+        { registration_number: { contains: searchTerm } },
       ];
     }
 
@@ -2289,8 +2290,8 @@ export class ExternalService {
     // Map external payload to UpsertReservationPayload expected by BookingService
     const upsertPayload: UpsertReservationPayload = {
       reservation_id:
-        (payload as any)?.reservation_id != null && Number((payload as any).reservation_id) > 0
-          ? Number((payload as any).reservation_id)
+        (payload as any)?.reservation_id != null && (payload as any).reservation_id > 0
+          ? (payload as any).reservation_id
           : undefined,
       customer_id: null,
       customer_name: String(payload.customer_name ?? '').trim(),
@@ -2349,7 +2350,7 @@ export class ExternalService {
       email: string;
       emaar_id: string;
     },
-  ): Promise<{ customer_id: number; emaar_pass_auth_id: number }> {
+  ): Promise<{ customer_id: string; emaar_pass_auth_id: number }> {
     const email = String(payload.email ?? '')
       .trim()
       .toLowerCase();
@@ -2366,7 +2367,7 @@ export class ExternalService {
 
     const result = await prisma.$transaction(async tx => {
       let customer = await tx.customer.findFirst({
-        where: { email: { equals: email, mode: 'insensitive' }, is_deleted: false },
+        where: { email: { equals: email }, is_deleted: false },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
@@ -2374,6 +2375,7 @@ export class ExternalService {
       if (!customer) {
         customer = await tx.customer.create({
           data: {
+            id: generateUuidV7(),
             name,
             email,
             phone: mobile || null,
@@ -2423,7 +2425,7 @@ export class ExternalService {
   private async resolveCustomerIdByEmaarIdentity(q: {
     emaar_id?: string;
     email?: string;
-  }): Promise<number> {
+  }): Promise<string> {
     const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
     const email = q.email != null ? String(q.email).trim().toLowerCase() : '';
 
@@ -2434,9 +2436,7 @@ export class ExternalService {
     const auth = await prisma.emaar_pass_auth.findFirst({
       where: {
         is_deleted: false,
-        ...(emaarId
-          ? { emaar_pass_global_id: emaarId }
-          : { email: { equals: email, mode: 'insensitive' } }),
+        ...(emaarId ? { emaar_pass_global_id: emaarId } : { email: { equals: email } }),
       },
       select: { customer_id: true },
       orderBy: { id: 'asc' },
@@ -2445,7 +2445,7 @@ export class ExternalService {
     if (!auth?.customer_id) {
       throw new Error('Customer was not found for the given identity');
     }
-    return Number(auth.customer_id);
+    return auth.customer_id;
   }
 
   async getEmaarCartReservation(
@@ -2468,7 +2468,7 @@ export class ExternalService {
     if (!reservation) {
       return null;
     }
-    return await bookingService.getReservationById(Number(reservation.id));
+    return await bookingService.getReservationById(reservation.id);
   }
 
   async getEmaarBookedItems(
@@ -2520,7 +2520,7 @@ export class ExternalService {
     // Ensure reservation belongs to this distributor and is valid
     const reservation = await prisma.reservation.findFirst({
       where: {
-        id: Number(payload.reservation_id),
+        id: payload.reservation_id,
         is_deleted: false,
         is_active: true,
         external_distributor_id: distributorId,
@@ -2633,20 +2633,20 @@ export class ExternalService {
 
     const transaction = await bookingService.createTransaction(
       syntheticUser,
-      Number(payload.reservation_id),
+      payload.reservation_id,
       transactionPayload,
     );
 
     return transaction;
   }
 
-  async releaseReservationSeats(req: ExternalRequest, reservationId: number): Promise<any> {
+  async releaseReservationSeats(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
     const distributorId = Number(req.distributor.id);
-    const rid = Number(reservationId);
+    const rid = reservationId;
     if (!Number.isFinite(rid) || rid <= 0) {
       throw new Error('Reservation ID must be a valid number');
     }
@@ -2738,6 +2738,7 @@ export class ExternalService {
         is_deleted: false,
         is_active: true,
         reservation: {
+          order_number: true,
           is_deleted: false,
           is_active: true,
           OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
@@ -2745,7 +2746,6 @@ export class ExternalService {
       },
       select: {
         id: true,
-        pdf_generated: true,
         reservation: {
           select: {
             ticket_pdf_url: true,
@@ -2758,11 +2758,7 @@ export class ExternalService {
       throw new Error('Transaction was not found');
     }
 
-    if (tx.pdf_generated && tx.reservation?.ticket_pdf_url) {
-      return { ticket_urls: [tx.reservation.ticket_pdf_url] };
-    }
-
-    const ticketUrls = await generateTicketPdf(transactionId);
+    const ticketUrls = await generateTicketPdf(tx.reservation?.order_number ?? '');
 
     return ticketUrls;
   }
@@ -2773,7 +2769,7 @@ export class ExternalService {
    *
    * Security: reservation must belong to this distributor.
    */
-  async getAddons(req: ExternalRequest, reservationId: number): Promise<any> {
+  async getAddons(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -2800,7 +2796,7 @@ export class ExternalService {
     return await bookingService.getAddons(reservationId);
   }
 
-  async getReservationDetails(req: ExternalRequest, reservationId: number): Promise<any> {
+  async getReservationDetails(req: ExternalRequest, reservationId: string): Promise<any> {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -3083,7 +3079,7 @@ export class ExternalService {
     }
     const langRow = await prisma.languages.findFirst({
       where: {
-        code: { equals: localeCodeRaw, mode: 'insensitive' },
+        code: { equals: localeCodeRaw },
         is_deleted: false,
         is_active: true,
       },
@@ -3556,10 +3552,10 @@ export class ExternalService {
 
     if (query) {
       where.OR = [
-        { name: { contains: query, mode: 'insensitive' } },
-        { short_description: { contains: query, mode: 'insensitive' } },
-        { event_seo_title: { contains: query, mode: 'insensitive' } },
-        { event_seo_description: { contains: query, mode: 'insensitive' } },
+        { name: { contains: query } },
+        { short_description: { contains: query } },
+        { event_seo_title: { contains: query } },
+        { event_seo_description: { contains: query } },
         // Exact keyword match inside the keywords array (most reliable without raw SQL).
         { event_seo_keywords: { has: query } },
         {
@@ -3568,7 +3564,7 @@ export class ExternalService {
               is_deleted: false,
               cast_and_crew: {
                 is_deleted: false,
-                name: { contains: query, mode: 'insensitive' },
+                name: { contains: query },
               },
             },
           },
@@ -4206,6 +4202,7 @@ export class ExternalService {
       event_dress_code_image_url: true,
       event_timeline_heading: true,
       event_timeline_subheading: true,
+      event_timeline_programme: true,
       event_thumbnail_url: true,
       event_media_url: true,
       event_seo_title: true,
@@ -4319,6 +4316,7 @@ export class ExternalService {
           event_dress_code_description: true,
           event_timeline_heading: true,
           event_timeline_subheading: true,
+          event_timeline_programme: true,
           event_cast_and_crew_description: true,
           event_seo_title: true,
           event_seo_description: true,
@@ -4460,6 +4458,10 @@ export class ExternalService {
       tr?.event_timeline_subheading,
       product.event_timeline_subheading,
     );
+    const timelineProgramme = pickStr(
+      tr?.event_timeline_programme,
+      product.event_timeline_programme,
+    );
     const castSectionDescription = pickStr(
       tr?.event_cast_and_crew_description,
       product.event_cast_and_crew_description,
@@ -4485,6 +4487,7 @@ export class ExternalService {
       timeline: {
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
+        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             id: timeline.id,
@@ -4836,7 +4839,7 @@ export class ExternalService {
     }
 
     const data = req.body as {
-      reservation_id?: number;
+      reservation_id?: string;
       customer_name: string;
       email: string;
       phone: string;
@@ -4857,7 +4860,7 @@ export class ExternalService {
     if (data.reservation_id != null && data.reservation_id > 0) {
       const owned = await prisma.reservation.findFirst({
         where: {
-          id: Number(data.reservation_id),
+          id: data.reservation_id,
           is_deleted: false,
           is_active: true,
           external_distributor_id: distributorId,
@@ -4904,7 +4907,12 @@ export class ExternalService {
         : Promise.resolve([]),
       addonIds.length
         ? prisma.addon.findMany({
-            where: { id: { in: addonIds }, is_deleted: false, is_active: true },
+            where: {
+              id: { in: addonIds },
+              is_deleted: false,
+              is_active: true,
+              show_on_product_page: true,
+            },
             select: { id: true, name: true, price: true },
           })
         : Promise.resolve([]),
@@ -4994,7 +5002,7 @@ export class ExternalService {
     };
 
     if (data.reservation_id != null && data.reservation_id > 0) {
-      reservation_payload.reservation_id = Number(data.reservation_id);
+      reservation_payload.reservation_id = data.reservation_id;
     }
 
     const reservation = await bookingService.upsertReservation(null, reservation_payload);
@@ -5352,7 +5360,7 @@ export class ExternalService {
 
     const searchTerm = typeof search === 'string' ? search.trim() : '';
     if (searchTerm) {
-      listWhere.name = { contains: searchTerm, mode: 'insensitive' };
+      listWhere.name = { contains: searchTerm };
     }
 
     const [total, events] = await Promise.all([
@@ -5508,7 +5516,7 @@ export class ExternalService {
       searchTerm.length > 0
         ? [
             ...bookingRecordSearchFields.map(field => ({
-              [field]: { contains: searchTerm, mode: 'insensitive' as const },
+              [field]: { contains: searchTerm as const },
             })),
             ...(refNumberMatchIds.length > 0 ? [{ id: { in: refNumberMatchIds } }] : []),
           ]

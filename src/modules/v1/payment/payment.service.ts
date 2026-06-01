@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { payment_status, reservation_item_seat_status, reservation_status } from '@prisma/client';
 import { emailService } from '@/utils/email.service';
+import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
@@ -57,14 +58,16 @@ async function fetchJsonWithTimeout(
   }
 }
 
-/** Reservation id is always `DO` + digits at the start (e.g. `DO123`, `DO123Xabc` for split legs). */
-function parseReservationIdFromUpgOrderId(orderId: string): number {
-  const m = String(orderId)
-    .trim()
-    .match(/^DO-?(\d+)/i);
-  const digits = m?.[1];
-  return digits ? parseInt(digits, 10) : Number.NaN;
-}
+/** Reservation id embedded in UPG order id: `DO-{uuid}-...` or legacy `DO-{numeric}-...`. */
+// function parseReservationIdFromUpgOrderId(orderId: string): string | null {
+//   const raw = String(orderId).trim();
+//   const uuidMatch = raw.match(
+//     /^DO-?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+//   );
+//   if (uuidMatch?.[1]) return uuidMatch[1].toLowerCase();
+//   const legacy = raw.match(/^DO-?(\d+)/i);
+//   return legacy?.[1] ?? null;
+// }
 
 function roundMoneyPay(n: number): number {
   return Math.round(n * 100) / 100;
@@ -101,7 +104,7 @@ function isPosSplitPaymentMetaPay(meta: unknown): boolean {
 export class PaymentService {
   private readonly bookingService = new BookingService();
 
-  private createOrderId(reservationId: number): string {
+  private createOrderId(reservationId: string): string {
     const environment = String(process.env['NODE_ENV'] ?? 'dev')
       .trim()
       .toLowerCase()
@@ -113,7 +116,7 @@ export class PaymentService {
   }
 
   private getPayLaterFrontendUrl(
-    reservationId: number,
+    reservationId: string,
     query?: { link_status?: string; message?: string; token?: string },
   ): string {
     const frontendBaseUrl = String(process.env['WEBSITE_URL'] ?? '').trim();
@@ -146,7 +149,7 @@ export class PaymentService {
     return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   }
 
-  private encryptPayLaterToken(payload: { reservation_id: number; exp: number }): string {
+  private encryptPayLaterToken(payload: { reservation_id: string; exp: number }): string {
     const sharedKey = this.getPayLaterSharedKey();
     const key = createHash('sha256').update(sharedKey, 'utf8').digest();
     const iv = randomBytes(12);
@@ -339,8 +342,9 @@ export class PaymentService {
    */
   async upgPaymentForReservation(
     _req: Request,
-    reservationId: number,
+    reservationId: string,
     body: {
+      emaar_customer_id?: string;
       customer_name?: string;
       email?: string;
       phone?: string;
@@ -440,7 +444,7 @@ export class PaymentService {
       }
     }
 
-    const order_id = this.createOrderId(reservationId);
+    const order_id = reservationId;
     const total_amount =
       splitLeg != null ? splitLeg.toFixed(2) : Number(reservation.grand_total ?? 0).toFixed(2);
     const dbEmail = String((reservation as any)?.email ?? '').trim();
@@ -528,7 +532,7 @@ export class PaymentService {
     const resp = await this.initiatePayment({ ...payload, jwt_token });
     console.log('resp', resp);
 
-    let customerId: number | null = null;
+    let customerId: string | null = null;
     const customerWhere =
       email && phone
         ? {
@@ -548,6 +552,7 @@ export class PaymentService {
       if (!existingCustomer) {
         const created = await prisma.customer.create({
           data: {
+            id: generateUuidV7(),
             email: email || null,
             phone: phone || null,
             name: customer_name || '',
@@ -580,7 +585,7 @@ export class PaymentService {
       data: {
         reservation_id: reservationId,
         user_id: body?.user_id,
-        customer_id: customerId,
+        customer_id: body?.emaar_customer_id ? body?.emaar_customer_id : customerId,
         payment_mode_id: body?.payment_mode_id,
         terminal_id: reservation.terminal_id,
         partner_id: reservation.partner_id,
@@ -616,7 +621,7 @@ export class PaymentService {
 
   async payLaterForReservation(
     _req: Request,
-    reservationId: number,
+    reservationId: string,
     body: {
       customer_name?: string;
       email?: string;
@@ -723,7 +728,7 @@ export class PaymentService {
     };
   }
 
-  async validatePayLaterLink(reservationId: number): Promise<Record<string, unknown>> {
+  async validatePayLaterLink(reservationId: string): Promise<Record<string, unknown>> {
     const reservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
@@ -754,7 +759,7 @@ export class PaymentService {
     };
   }
 
-  async getPayLaterRedirectUrl(reservationId: number, token?: string): Promise<string> {
+  async getPayLaterRedirectUrl(reservationId: string, token?: string): Promise<string> {
     const reservation = await prisma.reservation.findFirst({
       where: {
         id: reservationId,
@@ -800,8 +805,8 @@ export class PaymentService {
     let failBase = '';
 
     try {
-      const reservationId = parseReservationIdFromUpgOrderId(orderIdNorm);
-      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+      const reservationId = orderIdNorm;
+      if (!reservationId) {
         throw new AppError('Invalid OrderId', 400);
       }
 
@@ -889,7 +894,7 @@ export class PaymentService {
           if (/[?&]transactionId=/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /([?&]transactionId=)([^&]*)/i,
-              `$1${encodeURIComponent(String(transaction.id))}`,
+              `$1${encodeURIComponent(String(existingReservation.order_number))}`,
             );
           } else {
             successRedirectUrl = `${rawSuccessUrl}${rawSuccessUrl.includes('?') ? '&' : '?'}transactionId=${encodeURIComponent(String(transaction.id))}`;
@@ -900,10 +905,10 @@ export class PaymentService {
           } else if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
             successRedirectUrl = rawSuccessUrl.replace(
               /\{transactionId\}|:transactionId/gi,
-              encodeURIComponent(String(transaction.id)),
+              encodeURIComponent(String(existingReservation.order_number)),
             );
           } else {
-            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(transaction.id))}`;
+            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(existingReservation.order_number))}`;
           }
         } else {
           successRedirectUrl = rawSuccessUrl;

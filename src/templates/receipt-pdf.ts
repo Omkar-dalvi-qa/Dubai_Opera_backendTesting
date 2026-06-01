@@ -395,7 +395,10 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		// Add tax breakdown rows
 		if (input.taxBreakdown && input.taxBreakdown.length > 0) {
 			for (const tax of input.taxBreakdown) {
-				const taxLabel = tax.name;
+				const taxLabel =
+					tax.nature?.toUpperCase() === 'PERCENTAGE'
+						? `${tax.name} (${tax.value}%)`
+						: tax.name;
 				summaryRows.push({ label: taxLabel, value: Number(tax.amount) });
 			}
 		} else {

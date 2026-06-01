@@ -456,6 +456,7 @@ export class PricingRuleTemplateService {
     const transaction = await prisma.$transaction(async tx => {
       const template = await tx.pricing_rule_template.create({
         data: {
+          days_of_week: [],
           name,
           description: description ?? null,
           business_unit_id,
@@ -617,13 +618,6 @@ export class PricingRuleTemplateService {
     sale_channel_ids?: number[],
     configurations?: TemplateConfigurationPayload[],
   ): Promise<boolean> {
-    console.log(
-      'checking existing schedules for configurations ====>',
-      business_unit_id,
-      product_id,
-      sale_channel_ids,
-      configurations,
-    );
     // If no configurations provided, return false
     if (!configurations || configurations.length === 0) {
       return false;
@@ -633,7 +627,6 @@ export class PricingRuleTemplateService {
     if (!business_unit_id || !product_id) {
       return false;
     }
-    console.log('hit===>2');
     // Check each configuration
     for (const config of configurations) {
       const dateFrom = new Date(config.date_from);
@@ -643,10 +636,8 @@ export class PricingRuleTemplateService {
       if (dateFrom > dateTo) {
         continue;
       }
-      console.log('hit===>3');
       // If config has no nested configs, check for any schedule in the date range
       if (!config.config || config.config.length === 0) {
-        console.log('hit===>3.1');
         const scheduleExists = await prisma.schedule.findFirst({
           where: {
             business_unit_id,
@@ -661,22 +652,27 @@ export class PricingRuleTemplateService {
             is_active: true,
           },
         });
-        console.log('hit===>4');
         if (scheduleExists) {
           return true;
         }
-        console.log('hit===>5');
       } else {
         // Check each nested config
         for (const cfg of config.config) {
-          console.log('hit===>3.2');
           const scheduleExists = await prisma.schedule.findFirst({
             where: {
               business_unit_id,
               product_id,
               ...(sale_channel_ids && sale_channel_ids.length > 0
-                ? { sale_channel_id: { in: sale_channel_ids } }
-                : {}),
+              ? {
+                  schedulePriceCards: {
+                    some: {
+                      sale_channel_id: {
+                        in: sale_channel_ids,
+                      },
+                    },
+                  },
+                }
+              : {}),
               days_of_week: cfg.day_of_week,
               time_slots: cfg.product_time_slot_id,
               start_datetime: {
@@ -686,7 +682,6 @@ export class PricingRuleTemplateService {
               is_active: true,
             },
           });
-          console.log('hit===>6');
           if (scheduleExists) {
             return true;
           }
@@ -694,7 +689,6 @@ export class PricingRuleTemplateService {
         }
       }
     }
-    console.log('hit===>8');
     return false;
   }
 
@@ -709,7 +703,6 @@ export class PricingRuleTemplateService {
     const transaction = tx ?? prisma;
     const now = new Date();
     // now.setHours(0, 0, 0, 0); // Start of current day
-    console.log('updating existing schedules ====>', now);
 
     // Get the template with all its active configurations
     const template = await transaction.pricing_rule_template.findUnique({
@@ -779,7 +772,15 @@ export class PricingRuleTemplateService {
           schedule: {
             business_unit_id: template.business_unit_id,
             product_id: template.product_id,
-            sale_channel_id: { in: template.pricingRuleTemplateSaleChannels.map(channel => channel.sale_channel_id) },
+            schedulePriceCards: {
+              some: {
+                sale_channel_id: {
+                  in: template.pricingRuleTemplateSaleChannels.map(
+                    channel => channel.sale_channel_id
+                  ),
+                },
+              },
+            },
             days_of_week: configConfig.day_of_week,
             time_slots: configConfig.product_time_slot_id,
             start_datetime: {

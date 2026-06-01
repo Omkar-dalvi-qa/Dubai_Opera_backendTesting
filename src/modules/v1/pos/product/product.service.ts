@@ -2,54 +2,106 @@ import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment';
 import { product_status, product_type } from '@prisma/client';
+import {
+  buildSchedulePosAccessWhere,
+  loadEventPricingsByScheduleIdForPos,
+  resolveSchedulePosAccess,
+  type EventPricingTicketRow,
+} from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 
-async function getBasePriceCardObjForEvent(eventId: number) {
-  const pricing = await prisma.event_pricing.findMany({
+async function getBasePriceCardObjForEvent(
+  eventId: number,
+  saleChannelId: number,
+  dateFilter?: { startOfDay?: Date; endOfDay?: Date },
+) {
+  const schedules = await prisma.schedule.findMany({
     where: {
       product_id: eventId,
-      is_deleted: false,
-      is_active: true,
-      pricing_tag: 'REGULAR',
-    },
-    select: {
-      ticket_class_id: true,
-      ticket_class: {
-        select: {
-          id: true,
-          name: true,
+      ...(dateFilter?.startOfDay &&
+        dateFilter?.endOfDay && {
+          start_datetime: {
+            gte: dateFilter.startOfDay,
+            lte: dateFilter.endOfDay,
+          },
+        }),
+      eventConfigs: {
+        some: {
+          is_deleted: false,
+          is_active: true,
         },
       },
-      ticket_type_id: true,
-      ticket_type: {
-        select: {
-          id: true,
-          name: true,
-        },
-      },
-      price: true,
+      ...buildSchedulePosAccessWhere(saleChannelId),
     },
+    select: { id: true },
   });
 
-  const basePriceCard = {
+  const scheduleIds = schedules.map(s => s.id);
+  if (!scheduleIds.length) {
+    return null;
+  }
+
+  const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveSchedulePosAccess(
+    scheduleIds,
+    saleChannelId,
+  );
+
+  if (allowedScheduleIds.size === 0) {
+    return null;
+  }
+
+  const pricingBySchedule = await loadEventPricingsByScheduleIdForPos(
+    eventId,
+    [...allowedScheduleIds],
+    saleChannelId,
+    scheduleIdsUsingOverrides,
+  );
+
+  const rowByKey = new Map<string, EventPricingTicketRow>();
+  for (const scheduleId of allowedScheduleIds) {
+    for (const row of pricingBySchedule.get(scheduleId) ?? []) {
+      const classId = row.ticket_class?.id ?? 0;
+      const typeId = row.ticket_type?.id ?? 0;
+      const key = `${classId}-${typeId}`;
+      const existing = rowByKey.get(key);
+      if (!existing) {
+        rowByKey.set(key, row);
+        continue;
+      }
+      const price = Number(row.price ?? 0);
+      const existingPrice = Number(existing.price ?? 0);
+      if (price < existingPrice) {
+        rowByKey.set(key, row);
+      }
+    }
+  }
+
+  const pricing = [...rowByKey.values()];
+  if (!pricing.length) {
+    return null;
+  }
+
+  return {
     price_on_class: true,
     priceCardClasses: pricing.map(p => ({
       ticket_class: {
-        id: p.ticket_class.id,
-        name: p.ticket_class.name,
+        id: p.ticket_class!.id,
+        name: p.ticket_class!.name,
       },
       price: p.price,
-      priceCardTicketTypes: p.ticket_type_id ? [{
-        ticket_type: {
-          id: p.ticket_type.id,
-          name: p.ticket_type.name,
-        },
-        price: p.price,
-      }] : [],
+      priceCardTicketTypes: p.ticket_type
+        ? [
+            {
+              ticket_type: {
+                id: p.ticket_type.id,
+                name: p.ticket_type.name,
+              },
+              price: p.price,
+            },
+          ]
+        : [],
       for_event: true,
     })),
   };
-
-  return basePriceCard;
 }
 
 export class ProductService {
@@ -57,7 +109,6 @@ export class ProductService {
     business_unit_id: number | null,
     location_id: number | null,
     sub_location_id: number | null,
-    date: Date,
     category_id: number | null = null,
     product_type: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD' | null = null,
     user: AuthenticatedRequest['user'],
@@ -65,6 +116,8 @@ export class ProductService {
       tickets_view?: 'separate' | 'combined';
       event_tickets_view?: 'separate' | 'combined';
     },
+    date?: Date,
+    saleChannelId?: number,
   ): Promise<any> {
     const { business_unit, location, sub_location } = user.data_scope;
 
@@ -78,7 +131,10 @@ export class ProductService {
       throw new Error('Sub location was not found');
     }
 
-    const formattedDate = moment(date).format('YYYY-MM-DD');
+    const hasDateFilter = !!date;
+    const formattedDate = hasDateFilter ? moment(date).format('YYYY-MM-DD') : null;
+    const startOfDay = hasDateFilter ? moment(date).startOf('day').toDate() : undefined;
+    const endOfDay = hasDateFilter ? moment(date).endOf('day').toDate() : undefined;
 
     const schedules =
       product_type === 'CASH_CARD'
@@ -95,51 +151,71 @@ export class ProductService {
               AND p.product_type = 'CASH_CARD'
           `
         : product_type === 'EVENT'
-          ? ((await prisma.schedule.findMany({
-              where: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: moment(date).startOf('day').toDate(),
-                },
-                end_datetime: {
-                  lte: moment(date).endOf('day').toDate(),
-                },
-
-                product: {
-                  is_deleted: false,
-                  product_type: 'EVENT',
-                },
-                // "Occurrence available": at least one active, non-deleted event_config for this schedule.
-                eventConfigs: {
-                  some: {
+          ? saleChannelId
+            ? ((await prisma.schedule.findMany({
+                where: {
+                  ...(hasDateFilter && {
+                    start_datetime: {
+                      gte: startOfDay,
+                      lte: endOfDay,
+                    },
+                  }),
+                  product: {
                     is_deleted: false,
-                    is_active: true,
+                    product_type: 'EVENT',
                   },
+                  eventConfigs: {
+                    some: {
+                      is_deleted: false,
+                      is_active: true,
+                    },
+                  },
+                  ...buildSchedulePosAccessWhere(saleChannelId),
                 },
-              },
-              select: { product_id: true },
-              distinct: ['product_id'],
-            })) as Array<{ product_id: number }>)
-          : await prisma.$queryRaw<
-              {
-                product_id: number;
-              }[]
-            >`
-              SELECT DISTINCT
-                p.id AS product_id
-              FROM product p
-              LEFT JOIN schedule s
-                ON s.product_id = p.id AND s.is_active = true and s.is_deleted = false
-              WHERE
-                p.is_deleted = false
-                AND (
-                  p.product_type IN ('COURSE', 'PRIVATE_SESSION')
-                  OR ( s.start_datetime >= ${formattedDate}::date AND s.start_datetime < (${formattedDate}::date + interval '1 day'))
-                )
-            `;
+                select: { product_id: true },
+                distinct: ['product_id'],
+              })) as Array<{ product_id: number }>)
+            : []
+          : hasDateFilter
+            ? await prisma.$queryRaw<
+                {
+                  product_id: number;
+                }[]
+              >`
+                SELECT DISTINCT
+                  p.id AS product_id
+                FROM product p
+                LEFT JOIN schedule s
+                  ON s.product_id = p.id
+                  AND s.is_active = true
+                  AND s.is_deleted = false
+                WHERE
+                  p.is_deleted = false
+                  AND (
+                    p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+                    OR DATE(s.start_datetime) = ${formattedDate}
+                  )
+              `
+            : await prisma.$queryRaw<
+                {
+                  product_id: number;
+                }[]
+              >`
+                SELECT DISTINCT
+                  p.id AS product_id
+                FROM product p
+                LEFT JOIN schedule s
+                  ON s.product_id = p.id
+                  AND s.is_active = true
+                  AND s.is_deleted = false
+                WHERE
+                  p.is_deleted = false
+                  AND (
+                    p.product_type IN ('COURSE', 'PRIVATE_SESSION')
+                    OR s.id IS NOT NULL
+                  )
+              `;
 
-    console.log('schedules====>', schedules, date,product_type,formattedDate);
 
     const productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
@@ -260,8 +336,6 @@ export class ProductService {
         private_sessions: true,
       },
     });
-
-    console.log('products===>', products, date);
 
     if (!products.length) {
       return [];
@@ -485,14 +559,17 @@ export class ProductService {
 
       let basePriceCard = product.base_price_card;
       if (product.product_type === 'EVENT') {
-        basePriceCard = await getBasePriceCardObjForEvent(id);
+        if (!saleChannelId) continue;
+        basePriceCard = await getBasePriceCardObjForEvent(id, saleChannelId, {
+          startOfDay,
+          endOfDay,
+        });
       }
 
       if (!basePriceCard) continue;
 
-      console.log("basePriceCard===>", JSON.stringify(basePriceCard,null,2));
-
-      const hasTimeSlots = product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);
+      const hasTimeSlots =
+        product.product_type === 'EVENT' ? true : Boolean(product.productTimeSlots?.length);
       const usesClassPricing = Boolean(basePriceCard.price_on_class);
 
       const priceCardClasses = basePriceCard?.priceCardClasses;
@@ -598,7 +675,7 @@ export class ProductService {
           start_date: product.start_date,
           end_date: product.end_date,
           total_days: product.total_days,
-          days_of_week: product.days_of_week,
+          days_of_week: Array.isArray(product.days_of_week) ? product.days_of_week.map((d: any) => String(d)) : [],
           course_type: product.course_type,
           registration_start: product.registration_start,
           registration_end: product.registration_end,
@@ -631,10 +708,10 @@ export class ProductService {
       where: {
         ...(q && {
           OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { description: { contains: q, mode: 'insensitive' } },
-            { short_description: { contains: q, mode: 'insensitive' } },
-            { sku: { contains: q, mode: 'insensitive' } },
+            { name: { contains: q } },
+            { description: { contains: q } },
+            { short_description: { contains: q } },
+            { sku: { contains: q } },
           ],
         }),
         product_type: productTypeFilter,

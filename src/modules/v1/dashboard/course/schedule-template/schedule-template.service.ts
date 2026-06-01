@@ -129,6 +129,7 @@ export class ScheduleTemplateService {
         schedule_type: typeof schedule_type.ROLE | typeof schedule_type.BREAK;
         is_active: boolean;
         is_deleted: boolean;
+        used_dates: string[];
       } = {
         business_unit_id,
         instructor_id: slot.instructor_id,
@@ -141,6 +142,7 @@ export class ScheduleTemplateService {
         schedule_type: slot.schedule_type === 'ROLE' ? schedule_type.ROLE : schedule_type.BREAK,
         is_active: true,
         is_deleted: false,
+        used_dates: [],
       };
       return row;
     });
@@ -154,7 +156,7 @@ export class ScheduleTemplateService {
     month: number,
     year: number,
     instructorIds?: number[],
-    courseIds?: number[]
+    courseIds?: number[],
   ) {
     const businessUnit = await prisma.business_unit.findFirst({
       where: { id: businessUnitId, is_deleted: false },
@@ -321,7 +323,7 @@ export class ScheduleTemplateService {
 
     // Helper to normalize time (CLOCK time only — ignores date part)
     const formatTimeOnly = (date: Date | null) =>
-      date ? new Date(date).toISOString().slice(11, 19) : "null";
+      date ? new Date(date).toISOString().slice(11, 19) : 'null';
 
     // Group by instructor + course + start_time + end_time
     const grouped = new Map<
@@ -342,8 +344,9 @@ export class ScheduleTemplateService {
     >();
 
     for (const row of courseSchedulesRaw) {
-      const key = `${row.instructor_id ?? "null"}:${row.course_id ?? "null"
-        }:${formatTimeOnly(row.start_time)}:${formatTimeOnly(row.end_time)}`;
+      const key = `${row.instructor_id ?? 'null'}:${
+        row.course_id ?? 'null'
+      }:${formatTimeOnly(row.start_time)}:${formatTimeOnly(row.end_time)}`;
 
       const date = row.date instanceof Date ? row.date : new Date(row.date);
 
@@ -377,9 +380,7 @@ export class ScheduleTemplateService {
       customer_name: g.customer_name,
       customer_email: g.customer_email,
       schedule_Status: g.schedule_Status,
-      date_ranges: collapseConsecutiveDates(
-        g.dates.sort((a, b) => a.getTime() - b.getTime())
-      ),
+      date_ranges: collapseConsecutiveDates(g.dates.sort((a, b) => a.getTime() - b.getTime())),
     }));
 
     return { templates, courseSchedules };
@@ -411,6 +412,7 @@ export class ScheduleTemplateService {
     if (template.month !== month || template.year !== year) {
       const newBlock = await prisma.schedule_template.create({
         data: {
+          used_dates: [],
           month,
           year,
           business_unit_id: template.business_unit_id,
@@ -595,6 +597,7 @@ export class ScheduleTemplateService {
           // is_copied: true,
           is_active: true,
           is_deleted: false,
+          used_dates: [],
         },
       });
 

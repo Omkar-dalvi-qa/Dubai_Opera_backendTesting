@@ -102,7 +102,7 @@ export class TransactionReportService {
       .filter(record => record.payment_date)
       .map(record => {
         const txnDate = record.payment_date!;
-        const addonNames = record.addon_names?.length ? record.addon_names.join(', ') : '-';
+        const addonNames = Array.isArray(record.addon_names) ? record.addon_names.join(', ') : '-';
 
         return {
           transaction_id: record.transaction_id ?? record.id,

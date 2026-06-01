@@ -1,6 +1,41 @@
+export type TransactionReportOperaDateRangeField =
+  | 'booking_created_at'
+  | 'payment_date';
+
+export type TransactionReportOperaConfig = {
+  pageHeaderKey?: string;
+  pageHeaderTitle?: string;
+  excelTitle?: string;
+  /** Prisma field used for `created_at_min` / `created_at_max` date-range filters. */
+  dateRangeField?: TransactionReportOperaDateRangeField;
+  /** Extra Prisma `where` AND conditions applied on every query (e.g. success report filters). */
+  fixedWhereConditions?: Record<string, unknown>[];
+  /** Show date-range picker in listing UI (default: true). */
+  showDateRangeFilter?: boolean;
+  /** Show Payment Status multi-select in listing UI (default: true). */
+  showPaymentStatusFilter?: boolean;
+  /** Show Cashier multi-select in listing UI (default: true). */
+  showCashierFilter?: boolean;
+  /** Show Sale Channel multi-select in listing UI (default: true). */
+  showSaleChannelFilter?: boolean;
+  /** Show Payment Mode multi-select in listing UI (default: true). */
+  showPaymentModeFilter?: boolean;
+  /** Event report: product + schedule filters, EVENT product_type scope. */
+  eventReportFilters?: boolean;
+};
+
 export type TransactionReportQuery = {
   business_unit_id?: number;
-  user_id?: number;
+  /** Single cashier id or comma-separated ids for multi-select filter */
+  user_id?: number | string;
+  /** Single payment mode id or comma-separated ids for multi-select filter */
+  payment_mode_id?: number | string;
+  /** Single sale channel id or comma-separated ids for multi-select filter */
+  sale_channel_id?: number | string;
+  /** Single external distributor id or comma-separated ids for multi-select filter */
+  external_distributor_id?: number | string;
+  /** Comma-separated `payment_status` enum values for multi-select filter */
+  payment_status?: string;
   search?: string;
   limit?: number;
   page?: number;
@@ -13,7 +48,7 @@ export type TransactionReportQuery = {
 
 export type TransactionReportRow = {
   ticket_no: number;
-  booking_id: number;
+  booking_id: string;
 
   // Ticket Holder Info
   first_name: string;
@@ -36,11 +71,11 @@ export type TransactionReportRow = {
   product_variant: string | null;
   visitor_category: string;
 
-  // Pricing
-  ticket_price_base: number;
-  final_price: number;
-  total_amount_booking: number;
-  total_payment_base: number;
+  // Pricing (stored on booking_record)
+  sub_total: number;
+  discount_amount: number;
+  tax_amount: number;
+  grand_total: number;
 
   // Dates
   fulfillment_datetime: string;
@@ -49,6 +84,8 @@ export type TransactionReportRow = {
 
   // Status & Tracking
   status_reason: string;
+  payment_status: string;
+  booking_status: string;
   last_printed_on?: string;
   last_valid_scan?: string;
 
@@ -65,5 +102,7 @@ export type TransactionReportRow = {
   card_number: string;
   offer_name: string;
   screen_type: string;
+  zone_name: string;
+  gate_number: string;
   seats: string;
 };

@@ -10,7 +10,7 @@ export function formatTime(date: Date | null | undefined) {
     return date.toTimeString().slice(0, 5);
 }
 
-export function maskCustomerId(customerPhone: string | null, customerId: number | null) {
+export function maskCustomerId(customerPhone: string | null, customerId: string | null) {
     const source = (customerPhone ?? String(customerId ?? '')).replace(/\D/g, '');
     if (!source) return '****0000';
     const last4 = source.slice(-4).padStart(4, '0');

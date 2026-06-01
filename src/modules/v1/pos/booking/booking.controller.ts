@@ -14,7 +14,24 @@ export class BookingController {
   ): Promise<void> {
     try {
       const payload = req.body;
-      const reservation = await bookingService.upsertReservation(req.user, payload);
+      // const saleChannelId = req.posSession?.sale_channel_id;
+      // if (saleChannelId == null || !Number.isFinite(Number(saleChannelId)) || Number(saleChannelId) <= 0) {
+      //   res.fail('POS sale channel not found. Contact administrator.', 403, {
+      //     code: 'POS_SALE_CHANNEL_NOT_FOUND',
+      //   });
+      //   return;
+      // }
+      // const reservation = await bookingService.upsertReservation(req.user, payload, {
+      //   sale_channel_id: Number(saleChannelId),
+      //   organization_id: req.user!.data_scope.organization,
+      //   pos_user_id: req.user!.id,
+      //   pos_user_name: `${req.user!.first_name || ''} ${req.user!.last_name || ''}`.trim(),
+      // });
+      const finalPayload = {
+        ...payload,
+        sale_channel_id: Number(req.posSession?.sale_channel_id),
+      };
+      const reservation = await bookingService.upsertReservation(req.user, finalPayload);
       res.success(reservation, 'Reservation created successfully');
     } catch (error) {
       console.log('upsertReservation error:', error);
@@ -28,7 +45,7 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const reservation = await bookingService.holdReservation(req.user, Number(id));
+      const reservation = await bookingService.holdReservation(req.user, String(id ?? ''));
       res.success(reservation, 'Reservation held successfully');
     } catch (error) {
       console.log('holdReservation error:', error);
@@ -43,7 +60,7 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const reservation = await bookingService.activateReservation(Number(id));
+      const reservation = await bookingService.activateReservation(String(id ?? ''));
       res.success(reservation, 'Reservation activated successfully');
     } catch (error) {
       console.log('activateReservation error:', error);
@@ -58,7 +75,7 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const reservation = await bookingService.cancelReservation(Number(id));
+      const reservation = await bookingService.cancelReservation(String(id ?? ''));
       res.success(reservation, 'Reservation cancelled successfully');
     } catch (error) {
       console.log('cancelReservation error:', error);
@@ -76,7 +93,7 @@ export class BookingController {
       const payload = req.body;
       const transaction = await bookingService.createTransaction(
         req.user,
-        Number(reservation_id),
+        String(reservation_id ?? ''),
         payload,
       );
       res.success(transaction, 'Transaction created successfully');
@@ -95,7 +112,7 @@ export class BookingController {
       const { reservation_id } = req.params;
       const rows = await bookingService.listSplitPaymentsForReservation(
         req.user,
-        Number(reservation_id),
+        String(reservation_id ?? ''),
       );
       res.success(rows, 'Split payments fetched successfully');
     } catch (error) {
@@ -113,7 +130,7 @@ export class BookingController {
       const { reservation_id } = req.params;
       const transaction = await bookingService.registerSplitPayment(
         req.user,
-        Number(reservation_id),
+        String(reservation_id ?? ''),
         req.body,
       );
       res.success(transaction, 'Split payment recorded successfully');
@@ -132,7 +149,7 @@ export class BookingController {
       const { reservation_id } = req.params;
       const result = await bookingService.finalizeSplitCheckout(
         req.user,
-        Number(reservation_id),
+        String(reservation_id ?? ''),
         req.body,
       );
       res.success(result, 'Split checkout completed successfully');
@@ -149,7 +166,10 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { id } = req.params;
-      const result = await bookingService.updateReservationGiftCardAdjustment(Number(id), req.body);
+      const result = await bookingService.updateReservationGiftCardAdjustment(
+        String(id ?? ''),
+        req.body,
+      );
       res.success(result, 'Reservation gift card adjustment updated');
     } catch (error) {
       console.log('updateReservationGiftCardAdjustment error:', error);
@@ -163,8 +183,8 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
-      const transaction = await bookingService.getBookingDetails(Number(transaction_id));
+      const { order_number } = req.params;
+      const transaction = await bookingService.getBookingDetails(String(order_number));
       res.success(transaction, 'Transaction details fetched successfully');
     } catch (error) {
       console.log('getBookingDetails error:', error);
@@ -172,20 +192,20 @@ export class BookingController {
     }
   }
 
-  async getTransactionByIdSummary(
+  async getTransactionByOrderNumber(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
-      const transaction = await bookingService.getTransactionById(
+      const { order_number } = req.params;
+      const transaction = await bookingService.getTransactionByOrderNumber(
         req.user,
-        Number(transaction_id),
+        String(order_number ?? ''),
       );
       res.success(transaction, 'Transaction summary fetched successfully');
     } catch (error) {
-      console.log('getTransactionByIdSummary error:', error);
+      console.log('getTransactionByOrderNumberSummary error:', error);
       next(error);
     }
   }
@@ -196,11 +216,12 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.previewEventSeatSwap(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
+        req.posSession?.sale_channel_id ?? null,
       );
       res.success(result, 'Swap price preview');
     } catch (error) {
@@ -215,11 +236,12 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.swapEventSeats(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
+        req.posSession?.sale_channel_id ?? null,
       );
       res.success(result, 'Seats swapped successfully');
     } catch (error) {
@@ -234,10 +256,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.previewPartialCancelEventSeats(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
       );
       res.success(result, 'Partial cancel preview');
@@ -253,10 +275,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const result = await bookingService.partialCancelEventSeats(
         req.user,
-        Number(transaction_id),
+        String(order_number),
         req.body,
       );
       res.success(result, 'Partial cancellation applied');
@@ -269,10 +291,62 @@ export class BookingController {
   async getAddons(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
-      const addons = await bookingService.getAddons(Number(reservation_id));
+      const addons = await bookingService.getAddons(String(reservation_id ?? ''));
       res.success(addons, 'Addons fetched successfully');
     } catch (error) {
       console.log('getAddons error:', error);
+      next(error);
+    }
+  }
+
+  async getAddonsByOrderNumber(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const result = await bookingService.getAddonsByOrderNumber(String(order_number ?? ''));
+      res.success(result, 'Addons fetched successfully');
+    } catch (error) {
+      console.log('getAddonsByOrderNumber error:', error);
+      next(error);
+    }
+  }
+
+  async reservePostCheckoutAddons(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const result = await bookingService.reservePostCheckoutAddons(
+        String(order_number ?? ''),
+        req.body,
+      );
+      res.success(result, 'Add-on amount calculated');
+    } catch (error) {
+      console.log('reservePostCheckoutAddons error:', error);
+      next(error);
+    }
+  }
+
+  async checkoutPostCheckoutAddons(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const result = await bookingService.checkoutPostCheckoutAddons(
+        req.user,
+        String(order_number ?? ''),
+        req.body,
+      );
+      res.success(result, 'Add-ons paid and applied successfully');
+    } catch (error) {
+      console.log('checkoutPostCheckoutAddons error:', error);
       next(error);
     }
   }
@@ -283,10 +357,10 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { transaction_id } = req.params;
+      const { order_number } = req.params;
       const payload = req.body;
       const transaction = await bookingService.voidTransaction(
-        Number(transaction_id),
+        String(order_number),
         req.user,
         payload,
       );
@@ -341,7 +415,7 @@ export class BookingController {
     try {
       const { reservation_id } = req.params;
       const reservation = await bookingService.getReservationById(
-        Number(reservation_id),
+        String(reservation_id ?? ''),
         req.user,
       );
       res.success(reservation, 'Reservation found successfully');
@@ -355,9 +429,12 @@ export class BookingController {
   async upgPayment(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
-      const rid = Number(reservation_id);
-      if (!Number.isFinite(rid) || rid <= 0) {
-        res.fail('reservation_id must be a valid number', 400);
+      const rid = String(reservation_id ?? '').trim();
+      if (
+        !rid ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid ?? ''))
+      ) {
+        res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
       if (!req.user?.id) {
@@ -378,7 +455,9 @@ export class BookingController {
           : undefined;
       const currencyRaw = body?.['currency_id'];
       const currency_id =
-        currencyRaw != null && String(currencyRaw).trim() !== '' && Number.isFinite(Number(currencyRaw))
+        currencyRaw != null &&
+        String(currencyRaw).trim() !== '' &&
+        Number.isFinite(Number(currencyRaw))
           ? Number(currencyRaw)
           : undefined;
       const data = await paymentService.upgPaymentForReservation(req, rid, {
@@ -406,9 +485,12 @@ export class BookingController {
   async payLater(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { reservation_id } = req.params;
-      const rid = Number(reservation_id);
-      if (!Number.isFinite(rid) || rid <= 0) {
-        res.fail('reservation_id must be a valid number', 400);
+      const rid = String(reservation_id ?? '').trim();
+      if (
+        !rid ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid ?? ''))
+      ) {
+        res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
       if (!req.body?.payment_mode_id) {

@@ -11,9 +11,9 @@ export class PrintEngineController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { format_type, transaction_id } = req.query;
+      const { format_type, order_number } = req.query;
       const data = await printEngineService.generatePrintData(
-        { format_type: String(format_type), transaction_id: Number(transaction_id) },
+        { format_type: String(format_type), order_number: String(order_number) },
         req.user,
       );
 

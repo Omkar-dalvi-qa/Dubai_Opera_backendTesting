@@ -10,7 +10,7 @@ export async function resolveTranslationLanguageId(
     }
     const langRow = await prisma.languages.findFirst({
       where: {
-        code: { equals: localeCodeRaw, mode: 'insensitive' },
+        code: { equals: localeCodeRaw },
         is_deleted: false,
         is_active: true,
       },

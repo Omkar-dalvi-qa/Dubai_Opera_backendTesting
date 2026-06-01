@@ -57,6 +57,8 @@ After a customer has paid, staff can move them to different seats **without crea
 - **`from_reservation_item_id`**: `reservation_item.id` for a **sold** event seat line on this transaction’s reservation.
 - **`selected_seat`**: Same shape the seat layout sends via **`postMessage`** / booking flow. The service maps it with **`mapSelectedSeatToReservationFields`** and **`buildEventSeatSlotKey`**.
 
+**No seat layout (class-only):** send `{ "swap_class_only": true, "category": <ticket_class_id> }`. Physical seat / slot is unchanged; class and price update (upgrade / same price only). **`getBookingDetails`** returns **`swap_ticket_classes`** when there is no **`layout_chart_id`**, for the UI class picker.
+
 **Success response (conceptual):**
 
 - **`delta_grand_total`**: Change in **grand total** for the transaction (positive if customer owes more).
@@ -64,7 +66,7 @@ After a customer has paid, staff can move them to different seats **without crea
 - **`new_reservation_item_ids`**: Created lines.
 - **`transaction.is_swapped`**: Set to **`true`**.
 
-**Errors:** `400` validation, `409` seat no longer available, etc. (**`AppError`**).
+**Errors:** `400` validation, `409` seat no longer available, etc. (**`AppError`**). Swap **preview** and **apply** recompute unit prices only on the server (`resolveEventSwapUnitPrice`: price card, then `getPriceForEvent` with sale channel from transaction meta or inferred from the reservation, then schedule card, then `event_pricing` catalog). The UI must not send prices — only ticket class / seat identity.
 
 **Implementation:** `src/modules/pos/booking/booking.service.ts` — **`swapEventSeats`**. **`releaseEventSeatsForBookedLines`** + **`markEventSeatsBookedAfterCheckout`** keep **`event_seat`** in sync.
 
@@ -84,6 +86,7 @@ Additional / relevant fields for swap:
 | **`is_swapped`**, **`is_refunded`** | Flags on **`transaction_master`**. |
 | **`seat_line_items`** | Per sold event seat line: **`id`**, **`schedule_id`**, ticket class/type, **`unit_price`**, seat labels, etc. |
 | **`swap_layout`** | **`schedule_id`**, **`event_config_id`**, **`layout_chart_id`** for the dashboard **`SeatLayoutStep`**. |
+| **`swap_ticket_classes`** | When **`swap_layout.layout_chart_id`** is null: **id**, **name**, **unit_price** from event pricing (same ticket type + schedule as the booking) for class-only swap. |
 
 **`reservation_items`** are filtered to **`is_deleted: false`** and **`is_active: true`** and may be **grouped** for display; clients should use **`seat_line_items`** for swap selection.
 

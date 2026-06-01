@@ -14,12 +14,11 @@ export class ProductController {
       const { date, category_id, product_type, tickets_view, event_tickets_view } = req.query;
       const user = req.user;
       const token_record = user.token_record;
-      const dateToSend = date ? new Date(date as string) : new Date();
+      const dateToSend = date ? new Date(date as string) : undefined;
       const products = await productService.getAllProducts(
         token_record.business_unit_id,
         token_record.location_id,
         token_record.sub_location_id,
-        dateToSend,
         category_id ? Number(category_id) : null,
         product_type ? (product_type as 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD') : null,
         user,
@@ -27,6 +26,8 @@ export class ProductController {
           tickets_view: tickets_view as any,
           event_tickets_view: event_tickets_view as any,
         },
+        dateToSend,
+        req.posSession?.sale_channel_id ?? undefined,
       );
       res.success(products, 'Products fetched successfully');
     } catch (error) {

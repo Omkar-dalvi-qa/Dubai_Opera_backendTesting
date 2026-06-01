@@ -44,13 +44,21 @@ export const getAllCashCardsQuerySchema = Joi.object({
 });
 
 export const getCashCardsByUserQuerySchema = Joi.object({
-  mobile: Joi.string().trim().required().messages({
-    'any.required': 'mobile is required',
-    'string.empty': 'mobile is required',
+  mobile: Joi.string().trim().min(1).optional().messages({
+    'string.base': 'mobile must be a string',
+    'string.empty': 'mobile cannot be empty',
   }),
-  email: Joi.string().trim().optional(),
+  email: Joi.string().email().trim().min(1).optional().messages({
+    'string.email': 'email must be a valid email address',
+    'string.empty': 'email cannot be empty',
+  }),
   is_active: Joi.boolean().optional(),
-}).options({ abortEarly: false });
+})
+  .or('mobile', 'email')
+  .messages({
+    'object.missing': 'mobile or email is required',
+  })
+  .options({ abortEarly: false });
 
 export const getCashCardProductsQuerySchema = Joi.object({
   card_mode: Joi.string().valid('new', 'recharge').optional().messages({
@@ -161,11 +169,11 @@ export const verifyCardPinBodySchema = Joi.object({
     .messages({
       'string.pattern.base': 'pin_code must be a 4 digit number',
     }),
-  reservation_id: numberSchema.required(),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required(),
 }).options({ abortEarly: false });
 
 export const verifyCashCardPinExternalBodySchema = Joi.object({
-  reservation_id: numberSchema.required(),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required(),
   pin_code: Joi.string()
     .pattern(/^\d{4}$/)
     .required()
@@ -186,7 +194,7 @@ export const verifyCashCardPinExternalBodySchema = Joi.object({
   .options({ abortEarly: false });
 
 export const removeGiftCardBodySchema = Joi.object({
-  reservation_id: numberSchema.required(),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required(),
   card_id: numberSchema.required(),
 }).options({ abortEarly: false });
 

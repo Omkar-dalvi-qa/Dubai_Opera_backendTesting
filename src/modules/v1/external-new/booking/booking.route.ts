@@ -6,20 +6,33 @@ import {
   checkoutBodySchema,
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
-  reserveBodySchema,
+  // reserveBodySchema,
+  reserveNewBodySchema,
   ticketPdfParamsSchema,
+  bookingDetailsByOrderNumberParamsSchema,
 } from './booking.validators';
 
 const bookingController = new BookingController();
 const router = Router();
 
-router.get('/health', bookingController.getHealth.bind(bookingController));
+// Redeem bookings
+router.post(
+  '/redeem',
+  validateRequest({ body: redeemBookingsBodySchema }),
+  bookingController.redeemBookings.bind(bookingController),
+);
 
-// Reserve
 router.post(
   '/reserve',
-  validateRequest({ body: reserveBodySchema }),
-  bookingController.reserve.bind(bookingController),
+  validateRequest({ body: reserveNewBodySchema }),
+  bookingController.reserveNew.bind(bookingController),
+);
+
+// Extend Time
+router.put(
+  '/extend/:reservation_id',
+  validateRequest({ params: reservationIdParamsSchema }),
+  bookingController.extendTime.bind(bookingController),
 );
 
 // Get reservation details
@@ -43,24 +56,20 @@ router.get(
   bookingController.getBookingDetailsByTransactionId.bind(bookingController),
 );
 
-// Redeem bookings
-router.post(
-  '/redeem',
-  validateRequest({ body: redeemBookingsBodySchema }),
-  bookingController.redeemBookings.bind(bookingController),
+router.get(
+  '/order-detail/:order_number',
+  validateRequest({ params: bookingDetailsByOrderNumberParamsSchema }),
+  bookingController.getBookingDetailsByOrderNumber.bind(bookingController),
 );
 
 // ticket pdf
 router.get(
-  '/ticket-pdf/:transaction_id',
+  '/ticket-pdf/:order_number',
   validateRequest({ params: ticketPdfParamsSchema }),
   bookingController.getTicketPdf.bind(bookingController),
 );
 
 // payment
-router.post(
-  '/upg-payment/:reservation_id',
-  bookingController.payment.bind(bookingController),
-);
+router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
 
 export default router;

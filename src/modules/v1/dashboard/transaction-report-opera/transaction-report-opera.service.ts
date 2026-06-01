@@ -1,5 +1,9 @@
 import { prisma } from '@/config/prisma';
-import { TransactionReportQuery, TransactionReportRow } from './transaction-report-opera.types';
+import {
+  TransactionReportOperaConfig,
+  TransactionReportQuery,
+  TransactionReportRow,
+} from './transaction-report-opera.types';
 import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
@@ -24,7 +28,93 @@ function splitFullName(fullName: string): { firstName: string; lastName: string 
   return { firstName, lastName };
 }
 
+export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
+
+const PAYMENT_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'INITIATED', label: 'Initiated' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'REFUNDED', label: 'Refunded' },
+  { value: 'VOID', label: 'Void' },
+  { value: 'FAILED', label: 'Failed' },
+];
+
+/**
+ * Per-line sub_total — same rules as reservation upsert in POS booking
+ * (tax-inclusive base excludes tax; tax-exclusive base is pre-tax + addons).
+ */
+function resolveLineSubTotal(record: {
+  quantity: number;
+  unit_price: { toString(): string } | number;
+  addon_amount: { toString(): string } | number | null;
+  tax_amount: { toString(): string } | number | null;
+  is_tax_exclusive: boolean;
+}): number {
+  const base =
+    Number(record.unit_price) * Number(record.quantity) +
+    Number(record.addon_amount ?? 0);
+  return record.is_tax_exclusive
+    ? base
+    : base - Number(record.tax_amount ?? 0);
+}
+
+function resolveTicketStatusReason(input: {
+  is_redeemed: boolean;
+  schedule_end: Date | null;
+  is_refunded: boolean;
+  now?: Date;
+}): TicketStatusReason {
+  if (input.is_refunded) {
+    return 'Refunded';
+  }
+  if (input.is_redeemed) {
+    return 'Used';
+  }
+  const now = input.now ?? new Date();
+  if (input.schedule_end && input.schedule_end.getTime() < now.getTime()) {
+    return 'Expired';
+  }
+  return 'Available';
+}
+
+/** 1-based Excel column index for Status Reason (matches export column order). */
+const STATUS_REASON_EXCEL_COLUMN = 24;
+
+const STATUS_REASON_EXCEL_STYLE: Record<
+  TicketStatusReason,
+  { fill: string; font: string; border?: string }
+> = {
+  Available: { fill: 'FFFFFFFF', font: 'FF1F2937', border: 'FFD4D4D8' },
+  Used: { fill: 'FF18181B', font: 'FFFAFAFA' },
+  Expired: { fill: 'FFF4F4F5', font: 'FF52525B' },
+  Refunded: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
+};
+
+function applyStatusReasonExcelCellStyle(cell: ExcelJS.Cell, status: string): void {
+  const style = STATUS_REASON_EXCEL_STYLE[status as TicketStatusReason];
+  if (!style) return;
+
+  cell.fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: style.fill },
+  };
+  cell.font = { bold: true, color: { argb: style.font } };
+  cell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  if (style.border) {
+    const borderColor = { argb: style.border };
+    cell.border = {
+      top: { style: 'thin', color: borderColor },
+      left: { style: 'thin', color: borderColor },
+      bottom: { style: 'thin', color: borderColor },
+      right: { style: 'thin', color: borderColor },
+    };
+  }
+}
+
 export class TransactionReportService {
+  constructor(private readonly config: TransactionReportOperaConfig = {}) {}
+
   async getTransactionReport(query: TransactionReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
 
@@ -51,6 +141,30 @@ export class TransactionReportService {
       }
     }
 
+    const dateRangeField =
+      this.config.dateRangeField ?? 'booking_created_at';
+    const isEventReport = this.config.eventReportFilters === true;
+
+    const operaFilterFields = [
+      { key: 'user_id', field: 'user_id', type: 'number' as const },
+      { key: 'payment_mode_id', field: 'payment_mode_id', type: 'number' as const },
+      { key: 'sale_channel_id', field: 'sale_channel_id', type: 'number' as const },
+      { key: 'external_distributor_id', field: 'external_distributor_id', type: 'number' as const },
+      { key: 'payment_status', field: 'payment_status', type: 'string' as const },
+      { key: 'created_at_min', field: dateRangeField, type: 'date' as const },
+      { key: 'created_at_max', field: dateRangeField, type: 'date' as const },
+    ];
+
+    const eventFilterFields = [
+      { key: 'product_id', field: 'product_id', type: 'number' as const },
+      { key: 'schedule_id', field: 'schedule_id', type: 'number' as const },
+      { key: 'sale_channel_id', field: 'sale_channel_id', type: 'number' as const },
+      { key: 'external_distributor_id', field: 'external_distributor_id', type: 'number' as const },
+      { key: 'payment_status', field: 'payment_status', type: 'string' as const },
+      { key: 'created_at_min', field: dateRangeField, type: 'date' as const },
+      { key: 'created_at_max', field: dateRangeField, type: 'date' as const },
+    ];
+
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
@@ -65,12 +179,8 @@ export class TransactionReportService {
         { field: 'voucher_name' },
         { field: 'voucher_code' },
       ],
-      filterFields: [
-        { key: 'user_id',         field: 'user_id',           type: 'number' },
-        { key: 'created_at_min',  field: 'booking_created_at', type: 'date'  },
-        { key: 'created_at_max',  field: 'booking_created_at', type: 'date'  },
-      ],
-      defaultSort: { key: 'booking_created_at', sortOrder: 'desc' },
+      filterFields: isEventReport ? eventFilterFields : operaFilterFields,
+      defaultSort: { key: dateRangeField, sortOrder: 'desc' },
       modelWhereType: prisma.booking_record,
     });
 
@@ -110,7 +220,7 @@ export class TransactionReportService {
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
         { is_deleted: false },
-        { booking_status: 'CONVERTED' },
+        ...(this.config.fixedWhereConditions ?? []),
       ],
     };
 
@@ -140,13 +250,15 @@ export class TransactionReportService {
         product_sku:                 true,
         voucher_name:                true,
         voucher_type:                true,
-        discount_amount:             true,
-        ticket_class_name:           true,
         quantity:                    true,
         unit_price:                  true,
-        total_price:                 true,
-        tax_amount:                  true,
         addon_amount:                true,
+        is_tax_exclusive:            true,
+        sub_total:                   true,
+        discount_amount:             true,
+        tax_amount:                  true,
+        total_price:                 true,
+        ticket_class_name:           true,
         schedule_date:               true,
         schedule_start:              true,
         schedule_end:                true,
@@ -159,9 +271,65 @@ export class TransactionReportService {
         product_location_name:       true,
         product_sub_location_name:   true,
         booking_created_at:          true,
+        booking_status:              true,
+        is_redeemed:                 true,
+        reservation_item_id:         true,
       },
       orderBy: { payment_date: 'desc' },
     });
+
+    const reservationItemIds = [
+      ...new Set(
+        records
+          .map(r => r.reservation_item_id)
+          .filter((id): id is number => typeof id === 'number' && id > 0),
+      ),
+    ];
+
+    const refundedReservationItemIds = new Set<number>();
+    const reservationItemPricingMap = new Map<
+      number,
+      {
+        quantity: number;
+        unit_price: { toString(): string } | number;
+        addon_amount: { toString(): string } | number | null;
+        tax_amount: { toString(): string } | number | null;
+        is_tax_exclusive: boolean;
+      }
+    >();
+
+    if (reservationItemIds.length > 0) {
+      const [refundRows, reservationItems] = await Promise.all([
+        prisma.refund_transaction.findMany({
+          where: {
+            reservation_item_id: { in: reservationItemIds },
+            is_deleted: false,
+            is_active: true,
+          },
+          select: { reservation_item_id: true },
+        }),
+        prisma.reservation_item.findMany({
+          where: { id: { in: reservationItemIds } },
+          select: {
+            id: true,
+            quantity: true,
+            unit_price: true,
+            addon_amount: true,
+            tax_amount: true,
+            is_tax_exclusive: true,
+          },
+        }),
+      ]);
+
+      for (const row of refundRows) {
+        refundedReservationItemIds.add(row.reservation_item_id);
+      }
+      for (const item of reservationItems) {
+        reservationItemPricingMap.set(item.id, item);
+      }
+    }
+
+    const now = new Date();
 
     /* ---------------- BATCH FETCH CUSTOMERS (single query) ---------------- */
     const customerEmails = [
@@ -182,15 +350,145 @@ export class TransactionReportService {
     const customerMap = new Map(customers.map(c => [c.email, c]));
 
     /* ---------------- FETCH POS USERS ---------------- */
-    const posUsers = await prisma.users.findMany({
-      where: {
+    const distributorWhere: {
+      is_deleted: boolean;
+      is_active: boolean;
+      organization_id: number;
+      distributorBusinessUnits?: { some: { business_unit_id: { in: number[] } } };
+    } = {
+      is_deleted: false,
+      is_active: true,
+      organization_id: organization,
+    };
+
+    if (isBusinessUnitUser(user.data_scope) && business_unit.length > 0) {
+      distributorWhere.distributorBusinessUnits = {
+        some: { business_unit_id: { in: business_unit } },
+      };
+    }
+
+    const showCashierFilter =
+      !isEventReport && this.config.showCashierFilter !== false;
+    const showPaymentModeFilter =
+      !isEventReport && this.config.showPaymentModeFilter !== false;
+    const showSaleChannelFilter = this.config.showSaleChannelFilter !== false;
+
+    const eventProductWhere: {
+      organization_id: number;
+      product_type: 'EVENT';
+      is_deleted: boolean;
+      business_unit_id?: { in: number[] };
+    } = {
+      organization_id: organization,
+      product_type: 'EVENT',
+      is_deleted: false,
+    };
+    if (isBusinessUnitUser(user.data_scope) && business_unit.length > 0) {
+      eventProductWhere.business_unit_id = { in: business_unit };
+    }
+
+    const eventScheduleWhere: {
+      is_deleted: boolean;
+      product: {
+        product_type: 'EVENT';
+        organization_id: number;
+        is_deleted: boolean;
+        business_unit_id?: { in: number[] };
+      };
+      business_unit_id?: { in: number[] };
+    } = {
+      is_deleted: false,
+      product: {
+        product_type: 'EVENT',
         organization_id: organization,
-        is_deleted:      false,
-        is_active:       true,
-        is_pos_user:     true,
+        is_deleted: false,
+        ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
+          ? { business_unit_id: { in: business_unit } }
+          : {}),
       },
-      select: { id: true, first_name: true, last_name: true },
-    });
+      ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
+        ? { business_unit_id: { in: business_unit } }
+        : {}),
+    };
+
+    const [
+      posUsers,
+      paymentModes,
+      saleChannels,
+      externalDistributors,
+      eventProducts,
+      eventSchedules,
+    ] = await Promise.all([
+      showCashierFilter
+        ? prisma.users.findMany({
+            where: {
+              organization_id: organization,
+              is_deleted: false,
+              is_active: true,
+              is_pos_user: true,
+            },
+            select: { id: true, first_name: true, last_name: true },
+          })
+        : Promise.resolve([]),
+      showPaymentModeFilter
+        ? prisma.payment_mode.findMany({
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      showSaleChannelFilter
+        ? prisma.sale_channel.findMany({
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { id: true, name: true, code: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      prisma.distributor.findMany({
+        where: distributorWhere,
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      isEventReport
+        ? prisma.product.findMany({
+            where: eventProductWhere,
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+          })
+        : Promise.resolve([]),
+      isEventReport
+        ? prisma.schedule.findMany({
+            where: eventScheduleWhere,
+            select: {
+              id: true,
+              name: true,
+              start_datetime: true,
+              product_id: true,
+              product: { select: { name: true } },
+            },
+            orderBy: [{ start_datetime: 'desc' }, { id: 'desc' }],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const formatEventScheduleLabel = (schedule: {
+      id: number;
+      name: string | null;
+      start_datetime: Date | null;
+      product: { name: string };
+    }): string => {
+      const title = schedule.name?.trim() || schedule.product.name;
+      const when = schedule.start_datetime
+        ? formatDateTime(schedule.start_datetime)
+        : '';
+      return when ? `${title} (${when})` : title;
+    };
 
     /* ---------------- TRANSFORM TO ROWS (sync — no async needed) ---------------- */
     let rows: TransactionReportRow[] = records
@@ -202,6 +500,12 @@ export class TransactionReportService {
           [record.zone_name, `${record.seat_name}${record.seat_number}`, record.gate_name]
             .filter(Boolean)
             .join(' - ') || '—';
+
+        const lineItem =
+          record.reservation_item_id != null
+            ? reservationItemPricingMap.get(record.reservation_item_id)
+            : undefined;
+        const pricingLine = lineItem ?? record;
 
         return {
           ticket_no:   record.id,
@@ -228,11 +532,11 @@ export class TransactionReportService {
           product_variant:  record.ticket_class_name,
           visitor_category: '—',
 
-          // Pricing
-          ticket_price_base:    Number(record.unit_price.toFixed(2) ?? 0),
-          final_price:          Number(record.total_price.toFixed(2) ?? 0),
-          total_amount_booking: Number(record.total_price.toFixed(2) ?? 0),
-          total_payment_base:   Number((Number(record.unit_price.toFixed(2) ?? 0) + Number(record.tax_amount.toFixed(2) ?? 0) + Number(record.addon_amount.toFixed(2) ?? 0) - Number(record.discount_amount.toFixed(2) ?? 0)).toFixed(2)),
+          // Pricing — sub_total/tax from reservation_item rules; discount/grand_total from booking_record
+          sub_total: resolveLineSubTotal(pricingLine),
+          discount_amount: Number(record.discount_amount),
+          tax_amount: Number(pricingLine.tax_amount ?? 0),
+          grand_total: Number(record.total_price),
 
           // Dates
           fulfillment_datetime: formatDateTime(txnDate),
@@ -240,7 +544,17 @@ export class TransactionReportService {
           event_end_datetime:   formatDateTime(record.schedule_end),
 
           // Status & Tracking
-          status_reason:   '—',
+          status_reason: resolveTicketStatusReason({
+            is_redeemed: record.is_redeemed,
+            schedule_end: record.schedule_end,
+            is_refunded:
+              record.payment_status === 'REFUNDED' ||
+              (record.reservation_item_id != null &&
+                refundedReservationItemIds.has(record.reservation_item_id)),
+            now,
+          }),
+          payment_status: record.payment_status ?? '—',
+          booking_status: record.booking_status ?? '—',
           last_printed_on: '—',
           last_valid_scan: '—',
 
@@ -255,6 +569,8 @@ export class TransactionReportService {
           card_number:              '—',
           offer_name:               record.voucher_name ?? '—',
           screen_type:              '—',
+          zone_name:                record.zone_name ?? '—',
+          gate_number:              record.gate_name ?? '—',
           seats:                    seatsLabel,
         };
       });
@@ -295,25 +611,129 @@ export class TransactionReportService {
     return {
       rows: {
         pageHeader: {
-          title:               'Transaction Report Opera',
-          key:                 'transaction-report-opera',
+          title:               this.config.pageHeaderTitle ?? 'Transaction Report Opera',
+          key:                 this.config.pageHeaderKey ?? 'transaction-report-opera',
           showSearch:          true,
           showAdd:             false,
           showActionColumn:    false,
           showBulkDelete:      false,
-          showDateRangeFilter: true,
+          showDateRangeFilter: this.config.showDateRangeFilter ?? true,
           showExportExcel:     true,
-          filterBy: [
-            {
-              key:     'user_id',
-              label:   'Cashier',
-              type:    'select',
-              options: posUsers.map(u => ({
-                label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
-                value: u.id,
-              })),
-            },
-          ],
+          filterBy: isEventReport
+            ? [
+                {
+                  key:     'product_id' as const,
+                  label:   'Event',
+                  type:    'multiSelect' as const,
+                  options: eventProducts.map(p => ({
+                    label: p.name,
+                    value: p.id,
+                  })),
+                },
+                {
+                  key:       'schedule_id' as const,
+                  label:     'Event Schedule',
+                  type:      'multiSelect' as const,
+                  dependsOn: 'product_id',
+                  options: eventSchedules.map(s => ({
+                    label:       formatEventScheduleLabel(s),
+                    value:       s.id,
+                    parentValue: s.product_id,
+                  })),
+                },
+                ...(showSaleChannelFilter
+                  ? [
+                      {
+                        key:     'sale_channel_id' as const,
+                        label:   'Sale Channel',
+                        type:    'multiSelect' as const,
+                        options: saleChannels.map(sc => ({
+                          label: sc.name || sc.code,
+                          value: sc.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                {
+                  key:     'external_distributor_id' as const,
+                  label:   'Distributor',
+                  type:    'multiSelect' as const,
+                  options: externalDistributors.map(d => ({
+                    label: d.name,
+                    value: d.id,
+                  })),
+                },
+                ...(this.config.showPaymentStatusFilter !== false
+                  ? [
+                      {
+                        key:     'payment_status' as const,
+                        label:   'Payment Status',
+                        type:    'multiSelect' as const,
+                        options: PAYMENT_STATUS_FILTER_OPTIONS,
+                      },
+                    ]
+                  : []),
+              ]
+            : [
+                ...(showCashierFilter
+                  ? [
+                      {
+                        key:     'user_id' as const,
+                        label:   'Cashier',
+                        type:    'multiSelect' as const,
+                        options: posUsers.map(u => ({
+                          label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
+                          value: u.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                ...(showPaymentModeFilter
+                  ? [
+                      {
+                        key:     'payment_mode_id' as const,
+                        label:   'Payment Mode',
+                        type:    'multiSelect' as const,
+                        options: paymentModes.map(pm => ({
+                          label: pm.name,
+                          value: pm.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                ...(showSaleChannelFilter
+                  ? [
+                      {
+                        key:     'sale_channel_id' as const,
+                        label:   'Sale Channel',
+                        type:    'multiSelect' as const,
+                        options: saleChannels.map(sc => ({
+                          label: sc.name || sc.code,
+                          value: sc.id,
+                        })),
+                      },
+                    ]
+                  : []),
+                {
+                  key:     'external_distributor_id' as const,
+                  label:   'Distributor',
+                  type:    'multiSelect' as const,
+                  options: externalDistributors.map(d => ({
+                    label: d.name,
+                    value: d.id,
+                  })),
+                },
+                ...(this.config.showPaymentStatusFilter !== false
+                  ? [
+                      {
+                        key:     'payment_status' as const,
+                        label:   'Payment Status',
+                        type:    'multiSelect' as const,
+                        options: PAYMENT_STATUS_FILTER_OPTIONS,
+                      },
+                    ]
+                  : []),
+              ],
         },
         tableHeader: [
           { key: 'ticket_no',               title: 'Ticket No',                                    sortable: true  },
@@ -331,15 +751,17 @@ export class TransactionReportService {
           { key: 'email',                   title: 'Email (Ticket Holder)',                        sortable: false },
           { key: 'product_name',            title: 'Product',                                      sortable: true  },
           { key: 'product_variant',         title: 'Product Variant',                              sortable: true  },
-          { key: 'ticket_price_base',       title: 'Ticket Price (Base)',                          sortable: true  },
-          { key: 'final_price',             title: 'Final Price',                                  sortable: true  },
-          { key: 'total_amount_booking',    title: 'Total Amount (Booking)',                       sortable: true  },
-          { key: 'total_payment_base',      title: 'Total Payment Amount (Base)',                  sortable: true  },
+          { key: 'sub_total',         title: 'Sub Total',         type: 'number', sortable: true },
+          { key: 'discount_amount',   title: 'Discount Amount',   type: 'number', sortable: true },
+          { key: 'tax_amount',        title: 'Tax Amount',        type: 'number', sortable: true },
+          { key: 'grand_total',       title: 'Grand Total',       type: 'number', sortable: true },
           { key: 'fulfillment_datetime',    title: 'Fulfillment Date (Booking)',                   sortable: true  },
           { key: 'full_name',               title: 'Ticket Holder',                                sortable: true  },
           { key: 'event_start_datetime',    title: 'Start Date',                                   sortable: true  },
           { key: 'event_end_datetime',      title: 'End Date',                                     sortable: true  },
-          { key: 'status_reason',           title: 'Status Reason',                                sortable: true  },
+          { key: 'status_reason',           title: 'Status Reason', type: 'badge', width: 120, sortable: true  },
+          { key: 'payment_status',          title: 'Payment Status', type: 'badge', width: 120, sortable: true  },
+          { key: 'booking_status',          title: 'Booking Status', type: 'badge', width: 120, sortable: true  },
           { key: 'last_printed_on',         title: 'Last Printed On',                              sortable: false },
           { key: 'last_valid_scan',         title: 'Last Valid Ticket Scan',                       sortable: false },
           { key: 'visitor_category',        title: 'Visitor Category',                             sortable: true  },
@@ -353,6 +775,8 @@ export class TransactionReportService {
           { key: 'card_number',             title: 'Card Number',                                  sortable: false },
           { key: 'offer_name',              title: 'Offer Name',                                   sortable: true  },
           { key: 'screen_type',             title: 'Screen Type',                                  sortable: true  },
+          { key: 'zone_name',               title: 'Zone Name',                                    sortable: true  },
+          { key: 'gate_number',             title: 'Gate Number',                                  sortable: true  },
           { key: 'seats',                   title: 'Seats',                                        sortable: false },
         ],
         data: paginatedRows,
@@ -366,7 +790,13 @@ export class TransactionReportService {
     rows: TransactionReportRow[],
     options?: {
       title?: string;
-      userId?: number;
+      userId?: string | number;
+      paymentModeId?: string | number;
+      productId?: string | number;
+      scheduleId?: string | number;
+      saleChannelId?: string | number;
+      externalDistributorId?: string | number;
+      paymentStatus?: string;
       search?: string;
       fromDate?: string;
       toDate?: string;
@@ -378,20 +808,35 @@ export class TransactionReportService {
       useSharedStrings: true,
     });
 
-    const sheet = workbook.addWorksheet('Transaction Report Opera');
+    const defaultExcelTitle =
+      this.config.excelTitle ?? this.config.pageHeaderTitle ?? 'Transaction Report Opera';
+    const sheet = workbook.addWorksheet(defaultExcelTitle);
 
     let currentRow = 1;
 
     /* ---------------- TITLE ---------------- */
-    sheet.mergeCells(`A${currentRow}:AL${currentRow}`);
-    sheet.getCell(`A${currentRow}`).value =
-      options?.title ?? 'Transaction Report Opera';
+    sheet.mergeCells(`A${currentRow}:AP${currentRow}`);
+    sheet.getCell(`A${currentRow}`).value = options?.title ?? defaultExcelTitle;
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
     currentRow += 2;
 
     /* ---------------- FILTERS ---------------- */
     const filters: string[] = [];
-    if (options?.userId) filters.push(`User ID: ${options.userId}`);
+    if (options?.userId) filters.push(`Cashier ID(s): ${options.userId}`);
+    if (options?.paymentModeId) {
+      filters.push(`Payment Mode ID(s): ${options.paymentModeId}`);
+    }
+    if (options?.productId) filters.push(`Event ID(s): ${options.productId}`);
+    if (options?.scheduleId) filters.push(`Schedule ID(s): ${options.scheduleId}`);
+    if (options?.saleChannelId) {
+      filters.push(`Sale Channel ID(s): ${options.saleChannelId}`);
+    }
+    if (options?.externalDistributorId) {
+      filters.push(`External Distributor ID(s): ${options.externalDistributorId}`);
+    }
+    if (options?.paymentStatus) {
+      filters.push(`Payment Status: ${options.paymentStatus}`);
+    }
     if (options?.search) filters.push(`Search: ${options.search}`);
 
     for (const filter of filters) {
@@ -426,15 +871,17 @@ export class TransactionReportService {
       'Email (Ticket Holder)',
       'Product',
       'Product Variant',
-      'Ticket Price (Base)',
-      'Final Price',
-      'Total Amount (Booking)',
-      'Total Payment Amount (Base)',
+      'Sub Total',
+      'Discount Amount',
+      'Tax Amount',
+      'Grand Total',
       'Fulfillment Date (Booking)',
       'Ticket Holder',
       'Start Date',
       'End Date',
       'Status Reason',
+      'Payment Status',
+      'Booking Status',
       'Last Printed On',
       'Last Valid Ticket Scan',
       'Visitor Category',
@@ -448,6 +895,8 @@ export class TransactionReportService {
       'Card Number',
       'Offer Name',
       'Screen Type',
+      'Zone Name',
+      'Gate Number',
       'Seats',
     ];
 
@@ -467,7 +916,7 @@ export class TransactionReportService {
 
     /* ---------------- DATA ROWS ---------------- */
     for (const row of rows) {
-      sheet.addRow([
+      const dataRow = sheet.addRow([
         row.ticket_no,
         row.booking_id,
         row.first_name,
@@ -483,15 +932,17 @@ export class TransactionReportService {
         row.email,
         row.product_name,
         row.product_variant,
-        row.ticket_price_base,
-        row.final_price,
-        row.total_amount_booking,
-        row.total_payment_base,
+        row.sub_total,
+        row.discount_amount,
+        row.tax_amount,
+        row.grand_total,
         row.fulfillment_datetime,
         row.full_name,
         row.event_start_datetime,
         row.event_end_datetime,
         row.status_reason,
+        row.payment_status,
+        row.booking_status,
         row.last_printed_on,
         row.last_valid_scan,
         row.visitor_category,
@@ -505,8 +956,16 @@ export class TransactionReportService {
         row.card_number,
         row.offer_name,
         row.screen_type,
+        row.zone_name,
+        row.gate_number,
         row.seats,
       ]);
+
+      applyStatusReasonExcelCellStyle(
+        dataRow.getCell(STATUS_REASON_EXCEL_COLUMN),
+        row.status_reason,
+      );
+      dataRow.commit?.();
     }
 
     /* ---------------- COLUMN WIDTHS ---------------- */

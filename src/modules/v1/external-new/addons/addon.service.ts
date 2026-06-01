@@ -5,13 +5,6 @@ import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 const bookingService = new BookingService();
 
 export class AddonService {
-  async getHealth() {
-    return {
-      module: 'addons',
-      status: 'ok',
-    };
-  }
-
   async getValidReservationAddons(req: ExternalRequest) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
@@ -21,13 +14,13 @@ export class AddonService {
     const { reservation_id } = req.params as { reservation_id: string };
 
     if (!reservation_id) {
-      throw new Error('Reservation is required');
+      throw new Error('Reservation is required'); 
     }
 
-    const reservationId = Number(reservation_id);
-    if (!Number.isFinite(reservationId) || reservationId <= 0) {
-      throw new Error('Invalid reservation ID');
-    }
+    const reservationId = String(reservation_id ?? '').trim();
+    // if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
+    //   throw new Error('Invalid reservation ID');
+    // }
 
     const reservation = await prisma.reservation.findFirst({
       where: {

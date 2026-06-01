@@ -39,10 +39,10 @@ router.get(
 );
 
 router.get(
-  '/last-transaction-id',
+  '/last-order-number',
   verifyUserToken,
   requireActivePosSession,
-  commonController.getLastTransactionId,
+  commonController.getLastOrderNumber,
 );
 
 router.get(
@@ -50,6 +50,21 @@ router.get(
   verifyUserToken,
   requireActivePosSession,
   commonController.getCountries,
+);
+
+router.post(
+  '/ticket-pdf',
+  commonController.getTicketPdf,
+);
+
+router.post(
+  '/receipt-pdf',
+  commonController.getReceiptPdf,
+);
+
+router.post(
+  '/print-ticket-pdf',
+  commonController.getTicketPrintPdf,
 );
 
 export default router;

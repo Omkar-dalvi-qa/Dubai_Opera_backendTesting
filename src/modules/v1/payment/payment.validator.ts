@@ -37,6 +37,6 @@ export const getPaymentStatusBodySchema = Joi.object({
 }).options({ abortEarly: false, stripUnknown: true });
 
 export const validatePayLaterParamsSchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required(),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required(),
 }).options({ abortEarly: false, stripUnknown: true });
 

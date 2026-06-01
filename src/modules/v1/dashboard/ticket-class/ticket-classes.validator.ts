@@ -29,6 +29,19 @@ const stringOrNull = (max?: number) => {
   return schema;
 };
 
+const hexColorSchema = Joi.string()
+  .allow(null, '')
+  .pattern(/^#[0-9A-Fa-f]{6}$/)
+  .custom(value => {
+    if (value === '') {
+      return null;
+    }
+    return value;
+  })
+  .messages({
+    'string.pattern.base': 'Color must be a valid hex code (e.g. #3b82f6)',
+  });
+
 export const ticketClassIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive()
     .required()
@@ -89,7 +102,7 @@ export const createTicketClassBodySchema = Joi.object({
   business_unit_id: numberSchema.optional().messages({
     'number.base': 'Business unit ID must be a number',
   }),
-  name: Joi.string().min(3).max(255).required().messages({
+  name: Joi.string().trim().uppercase().min(3).max(255).required().messages({
     'string.base': 'Name must be a string',
     'string.min': 'Name must be at least 3 characters',
     'string.max': 'Name must not exceed 255 characters',
@@ -97,6 +110,7 @@ export const createTicketClassBodySchema = Joi.object({
     'string.empty': 'Name cannot be empty',
   }),
   description: stringOrNull(255).optional(),
+  color: hexColorSchema.optional(),
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'Active status must be true or false',
   }),
@@ -106,12 +120,13 @@ export const updateTicketClassBodySchema = Joi.object({
   business_unit_id: numberSchema.optional().messages({
     'number.base': 'Business unit ID must be a number',
   }),
-  name: Joi.string().min(3).max(255).optional().messages({
+  name: Joi.string().trim().uppercase().min(3).max(255).optional().messages({
     'string.base': 'Name must be a string',
     'string.min': 'Name must be at least 3 characters',
     'string.max': 'Name must not exceed 255 characters',
   }),
   description: stringOrNull(255).optional(),
+  color: hexColorSchema.optional(),
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Active status must be true or false',
   }),

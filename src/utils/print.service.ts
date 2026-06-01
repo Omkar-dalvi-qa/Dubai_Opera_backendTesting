@@ -8,17 +8,17 @@ import QRCode from 'qrcode';
    ========================================================= */
 
 export async function generatePrintHTML(options: {
-  transaction_id: number;
+  order_number: string;
   format_type: string;
 }) {
-  const { transaction_id, format_type } = options;
+  const { order_number, format_type } = options;
 
-  if (!transaction_id || !format_type) {
-    throw new Error('Transaction ID and format type are required');
+  if (!order_number || !format_type) {
+    throw new Error('Order number and format type are required');
   }
 
   /* ================= FETCH DATA ================= */
-  const reservationData = await getReservationPrintData(transaction_id);
+  const reservationData = await getReservationPrintData(order_number);
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items were found');
@@ -151,16 +151,16 @@ export async function generatePrintHTML(options: {
    ========================================================= */
 
 export async function generatePrintElementsJSON(options: {
-  transaction_id: number;
+  order_number: string;
   format_type: string;
 }) {
-  const { transaction_id, format_type } = options;
+  const { order_number, format_type } = options;
 
-  if (!transaction_id || !format_type) {
-    throw new Error('Transaction ID and format type are required');
+  if (!order_number || !format_type) {
+    throw new Error('Order number and format type are required');
   }
 
-  const reservationData = await getReservationPrintData(transaction_id);
+  const reservationData = await getReservationPrintData(order_number);
 
   if (!reservationData.items?.length) {
     throw new Error('No reservation items were found');
@@ -420,7 +420,34 @@ export async function generatePrintElementsJSON(options: {
    RESERVATION PRINT DATA
    ========================================================= */
 
-export async function getReservationPrintData(transaction_id: number) {
+export async function getReservationPrintData(order_number: string) {
+  const reservation = await prisma.reservation.findFirst({
+    where: { order_number: order_number },
+    select: {
+      id: true,
+    },
+  });
+
+  const latestTransaction = await prisma.transaction_master.findFirst({
+    where: {
+      reservation_id: reservation?.id,
+      is_deleted: false,
+      is_active: true,
+    },
+    orderBy: {
+      created_at: 'desc',
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  const transaction_id = latestTransaction?.id;
+
+  if (!transaction_id) {
+    throw new Error('Transaction was not found for the given order number');
+  }
+
   // Fetch reservation with items and related product & business unit
   const transaction = await prisma.transaction_master.findFirst({
     where: {
@@ -1114,13 +1141,16 @@ function groupItemsByBusinessUnitAndProduct(items: any[]) {
 
 export async function getPrintPdf(
   format_type: string,
-  transaction_id: number,
+  order_number: string,
 ) {
   const printLayout = await prisma.print_format_builder.findFirst({
     where: { format_type },
     select: {
       id: true,
       elements: true,
+      paper_width: true,
+      paper_height: true,
+      orientation: true,
     },
   });
 
@@ -1131,7 +1161,9 @@ export async function getPrintPdf(
   const elements = Array.isArray(printLayout.elements)
     ? printLayout.elements
     : [];
-  
+  const paperWidth = printLayout.paper_width ?? 80;
+  const paperHeight = printLayout.paper_height ?? 160;
+  const orientation = printLayout.orientation ?? 'portrait';
   let pdfPayload: {
     elements: any[];
     data?: Record<string, any>;
@@ -1139,10 +1171,10 @@ export async function getPrintPdf(
 
   if (format_type === "ticket") {
     const ticketsData = await prisma.booking_record.findMany({
-      where: { transaction_id },
+      where: { order_number },
       select: {
         id: true,
-        transaction_id: true,
+        order_number: true,
         reservation_id: true,
         schedule_date: true,
         schedule_start: true,
@@ -1195,7 +1227,7 @@ export async function getPrintPdf(
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const year = d.getFullYear();
 
-      return `${day},${month}, ${year}`;
+      return `${day},${month},${year}`;
     }
 
     // Normalize data
@@ -1214,9 +1246,15 @@ export async function getPrintPdf(
     });
   }
 
-  const pdfBuffer = await convertElementsToPdf(pdfPayload);
+  const pdfBuffer = await convertElementsToPdf(pdfPayload, paperWidth, paperHeight);
 
-  return pdfBuffer;
+  // insert the date for last printed in booking record for the given order number
+  await prisma.booking_record.updateMany({
+    where: { order_number },
+    data: { last_printed_at: new Date() },
+  });
+
+  return { pdfBuffer, orientation };
 }
 
 /* =========================================================
@@ -1234,10 +1272,15 @@ export async function convertElementsToPdf(
     elements: any[];
     data?: Record<string, any>;
   }[],
+  paperWidth?: number,
+  paperHeight?: number
 ): Promise<Buffer> {
 
+  const width = paperWidth ? paperWidth * MM_TO_PT : 160 * MM_TO_PT;
+  const height = paperHeight ? paperHeight * MM_TO_PT : 80 * MM_TO_PT;
+
   const doc = new PDFDocument({
-    size: [200 * MM_TO_PT, 100 * MM_TO_PT],
+    size: [width, height],
     margin: 0,
   });
 

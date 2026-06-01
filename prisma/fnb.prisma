@@ -19,7 +19,7 @@ model fnb_food_category {
 
   code        String?
   name        String
-  description String?  @db.Text
+  description String?  @db.LongText()
   sort_order  Int      @default(0)
   is_active   Boolean  @default(true)
   is_deleted  Boolean  @default(false)
@@ -39,7 +39,7 @@ model fnb_category_content {
   food_category    fnb_food_category @relation(fields: [food_category_id], references: [id])
   locale           String?
   title            String
-  description      String?           @db.Text
+  description      String?           @db.LongText()
   meta             Json?
   is_active        Boolean           @default(true)
   is_deleted       Boolean           @default(false)
@@ -55,7 +55,7 @@ model fnb_station {
   business_unit_id Int?
   code             String
   name             String
-  description      String?  @db.Text
+  description      String?  @db.LongText()
   is_active        Boolean  @default(true)
   is_deleted       Boolean  @default(false)
   created_at       DateTime @default(now())
@@ -70,7 +70,7 @@ model fnb_vip {
   organization_id  Int
   business_unit_id Int?
   name             String
-  description      String?  @db.Text
+  description      String?  @db.LongText()
   rules_json       Json?
   is_active        Boolean  @default(true)
   is_deleted       Boolean  @default(false)
@@ -92,7 +92,7 @@ model fnb_item {
 
   item_code   String
   item_name   String
-  description String? @db.Text
+  description String? @db.LongText()
 
   item_is_veg   Boolean @default(true)
   includes_egg  Boolean @default(false)
@@ -145,7 +145,7 @@ model fnb_customization {
   organization_id Int
   code            String
   name            String
-  description     String?  @db.Text
+  description     String?  @db.LongText()
   extra_price     Decimal? @db.Decimal(12, 4)
   is_active       Boolean  @default(true)
   is_deleted      Boolean  @default(false)
@@ -201,7 +201,7 @@ model fnb_unit_of_measurement {
   organization_id Int
   code            String
   name            String
-  description     String?  @db.Text
+  description     String?  @db.LongText()
   is_active       Boolean  @default(true)
   is_deleted      Boolean  @default(false)
   created_at      DateTime @default(now())
@@ -240,7 +240,7 @@ model fnb_raw_material_category {
   organization_id Int
   code            String?
   name            String
-  description     String?  @db.Text
+  description     String?  @db.LongText()
   is_active       Boolean  @default(true)
   is_deleted      Boolean  @default(false)
   created_at      DateTime @default(now())
@@ -259,7 +259,7 @@ model fnb_raw_material {
 
   code            String
   name            String
-  description     String?                  @db.Text
+  description     String?                  @db.LongText()
   is_rte          Boolean                  @default(false)
   is_perishable   Boolean                  @default(false)
   stock_alert_qty Decimal?                 @db.Decimal(12, 4)
@@ -349,7 +349,7 @@ model fnb_recipe {
   id              Int      @id @default(autoincrement())
   organization_id Int
   name            String
-  description     String?  @db.Text
+  description     String?  @db.LongText()
   is_combo        Boolean  @default(false)
   is_active       Boolean  @default(true)
   is_deleted      Boolean  @default(false)
@@ -385,7 +385,7 @@ model fnb_modifier_category {
   organization_id Int
   code            String?
   name            String
-  description     String?  @db.Text
+  description     String?  @db.LongText()
   is_active       Boolean  @default(true)
   is_deleted      Boolean  @default(false)
   created_at      DateTime @default(now())
@@ -456,7 +456,7 @@ model fnb_rate_card {
   organization_id  Int
   business_unit_id Int?
   name             String
-  description      String?  @db.Text
+  description      String?  @db.LongText()
   is_active        Boolean  @default(true)
   is_deleted       Boolean  @default(false)
   created_at       DateTime @default(now())
@@ -629,7 +629,7 @@ model fnb_invoice_item {
   id          Int         @id @default(autoincrement())
   invoice_id  Int
   invoice     fnb_invoice @relation(fields: [invoice_id], references: [id])
-  description String?
+  description String? @db.LongText()
   quantity    Decimal     @db.Decimal(18, 6)
   unit_price  Decimal     @db.Decimal(12, 4)
   line_total  Decimal     @db.Decimal(14, 4)
@@ -675,7 +675,7 @@ model fnb_store_management {
   business_unit_id Int?
   code             String
   name             String
-  description      String?  @db.Text
+  description      String?  @db.LongText()
   is_default       Boolean  @default(false)
   is_active        Boolean  @default(true)
   is_deleted       Boolean  @default(false)

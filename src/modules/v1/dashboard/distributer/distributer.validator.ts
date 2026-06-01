@@ -32,6 +32,10 @@ export const createDistributerBodySchema = Joi.object({
   contact_phone_country_code: Joi.string().optional().allow('', null),
   is_active: Joi.boolean().optional(),
   notes: Joi.string().optional().allow('', null),
+  det_seller_code: Joi.string().max(255).optional().allow('', null).messages({
+    'string.base': 'DET seller code must be a string',
+    'string.max': 'DET seller code must not exceed 255 characters',
+  }),
   business_unit_ids: Joi.array()
     .items(Joi.number().integer().positive())
     .min(1)
@@ -70,6 +74,10 @@ export const updateDistributerBodySchema = Joi.object({
   contact_phone_country_code: Joi.string().optional().allow('', null),
   is_active: Joi.boolean().optional(),
   notes: Joi.string().optional().allow('', null),
+  det_seller_code: Joi.string().max(255).optional().allow('', null).messages({
+    'string.base': 'DET seller code must be a string',
+    'string.max': 'DET seller code must not exceed 255 characters',
+  }),
   business_unit_ids: Joi.array().items(Joi.number().integer().positive()).min(1).optional().messages({
     'array.base': 'Business unit IDs must be an array',
     'array.min': 'At least one business unit must be selected',

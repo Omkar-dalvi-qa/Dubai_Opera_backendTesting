@@ -102,21 +102,21 @@ export class SeatLayoutController {
       }
 
       const eventConfig = await prisma.event_config.findFirst({
-        where:{
+        where: {
           schedule_id: scheduleId,
           is_deleted: false,
           is_active: true,
         },
-        select:{
-          id:true,
+        select: {
+          id: true,
           is_seat_booking_enabled: true,
           layout: {
             select: {
               chart_id: true,
             },
           },
-        }
-      })
+        },
+      });
 
       if (!eventConfig) {
         throw new Error('Schedule no found');
@@ -128,7 +128,6 @@ export class SeatLayoutController {
 
       const layoutChartId = String(eventConfig.layout?.chart_id ?? '').trim();
       const eventConfigId = eventConfig.id;
-      
 
       const data = await dashboardSeatLayoutService.getSeatLayoutPublic(
         layoutChartId,
@@ -138,7 +137,55 @@ export class SeatLayoutController {
         currencyCode,
       );
 
+      // const data = await seatLayoutService.getSeatLayoutPublic(
+      //   layoutChartId,
+      //   eventConfigId,
+      //   req.distributor.sale_channel.id ?? null,
+      //   req.distributor.id ?? null,
+      //   currencyCode,
+      // );
+
       // const { screenDetails, ...newData } = data;
+
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatLayoutByScheduleNew(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      console.log('getSeatLayoutBySchedule===>', req.distributor);
+      if (!req.distributor) {
+        throw new Error('The distributor is not authenticated');
+      }
+      const p = req.params as { schedule_id?: string };
+      const scheduleId = Number(p.schedule_id);
+      const data = await seatLayoutService.getSeatLayoutPublicNew(req, scheduleId);
+
+      res.success(data, 'Seat layout fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSeatLayoutByScheduleNewByScheduleId(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      console.log('getSeatLayoutBySchedule===>', req.distributor);
+      if (!req.distributor) {
+        throw new Error('The distributor is not authenticated');
+      }
+      const p = req.params as { schedule_id?: string };
+      const scheduleId = Number(p.schedule_id);
+      const data = await seatLayoutService.getSeatLayoutPublicNewByScheduleId(req, scheduleId);
 
       res.success(data, 'Seat layout fetched successfully');
     } catch (error) {

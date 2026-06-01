@@ -103,6 +103,19 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/blocked-types',
+        label: 'Blocked Types',
+        icon: 'Ban',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/tax-types',
         label: 'Tax Types',
         icon: 'Receipt',
@@ -232,6 +245,19 @@ const menuSeed: MenuGroup[] = [
         label: 'Event Partners',
         icon: 'Users',
         sort_order: 6,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/event-presenters',
+        label: 'Event Presenters',
+        icon: 'Users',
+        sort_order: 7,
         permissions: {
           is_allowed: true,
           read: true,
@@ -516,11 +542,24 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
+      // {
+      //   key: '/transaction-report',
+      //   label: 'Transaction Report',
+      //   icon: 'FileText',
+      //   sort_order: 2,
+      //   permissions: {
+      //     is_allowed: true,
+      //     read: true,
+      //     create: true,
+      //     update: true,
+      //     delete: true,
+      //   },
+      // },
       {
-        key: '/transaction-report',
-        label: 'Transaction Report',
+        key: '/transaction-report-opera',
+        label: 'All Transactions',
         icon: 'FileText',
-        sort_order: 2,
+        sort_order: 3,
         permissions: {
           is_allowed: true,
           read: true,
@@ -530,10 +569,75 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
-        key: '/transaction-report-opera',
-        label: 'Transaction Report - Opera',
+        key: '/transaction-report-success',
+        label: 'Successful Transactions',
         icon: 'FileText',
-        sort_order: 3,
+        sort_order: 4,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/transaction-report-refund',
+        label: 'Refunded Transactions',
+        icon: 'FileText',
+        sort_order: 5,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/transaction-report-event',
+        label: 'Event Transactions',
+        icon: 'FileText',
+        sort_order: 6,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/ticket-sold-today',
+        label: 'Tickets Sold Today',
+        icon: 'FileText',
+        sort_order: 7,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/transaction-report-distributor',
+        label: 'Distributor Transactions',
+        icon: 'FileText',
+        sort_order: 8,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
+        key: '/hold-session-report',
+        label: 'Hold Session Report',
+        icon: 'FileText',
+        sort_order: 9,
         permissions: {
           is_allowed: true,
           read: true,
@@ -546,7 +650,7 @@ const menuSeed: MenuGroup[] = [
         key: '/bank-report',
         label: 'Bank Report',
         icon: 'FileText',
-        sort_order: 4,
+        sort_order: 10,
         permissions: {
           is_allowed: true,
           read: true,
@@ -559,7 +663,7 @@ const menuSeed: MenuGroup[] = [
         key: '/det-report',
         label: 'DET Report',
         icon: 'FileText',
-        sort_order: 5,
+        sort_order: 11,
         permissions: {
           is_allowed: true,
           read: true,
@@ -572,7 +676,7 @@ const menuSeed: MenuGroup[] = [
         key: '/det-logs',
         label: 'DET Logs',
         icon: 'FileText',
-        sort_order: 6,
+        sort_order: 12,
         permissions: {
           is_allowed: true,
           read: true,
@@ -585,7 +689,7 @@ const menuSeed: MenuGroup[] = [
         key: '/voucher-report',
         label: 'Voucher Report',
         icon: 'FileText',
-        sort_order: 7,
+        sort_order: 13,
         permissions: {
           is_allowed: true,
           read: true,
@@ -598,7 +702,7 @@ const menuSeed: MenuGroup[] = [
         key: '/occupancy-report',
         label: 'Occupancy Report',
         icon: 'FileText',
-        sort_order: 8,
+        sort_order: 14,
         permissions: {
           is_allowed: true,
           read: true,
@@ -611,7 +715,7 @@ const menuSeed: MenuGroup[] = [
         key: '/refund-report',
         label: 'Refund Report',
         icon: 'FileText',
-        sort_order: 9,
+        sort_order: 15,
         permissions: {
           is_allowed: true,
           read: true,
@@ -624,7 +728,7 @@ const menuSeed: MenuGroup[] = [
         key: '/giftcard-buy-report',
         label: 'Giftcard Buy Report',
         icon: 'FileText',
-        sort_order: 10,
+        sort_order: 16,
         permissions: {
           is_allowed: true,
           read: true,
@@ -637,7 +741,7 @@ const menuSeed: MenuGroup[] = [
         key: '/giftcard-redeem-report',
         label: 'Giftcard Redeem Report',
         icon: 'FileText',
-        sort_order: 11,
+        sort_order: 17,
         permissions: {
           is_allowed: true,
           read: true,
@@ -646,19 +750,32 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
-      // {
-      //   key: '/addons-report',
-      //   label: 'Addons Report',
-      //   icon: 'FileText',
-      //   sort_order: 12,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: false,
-      //     update: false,
-      //     delete: false,
-      //   },
-      // },
+      {
+        key: '/addon-report',
+        label: 'Addon Report',
+        icon: 'FileText',
+        sort_order: 18,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
+      {
+        key: '/reservations',
+        label: 'Reservations',
+        icon: 'FileText',
+        sort_order: 18,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation
@@ -965,27 +1082,27 @@ async function upsertMenus(
 
     const persisted = existingMenu
       ? await prisma.menus.update({
-        where: { id: existingMenu.id },
-        data: {
-          label: menu.label,
-          icon: menu.icon,
-          sort_order: menu.sort_order,
-          parent_id: null,
-          menu_group_id: menuGroupId,
-          is_active: true,
-          is_deleted: false,
-        },
-      })
+          where: { id: existingMenu.id },
+          data: {
+            label: menu.label,
+            icon: menu.icon,
+            sort_order: menu.sort_order,
+            parent_id: null,
+            menu_group_id: menuGroupId,
+            is_active: true,
+            is_deleted: false,
+          },
+        })
       : await prisma.menus.create({
-        data: {
-          path: menu.key ?? '',
-          label: menu.label,
-          icon: menu.icon,
-          sort_order: menu.sort_order,
-          parent_id: null,
-          menu_group_id: menuGroupId,
-        },
-      });
+          data: {
+            path: menu.key ?? '',
+            label: menu.label,
+            icon: menu.icon,
+            sort_order: menu.sort_order,
+            parent_id: null,
+            menu_group_id: menuGroupId,
+          },
+        });
 
     // Attach permissions → business unit role
     const existingRoleAccess = await prisma.role_menu_access.findFirst({

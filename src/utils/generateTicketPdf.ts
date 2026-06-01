@@ -4,6 +4,7 @@ import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
 
 type BookingRecordRow = {
+	id: number;
 	product_name: string;
 	product_type: string | null;
 	ticket_class_name: string | null;
@@ -21,9 +22,12 @@ type BookingRecordRow = {
 	total_price: unknown;
 	currency_code: string | null;
 	customer_name: string | null;
+	is_addon_purchased: boolean;
+	reservation_item_id: number;
 };
 
 type GroupedProductInfo = {
+	booking_row_id: number;
 	product_name: string;
 	product_type: string;
 	event_organiser_name: string;
@@ -34,21 +38,23 @@ type GroupedProductInfo = {
 	event_start_time: string;
 	seats: string[];
 	total_price: number;
-	gate_name: string;
-	zone_name: string;
-	zone_type: string;
+	gate_name: string | null;
+	zone_name: string | null;
+	zone_type: string | null;
+	addons?: Addon[];
+};
+
+type Addon = {
+	id: number;
+	name: string;
+	addon_type: string;
+	price: number;
+	total_price: number;
+	quantity: number;
 };
 
 const uploadService = new UploadService();
 const PRODUCT_TYPES_WITHOUT_TICKET_PDF = new Set<string>(['CASH_CARD']);
-
-function chunkArray<T>(arr: T[], size: number): T[][] {
-  const result: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) {
-    result.push(arr.slice(i, i + size));
-  }
-  return result;
-}
 
 function normalizeProductType(value: string | null | undefined): string {
 	return String(value ?? '').trim().toUpperCase();
@@ -74,88 +80,123 @@ function formatOrganiserNames(value: string[] | string | null): string {
 	return `${arr.slice(0, -1).join(', ')} and ${last}`;
 }
 
-function groupBookingProductInfo(bookingRecords: BookingRecordRow[]): GroupedProductInfo[] {
-	const grouped = new Map<string, GroupedProductInfo>();
+async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<GroupedProductInfo[]> {
+	const bookingRowId = record.id;
+	const productName = String(record.product_name ?? '').trim() || 'Product';
+	const productClass = String(record.ticket_class_name ?? '').trim() || '-';
+	const productType = normalizeProductType(record.product_type) || 'EVENT';
+	const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
+	const screenName = String(record.screen_name ?? '').trim() || '-';
+	const eventThumbnailUrl = String(record.event_thumbnail_url ?? '').trim() || null;
+	const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
 
-	for (const record of bookingRecords) {
-		const productName = String(record.product_name ?? '').trim() || 'Product';
-		const productClass = String(record.ticket_class_name ?? '').trim() || '-';
-		const productType = normalizeProductType(record.product_type) || 'EVENT';
-		const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
-		const screenName = String(record.screen_name ?? '').trim() || '-';
-		const eventThumbnailUrl = String(record.event_thumbnail_url ?? '').trim() || null;
-		const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
+	const eventStartTime =
+		eventStartValue && !Number.isNaN(eventStartValue.getTime())
+			? moment(eventStartValue).format('ddd, DD MMM, YYYY hh:mm A')
+			: '-';
 
-		const eventStartTime =
-			eventStartValue && !Number.isNaN(eventStartValue.getTime())
-				? moment(eventStartValue).format('ddd, DD MMM, YYYY hh:mm A')
-				: '-';
+	const totalPrice = Number(record.total_price ?? 0);
+	const quantity = Math.max(1, Number(record.quantity ?? 0) || 1);
+	const unitPrice = quantity > 0 ? totalPrice / quantity : totalPrice;
 
-		const totalPrice = Number(record.total_price ?? 0);
-		const ticketCount = Math.max(1, Number(record.quantity ?? 0) || 1);
+	const gateName = record.gate_name ? String(record.gate_name ?? '').trim() : null;
+	const zoneName = record.zone_name ? String(record.zone_name ?? '').trim() || null : null;
+	const seatName = String(record.seat_name ?? '').trim();
+	const seatNumber = String(record.seat_number ?? '').trim();
+	const seatLabel = seatName && seatNumber ? `${seatName}:${seatNumber}` : (seatName || seatNumber || '').trim();
+	const zone_type = record.zone_type ? String(record.zone_type ?? '').trim() : null;
 
-		const gateName = String(record.gate_name ?? '').trim() || '-';
-		const zoneName = String(record.zone_name ?? '').trim() || '-';
-		const seatName = String(record.seat_name ?? '').trim();
-		const seatNumber = String(record.seat_number ?? '').trim();
-		const seatLabel = seatName && seatNumber ? `${seatName}:${seatNumber}` : (seatName || seatNumber || '-').trim();
-		const zone_type = String(record.zone_type ?? '').trim();
+	const baseTicket: Omit<GroupedProductInfo, 'seats' | 'ticket_count' | 'total_price'> = {
+		booking_row_id: bookingRowId,
+		product_name: productName,
+		product_type: productType,
+		event_organiser_name: eventOrganiserName,
+		screen_name: screenName,
+		event_thumbnail_url: eventThumbnailUrl,
+		product_class: productClass,
+		event_start_time: eventStartTime,
+		gate_name: gateName,
+		zone_name: zoneName,
+		zone_type: zone_type,
+	};
 
-		const groupKey = [productName, productClass, eventStartTime, gateName, zoneName, zone_type].join('|');
-		const existing = grouped.get(groupKey);
+	let addons: Addon[] = [];
 
-		if (existing) {
-			if (seatLabel) existing.seats.push(seatLabel);
-			existing.total_price += totalPrice;
-			existing.ticket_count += ticketCount;
-			continue;
-		}
-
-		grouped.set(groupKey, {
-			product_name: productName,
-			product_type: productType,
-			event_organiser_name: eventOrganiserName,
-			screen_name: screenName,
-			event_thumbnail_url: eventThumbnailUrl,
-			ticket_count: ticketCount,
-			product_class: productClass,
-			event_start_time: eventStartTime,
-			seats: seatLabel ? [seatLabel] : [],
-			total_price: totalPrice,
-			gate_name: gateName,
-			zone_name: zoneName,
-			zone_type: zone_type,
-		});
-	}
-
-	return Array.from(grouped.values());
-}
-
-export async function generateTicketPdf(transactionId: number): Promise<string[]> {
-	const transaction = await prisma.transaction_master.findFirst({
-		where: { id: transactionId, is_deleted: false },
+	const foundAddons = await prisma.reservation_item_addons.findMany({
+		where: {
+			reservation_item_id: record.reservation_item_id,
+		},
 		select: {
 			id: true,
-			reservation_id: true,
-			reservation: {
+			reservation_item_id: true,
+			unit_price: true,
+			addon: {
 				select: {
-					reservation_items: {
-						select: {
-							product_type: true,
-						}
-					}
+					id: true,
+					name: true,
+					addon_type: true,
+					price: true,
+				},
+			},
+			total_price: true,
+			quantity: true,
+		},
+	});
+
+	if (foundAddons.length > 0) {
+		addons = foundAddons.map(addon => ({
+			...addon.addon,
+			price: Number(addon.unit_price ?? 0),
+			total_price: Number(addon.total_price?.toFixed(2)),
+			quantity: Number(addon.quantity),
+		}));
+	}
+
+	if (seatLabel) {
+		return [
+			{
+				...baseTicket,
+				seats: [seatLabel],
+				ticket_count: 1,
+				total_price: unitPrice,
+				addons,
+			},
+		];
+	}
+
+	return Array.from({ length: quantity }, () => ({
+		...baseTicket,
+		seats: [],
+		ticket_count: 1,
+		total_price: unitPrice,
+		addons,
+	}));
+}
+
+export async function generateTicketPdf(orderNumber: string): Promise<string[]> {
+	const reservation = await prisma.reservation.findFirst({
+		where: { order_number: orderNumber, is_deleted: false },
+		select: {
+			id: true,
+			order_number: true,
+			reservation_items: {
+				select: {
+					product_type: true,
 				}
+
 			},
 			created_at: true,
 			grand_total: true,
 		},
 	});
 
-	if (!transaction?.reservation_id) {
+	if (!reservation) {
 		return [];
 	}
 
-	const productTypes = transaction?.reservation?.reservation_items?.map(
+	const reservationId = reservation.id;
+
+	const productTypes = reservation?.reservation_items?.map(
 		item => item.product_type
 	) || [];
 
@@ -173,13 +214,17 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 		if (normalizedType === 'EVENT') {
 			const bookingRecords = await prisma.booking_record.findMany({
 				where: {
-					transaction_id: transactionId,
+					reservation_id: reservationId,
 					product_type: normalizedType,
 					is_deleted: false,
 					is_active: true,
 				},
 				orderBy: { id: 'asc' },
 				select: {
+					id: true,
+					reservation_item_id: true,
+					is_addon_purchased: true,
+					order_number: true,
 					product_name: true,
 					product_type: true,
 					ticket_class_name: true,
@@ -197,6 +242,7 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 					total_price: true,
 					currency_code: true,
 					customer_name: true,
+					payment_date: true,
 				},
 			});
 
@@ -204,64 +250,51 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 				continue;
 			}
 
-			const bookingRef = String(transaction.reservation_id ?? transaction.id);
+			const bookingRef = String(reservation?.order_number).trim();
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
-			const amount = Number(transaction.grand_total ?? 0).toFixed(2);
+			const amount = Number(reservation.grand_total ?? 0).toFixed(2);
 			const currency = bookingRecords[0]?.currency_code ?? '-';
-			const paymentDate = transaction.created_at
-				? new Date(transaction.created_at).toISOString().split('T')[0] ?? ''
+			const paymentDate = bookingRecords[0]?.payment_date
+				? new Date(bookingRecords[0]?.payment_date).toISOString().split('T')[0] ?? ''
 				: '';
 
-			const eventProductInfo = groupBookingProductInfo(bookingRecords as unknown as BookingRecordRow[]);
-			const productBuckets = new Map<string, GroupedProductInfo[]>();
-			for (const product of eventProductInfo) {
-				const bucket = productBuckets.get(product.product_name) ?? [];
-				bucket.push(product);
-				productBuckets.set(product.product_name, bucket);
-			}
+			const seatTicketsNested = await Promise.all(
+				(bookingRecords as unknown as BookingRecordRow[]).map(record =>
+					buildSeatTicketsFromRecord(record),
+				),
+				);
+
+			const seatTickets = seatTicketsNested.flat();
 
 			let index = 0;
-			for (const [productName, productItems] of productBuckets.entries()) {
+			for (const ticket of seatTickets) {
 				index++;
-				const paginatedProductItems: GroupedProductInfo[] = [];
-
-				for (const item of productItems) {
-				if (item.seats.length <= 8) {
-					// No pagination needed
-					paginatedProductItems.push(item);
-					continue;
-				}
-
-				// Split into chunks of 8 seats
-				const seatChunks = chunkArray(item.seats, 8);
-
-				for (const chunk of seatChunks) {
-					const pricePerSeat = item.seats.length > 0 ? item.total_price / item.seats.length : 0;
-
-					paginatedProductItems.push({
-						...item,
-						seats: chunk,
-						ticket_count: chunk.length,
-						total_price: pricePerSeat * chunk.length,
-					});
-				}
-				}
 				const ticketPdfBuffer = await generateTicketPDFOpera({
 					customerName,
 					bookingRef,
 					amount,
 					currency,
 					paymentDate,
-					eventProductInfo: paginatedProductItems,
+					eventProductInfo: [ticket],
 				});
 
-				const filename = `ticket-${bookingRef}-${index + 1}-${toFileSafeProductName(productName)}.pdf`;
+				const seatSuffix = ticket.seats[0]
+					? `-${toFileSafeProductName(ticket.seats[0])}`
+					: '';
+				const filename = `ticket-${bookingRef}-${index}-${toFileSafeProductName(
+					ticket.product_name,
+				)}${seatSuffix}.pdf`;
 				const uploaded = await uploadService.processUploadedFile({
 					originalname: filename,
 					mimetype: 'application/pdf',
 					size: ticketPdfBuffer.length,
 					buffer: ticketPdfBuffer,
 				} as Express.Multer.File);
+
+				await prisma.booking_record.update({
+					where: { id: ticket.booking_row_id },
+					data: { ticket_pdf_url: uploaded.path },
+				});
 
 				uploadedUrls.push(uploaded.path);
 			}
@@ -270,9 +303,5 @@ export async function generateTicketPdf(transactionId: number): Promise<string[]
 		
 		continue;
 	}
-	await (prisma as any).reservation.update({
-		where: { id: transaction.reservation_id },
-		data: { ticket_pdf_url: uploadedUrls },
-	});
 	return uploadedUrls;
 }

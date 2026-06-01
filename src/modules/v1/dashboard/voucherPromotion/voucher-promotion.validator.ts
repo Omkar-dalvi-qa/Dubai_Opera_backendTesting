@@ -19,6 +19,19 @@ const stringOrNull = (max?: number) => {
   return schema;
 };
 
+export const getEventScheduleOptionsQuerySchema = Joi.object({
+  product_ids: Joi.alternatives()
+    .try(
+      Joi.array().items(Joi.number().integer().positive()).min(1),
+      Joi.number().integer().positive(),
+      Joi.string().trim().min(1),
+    )
+    .required()
+    .messages({
+      'any.required': 'product_ids is required',
+    }),
+});
+
 export const validatePriceCardApplicabilityBodySchema = Joi.object({
   price_card_id: Joi.number().integer().positive().required().messages({
     'number.base': 'Price card ID must be a number',
@@ -191,6 +204,11 @@ const usageLimitsSchema = Joi.object({
     'number.integer': 'Max redemptions must be an integer',
     'number.min': 'Max redemptions must be at least 0',
   }),
+  max_transactions: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'Max transactions must be a number',
+    'number.integer': 'Max transactions must be an integer',
+    'number.min': 'Max transactions must be at least 0',
+  }),
   max_redemptions_per_day: Joi.number().integer().min(0).allow(null).optional().messages({
     'number.base': 'Max redemptions per day must be a number',
     'number.integer': 'Max redemptions per day must be an integer',
@@ -299,6 +317,21 @@ export const createVoucherPromotionBodySchema = Joi.object({
   business_unit_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Business unit ID must be a number',
   }),
+  product_type: Joi.string()
+    .valid('SINGLE', 'EVENT')
+    .default('SINGLE')
+    .optional()
+    .messages({
+      'any.only': 'Product type must be SINGLE or EVENT',
+    }),
+  product_ids: Joi.array()
+    .items(Joi.number().integer().positive())
+    .min(0)
+    .optional()
+    .default([])
+    .messages({
+      'array.base': 'Product IDs must be an array',
+    }),
   is_price_card_based: Joi.boolean().default(false).optional().messages({
     'boolean.base': 'is_price_card_based must be true or false',
   }),
@@ -433,6 +466,18 @@ export const createVoucherPromotionBodySchema = Joi.object({
   usage_limits: usageLimitsSchema.required().messages({
     'any.required': 'Usage limits are required',
   }),
+
+  schedule_usage: Joi.array()
+    .items(
+      Joi.object({
+        product_id: Joi.number().integer().positive().required(),
+        schedule_id: Joi.number().integer().positive().required(),
+        max_redemptions: Joi.number().integer().min(0).allow(null).optional(),
+      }),
+    )
+    .min(0)
+    .optional()
+    .default([]),
 
   sponsors: Joi.array().items(sponsorSchema).min(0).optional().messages({
     'array.base': 'Sponsors must be an array',

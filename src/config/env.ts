@@ -30,6 +30,7 @@ interface EnvVars {
   SMTP_FROM_NAME: string;
   FRONTEND_URL: string;
   WEBSITE_URL: string;
+  WEBSITE_CMS_URL: string;
 }
 
 const envSchema = Joi.object<EnvVars>({
@@ -131,6 +132,7 @@ export const config = {
   // Frontend
   FRONTEND_URL: env.FRONTEND_URL,
   WEBSITE_URL: env.WEBSITE_URL,
+  WEBSITE_CMS_URL: env.WEBSITE_CMS_URL,
 } as const;
 
 export type Config = typeof config;

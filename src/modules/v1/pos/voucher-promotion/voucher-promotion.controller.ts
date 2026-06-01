@@ -46,7 +46,7 @@ export class VoucherPromotionController {
 
       const groupedOffers = await voucherPromotionService.getOffers(
         {
-          reservation_id: Number(reservation_id),
+          reservation_id: String(reservation_id ?? ''),
         },
         req.user,
         req.posSession
@@ -58,31 +58,31 @@ export class VoucherPromotionController {
     }
   }
 
-  async getOffersByProduct(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { product_id } = req.params as { product_id: string };
-      const { schedule_id } = req.query as unknown as { schedule_id: string };
-      const fallbackScheduleId = 14;
-      const scheduleIdNum = Number(schedule_id);
-      const scheduleIdFinal =
-        Number.isFinite(scheduleIdNum) && scheduleIdNum > 0 ? scheduleIdNum : fallbackScheduleId;
+  // async getOffersByProduct(
+  //   req: AuthenticatedRequest,
+  //   res: Response,
+  //   next: NextFunction,
+  // ): Promise<void> {
+  //   try {
+  //     const { product_id } = req.params as { product_id: string };
+  //     const { schedule_id } = req.query as unknown as { schedule_id: string };
+  //     const fallbackScheduleId = 14;
+  //     const scheduleIdNum = Number(schedule_id);
+  //     const scheduleIdFinal =
+  //       Number.isFinite(scheduleIdNum) && scheduleIdNum > 0 ? scheduleIdNum : fallbackScheduleId;
 
-      const grouped = await voucherPromotionService.getOffersByProduct(
-        {
-          product_id: Number(product_id),
-          schedule_id: scheduleIdFinal,
-        },
-        req.user,
-      );
-      res.success(grouped, 'Offers fetched successfully');
-    } catch (error: any) {
-      next(error);
-    }
-  }
+  //     const grouped = await voucherPromotionService.getOffersByProduct(
+  //       {
+  //         product_id: Number(product_id),
+  //         schedule_id: scheduleIdFinal,
+  //       },
+  //       req.user,
+  //     );
+  //     res.success(grouped, 'Offers fetched successfully');
+  //   } catch (error: any) {
+  //     next(error);
+  //   }
+  // }
 
   async applyVoucher(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -90,7 +90,7 @@ export class VoucherPromotionController {
 
       const result = await voucherPromotionService.applyVoucher(
         {
-          reservation_id: Number(reservation_id),
+          reservation_id: String(reservation_id ?? ''),
           voucher_id: req.body.voucher_id,
           voucher_code: req.body.voucher_code,
           card_number: req.body.card_number,
@@ -116,7 +116,7 @@ export class VoucherPromotionController {
 
       const result = await voucherPromotionService.removeVoucher(
         {
-          reservation_id: Number(reservation_id),
+          reservation_id: String(reservation_id ?? ''),
         },
         req.user,
       );

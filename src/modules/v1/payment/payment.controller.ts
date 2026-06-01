@@ -34,9 +34,9 @@ export class PaymentController {
 
   async upgPayment(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const reservationId = Number(req.params['reservation_id']);
-      if (!Number.isFinite(reservationId) || reservationId <= 0) {
-        res.fail('reservation_id must be a valid number', 400);
+      const reservationId = String(req.params['reservation_id'] ?? '').trim();
+      if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
+        res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
       const data = await this.service.upgPaymentForReservation(req, reservationId, {
@@ -64,9 +64,9 @@ export class PaymentController {
 
   async validatePayLaterLink(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const reservationId = Number(req.params['reservation_id']);
-      if (!Number.isFinite(reservationId) || reservationId <= 0) {
-        res.fail('reservation_id must be a valid number', 400);
+      const reservationId = String(req.params['reservation_id'] ?? '').trim();
+      if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
+        res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
       const data = await this.service.validatePayLaterLink(reservationId);
@@ -78,12 +78,12 @@ export class PaymentController {
 
   async redirectPayLaterLink(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const reservationId = Number(req.params['reservation_id']);
+      const reservationId = String(req.params['reservation_id'] ?? '').trim();
       const token =
         typeof req.query['token'] === 'string' && req.query['token'].trim() !== ''
           ? String(req.query['token']).trim()
           : undefined;
-      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+      if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
         res.fail('reservation_id must be a valid number', 400);
         return;
       }

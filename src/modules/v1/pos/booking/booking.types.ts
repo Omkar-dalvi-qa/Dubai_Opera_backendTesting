@@ -46,8 +46,9 @@ export interface CreateTransactionPayload {
 }
 
 export interface UpsertReservationPayload {
-  reservation_id?: number;
-  customer_id: number | null;
+  sale_channel_id: number;
+  reservation_id?: string;
+  customer_id: string | null;
   customer_name: string;
   email: string;
   phone: string;
@@ -62,6 +63,22 @@ export interface UpsertReservationPayload {
    * Per-seat EVENT lines on `reservation_item` (with `seat_slot_key`); also used to mark `event_seat` rows RESERVED.
    */
   selected_seats?: any[];
+  voucher?: VoucherPayload;
+}
+
+export interface VoucherPayload {
+  voucher_code: string;
+  card_number?: string;
+}
+
+/** Sale channel + org for voucher apply on upsert (external distributor only when `is_pos` is not true). */
+export interface UpsertReservationOptions {
+  sale_channel_id: number;
+  organization_id: number;
+  pos_user_id?: number | null;
+  pos_user_name?: string;
+  /** Temporary: when true, skip voucher apply/remove on upsert (POS uses dedicated voucher APIs). */
+  is_pos?: boolean;
 }
 
 export interface Addon {

@@ -369,9 +369,9 @@ export class LoyaltyService {
     if (search) {
       where.customer = {
         OR: [
-          { name: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-          { phone: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search } },
+          { email: { contains: search } },
+          { phone: { contains: search } },
         ],
       };
     }

@@ -346,8 +346,8 @@ export class PrintFormatBuilderService {
     return (layout as any).sdk_content || null;
   }
 
-  async getReservationPrintData(transactionId: number) {
-    return getReservationPrintData(transactionId);
+  async getReservationPrintData(orderNumber: string) {
+    return getReservationPrintData(orderNumber);
   }
 
   async generatePreviewHTML( layout: any,elements: any[],reservationData : any){

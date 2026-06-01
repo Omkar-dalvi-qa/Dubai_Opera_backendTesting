@@ -128,12 +128,7 @@ export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
  * Params validation for External Addons endpoint
  */
 export const reservationIdParamsSchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Reservation ID is required',
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
 });
 
 /**
@@ -248,11 +243,7 @@ export const externalReserveBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const externalCashCardReserveBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
   customer_name: Joi.string().allow('').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -336,12 +327,7 @@ export const externalEmaarIdentityQuerySchema = Joi.object({
  * Body validation for External Book endpoint (wraps POS createTransaction)
  */
 export const externalBookBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Reservation ID is required',
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
   pos_user_id: Joi.number().integer().positive().optional().messages({
     'number.base': 'POS user ID must be a number',
     'number.integer': 'POS user ID must be an integer',
@@ -617,7 +603,7 @@ export const externalApplyOfferBodySchema = Joi.object({
     'string.empty': 'voucher_code is required',
     'any.required': 'voucher_code is required',
   }),
-  reservation_id: Joi.number().integer().positive().optional(),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional(),
   schedule_id: Joi.number().integer().positive().optional(),
   customer_email: Joi.string().trim().email().max(320).optional().allow('', null),
   customer_phone: Joi.string().trim().max(64).optional().allow('', null),
@@ -675,7 +661,7 @@ export const externalRemoveVoucherBodySchema = Joi.object({
     'string.empty': 'voucher_code is required',
     'any.required': 'voucher_code is required',
   }),
-  reservation_id: Joi.number().integer().positive().optional(),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional(),
   schedule_id: Joi.number().integer().positive().optional(),
   selected_seats: Joi.array().items(Joi.object().unknown(true)).max(2000).optional().default([]),
 })
@@ -726,11 +712,7 @@ export const getEventSeatPriceBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const createEventReservationBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().optional().messages({
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
   customer_name: Joi.string().allow('').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -864,12 +846,7 @@ export const redeemBookingBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const externalCreateEventTransactionBodySchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Reservation ID is required',
-    'number.base': 'Reservation ID must be a number',
-    'number.integer': 'Reservation ID must be an integer',
-    'number.positive': 'Reservation ID must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
   customer_name: Joi.string().allow('').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
@@ -1021,12 +998,7 @@ export const getEventListForBlogCMSQuerySchema = Joi.object({}).options({ abortE
 export const getEventCategoriesQuerySchema = Joi.object({}).options({ abortEarly: false });
 
 export const upgPaymentParamsSchema = Joi.object({
-  reservation_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'reservation_id is required',
-    'number.base': 'reservation_id must be a number',
-    'number.integer': 'reservation_id must be an integer',
-    'number.positive': 'reservation_id must be a positive number',
-  }),
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
 });
 
 export const upgPaymentBodySchema = Joi.object({

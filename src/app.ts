@@ -35,9 +35,24 @@ app.use(compression() as any);
 
 // Body parsing (multipart uploads use multer; keep JSON/urlencoded at least as large as file uploads)
 const jsonBodyLimitMb = Math.max(15, getDashboardUploadMaxFileSizeMb() + 5);
-// console.log('jsonBodyLimitMb ====>', jsonBodyLimitMb);
-app.use(express.json({ limit: `${jsonBodyLimitMb}mb` }));
-app.use(express.urlencoded({ extended: true, limit: `${jsonBodyLimitMb}mb` }));
+const jsonParser = express.json({ limit: `${jsonBodyLimitMb}mb` });
+const urlencodedParser = express.urlencoded({
+  extended: true,
+  limit: `${jsonBodyLimitMb}mb`,
+});
+
+// GET/HEAD must not run JSON parsers — clients (e.g. Postman) often send invalid JSON bodies on GET.
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    return next();
+  }
+  jsonParser(req, res, err => {
+    if (err) {
+      return next(err);
+    }
+    urlencodedParser(req, res, next);
+  });
+});
 
 // Input sanitization
 app.use(sanitizationMiddleware);

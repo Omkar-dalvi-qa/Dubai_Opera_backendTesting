@@ -1,2 +1,0 @@
--- AlterEnum
-ALTER TYPE "DeviceType" ADD VALUE 'TICKET_PRINTER';

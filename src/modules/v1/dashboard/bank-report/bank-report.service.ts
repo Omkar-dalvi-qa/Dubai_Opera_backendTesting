@@ -9,9 +9,8 @@ export class BankReportService {
   async getBankReport(query: BankReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
     const searchQuery = typeof query.search === 'string' ? query.search.trim() : '';
-    const numericTransactionId = searchQuery !== '' && !Number.isNaN(Number(searchQuery))
-      ? Number(searchQuery)
-      : null;
+    const numericTransactionId =
+      searchQuery !== '' && !Number.isNaN(Number(searchQuery)) ? Number(searchQuery) : null;
     const viewType = query.view_type === 'single' ? 'single' : 'consolidated';
 
     if (!organization) {
@@ -51,9 +50,9 @@ export class BankReportService {
     if (searchQuery) {
       additionalConditions.push({
         OR: [
-          { det_status: { contains: searchQuery, mode: 'insensitive' } },
-          { customer_name: { contains: searchQuery, mode: 'insensitive' } },
-          { customer_email: { contains: searchQuery, mode: 'insensitive' } },
+          { det_status: { contains: searchQuery } },
+          { customer_name: { contains: searchQuery } },
+          { customer_email: { contains: searchQuery } },
           ...(numericTransactionId !== null ? [{ transaction_id: numericTransactionId }] : []),
         ],
       });
@@ -63,7 +62,7 @@ export class BankReportService {
       AND: [
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
-        {voucher_type: "BANK_OFFER"},
+        { voucher_type: 'BANK_OFFER' },
         { is_deleted: false },
         { booking_status: 'CONVERTED' },
       ],
@@ -83,9 +82,7 @@ export class BankReportService {
       },
     });
 
-    const aggMap = new Map(
-      grouped.map(g => [g.transaction_id, g])
-    );
+    const aggMap = new Map(grouped.map(g => [g.transaction_id, g]));
 
     const records = await prisma.booking_record.findMany({
       where: {
@@ -183,9 +180,12 @@ export class BankReportService {
             bank_name: record.bank_name ?? '—',
             amount_collectable_from_bank: Number(record.amount_collectable_from_bank ?? 0),
             transaction_id: record.transaction_id ?? record.id,
-            transaction_date: txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
+            transaction_date:
+              txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
             transaction_time: txnDate.toTimeString().slice(0, 8),
-            visit_date: record.schedule_date?.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
+            visit_date:
+              record.schedule_date?.toISOString().split('T')[0]?.split('-').reverse().join('-') ??
+              '',
             visit_time: record.schedule_start?.toTimeString().slice(0, 8),
             customer_name: record.customer_name ?? '—',
             customer_email: record.customer_email ?? '—',
@@ -199,7 +199,12 @@ export class BankReportService {
             tax_amount: Number(agg?._sum.tax_amount ?? 0),
             addon_amount: Number(agg?._sum.addon_amount ?? 0),
             gross_amount: Number(
-              (Number(agg?._sum.sub_total ?? 0) + Number(agg?._sum.tax_amount ?? 0) + Number(agg?._sum.addon_amount ?? 0) - Number(record.discount_amount ?? 0)).toFixed(2),
+              (
+                Number(agg?._sum.sub_total ?? 0) +
+                Number(agg?._sum.tax_amount ?? 0) +
+                Number(agg?._sum.addon_amount ?? 0) -
+                Number(record.discount_amount ?? 0)
+              ).toFixed(2),
             ),
             mode_of_payment: record.payment_mode_name ?? '—',
             source: record.source ?? 'DIRECT',
@@ -325,9 +330,7 @@ export class BankReportService {
               key: 'view_type',
               label: 'Consolidated',
               type: 'select',
-              options: [
-                { label: 'Single View', value: 'single' },
-              ],
+              options: [{ label: 'Single View', value: 'single' }],
             },
             {
               key: 'business_unit_id',
@@ -392,7 +395,7 @@ export class BankReportService {
     if (options?.bankId) filters.push(`Bank ID: ${options.bankId}`);
     if (options?.businessUnitId) filters.push(`Business Unit ID: ${options.businessUnitId}`);
     if (options?.userId) filters.push(`User ID: ${options.userId}`);
-    if (options?.search) filters.push(`Search: ${options.search}`)
+    if (options?.search) filters.push(`Search: ${options.search}`);
 
     for (const filter of filters) {
       sheet.getCell(`A${currentRow}`).value = filter;
@@ -493,11 +496,7 @@ export class BankReportService {
     /* -------- DATA ROWS -------- */
     for (const row of rows) {
       if (isConsolidated) {
-        sheet.addRow([
-          row.bank_name,
-          row.total_amount_collectable,
-          row.voucher_count,
-        ]);
+        sheet.addRow([row.bank_name, row.total_amount_collectable, row.voucher_count]);
       } else {
         sheet.addRow([
           row.bank_name,

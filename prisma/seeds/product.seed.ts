@@ -398,6 +398,7 @@ async function seedProductMappers(
     where: {
       is_deleted: false,
       is_active: true,
+      show_on_product_page:true
     },
     select: {
       id: true,

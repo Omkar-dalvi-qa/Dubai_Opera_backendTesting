@@ -8,8 +8,10 @@ import { pos_session } from '@prisma/client';
 // import { terminal_status } from '@prisma/client';
 
 
-interface PosSession extends pos_session {
+export interface PosSession extends pos_session {
   sale_channel_id: number | null;
+  sale_channel_name: string | null;
+  sale_channel_code: string | null;
 }
 export interface AuthenticatedRequest extends Request {
   user?: any;
@@ -23,7 +25,6 @@ export const verifyUserToken = async (
 ): Promise<void> => {
   try {
     const authHeader = req.headers['authorization'];
-    // console.log('authHeader ====>', config.IS_PRODUCTION);
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       res.unauthorized('Authorization header missing or malformed');
@@ -58,7 +59,6 @@ export const verifyUserToken = async (
         },
       },
     });
-    // console.log('tokenRecord ====>', tokenRecord);
 
     if (!tokenRecord) {
       res.unauthorized('Invalid token');
@@ -155,13 +155,7 @@ export const checkUserPermission = (
         return;
       }
 
-      console.log('user ====>', user);
-      console.log('path ====>', path);
-      console.log('method ====>', method);
-
       const isSuperAdmin = user.is_super_admin;
-
-      console.log('isSuperAdmin ====>', isSuperAdmin);
 
       if (isSuperAdmin) {
         next();
@@ -194,8 +188,6 @@ export const checkUserPermission = (
         },
       });
 
-      console.log('businessUnitRole ====>', businessUnitRole);
-
       if (!businessUnitRole) {
         res.unauthorized('Business unit role not found');
         return;
@@ -218,8 +210,6 @@ export const checkUserPermission = (
           can_delete: true,
         },
       });
-
-      console.log('menuAccess ====>', menuAccess);
 
       if (!menuAccess || !menuAccess.is_allowed) {
         res.unauthorized('Module access denied');

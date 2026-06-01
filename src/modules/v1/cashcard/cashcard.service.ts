@@ -142,13 +142,25 @@ export class CashCardService {
 
   async getCashCardsByUser(query: any) {
     const mobile = String(query?.mobile ?? '').trim();
-    if (!mobile) {
-      throw new Error('mobile is required');
+    const email = String(query?.email ?? '').trim();
+
+    if (!mobile && !email) {
+      throw new Error('mobile or email is required');
     }
+
+    const identityFilter =
+      mobile && email
+        ? {
+            OR: [{ holder_phone: mobile }, { holder_email: email }],
+          }
+        : mobile
+          ? { holder_phone: mobile }
+          : { holder_email: email };
+
     const where: any = {
       is_deleted: false,
       is_active: true,
-      holder_phone: mobile,
+      ...identityFilter,
     };
 
     const cards = await prisma.cash_card.findMany({
@@ -290,6 +302,41 @@ export class CashCardService {
       throw new Error('Either initial_balance or product_ids must be provided');
     }
 
+    const configProductId = payload.product_ids?.[0];
+    const cashCardConfig = configProductId
+      ? await prisma.cash_card_config.findFirst({
+          where: {
+            product_id: configProductId,
+            is_active: true,
+            is_deleted: false,
+          },
+          select: {
+            validity_days: true,
+            max_cards_per_transaction: true,
+          },
+        })
+      : null;
+
+    if (cashCardConfig?.max_cards_per_transaction && payload.transaction_id) {
+      const existingIssuedCount = await prisma.cash_card_transaction.count({
+        where: {
+          transaction_id: payload.transaction_id,
+          ...(payload.reservation_id ? { reservation_id: payload.reservation_id } : {}),
+          transaction_type: CashCardTransactionType.ISSUE,
+          is_deleted: false,
+        },
+      });
+
+      if (existingIssuedCount >= cashCardConfig.max_cards_per_transaction) {
+        throw new Error(`Max cards per transaction is ${cashCardConfig.max_cards_per_transaction}`);
+      }
+    }
+
+    const expiresAt =
+      cashCardConfig?.validity_days && cashCardConfig.validity_days > 0
+        ? new Date(Date.now() + cashCardConfig.validity_days * 24 * 60 * 60 * 1000)
+        : null;
+
     // First create the card to get the auto-incremented primary key (id)
     const createdCard = await anyPrisma.cash_card.create({
       data: {
@@ -308,7 +355,7 @@ export class CashCardService {
         card_serial: payload.card_serial,
         rfid_tag: payload.rfid_tag,
         barcode: payload.barcode,
-        expires_at: payload.expires_at,
+        expires_at: expiresAt,
         notes: payload.notes,
         issued_by: user?.id,
       },
@@ -341,10 +388,25 @@ export class CashCardService {
           description: 'Initial balance on card issue',
           processed_by: user?.id, // Set the user who processed this transaction
           transaction_id: payload.transaction_id,
+          reservation_id: payload.reservation_id,
         },
       });
+      if (payload.reservation_id) {
+        await prisma.booking_record.updateMany({
+          where: {
+            reservation_id: payload.reservation_id,
+            is_deleted: false,
+            ...(payload.transaction_id ? { transaction_id: payload.transaction_id } : {}),
+          },
+          data: {
+            gift_card_ids: { push: card.id },
+            gift_card_numbers: { push: card.card_number },
+            gift_card_amounts: { push: initialBalance.toFixed(2) },
+            gift_card_balances: { push: initialBalance.toFixed(2) },
+          },
+        });
+      }
     }
-
     return card;
   }
 
@@ -1496,25 +1558,21 @@ export class CashCardService {
         {
           card_number: {
             contains: search,
-            mode: 'insensitive',
           },
         },
         {
           holder_name: {
             contains: search,
-            mode: 'insensitive',
           },
         },
         {
           holder_email: {
             contains: search,
-            mode: 'insensitive',
           },
         },
         {
           holder_phone: {
             contains: search,
-            mode: 'insensitive',
           },
         },
       ];

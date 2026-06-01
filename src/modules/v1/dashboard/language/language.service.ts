@@ -14,7 +14,7 @@ export class LanguageService {
         is_active: true,
         is_translated: true,
         NOT: {
-          code: { equals: 'en', mode: 'insensitive' },
+          code: { equals: 'en' },
         },
       },
       select: {

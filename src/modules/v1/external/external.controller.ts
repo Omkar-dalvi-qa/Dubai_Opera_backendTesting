@@ -291,7 +291,7 @@ export class ExternalController {
   async verifyCashCardPin(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body as {
-        reservation_id: number;
+        reservation_id: string;
         card_id?: number;
         card_number?: string;
         pin_code: string;
@@ -306,7 +306,7 @@ export class ExternalController {
         pin_code: pinCode,
       });
       const reservation_adjustment = await bookingService.addGiftCardToReservation(
-        Number(payload.reservation_id),
+        payload.reservation_id,
         Number(card.id),
       );
       res.success(
@@ -323,9 +323,9 @@ export class ExternalController {
 
   async removeGiftCard(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const payload = req.body as { reservation_id: number; card_id: number };
+      const payload = req.body as { reservation_id: string; card_id: number };
       const reservation_adjustment = await bookingService.removeGiftCardFromReservation(
-        Number(payload.reservation_id),
+        payload.reservation_id,
         Number(payload.card_id),
       );
       res.success(
@@ -396,7 +396,7 @@ export class ExternalController {
   ): Promise<void> {
     try {
       const payload = req.body as {
-        reservation_id?: number;
+        reservation_id?: string;
         customer_name: string;
         email: string;
         phone: string;
@@ -411,7 +411,7 @@ export class ExternalController {
         ]),
       );
       const today = new Date().toISOString().slice(0, 10);
-      const body: ExternalReservePayload & { reservation_id?: number } = {
+      const body: ExternalReservePayload & { reservation_id?: string } = {
         customer_name: payload.customer_name,
         email: payload.email,
         phone: payload.phone,
@@ -454,7 +454,7 @@ export class ExternalController {
       }
       req.body = body;
       const data = await externalService.reserve(req, body);
-      const isUpdate = body.reservation_id != null && body.reservation_id > 0;
+      const isUpdate = body.reservation_id != null && typeof body.reservation_id === 'string' && body.reservation_id.length > 0;
       res.success(
         data,
         isUpdate
@@ -536,7 +536,7 @@ export class ExternalController {
   ): Promise<void> {
     try {
       const { reservation_id } = req.params as { reservation_id: string };
-      const data = await externalService.releaseReservationSeats(req, Number(reservation_id));
+      const data = await externalService.releaseReservationSeats(req, reservation_id);
       res.success(data, 'Reservation seats released successfully');
     } catch (error) {
       next(error);
@@ -585,8 +585,8 @@ export class ExternalController {
    */
   async getAddons(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { reservation_id } = req.params as unknown as { reservation_id: number };
-      const addons = await externalService.getAddons(req, Number(reservation_id));
+      const { reservation_id } = req.params as unknown as { reservation_id: string };
+      const addons = await externalService.getAddons(req, reservation_id);
       res.success(addons, 'Addons fetched successfully');
     } catch (error) {
       console.log('external getAddons error:', error);
@@ -600,8 +600,8 @@ export class ExternalController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { reservation_id } = req.params as unknown as { reservation_id: number };
-      const reservation = await externalService.getReservationDetails(req, Number(reservation_id));
+      const { reservation_id } = req.params as unknown as { reservation_id: string };
+      const reservation = await externalService.getReservationDetails(req, reservation_id);
       res.success(reservation, 'Reservation details fetched successfully');
     } catch (error) {
       next(error);
@@ -618,8 +618,8 @@ export class ExternalController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { reservation_id } = req.params as unknown as { reservation_id: number };
-      const addons = await externalService.getAddons(req, Number(reservation_id));
+      const { reservation_id } = req.params as unknown as { reservation_id: string };
+      const addons = await externalService.getAddons(req, reservation_id);
       res.success(addons, 'Addons fetched successfully');
     } catch (error) {
       console.log('external getEventReservationAddons error:', error);
@@ -885,7 +885,7 @@ export class ExternalController {
       const body = req.body as ExternalCreateEventReservationPayload;
       req.body = body;
       const data = await externalService.createEventReservation(req);
-      const isUpdate = body.reservation_id != null && body.reservation_id > 0;
+      const isUpdate = body.reservation_id != null && typeof body.reservation_id === 'string' && body.reservation_id.length > 0;
       res.success(
         data,
         isUpdate
@@ -1119,8 +1119,8 @@ export class ExternalController {
 
   async upgPayment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const reservationId = Number(req.params['reservation_id']);
-      if (!Number.isFinite(reservationId) || reservationId <= 0) {
+      const reservationId = String(req.params['reservation_id'] ?? '');
+      if (!reservationId || typeof reservationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
         res.fail('reservation_id must be a valid number', 400);
         return;
       }

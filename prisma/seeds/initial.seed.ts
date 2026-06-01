@@ -5,9 +5,10 @@ import { seedSuperAdminBusinessUnitRoleMapper } from './businessUnitRoleMapper.s
 import { seedMenus } from './menu.seed';
 import { seedUser } from './user.seed';
 import { seedLanguages } from './language.seed';
+import { seedTimezone } from './timezone.seed';
 import { seedCurrencies } from './currency.seed';
 import { seedCountries, seedCities } from './country.seed';
-import { seedTimezone } from './timezone.seed';
+import { seedPaymentModes } from './paymentMode.seed';
 
 async function main() {
   console.log('🌱 Starting Initial Seeding (Minimal Strategy)...');
@@ -17,15 +18,18 @@ async function main() {
     console.log('🌍 Seeding Minimal Lookup Data...');
     // seed currencies
     await seedCurrencies();
-    // seed countries
+    // // seed countries
     await seedCountries();
-    // seed cities
+    // // seed cities
     await seedCities();
+
     // seed timezones
     await seedTimezone();
 
     // seed languages
     await seedLanguages();
+
+    await seedPaymentModes();
 
     // 2. Seed Organization
     console.log('🏢 Seeding Organization...');

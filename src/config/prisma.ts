@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { config } from './env';
 import { logger } from './logger';
 
@@ -8,97 +8,44 @@ declare global {
 }
 
 /**
- * Enhance connection string with pool parameters if not present
- * This prevents connection pool exhaustion issues
+ * Enhance connection string with mariadb pool parameters if not present.
  */
 function getConnectionStringWithPool(): string {
   try {
     const connectionUrl = new URL(config.DATABASE_URL);
 
-    // Set connection pool parameters if not already present
-    // connection_limit: Maximum number of connections in the pool
-    // pool_timeout: Maximum time to wait for a connection (in seconds)
-    if (!connectionUrl.searchParams.has('connection_limit')) {
-      connectionUrl.searchParams.set('connection_limit', '10');
-    }
-
-    if (!connectionUrl.searchParams.has('pool_timeout')) {
-      connectionUrl.searchParams.set('pool_timeout', '10');
+    if (!connectionUrl.searchParams.has('connectionLimit')) {
+      connectionUrl.searchParams.set('connectionLimit', '10');
     }
 
     return connectionUrl.toString();
   } catch (error) {
-    // If URL parsing fails, return original and log warning
     logger.warn({ error }, 'Failed to parse DATABASE_URL, using original connection string');
     return config.DATABASE_URL;
   }
 }
 
-/**
- * Enterprise Prisma client configuration with performance monitoring
- * Includes slow query logging, connection pooling, and graceful shutdown
- * Implements query-level caching and performance metrics
- */
+const adapter = new PrismaMariaDb(getConnectionStringWithPool());
+
 const prisma =
   (globalThis as typeof globalThis & { __prisma?: PrismaClient }).__prisma ||
   new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: getConnectionStringWithPool(),
-    }),
+    adapter,
     log: config.IS_DEVELOPMENT
       ? [
-          {
-            emit: 'event',
-            level: 'query',
-          },
-          {
-            emit: 'event',
-            level: 'error',
-          },
-          {
-            emit: 'event',
-            level: 'info',
-          },
-          {
-            emit: 'event',
-            level: 'warn',
-          },
+          { emit: 'event', level: 'query' },
+          { emit: 'event', level: 'error' },
+          { emit: 'event', level: 'info' },
+          { emit: 'event', level: 'warn' },
         ]
-      : [
-          {
-            emit: 'event',
-            level: 'error',
-          },
-        ],
+      : [{ emit: 'event', level: 'error' }],
     errorFormat: config.IS_DEVELOPMENT ? 'pretty' : 'minimal',
   } as Prisma.PrismaClientOptions);
 
-// Performance monitoring - log slow queries (disabled for now due to type issues)
-// prisma.$on('query', (e: any) => {
-//   if (e.duration > 2000) {
-//     logger.warn({
-//       query: e.query,
-//       params: e.params,
-//       duration: e.duration,
-//       target: e.target,
-//     }, 'Slow query detected (>2s)');
-//   }
-// });
-
-// Log database errors (disabled for now due to type issues)
-// prisma.$on('error', (e: any) => {
-//   logger.error({ target: e.target }, 'Database error');
-// });
-
-// Prevent multiple instances in development
 if (config.IS_DEVELOPMENT) {
   (globalThis as typeof globalThis & { __prisma?: PrismaClient }).__prisma = prisma;
 }
 
-/**
- * Connects to the database with error handling
- * @throws {Error} If database connection fails
- */
 export async function connectDatabase(): Promise<void> {
   try {
     await prisma.$connect();
@@ -109,10 +56,6 @@ export async function connectDatabase(): Promise<void> {
   }
 }
 
-/**
- * Disconnects from the database gracefully
- * @throws {Error} If database disconnection fails
- */
 export async function disconnectDatabase(): Promise<void> {
   try {
     await prisma.$disconnect();
@@ -123,7 +66,6 @@ export async function disconnectDatabase(): Promise<void> {
   }
 }
 
-// Graceful shutdown handlers
 process.on('SIGINT', async () => {
   logger.info('SIGINT received, disconnecting from database...');
   await disconnectDatabase();

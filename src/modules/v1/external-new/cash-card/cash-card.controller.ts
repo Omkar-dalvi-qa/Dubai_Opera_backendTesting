@@ -33,7 +33,7 @@ export class CashCardController {
   async verifyCashCardPin(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body as {
-        reservation_id: number;
+        reservation_id: string;
         card_id?: number;
         card_number?: string;
         pin_code: string;
@@ -49,7 +49,7 @@ export class CashCardController {
       });
 
       const reservation_adjustment = await bookingService.addGiftCardToReservation(
-        Number(payload.reservation_id),
+        payload.reservation_id,
         Number(card.id),
       );
 
@@ -67,9 +67,9 @@ export class CashCardController {
 
   async removeGiftCard(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const payload = req.body as { reservation_id: number; card_id: number };
+      const payload = req.body as { reservation_id: string; card_id: number };
       const reservation_adjustment = await bookingService.removeGiftCardFromReservation(
-        Number(payload.reservation_id),
+        payload.reservation_id,
         Number(payload.card_id),
       );
       res.success(
@@ -86,7 +86,7 @@ export class CashCardController {
   async reserveCashCard(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const payload = req.body as {
-        reservation_id?: number;
+        reservation_id?: string;
         customer_name: string;
         email: string;
         phone: string;
@@ -101,7 +101,7 @@ export class CashCardController {
         ]),
       );
       //   const today = new Date().toISOString().slice(0, 10);
-      const body: ReservePayload & { reservation_id?: number } = {
+      const body: ReservePayload & { reservation_id?: string } = {
         customer_name: payload.customer_name,
         email: payload.email,
         phone: payload.phone,
@@ -146,7 +146,7 @@ export class CashCardController {
       }
       req.body = body;
       const data = await externalBookingService.reserve(req, body as ReservePayload);
-      const isUpdate = body.reservation_id != null && body.reservation_id > 0;
+      const isUpdate = body.reservation_id != null && typeof body.reservation_id === 'string' && body.reservation_id.length > 0;
       res.success(
         data,
         isUpdate

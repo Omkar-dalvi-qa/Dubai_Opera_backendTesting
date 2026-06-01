@@ -7,8 +7,12 @@ import { connectDatabase, disconnectDatabase } from './config/prisma';
 import { redisService } from '@/services/redis.service';
 import { startReleaseSeatsCron } from './cron/releaseSeats';
 import { startDetSyncBookingCron } from './cron/detSyncBooking';
+import { startDetCancelBookingCron } from './cron/detCancelBooking';
 import { startBookingConfirmedEmailCron } from './cron/bookingConfirmedEmail';
+import { startBookingVoidEmailCron } from './cron/bookingVoidEmail';
+import { startPosSessionExpireCron } from './cron/posSessionExpire';
 import { initSocketGateway } from './socket';
+import { initPosthogLogs, installPosthogExceptionHandlers, shutdownPosthogLogs } from './services/posthog-logs.service';
 
 /**
  * Server startup function.
@@ -18,9 +22,14 @@ import { initSocketGateway } from './socket';
 async function startServer(): Promise<void> {
   try {
     await connectDatabase();
+    await initPosthogLogs();
+    await installPosthogExceptionHandlers();
     startReleaseSeatsCron();
     startDetSyncBookingCron();
+    startDetCancelBookingCron();
     startBookingConfirmedEmailCron();
+    startBookingVoidEmailCron();
+    startPosSessionExpireCron();
     // Wrap Express app in an HTTP server so Socket.IO can share the port
     const server = http.createServer(app);
 
@@ -30,6 +39,10 @@ async function startServer(): Promise<void> {
     server.listen(config.PORT, () => {
       logger.info(`Server running on port ${config.PORT} in ${config.NODE_ENV} mode`);
       logger.info('Server running | Prisma OK | Socket.IO ready');
+      logger.info(
+        { environment: config.NODE_ENV, port: config.PORT },
+        'server_started',
+      );
     });
 
     const shutdown = (signal: string) => {
@@ -39,6 +52,7 @@ async function startServer(): Promise<void> {
           try {
             await disconnectDatabase();
             await redisService.shutdown();
+            await shutdownPosthogLogs();
           } catch (e) {
             logger.warn({ err: e }, 'Shutdown cleanup warning');
           } finally {

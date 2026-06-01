@@ -60,6 +60,10 @@ export const getAllAddonsQuerySchema = Joi.object({
   is_required: Joi.boolean().optional().messages({
     'boolean.base': 'Is required must be a boolean',
   }),
+  product_type: Joi.string().valid('SINGLE', 'EVENT').optional().messages({
+    'string.base': 'Product type must be a string',
+    'any.only': 'Product type must be either SINGLE or EVENT',
+  }),
   created_at_min: Joi.string().optional().messages({
     'string.base': 'Created at (min) must be a string',
   }),
@@ -90,8 +94,24 @@ export const createAddonBodySchema = Joi.object({
     'string.empty': 'Name cannot be empty',
   }),
   description: stringOrNull(1000).optional(),
+  product_type: Joi.string().valid('SINGLE', 'EVENT').default('SINGLE').messages({
+    'string.base': 'Product type must be a string',
+    'any.only': 'Product type must be either SINGLE or EVENT',
+  }),
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE').default('FNB').messages({
+    'string.base': 'Addon type must be a string',
+    'any.only': 'Addon type must be either FNB or MERCHANDISE',
+  }),
   is_required: Joi.boolean().default(false).messages({
     'boolean.base': 'Is required must be a boolean',
+  }),
+  quantity_equals_ticket_count: Joi.boolean().default(false).messages({
+    'boolean.base': 'Quantity equals ticket count must be a boolean',
+  }),
+  default_stock_quantity: Joi.number().integer().min(0).default(0).messages({
+    'number.base': 'Default stock quantity must be a number',
+    'number.integer': 'Default stock quantity must be an integer',
+    'number.min': 'Default stock quantity must be at least 0',
   }),
   image_url: stringOrNull(500).optional(),
   price: Joi.number().min(0).precision(2).default(0).messages({
@@ -115,49 +135,93 @@ export const createAddonBodySchema = Joi.object({
   is_active: Joi.boolean().default(true).messages({
     'boolean.base': 'Is active must be a boolean',
   }),
-  availability: Joi.array()
-    .items(
-      Joi.object({
-        start_time: Joi.alternatives()
-          .try(
-            Joi.string()
-              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-              .messages({
-                'string.pattern.base': 'Start time must be in HH:mm format (e.g., "09:30" or "14:00")',
-                'string.empty': 'Start time cannot be empty',
-              }),
-            Joi.date(),
-          )
-          .required()
-          .messages({
-            'any.required': 'Start time is required',
-            'alternatives.match': 'Start time must be a valid time string (HH:mm) or date',
+  availability: Joi.when('product_type', {
+    is: 'EVENT',
+    then: Joi.array()
+      .items(
+        Joi.object({
+          start_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'Start time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'Start time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'Start time is required',
+              'alternatives.match': 'Start time must be a valid time string (HH:mm) or date',
+            }),
+          end_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'End time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'End time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'End time is required',
+              'alternatives.match': 'End time must be a valid time string (HH:mm) or date',
+            }),
+          is_active: Joi.boolean().default(true).messages({
+            'boolean.base': 'Is active must be a boolean',
           }),
-        end_time: Joi.alternatives()
-          .try(
-            Joi.string()
-              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-              .messages({
-                'string.pattern.base': 'End time must be in HH:mm format (e.g., "09:30" or "14:00")',
-                'string.empty': 'End time cannot be empty',
-              }),
-            Joi.date(),
-          )
-          .required()
-          .messages({
-            'any.required': 'End time is required',
-            'alternatives.match': 'End time must be a valid time string (HH:mm) or date',
-          }),
-        is_active: Joi.boolean().default(true).messages({
-          'boolean.base': 'Is active must be a boolean',
         }),
+      )
+      .default([]),
+    otherwise: Joi.array()
+      .items(
+        Joi.object({
+          start_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'Start time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'Start time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'Start time is required',
+              'alternatives.match': 'Start time must be a valid time string (HH:mm) or date',
+            }),
+          end_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'End time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'End time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'End time is required',
+              'alternatives.match': 'End time must be a valid time string (HH:mm) or date',
+            }),
+          is_active: Joi.boolean().default(true).messages({
+            'boolean.base': 'Is active must be a boolean',
+          }),
+        }),
+      )
+      .min(1)
+      .required()
+      .messages({
+        'array.base': 'Availability must be an array',
+        'array.min': 'At least one availability time slot is required',
+        'any.required': 'Availability is required',
       }),
-    )
-    .required()
-    .messages({
-      'array.base': 'Availability must be an array',
-      'any.required': 'Availability is required',
-    }),
+  }),
 }).options({ abortEarly: false });
 
 export const updateAddonBodySchema = Joi.object({
@@ -167,8 +231,24 @@ export const updateAddonBodySchema = Joi.object({
     'string.max': 'Name must not exceed 255 characters',
   }),
   description: stringOrNull(1000).optional(),
+  product_type: Joi.string().valid('SINGLE', 'EVENT').optional().messages({
+    'string.base': 'Product type must be a string',
+    'any.only': 'Product type must be either SINGLE or EVENT',
+  }),
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE').optional().messages({
+    'string.base': 'Addon type must be a string',
+    'any.only': 'Addon type must be either FNB or MERCHANDISE',
+  }),
   is_required: Joi.boolean().optional().messages({
     'boolean.base': 'Is required must be a boolean',
+  }),
+  quantity_equals_ticket_count: Joi.boolean().optional().messages({
+    'boolean.base': 'Quantity equals ticket count must be a boolean',
+  }),
+  default_stock_quantity: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'Default stock quantity must be a number',
+    'number.integer': 'Default stock quantity must be an integer',
+    'number.min': 'Default stock quantity must be at least 0',
   }),
   image_url: stringOrNull(500).optional(),
   price: Joi.number().min(0).precision(2).optional().messages({
@@ -192,48 +272,92 @@ export const updateAddonBodySchema = Joi.object({
   is_active: Joi.boolean().optional().messages({
     'boolean.base': 'Is active must be a boolean',
   }),
-  availability: Joi.array()
-    .items(
-      Joi.object({
-        start_time: Joi.alternatives()
-          .try(
-            Joi.string()
-              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-              .messages({
-                'string.pattern.base': 'Start time must be in HH:mm format (e.g., "09:30" or "14:00")',
-                'string.empty': 'Start time cannot be empty',
-              }),
-            Joi.date(),
-          )
-          .required()
-          .messages({
-            'any.required': 'Start time is required',
-            'alternatives.match': 'Start time must be a valid time string (HH:mm) or date',
+  availability: Joi.when('product_type', {
+    is: 'EVENT',
+    then: Joi.array()
+      .items(
+        Joi.object({
+          start_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'Start time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'Start time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'Start time is required',
+              'alternatives.match': 'Start time must be a valid time string (HH:mm) or date',
+            }),
+          end_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'End time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'End time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'End time is required',
+              'alternatives.match': 'End time must be a valid time string (HH:mm) or date',
+            }),
+          is_active: Joi.boolean().default(true).messages({
+            'boolean.base': 'Is active must be a boolean',
           }),
-        end_time: Joi.alternatives()
-          .try(
-            Joi.string()
-              .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-              .messages({
-                'string.pattern.base': 'End time must be in HH:mm format (e.g., "09:30" or "14:00")',
-                'string.empty': 'End time cannot be empty',
-              }),
-            Joi.date(),
-          )
-          .required()
-          .messages({
-            'any.required': 'End time is required',
-            'alternatives.match': 'End time must be a valid time string (HH:mm) or date',
-          }),
-        is_active: Joi.boolean().default(true).messages({
-          'boolean.base': 'Is active must be a boolean',
         }),
+      )
+      .optional(),
+    otherwise: Joi.array()
+      .items(
+        Joi.object({
+          start_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'Start time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'Start time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'Start time is required',
+              'alternatives.match': 'Start time must be a valid time string (HH:mm) or date',
+            }),
+          end_time: Joi.alternatives()
+            .try(
+              Joi.string()
+                .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+                .messages({
+                  'string.pattern.base': 'End time must be in HH:mm format (e.g., "09:30" or "14:00")',
+                  'string.empty': 'End time cannot be empty',
+                }),
+              Joi.date(),
+            )
+            .required()
+            .messages({
+              'any.required': 'End time is required',
+              'alternatives.match': 'End time must be a valid time string (HH:mm) or date',
+            }),
+          is_active: Joi.boolean().default(true).messages({
+            'boolean.base': 'Is active must be a boolean',
+          }),
+        }),
+      )
+      .min(1)
+      .optional()
+      .messages({
+        'array.base': 'Availability must be an array',
+        'array.min': 'At least one availability time slot is required',
       }),
-    )
-    .optional()
-    .messages({
-      'array.base': 'Availability must be an array',
-    }),
+  }),
 })
   .min(1)
   .messages({
