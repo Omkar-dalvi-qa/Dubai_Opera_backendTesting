@@ -1248,6 +1248,12 @@ export async function getPrintPdf(
 
   const pdfBuffer = await convertElementsToPdf(pdfPayload, paperWidth, paperHeight);
 
+  // insert the date for last printed in booking record for the given order number
+  await prisma.booking_record.updateMany({
+    where: { order_number },
+    data: { last_printed_at: new Date() },
+  });
+
   return { pdfBuffer, orientation };
 }
 

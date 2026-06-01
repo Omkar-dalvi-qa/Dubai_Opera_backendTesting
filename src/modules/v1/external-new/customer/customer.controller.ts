@@ -40,4 +40,18 @@ export class CustomerController {
       next(error);
     }
   }
+
+  async getEventsByProductIds(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data = await customerService.getEventsByProductIdsForDistributor(req);
+      res.success(data, 'Events fetched successfully');
+    } catch (error) {
+      console.log('getEventsByProductIds error:', error);
+      next(error);
+    }
+  }
 }
