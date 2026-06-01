@@ -3,12 +3,13 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import moment from 'moment-timezone';
-import type { Prisma } from '@prisma/client';
+import { Prisma, product_status, product_type } from '@prisma/client';
 import type {
   CustomerBookingHistoryItem,
   CustomerBookingHistoryRecord,
   CustomerBookingHistoryResponse,
 } from './customer.types';
+import { resolveTranslationLanguageId } from '../utils/common';
 
 const bookingService = new BookingService();
 const BOOKING_HISTORY_TIMEZONE = 'Asia/Dubai';
@@ -29,7 +30,8 @@ function formatSeatsGroup(records: CustomerBookingHistoryRecord[]): string {
 
   for (const record of records) {
     const klass = String(record.ticket_class_name ?? 'Regular').trim() || 'Regular';
-    const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+    const seatLabel =
+      `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
     if (!seatLabel) continue;
 
     const existing = byClass.get(klass);
@@ -41,9 +43,7 @@ function formatSeatsGroup(records: CustomerBookingHistoryRecord[]): string {
     return '—';
   }
 
-  return [...byClass.entries()]
-    .map(([klass, seats]) => `${klass} - ${seats.join(',')}`)
-    .join('\n');
+  return [...byClass.entries()].map(([klass, seats]) => `${klass} - ${seats.join(',')}`).join('\n');
 }
 
 function groupBookingHistoryRecords(
@@ -75,7 +75,8 @@ function groupBookingHistoryRecords(
       const seatNumbers = groupRecords
         .map(record => {
           const klass = String(record.ticket_class_name ?? 'Regular').trim() || 'Regular';
-          const seatLabel = `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
+          const seatLabel =
+            `${String(record.seat_name ?? '').trim()}${String(record.seat_number ?? '').trim()}`.trim();
           if (!seatLabel) return '';
           return `${klass}-${seatLabel}`;
         })
@@ -316,5 +317,253 @@ export class CustomerService {
     const bookings = groupBookingHistoryRecords(records as CustomerBookingHistoryRecord[]);
 
     return { type: type ?? 'all', bookings };
+  }
+
+  async getEventsByProductIdsForDistributor(req: ExternalRequest): Promise<{
+    data: Array<Record<string, unknown>>;
+    total: number;
+    page: number;
+    limit: number;
+    total_pages: number;
+  }> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const { product_ids, locale } = req.query as {
+      product_ids: string;
+      locale?: string;
+    };
+
+    const translationLanguageId = await resolveTranslationLanguageId(locale);
+
+    const requestedProductIds = String(product_ids ?? '')
+      .split(',')
+      .map(id => Number(id))
+      .filter(id => Number.isFinite(id) && id > 0);
+
+    if (!requestedProductIds.length) {
+      throw new Error('product_ids must contain valid product IDs');
+    }
+
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    const filteredProductIds = requestedProductIds.filter(id => allowedProductIds.includes(id));
+    if (!filteredProductIds.length) {
+      return {
+        data: [],
+        total: 0,
+        page: 1,
+        limit: 0,
+        total_pages: 0,
+      };
+    }
+
+    const eventConfigWhere: Prisma.event_configWhereInput = {
+      is_deleted: false,
+      is_active: true,
+    };
+
+    const productWhere: Prisma.productWhereInput = {
+      is_deleted: false,
+      status: product_status.PUBLISHED,
+      product_type: product_type.EVENT,
+      id: { in: filteredProductIds },
+      business_unit_id: { in: allowedBusinessUnitIds },
+      eventConfigs: {
+        some: eventConfigWhere,
+      },
+    };
+
+    const productSelect: Prisma.productSelect = {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      short_description: true,
+      status: true,
+      event_thumbnail_url: true,
+      images: {
+        select: {
+          imageUrl: true,
+          image_set: {
+            select: {
+              name: true,
+              height: true,
+              width: true,
+            },
+          },
+        },
+      },
+      eventConfigs: {
+        where: eventConfigWhere,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          start_datetime: true,
+          end_datetime: true,
+          screen: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          layout: {
+            select: {
+              id: true,
+              label: true,
+            },
+          },
+        },
+      },
+      eventPricings: {
+        where: {
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { price: true },
+        orderBy: { price: 'asc' },
+        take: 1,
+      },
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
+    };
+
+    if (translationLanguageId != null) {
+      productSelect.productTranslations = {
+        where: { language_id: translationLanguageId },
+        take: 1,
+        select: {
+          name: true,
+          description: true,
+          short_description: true,
+          event_thumbnail_url: true,
+        },
+      };
+    }
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        select: productSelect,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.product.count({ where: productWhere }),
+    ]);
+
+    const now = new Date();
+
+    const transformedRows = rows.map(row => {
+      const eventDates = (row.eventConfigs || [])
+        .map(ec => ec?.start_datetime)
+        .filter((d): d is Date => d != null)
+        .map(d => new Date(d))
+        .filter(d => !Number.isNaN(d.getTime()));
+
+      const isScheduleUpcoming = eventDates.some(d => d > now);
+
+      const startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map(d => d.getTime()))).toISOString()
+          : null;
+      const endDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map(d => d.getTime()))).toISOString()
+          : null;
+
+      const seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(Math.min(...eventDates.map(d => d.getTime())));
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
+          : null;
+
+      const screens = Array.from(
+        new Map(
+          (row.eventConfigs || [])
+            .map(ec => (ec as { screen?: { id: number; name: string | null } | null }).screen)
+            .filter((s): s is { id: number; name: string | null } => s?.id != null)
+            .map(s => [s.id, s.name ?? null]),
+        ).values(),
+      );
+
+      const price = row.eventPricings?.[0]?.price ?? null;
+
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : row.name;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== ''
+          ? tr.description
+          : row.description;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : row.short_description;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : row.event_thumbnail_url;
+
+      return {
+        id: row.id,
+        name,
+        slug: row.slug,
+        description,
+        short_description,
+        status: row.status,
+        category: row.category,
+        thumbnail_url,
+        start_date: startDate,
+        end_date: endDate,
+        season_label: seasonLabel,
+        is_schedule_upcoming: isScheduleUpcoming,
+        screens,
+        price,
+        images: (row.images ?? []).map(image => {
+          const imageSet = (
+            image as {
+              imageUrl: string;
+              image_set?: {
+                name?: string | null;
+                height?: number | null;
+                width?: number | null;
+              } | null;
+            }
+          ).image_set;
+          return {
+            imageUrl: image.imageUrl,
+            name: imageSet?.name ?? null,
+            height: imageSet?.height ?? null,
+            width: imageSet?.width ?? null,
+          };
+        }),
+      };
+    });
+
+    return {
+      data: transformedRows,
+      total,
+      page: 1,
+      limit: transformedRows.length,
+      total_pages: total > 0 ? 1 : 0,
+    };
   }
 }

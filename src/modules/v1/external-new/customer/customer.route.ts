@@ -5,12 +5,11 @@ import {
   customerUpdateBodySchema,
   getBookingHistoryQuerySchema,
   getCartQuerySchema,
+  getEventsByProductIdsQuerySchema,
 } from './customer.validator';
 
 const customerController = new CustomerController();
 const router = Router();
-
-
 
 router.post(
   '/',
@@ -34,6 +33,14 @@ router.get(
     query: getBookingHistoryQuerySchema,
   }),
   customerController.getBookingHistory.bind(customerController),
+);
+
+router.get(
+  '/by-event-ids',
+  validateRequest({
+    query: getEventsByProductIdsQuerySchema,
+  }),
+  customerController.getEventsByProductIds.bind(customerController),
 );
 
 export default router;
