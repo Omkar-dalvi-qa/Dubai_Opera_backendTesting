@@ -402,6 +402,8 @@ export class OrganiserService {
           external_distributor_name: true,
           gift_card_applied: true,
           seat_chart_id: true,
+          voucher_id: true,
+          voucher_code: true,
         },
         orderBy,
         skip: (safePage - 1) * safeLimit,
@@ -459,6 +461,11 @@ export class OrganiserService {
           offer_name: record.voucher_name ?? '—',
           screen_type: record.screen_name,
           seats: seatsLabel,
+          is_redeemed: record.is_redeemed,
+          zone_name: record.zone_name,
+          voucher_type: record.voucher_type,
+          voucher_id: record.voucher_id,
+          voucher_code: record.voucher_code,
         };
       });
 
