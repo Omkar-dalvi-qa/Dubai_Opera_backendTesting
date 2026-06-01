@@ -4474,6 +4474,7 @@ enum product_status {
   PRIVATE
   OPEN_TO_SALE
   SALE_OPENING_SOON
+  OPEN_TO_REGISTER
 }
 
 enum discount_type {
