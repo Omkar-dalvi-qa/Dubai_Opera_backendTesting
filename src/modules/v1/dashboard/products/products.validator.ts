@@ -951,6 +951,14 @@ export const createProductBodySchema = Joi.object({
   screen_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Default screen ID must be a number',
   }),
+  default_layout_id: Joi.number()
+    .integer()
+    .positive()
+    .allow(null)
+    .optional()
+    .messages({
+      'number.base': 'Default layout ID must be a number',
+    }),
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',
   }),
@@ -1455,6 +1463,14 @@ export const updateProductBodySchema = Joi.object({
   screen_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Default screen ID must be a number',
   }),
+  default_layout_id: Joi.number()
+    .integer()
+    .positive()
+    .allow(null)
+    .optional()
+    .messages({
+      'number.base': 'Default layout ID must be a number',
+    }),
   event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event season ID must be a number',
   }),

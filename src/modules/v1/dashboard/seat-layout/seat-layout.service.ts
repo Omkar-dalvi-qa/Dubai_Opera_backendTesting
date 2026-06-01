@@ -127,6 +127,7 @@ const API_STATUS_TO_SEAT: Record<number, seat_status> = {
   2: seat_status.BOOKED,
   3: seat_status.RESERVED,
   4: seat_status.BLOCKED,
+  5: seat_status.HIDDEN,
 };
 
 function apiStatusToSeatStatus(value: number | string | null | undefined): seat_status {

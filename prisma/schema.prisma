@@ -1049,6 +1049,7 @@ model screen_layout {
   /// Public, shareable identifier for embedding (like Seats.io chart key). Nullable for legacy rows.
   chart_id               String?                  @unique
   eventConfigs           event_config[]
+  productsDefaultLayout  product[]                @relation("ProductDefaultLayout")
   screen_using_as_active screen?                  @relation("ScreenActiveLayout")
   screen                 screen                   @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
   screenLayoutCapacities screen_layout_capacity[]
@@ -1120,6 +1121,7 @@ enum seat_status {
   RESERVED
   AVAILABLE
   BLOCKED
+  HIDDEN
 }
 
 enum seat_type {
@@ -1882,9 +1884,11 @@ model product {
   draft_password                  String?
   voucher_id                      Int?
   screen_id                       Int?
-
+  /// Default screen layout for EVENT products (auto-selected on new schedules).
+  default_layout_id               Int?
 
   screen                          screen?                        @relation(fields: [screen_id], references: [id])
+  default_layout                  screen_layout?                 @relation("ProductDefaultLayout", fields: [default_layout_id], references: [id])
   accessRuleProducts              access_rule_product[]
   bundles                         bundle[]                       @relation("ChildProduct")
   pbundles                        bundle[]                       @relation("ParentProduct")

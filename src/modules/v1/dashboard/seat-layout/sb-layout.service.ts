@@ -30,6 +30,7 @@ const API_STATUS_TO_SEAT: Record<number, seat_status> = {
   2: seat_status.BOOKED,
   3: seat_status.RESERVED,
   4: seat_status.BLOCKED,
+  5: seat_status.HIDDEN,
 };
 
 const SEAT_TO_API_STATUS: Record<seat_status, number> = {
@@ -38,6 +39,7 @@ const SEAT_TO_API_STATUS: Record<seat_status, number> = {
   [seat_status.BOOKED]: 2,
   [seat_status.RESERVED]: 3,
   [seat_status.BLOCKED]: 4,
+  [seat_status.HIDDEN]: 5,
 };
 
 function apiStatusToSeatStatus(value: number | string | null | undefined): seat_status {

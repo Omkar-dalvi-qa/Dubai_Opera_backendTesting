@@ -35,6 +35,103 @@ import moment from 'moment';
 import { getEventAddonSoldQuantitiesByKey } from '@/utils/event-addon-sold-quantity.helper';
 
 export class ProductService {
+  /** Validates default screen layout belongs to BU (and default screen when set). */
+  private async resolveDefaultLayoutIdForEvent(
+    businessUnitId: number | null | undefined,
+    screenId: number | null | undefined,
+    defaultLayoutId: number | null | undefined,
+  ): Promise<number | null> {
+    if (defaultLayoutId == null) {
+      return null;
+    }
+    if (!businessUnitId) {
+      throw new Error('Business unit is required when assigning a default layout');
+    }
+    const layout = await prisma.screen_layout.findFirst({
+      where: {
+        id: defaultLayoutId,
+        is_deleted: false,
+        screen: {
+          is_deleted: false,
+          business_unit_id: businessUnitId,
+          ...(screenId != null ? { id: screenId } : {}),
+        },
+      },
+      select: { id: true },
+    });
+    if (!layout) {
+      throw new Error(
+        screenId != null
+          ? 'Default layout was not found for the selected default screen'
+          : 'Default layout was not found for this business unit',
+      );
+    }
+    return layout.id;
+  }
+
+  /** Prisma 7 product.update() expects relation connect/disconnect, not scalar FK fields. */
+  private buildProductPrismaUpdateData(
+    updateData: Record<string, unknown>,
+  ): Prisma.productUpdateInput {
+    const scalarFkFields = new Set([
+      'business_unit_id',
+      'location_id',
+      'sub_location_id',
+      'category_id',
+      'event_series_id',
+      'event_season_id',
+      'screen_id',
+      'default_layout_id',
+      'organization_id',
+      'voucher_id',
+      'base_price_card_id',
+    ]);
+
+    const data = {} as Prisma.productUpdateInput;
+
+    for (const [key, value] of Object.entries(updateData)) {
+      if (!scalarFkFields.has(key)) {
+        (data as Record<string, unknown>)[key] = value;
+      }
+    }
+
+    const connectOrDisconnect = (id: unknown): { connect: { id: number } } | { disconnect: true } =>
+      id == null ? { disconnect: true } : { connect: { id: Number(id) } };
+
+    if (updateData.business_unit_id !== undefined) {
+      data.business_unit = connectOrDisconnect(updateData.business_unit_id);
+    }
+    if (updateData.location_id !== undefined) {
+      data.location = connectOrDisconnect(updateData.location_id);
+    }
+    if (updateData.sub_location_id !== undefined) {
+      data.sub_location = connectOrDisconnect(updateData.sub_location_id);
+    }
+    if (updateData.category_id !== undefined) {
+      data.category = connectOrDisconnect(updateData.category_id);
+    }
+    if (updateData.event_series_id !== undefined) {
+      data.event_series = connectOrDisconnect(updateData.event_series_id);
+    }
+    if (updateData.event_season_id !== undefined) {
+      data.event_season = connectOrDisconnect(updateData.event_season_id);
+    }
+    if (updateData.screen_id !== undefined) {
+      data.screen = connectOrDisconnect(updateData.screen_id);
+    }
+    if (updateData.default_layout_id !== undefined) {
+      data.default_layout = connectOrDisconnect(updateData.default_layout_id);
+    }
+    if (updateData.organization_id !== undefined) {
+      data.organization = { connect: { id: Number(updateData.organization_id) } };
+    }
+    if (updateData.voucher_id !== undefined) {
+      data.voucher = connectOrDisconnect(updateData.voucher_id);
+    }
+
+    return data;
+  }
+
   private assertPublishRequirements(input: {
     status: string | null | undefined;
     product_type: string | null | undefined;
@@ -420,7 +517,13 @@ export class ProductService {
 
     const productForLayout = await tx.product.findFirst({
       where: { id: productId },
-      select: { business_unit_id: true, status: true, organization_id: true },
+      select: {
+        business_unit_id: true,
+        status: true,
+        organization_id: true,
+        default_layout_id: true,
+        screen_id: true,
+      },
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
     // const isPublished = productForLayout?.status === 'PUBLISHED';
@@ -487,11 +590,19 @@ export class ProductService {
       }
       const startDateTime = ec.start_datetime ? new Date(ec.start_datetime as string | Date) : null;
       const endDateTime = ec.end_datetime ? new Date(ec.end_datetime as string | Date) : null;
-      const layout_id = ec.layout_id ?? null;
+      let layout_id = ec.layout_id ?? null;
       const occuranceName = ec.name ?? null;
       let screen_id = ec.screen_id ?? null;
-      
+
       const isSeatBookingEnabled = ec.is_seat_booking_enabled ?? false;
+
+      if (isSeatBookingEnabled && layout_id == null && productForLayout?.default_layout_id != null) {
+        layout_id = await this.resolveDefaultLayoutIdForEvent(
+          productBusinessUnitId,
+          screen_id ?? productForLayout.screen_id,
+          productForLayout.default_layout_id,
+        );
+      }
 
       if (isSeatBookingEnabled && !layout_id) {
         throw new Error(`${occuranceName}: Screen layout must be selected when seat booking is enabled for an event occurrence`);
@@ -3113,6 +3224,7 @@ export class ProductService {
         : [];
       product.event_default_duration = productDataAny.event_default_duration ?? null;
       product.screen_id = productDataAny.screen_id ?? null;
+      product.default_layout_id = productDataAny.default_layout_id ?? null;
       product.event_terms_and_conditions = productDataAny.event_terms_and_conditions ?? null;
       product.event_dress_code_description = productDataAny.event_dress_code_description ?? null;
       product.event_dress_code_image_url = productDataAny.event_dress_code_image_url ?? null;
@@ -3584,7 +3696,13 @@ export class ProductService {
         baseProductData.screen_id = payload.screen_id;
       } else {
         baseProductData.screen_id = null;
+        baseProductData.default_layout_id = null;
       }
+      baseProductData.default_layout_id = await this.resolveDefaultLayoutIdForEvent(
+        business_unit_id,
+        baseProductData.screen_id,
+        payload.default_layout_id ?? null,
+      );
       baseProductData.event_terms_and_conditions = payload.event_terms_and_conditions ?? null;
       baseProductData.event_dress_code_description = payload.event_dress_code_description ?? null;
       baseProductData.event_dress_code_image_url = payload.event_dress_code_image_url ?? null;
@@ -4146,13 +4264,11 @@ export class ProductService {
 
       if (payload.screen_id !== undefined) {
         if (payload.screen_id == null) {
-
           updateData.screen_id = null;
+          updateData.default_layout_id = null;
         } else if (finalBusinessUnitId == null) {
-
           throw new Error('A business unit is required when assigning a default screen');
         } else {
-
           const scr = await prisma.screen.findFirst({
             where: {
               id: payload.screen_id,
@@ -4163,10 +4279,20 @@ export class ProductService {
           if (!scr) {
             throw new Error('Default screen was not found for this business unit');
           }
-
           updateData.screen_id = payload.screen_id;
-
         }
+      }
+
+      if (payload.default_layout_id !== undefined) {
+        const screenForLayout =
+          payload.screen_id !== undefined
+            ? payload.screen_id
+            : existingProduct.screen_id;
+        updateData.default_layout_id = await this.resolveDefaultLayoutIdForEvent(
+          finalBusinessUnitId,
+          screenForLayout,
+          payload.default_layout_id,
+        );
       }
     }
 
@@ -4241,11 +4367,13 @@ export class ProductService {
 
     // Update product basic fields
     const updatedProduct = await prisma.$transaction(async tx => {
-      if (Object.keys(updateData).length > 0) {
-        // console.log('updateData====>', updateData);
+      const prismaUpdateData = this.buildProductPrismaUpdateData(
+        updateData as Record<string, unknown>,
+      );
+      if (Object.keys(prismaUpdateData).length > 0) {
         await tx.product.update({
           where: { id: productId },
-          data: updateData,
+          data: prismaUpdateData,
         });
       }
 
