@@ -404,6 +404,7 @@ export class OrganiserService {
           seat_chart_id: true,
           voucher_id: true,
           voucher_code: true,
+          offer_applied: true,
         },
         orderBy,
         skip: (safePage - 1) * safeLimit,
@@ -466,6 +467,7 @@ export class OrganiserService {
           voucher_type: record.voucher_type,
           voucher_id: record.voucher_id,
           voucher_code: record.voucher_code,
+          offer_applied: record.offer_applied
         };
       });
 
