@@ -7,6 +7,7 @@ import {
   CashCardTransactionType,
   payment_status,
   product_type,
+  product_status,
   reservation_item_seat_status,
   reservation_seat_zone_type,
   reservation_status,
@@ -45,6 +46,52 @@ import moment from 'moment';
 // import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+const RESERVATION_ALLOWED_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_SALE,
+  product_status.PRIVATE
+];
+
+function assertProductAvailableForReservation(
+  product: { status: product_status } | null,
+  productName: String,
+): void {
+  if (!product) {
+    throw new AppError(`Product ${productName} was not found`, 404);
+  }
+  if (!RESERVATION_ALLOWED_PRODUCT_STATUSES.includes(product.status)) {
+    throw new AppError(`Product ${productName} is not published or open to sale`, 400);
+  }
+}
+
+function assertReservationLineProductsSalable(
+  items: Array<{
+    linked_product_id: number | null;
+    private_session_display_name: string | null;
+    product: { status: product_status; name: string } | null;
+    linked_product: { status: product_status; name: string } | null;
+  }>,
+): void {
+  const validatedLinkedProductIds = new Set<number>();
+
+  for (const item of items) {
+    const displayName =
+      item.private_session_display_name?.trim() || item.product?.name || 'Product';
+
+    assertProductAvailableForReservation(item.product, displayName);
+
+    const linkedProductId = toPositiveNumberOrNull(item.linked_product_id);
+    if (linkedProductId == null || validatedLinkedProductIds.has(linkedProductId)) {
+      continue;
+    }
+    validatedLinkedProductIds.add(linkedProductId);
+    assertProductAvailableForReservation(
+      item.linked_product,
+      item.linked_product?.name ?? displayName,
+    );
+  }
+}
 
 /** EVENT capacity / no seat map lines use `ga:*` slot keys — not layout seats. */
 function isGaEventSeatSlotKey(slotKey: unknown): boolean {
@@ -1838,8 +1885,25 @@ export class BookingService {
           for (const item of data.reservation_items) {
             const productRecord = await tx.product.findFirst({
               where: { id: item.product_id, is_deleted: false },
-              select: { product_type: true, course_type: true, base_price_card_id: true },
+              select: {
+                product_type: true,
+                course_type: true,
+                base_price_card_id: true,
+                status: true,
+              },
             });
+
+            assertProductAvailableForReservation(productRecord, String(item.name));
+
+            const linkedProductId = toPositiveNumberOrNull((item as { linked_product_id?: unknown })
+              .linked_product_id);
+            if (linkedProductId != null) {
+              const linkedProduct = await tx.product.findFirst({
+                where: { id: linkedProductId, is_deleted: false },
+                select: { status: true },
+              });
+              assertProductAvailableForReservation(linkedProduct, String(item.name));
+            }
 
             switch (productRecord?.product_type) {
               case 'COURSE':
@@ -5173,9 +5237,19 @@ export class BookingService {
         id: true,
         schedule_id: true,
         product_id: true,
+        linked_product_id: true,
+        private_session_display_name: true,
         product: {
           select: {
             product_type: true,
+            status: true,
+            name: true,
+          },
+        },
+        linked_product: {
+          select: {
+            status: true,
+            name: true,
           },
         },
         ticket_class_id: true,
@@ -5186,6 +5260,8 @@ export class BookingService {
     if (reservationItems.length === 0) {
       throw new Error('This reservation has no items');
     }
+
+    assertReservationLineProductsSalable(reservationItems);
 
     const scheduleIds = reservationItems.map(item => item.schedule_id);
     const productIds = [...new Set(reservationItems.map(item => item.product_id))];
