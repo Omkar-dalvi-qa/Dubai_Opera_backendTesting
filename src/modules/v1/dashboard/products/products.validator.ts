@@ -189,13 +189,21 @@ export const getAllProductsQuerySchema = Joi.object({
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .valid(
+      'DRAFT',
+      'PUBLISHED',
+      'ARCHIVED',
+      'PRIVATE',
+      'OPEN_TO_SALE',
+      'SALE_OPENING_SOON',
+      'OPEN_TO_REGISTER',
+    )
     .allow(null, '')
     .optional()
     .messages({
       'string.base': 'Status must be a string',
       'any.only':
-        'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE, OPEN_TO_SALE, SALE_OPENING_SOON',
+        'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE, OPEN_TO_SALE, SALE_OPENING_SOON, OPEN_TO_REGISTER',
     }),
   event_timing: Joi.string()
     .valid('UPCOMING_EVENT_ASC', 'UPCOMING_EVENT_DESC', 'PAST_EVENT_COMPLETED')
@@ -614,7 +622,15 @@ export const createProductBodySchema = Joi.object({
     .optional(),
 
   status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .valid(
+      'DRAFT',
+      'PUBLISHED',
+      'ARCHIVED',
+      'PRIVATE',
+      'OPEN_TO_SALE',
+      'SALE_OPENING_SOON',
+      'OPEN_TO_REGISTER',
+    )
     .default('DRAFT'),
   draft_password: Joi.string().trim().max(128).allow(null, '').optional().messages({
     'string.max': 'Draft password must not exceed 128 characters',
@@ -1124,7 +1140,15 @@ export const updateProductBodySchema = Joi.object({
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
   status: Joi.string()
-    .valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE', 'OPEN_TO_SALE', 'SALE_OPENING_SOON')
+    .valid(
+      'DRAFT',
+      'PUBLISHED',
+      'ARCHIVED',
+      'PRIVATE',
+      'OPEN_TO_SALE',
+      'SALE_OPENING_SOON',
+      'OPEN_TO_REGISTER',
+    )
     .optional(),
   private_sessions: Joi.boolean().optional().messages({
     'boolean.base': 'Private sessions must be true or false',

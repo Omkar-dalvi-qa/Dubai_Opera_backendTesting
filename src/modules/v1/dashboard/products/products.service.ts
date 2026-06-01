@@ -2632,6 +2632,7 @@ export class ProductService {
               // { label: 'Published', value: 'PUBLISHED' },
               { label: 'Open To Sale', value: 'PUBLISHED' },
               { label: 'Sale Opening Soon', value: 'SALE_OPENING_SOON' },
+              { label: 'Open to Register', value: 'OPEN_TO_REGISTER' },
               { label: 'Archived', value: 'ARCHIVED' },
               { label: 'Private', value: 'PRIVATE' },
             ],
@@ -5832,7 +5833,14 @@ export class ProductService {
     businessUnitId: number,
     user: AuthenticatedRequest['user'],
     productType?: 'SINGLE' | 'BUNDLE' | 'COURSE' | 'PRIVATE_SESSION' | 'EVENT' | 'CASH_CARD',
-    status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE',
+    status?:
+      | 'DRAFT'
+      | 'PUBLISHED'
+      | 'ARCHIVED'
+      | 'PRIVATE'
+      | 'OPEN_TO_SALE'
+      | 'SALE_OPENING_SOON'
+      | 'OPEN_TO_REGISTER',
   ) {
     const { organization, business_unit, location, sub_location } = user.data_scope;
 

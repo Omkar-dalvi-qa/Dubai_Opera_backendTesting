@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
-import { seat_status, seat_type } from '@prisma/client';
+import { seat_status, seat_type, Prisma } from '@prisma/client';
 import type {
   SaveSbLayoutBody,
   SbLayoutDataPayload,
@@ -364,6 +364,142 @@ export class SbLayoutService {
     };
   }
 
+  private async syncScreenLayoutCapacities(
+    tx: Prisma.TransactionClient,
+    layoutId: number,
+    scheduleId: number | null,
+    seatsIn: any[],
+  ): Promise<void> {
+    const classCapacityMap = new Map<number, number>();
+
+    for (const seat of seatsIn) {
+      const ticketClassId = Number(seat?.ticket_class_id ?? seat?.ticketClassId);
+      if (!ticketClassId || Number.isNaN(ticketClassId)) continue;
+
+      classCapacityMap.set(
+        ticketClassId,
+        (classCapacityMap.get(ticketClassId) ?? 0) + 1,
+      );
+    }
+
+    const incomingClassIds = new Set(classCapacityMap.keys());
+
+    // BASE LAYOUT CAPACITY (only when saving base layout)
+    if (scheduleId == null) {
+      const existingBaseCapacities = await tx.screen_layout_capacity.findMany({
+        where: {
+          screen_layout_id: layoutId,
+          schedule_id: null,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+          ticket_class_id: true,
+        },
+      });
+
+      for (const existing of existingBaseCapacities) {
+        if (!incomingClassIds.has(existing.ticket_class_id)) {
+          await tx.screen_layout_capacity.update({
+            where: { id: existing.id },
+            data: {
+              capacity: 0,
+              is_active: false,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
+      for (const [ticketClassId, capacity] of classCapacityMap.entries()) {
+        const existingBase = await tx.screen_layout_capacity.findFirst({
+          where: {
+            screen_layout_id: layoutId,
+            ticket_class_id: ticketClassId,
+            schedule_id: null,
+          },
+          select: { id: true },
+        });
+
+        if (existingBase) {
+          await tx.screen_layout_capacity.update({
+            where: { id: existingBase.id },
+            data: {
+              capacity,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        } else {
+          await tx.screen_layout_capacity.create({
+            data: {
+              screen_layout_id: layoutId,
+              ticket_class_id: ticketClassId,
+              schedule_id: null,
+              capacity,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+    }
+
+    // SCHEDULE-SPECIFIC CAPACITY (only when scheduleId exists)
+    if (scheduleId != null) {
+      const existingScheduleCapacities =
+        await tx.screen_layout_capacity.findMany({
+          where: {
+            screen_layout_id: layoutId,
+            schedule_id: scheduleId,
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            ticket_class_id: true,
+          },
+        });
+
+      for (const existing of existingScheduleCapacities) {
+        if (!incomingClassIds.has(existing.ticket_class_id)) {
+          await tx.screen_layout_capacity.update({
+            where: { id: existing.id },
+            data: {
+              capacity: 0,
+              is_active: false,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
+      for (const [ticketClassId, capacity] of classCapacityMap.entries()) {
+        await tx.screen_layout_capacity.upsert({
+          where: {
+            screen_layout_id_ticket_class_id_schedule_id: {
+              screen_layout_id: layoutId,
+              ticket_class_id: ticketClassId,
+              schedule_id: scheduleId,
+            },
+          },
+          update: {
+            capacity,
+            is_active: true,
+            is_deleted: false,
+          },
+          create: {
+            screen_layout_id: layoutId,
+            ticket_class_id: ticketClassId,
+            schedule_id: scheduleId,
+            capacity,
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
   async saveSbLayoutByLayoutId(
     layoutId: number,
     body: SaveSbLayoutBody,
@@ -415,6 +551,23 @@ export class SbLayoutService {
           },
         });
       }
+      
+      // sync layout capacities
+      try {
+        await this.syncScreenLayoutCapacities(
+          tx,
+          layoutId,
+          scheduleId,
+          seatsIn,
+        );
+      } catch (error) {
+        console.error('Failed to sync screen layout capacities', {
+          layoutId,
+          scheduleId,
+          error,
+        });
+      }
+      
     });
 
     return this.getSbLayoutByLayoutId(layoutId, scheduleId);

@@ -5,7 +5,14 @@ export type ProductType =
   | 'PRIVATE_SESSION'
   | 'EVENT'
   | 'CASH_CARD';
-export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE';
+export type ProductStatus =
+  | 'DRAFT'
+  | 'PUBLISHED'
+  | 'ARCHIVED'
+  | 'PRIVATE'
+  | 'OPEN_TO_SALE'
+  | 'SALE_OPENING_SOON'
+  | 'OPEN_TO_REGISTER';
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL';
 export type Format = 'ONLINE' | 'IN_PERSON';
 export type CourseType = 'FIXED' | 'FLEXIBLE';

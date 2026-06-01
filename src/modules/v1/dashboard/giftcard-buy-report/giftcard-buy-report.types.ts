@@ -11,7 +11,7 @@ export type GiftCardBuyReportQuery = {
 };
 
 export type GiftCardBuyReportRow = {
-  transaction_id: number;
+  transaction_id: number | null;
   giftcard_name: string;
   giftcard_number: string;
   giftcard_amount: number;
