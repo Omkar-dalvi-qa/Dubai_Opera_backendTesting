@@ -1085,6 +1085,7 @@ model screen_layout_override {
 model screen_layout_capacity {
   id               Int           @id @default(autoincrement())
   screen_layout_id Int
+  schedule_id      Int?
   ticket_class_id  Int
   capacity         Int
   is_active        Boolean       @default(true)
@@ -1094,9 +1095,10 @@ model screen_layout_capacity {
   screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id], onDelete: Cascade)
   ticket_class     ticket_class  @relation(fields: [ticket_class_id], references: [id])
 
-  @@unique([screen_layout_id, ticket_class_id])
+  @@unique([screen_layout_id, ticket_class_id, schedule_id])
   @@index([screen_layout_id])
   @@index([ticket_class_id])
+  @@index([schedule_id])
 }
 
 

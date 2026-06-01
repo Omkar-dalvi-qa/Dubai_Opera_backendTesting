@@ -1879,6 +1879,7 @@ export class SeatLayoutService {
 
   async saveLayoutByLayoutId(layoutId: number, body: SaveSeatLayoutBody) {
     const layout = await this.getLayoutRow(layoutId);
+    console.log("body===>", body)
 
     const schedules: number[] = [];
     if (body.screen_id !== layout.screen_id) {
@@ -1997,28 +1998,28 @@ export class SeatLayoutService {
 
     /* ---------------- UPSERT CAPACITY ---------------- */
 
-    const capacityUpserts = Array.from(capacityMap.entries()).map(([ticket_class_id, capacity]) =>
-      prisma.screen_layout_capacity.upsert({
-        where: {
-          screen_layout_id_ticket_class_id: {
-            screen_layout_id: layoutId,
-            ticket_class_id,
-          },
-        },
-        update: {
-          capacity,
-          is_deleted: false,
-          is_active: true,
-        },
-        create: {
-          screen_layout_id: layoutId,
-          ticket_class_id,
-          capacity,
-        },
-      }),
-    );
+    // const capacityUpserts = Array.from(capacityMap.entries()).map(([ticket_class_id, capacity]) =>
+    //   prisma.screen_layout_capacity.upsert({
+    //     where: {
+    //       screen_layout_id_ticket_class_id: {
+    //         screen_layout_id: layoutId,
+    //         ticket_class_id,
+    //       },
+    //     },
+    //     update: {
+    //       capacity,
+    //       is_deleted: false,
+    //       is_active: true,
+    //     },
+    //     create: {
+    //       screen_layout_id: layoutId,
+    //       ticket_class_id,
+    //       capacity,
+    //     },
+    //   }),
+    // );
 
-    await prisma.$transaction(capacityUpserts);
+    // await prisma.$transaction(capacityUpserts);
 
     const zoneMap = new Map<string, string>();
     if (incomingMeta && incomingMeta['rows'] && typeof incomingMeta['rows'] === 'object') {
