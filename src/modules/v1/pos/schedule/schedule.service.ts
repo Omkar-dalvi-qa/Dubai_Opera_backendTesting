@@ -502,6 +502,7 @@ export class ScheduleService {
       ON tsr.id = pts.time_slot_range_id
     WHERE s.product_id = ${product_id}
       AND s.is_active = true
+      AND DATE(s.start_datetime) >= CURDATE()
       AND pcc.ticket_class_id = ${class_id}
       AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
@@ -578,6 +579,7 @@ export class ScheduleService {
       ON tsr.id = pts.time_slot_range_id
     WHERE s.product_id = ${product_id}
       AND s.is_active = true
+      AND DATE(s.start_datetime) >= CURDATE()
       AND pcc.ticket_class_id = ${class_id}
       AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
