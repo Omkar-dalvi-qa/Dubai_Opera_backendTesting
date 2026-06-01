@@ -8540,6 +8540,13 @@ export class BookingService {
             customer_name: transaction.customer?.name ?? reservation.customer_name ?? null,
             customer_email: transaction.customer?.email ?? reservation.email ?? null,
             customer_phone: transaction.customer?.phone ?? reservation.phone ?? null,
+            customer_nationality: transaction.customer?.nationality ?? null,
+            customer_dob: transaction.customer?.dateOfBirth ?? null,
+            customer_address: transaction.customer?.address ?? null,
+            customer_city: transaction.customer?.city ?? null,
+            customer_state: transaction.customer?.state ?? null,
+            customer_country: transaction.customer?.country ?? null,
+            customer_zip: transaction.customer?.zip ?? null,
 
             user_id: transaction.user_id,
             user_name: transaction.user
