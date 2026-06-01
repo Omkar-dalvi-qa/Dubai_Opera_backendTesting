@@ -1879,6 +1879,7 @@ export class SeatLayoutService {
 
   async saveLayoutByLayoutId(layoutId: number, body: SaveSeatLayoutBody) {
     const layout = await this.getLayoutRow(layoutId);
+    console.log("body===>", body)
 
     const schedules: number[] = [];
     if (body.screen_id !== layout.screen_id) {
