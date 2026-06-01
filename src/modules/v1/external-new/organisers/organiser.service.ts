@@ -17,6 +17,25 @@ function parseOrganiserAnalyticsBoundaryDate(
   return boundary === 'start' ? parsed.startOf('day').toDate() : parsed.endOf('day').toDate();
 }
 
+type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
+
+function resolveTicketStatusReason(input: {
+  is_redeemed: boolean;
+  schedule_end: Date | null;
+  is_refunded: boolean;
+  now?: Date;
+}): TicketStatusReason {
+  if (input.is_refunded) return 'Refunded';
+  if (input.is_redeemed) return 'Used';
+
+  const now = input.now ?? new Date();
+  if (input.schedule_end && input.schedule_end.getTime() < now.getTime()) {
+    return 'Expired';
+  }
+
+  return 'Available';
+}
+
 export class OrganiserService {
   async loginOrganiser(req: ExternalRequest) {
     if (!req.distributor) {
@@ -156,14 +175,19 @@ export class OrganiserService {
   }
 
   async getOrganiserAnalytics(req: ExternalRequest, productId: number) {
-    const { date_from, date_to, limit, page, sort, search } = req.query as {
+    const { date_from, date_to, limit, page, sort, search, schedule_id } = req.query as {
       date_from?: string;
       date_to?: string;
       limit: string;
       page: string;
       sort: 'asc' | 'desc';
       search?: string;
+      schedule_id?: string;
     };
+
+    const scheduleId = schedule_id
+      ? Number(schedule_id)
+      : undefined;
 
     const limitNum = limit != null && limit !== '' ? Number(limit) : 10;
     const pageNum = page != null && page !== '' ? Number(page) : 1;
@@ -296,21 +320,35 @@ export class OrganiserService {
       is_deleted: false,
       booking_status: 'CONVERTED',
       product_id: productId,
+      ...(scheduleId != null ? { schedule_id: scheduleId } : {}),
       organization_id: req.organiser.organization_id,
       payment_date: paymentDateFilter,
       ...(searchOrBranches.length > 0 ? { OR: searchOrBranches } : {}),
     };
 
+    const redeemedWhere: Prisma.booking_recordWhereInput = {
+      ...recordWhere,
+      is_redeemed: true,
+    };
+
     const orderBy = { payment_date: sortOrder } as const;
 
-    const [total, records] = await Promise.all([
+    const [total, totalScan, records] = await Promise.all([
       prisma.booking_record.count({ where: recordWhere }),
+      prisma.booking_record.count({ where: redeemedWhere }),
       prisma.booking_record.findMany({
         where: recordWhere,
         select: {
           id: true,
           transaction_id: true,
           reservation_id: true,
+          det_status: true,
+          det_order_id: true,
+          det_barcode: true,
+          det_section_code: true,
+          last_printed_at: true,
+          is_redeemed: true,
+          redeemed_at: true,
           payment_date: true,
           payment_status: true,
           payment_mode_name: true,
@@ -322,6 +360,13 @@ export class OrganiserService {
           source: true,
           customer_name: true,
           customer_email: true,
+          customer_phone: true,
+          customer_dob: true,
+          customer_nationality: true,
+          customer_address: true,
+          customer_city: true,
+          customer_country: true,
+          customer_zip: true,
           business_unit_name: true,
           location_name: true,
           sub_location_name: true,
@@ -340,6 +385,7 @@ export class OrganiserService {
           schedule_date: true,
           schedule_start: true,
           schedule_end: true,
+          screen_name: true,
           seat_name: true,
           seat_number: true,
           zone_name: true,
@@ -349,6 +395,13 @@ export class OrganiserService {
           product_location_name: true,
           product_sub_location_name: true,
           booking_created_at: true,
+          sale_channel_id: true,
+          sale_channel_code: true,
+          sale_channel_name: true,
+          external_distributor_id: true,
+          external_distributor_name: true,
+          gift_card_applied: true,
+          seat_chart_id: true,
         },
         orderBy,
         skip: (safePage - 1) * safeLimit,
@@ -357,36 +410,25 @@ export class OrganiserService {
     ]);
 
     const data = records
-      .filter(record => record.payment_date)
-      .map(record => {
-        const txnDate = record.payment_date!;
-        const seatsLabel =
-          [
-            record.zone_name,
-            `${record.seat_name ?? ''}${record.seat_number ?? ''}`,
-            record.gate_name,
-          ]
-            .filter(Boolean)
-            .join(' - ') || '—';
+    .filter(record => record.payment_date)
+    .map(record => {
+      const txnDate = record.payment_date!;
+      const seatsLabel =`${record.seat_name ?? ''}${record.seat_number ?? ''}`;
+      const now = new Date();
 
         return {
           ticket_no: record.id,
           booking_id: record.reservation_id,
-          first_name: '—',
-          last_name: '—',
           full_name: record.customer_name,
-          nationality: '—',
-          dob: '—',
+          nationality: record.customer_nationality,
+          dob: record.customer_dob,
           email: record.customer_email,
-          address_1: '—',
-          address_2: '—',
-          city: '—',
-          country: '—',
-          county: '—',
-          postal_code: '—',
+          address: record.customer_address,
+          city: record.customer_city,
+          country: record.customer_country,
+          postal_code: record.customer_zip,
           product_name: record.product_name,
           product_variant: record.ticket_class_name,
-          visitor_category: '—',
           ticket_price_base: Number(record.unit_price ?? 0),
           final_price: Number(record.total_price ?? 0),
           total_amount_booking: Number(record.total_price ?? 0),
@@ -394,22 +436,116 @@ export class OrganiserService {
           fulfillment_datetime: moment.utc(txnDate).format('DD-MM-YYYY HH:mm'),
           event_start_datetime: moment.utc(record.schedule_start).format('DD-MM-YYYY HH:mm'),
           event_end_datetime: moment.utc(record.schedule_end).format('DD-MM-YYYY HH:mm'),
-          status_reason: '—',
-          last_printed_on: '—',
-          last_valid_scan: '—',
+          status_reason: resolveTicketStatusReason({
+            is_redeemed: record.is_redeemed,
+            schedule_end: record.schedule_end,
+            is_refunded: record.payment_status === 'REFUNDED',
+            now,
+          }),
+          last_printed_on: record.last_printed_at,
+          last_valid_scan: record.redeemed_at,
           created_on: moment.utc(record.booking_created_at).format('DD-MM-YYYY HH:mm'),
-          ticket_generation_method: '—',
           partner: '—',
-          sales_channel: '—',
-          external_ticket_no: '—',
+          sales_channel:
+            record.sale_channel_code === 'POS'
+              ? record.sale_channel_name
+              : record.sale_channel_code === 'THIRD_PARTY'
+                ? record.external_distributor_name ?? '—'
+                : '—',
+          external_ticket_no: record.det_barcode,
           payment_mode: record.payment_mode_name ?? '—',
-          wallet_type: '—',
+          wallet_type: record.gift_card_applied ? 'Gift Card' : '—',
           card_number: '—',
           offer_name: record.voucher_name ?? '—',
-          screen_type: '—',
+          screen_type: record.screen_name,
           seats: seatsLabel,
         };
       });
+
+      
+    const layoutChartId = records[0]?.seat_chart_id;
+
+    const layout = await prisma.screen_layout.findFirst({
+      where: {
+        chart_id: layoutChartId,
+      },
+      select: {
+        id: true,
+      }
+    });
+
+    if (!layout?.id) {
+      throw new Error('Screen layout id not found for analytics capacity lookup');
+    }
+
+    const capacitySummary = await prisma.screen_layout_capacity.aggregate({
+      where: {
+        screen_layout_id: layout.id,
+        schedule_id: scheduleId,
+        is_deleted: false,
+        is_active: true,
+      },
+      _sum: {
+        capacity: true,
+      },
+    });
+
+    const capacityByClass = await prisma.screen_layout_capacity.groupBy({
+      by: ['ticket_class_id'],
+      where: {
+        screen_layout_id: layout.id,
+        schedule_id: scheduleId ?? null,
+        is_deleted: false,
+        is_active: true,
+      },
+      _sum: {
+        capacity: true,
+      },
+    });
+
+    const scannedByClass = await prisma.booking_record.groupBy({
+      by: ['ticket_class_name'],
+      where: {
+        ...recordWhere,
+        is_redeemed: true,
+      },
+      _count: {
+        _all: true,
+      },
+    });
+
+    const ticketClassIds = capacityByClass.map(item => item.ticket_class_id);
+
+    const ticketClasses = ticketClassIds.length
+      ? await prisma.ticket_class.findMany({
+          where: {
+            id: { in: ticketClassIds },
+          },
+          select: {
+            id: true,
+            name: true,
+          },
+        })
+      : [];
+
+    const ticketClassNameMap = new Map(
+      ticketClasses.map(item => [item.id, item.name]),
+    );
+
+    const scannedByClassMap = new Map(
+      scannedByClass.map(item => [item.ticket_class_name ?? 'Unknown', item._count._all]),
+    );
+
+    const classSummary = capacityByClass.map(item => {
+      const className = ticketClassNameMap.get(item.ticket_class_id) ?? 'Unknown';
+
+      return {
+        ticket_class_id: item.ticket_class_id,
+        ticket_class_name: className,
+        total_available: item._sum.capacity ?? 0,
+        total_scanned: scannedByClassMap.get(className) ?? 0,
+      };
+    });
 
     return {
       event: {
@@ -418,6 +554,9 @@ export class OrganiserService {
         sku: event.sku,
         slug: event.slug,
         business_unit_id: event.business_unit_id,
+        total_capacity: capacitySummary._sum.capacity ?? 0,
+        total_scan: totalScan,
+        class_summary: classSummary,
       },
       date_from,
       date_to,
