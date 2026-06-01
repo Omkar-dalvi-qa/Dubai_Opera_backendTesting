@@ -9,6 +9,11 @@ import {
   type EventPricingTicketRow,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 
+const POS_LISTABLE_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_SALE,
+];
+
 async function getBasePriceCardObjForEvent(
   eventId: number,
   saleChannelId: number,
