@@ -2770,6 +2770,13 @@ model booking_record {
   customer_name                   String?
   customer_email                  String?
   customer_phone                  String?
+  customer_nationality            String?
+  customer_dob                    String? 
+  customer_address                String?
+  customer_city                   String?
+  customer_state                  String?
+  customer_country                String?
+  customer_zip                    String?
   user_id                         Int?
   user_name                       String?
   user_email                      String?
@@ -4474,6 +4481,7 @@ enum product_status {
   PRIVATE
   OPEN_TO_SALE
   SALE_OPENING_SOON
+  OPEN_TO_REGISTER
 }
 
 enum discount_type {
