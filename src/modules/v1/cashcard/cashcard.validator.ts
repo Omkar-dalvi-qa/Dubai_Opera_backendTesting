@@ -52,11 +52,15 @@ export const getCashCardsByUserQuerySchema = Joi.object({
     'string.email': 'email must be a valid email address',
     'string.empty': 'email cannot be empty',
   }),
+  identifier:  Joi.string().trim().min(1).optional().messages({
+    'string.base': 'identifier must be a string',
+    'string.empty': 'identifier cannot be empty',
+  }),
   is_active: Joi.boolean().optional(),
 })
-  .or('mobile', 'email')
+  .or('mobile', 'email', 'identifier')
   .messages({
-    'object.missing': 'mobile or email is required',
+    'object.missing': 'Identifier is required',
   })
   .options({ abortEarly: false });
 
