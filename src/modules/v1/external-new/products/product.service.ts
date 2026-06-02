@@ -516,7 +516,7 @@ export class ProductService {
         : '';
     const hasDraftPassword = passwordFromQuery.length > 0;
 
-    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT];
+    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER];
 
     const product = await prisma.product.findFirst({
       where: {
@@ -1160,7 +1160,7 @@ export class ProductService {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
 
-    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE];
+    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER];
 
     const now = moment().toDate();
 
@@ -1497,7 +1497,7 @@ export class ProductService {
         id: { in: allowedProductIds },
         is_deleted: false,
         product_type: product_type.EVENT,
-        status: product_status.PUBLISHED,
+        status: { in : [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER] },
         business_unit_id: { in: allowedBusinessUnitIds },
       },
       select: {
