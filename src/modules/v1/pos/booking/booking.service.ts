@@ -12184,11 +12184,9 @@ export class BookingService {
         },
         reservationItemTaxes: {
           select: {
-            id: true,
             tax_amount: true,
             tax_type: {
               select: {
-                id: true,
                 name: true,
               },
             },
@@ -12373,132 +12371,6 @@ export class BookingService {
 
     const courierPrice = showCourierAddon ? await getCourierAddonPrice() : null;
 
-    const transformedReservationItems = rawReservationItems.map(item => {
-      const pt = item.product_type ?? item.product?.product_type;
-      const scheduleRange = item.schedule?.product_time_slot?.time_slot_range;
-      const fallbackTimeSlotLabel =
-        scheduleRange?.start_time != null && scheduleRange?.end_time != null
-          ? `${String(scheduleRange.start_time)} - ${String(scheduleRange.end_time)}`
-          : '';
-      const seatRow = String(item.seat_row_name ?? '').trim();
-      const seatNo = String(item.seat_number ?? '').trim();
-      const seatDisplayLabel =
-        pt === product_type.EVENT && (seatRow || seatNo)
-          ? `Seat Number: ${seatRow}${seatNo}`
-          : undefined;
-
-      const productCurrency = item.product?.business_unit?.country?.currency;
-
-      return {
-        product_id: item.product_id,
-        product_type: pt ?? null,
-        product_name: item.product?.name ?? null,
-        schedule_id: item.schedule_id,
-        name: item.private_session_display_name ?? item.product?.name ?? '',
-        description: item.product?.description ?? null,
-        short_description: item.product?.short_description ?? null,
-
-        linked_product_id: item.linked_product_id ?? null,
-        linked_product_name: item.linked_product?.name ?? null,
-        private_session_config_id: item.private_session_config_id ?? null,
-        private_session_display_name: item.private_session_display_name ?? null,
-        private_session_config: item.private_session_config
-          ? {
-              id: item.private_session_config.id,
-              pricing_type: item.private_session_config.pricing_type,
-              min_duration: item.private_session_config.min_duration ?? null,
-              max_duration: item.private_session_config.max_duration ?? null,
-              min_enrollment: item.private_session_config.min_enrollment,
-              max_enrollment: item.private_session_config.max_enrollment,
-            }
-          : null,
-        ticket_class: {
-          id: item.ticket_class_id,
-          name: item.ticket_class.name,
-        },
-        ticket_type: {
-          id: item.ticket_type_id,
-          name: item.ticket_type.name,
-        },
-        currency: productCurrency ?? null,
-        price: Number(item.unit_price ?? 0),
-        images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
-        quantity: Number(item.quantity ?? 0),
-        is_deleted: (item as any).is_deleted ?? false,
-        time_slot_label: fallbackTimeSlotLabel,
-        seat_row_name: seatRow || null,
-        seat_number: seatNo || null,
-        seat_display_label: seatDisplayLabel,
-        schedule_date:
-          (item.schedule?.date ?? item.date) != null
-            ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
-            : undefined,
-        selected_addons: item.reservationItemAddons.map((addon: any) => ({
-          id: addon.addon.id,
-          name: addon.addon.name,
-          image_url: addon.addon.image_url,
-          price: Number(addon.unit_price ?? 0),
-          quantity: Number(addon.quantity ?? 0),
-        })),
-      };
-    });
-
-    const groupedReservationItems = new Map<string, any>();
-    for (const item of transformedReservationItems) {
-      const key = [
-        String(item.product_id ?? ''),
-        String(item.product_type ?? ''),
-        String(item.schedule_id ?? ''),
-        String(item.ticket_class?.id ?? ''),
-        String(item.ticket_type?.id ?? ''),
-        String(item.linked_product_id ?? ''),
-        String(item.private_session_config_id ?? ''),
-      ].join('|');
-
-      const existing = groupedReservationItems.get(key);
-      if (!existing) {
-        groupedReservationItems.set(key, { ...item });
-        continue;
-      }
-
-      existing.quantity = Number(existing.quantity ?? 0) + Number(item.quantity ?? 0);
-      existing.selected_addons = mergeBookingReceiptAddonLines(
-        existing.selected_addons,
-        item.selected_addons,
-      );
-    }
-
-    const consolidatedReservationItems = [...groupedReservationItems.values()].map(item => {
-      // Keep EVENT lines readable after grouping by exposing class-level slot label.
-      const classLabel = String(item.ticket_class?.name ?? '').trim();
-      const classCount = classLabel ? Math.max(1, Number(item.quantity ?? 1)) : 0;
-      return {
-        ...item,
-        time_slot_label:
-          item.time_slot_label || (classLabel ? `${classLabel} × ${Math.min(1, classCount)}` : ''),
-      };
-    });
-
-    const consolidatedTaxesMap = new Map<
-      string,
-      { reservation_item_tax_id: number | null; tax_name: string; tax_amount: number }
-    >();
-    for (const tax of existingReservation.reservationItemTaxes) {
-      const taxTypeId = tax.tax_type?.id ?? null;
-      const taxName = String(tax.tax_type?.name ?? '').trim();
-      const key = `${taxTypeId ?? ''}|${taxName}`;
-      const existingTax = consolidatedTaxesMap.get(key);
-      if (!existingTax) {
-        consolidatedTaxesMap.set(key, {
-          reservation_item_tax_id: tax.id ?? null,
-          tax_name: taxName,
-          tax_amount: Number(tax.tax_amount ?? 0),
-        });
-      } else {
-        existingTax.tax_amount = Number(existingTax.tax_amount ?? 0) + Number(tax.tax_amount ?? 0);
-      }
-    }
-
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
@@ -12511,11 +12383,82 @@ export class BookingService {
       status: existingReservation.status,
       paymentlink_expire_in_hours:
         existingReservation.terminal?.business_unit?.paymentlink_expire_in_hours ?? 24,
-      reservation_items: consolidatedReservationItems,
+      reservation_items: rawReservationItems.map(item => {
+        const pt = item.product_type ?? item.product?.product_type;
+        const scheduleRange = item.schedule?.product_time_slot?.time_slot_range;
+        const fallbackTimeSlotLabel =
+          scheduleRange?.start_time != null && scheduleRange?.end_time != null
+            ? `${String(scheduleRange.start_time)} - ${String(scheduleRange.end_time)}`
+            : '';
+        const seatRow = String(item.seat_row_name ?? '').trim();
+        const seatNo = String(item.seat_number ?? '').trim();
+        const seatDisplayLabel =
+          pt === product_type.EVENT && (seatRow || seatNo)
+            ? `Seat Number: ${seatRow}${seatNo}`
+            : undefined;
+
+        const productCurrency = item.product?.business_unit?.country?.currency;
+
+        return {
+          product_id: item.product_id,
+          product_type: pt ?? null,
+          product_name: item.product?.name ?? null,
+          schedule_id: item.schedule_id,
+          name: item.private_session_display_name ?? item.product?.name ?? '',
+          description: item.product?.description ?? null,
+          short_description: item.product?.short_description ?? null,
+
+          linked_product_id: item.linked_product_id ?? null,
+          linked_product_name: item.linked_product?.name ?? null,
+          private_session_config_id: item.private_session_config_id ?? null,
+          private_session_display_name: item.private_session_display_name ?? null,
+          private_session_config: item.private_session_config
+            ? {
+                id: item.private_session_config.id,
+                pricing_type: item.private_session_config.pricing_type,
+                min_duration: item.private_session_config.min_duration ?? null,
+                max_duration: item.private_session_config.max_duration ?? null,
+                min_enrollment: item.private_session_config.min_enrollment,
+                max_enrollment: item.private_session_config.max_enrollment,
+              }
+            : null,
+          ticket_class: {
+            id: item.ticket_class_id,
+            name: item.ticket_class.name,
+          },
+          ticket_type: {
+            id: item.ticket_type_id,
+            name: item.ticket_type.name,
+          },
+          currency: productCurrency ?? null,
+          price: Number(item.unit_price ?? 0),
+          images: (item.product?.images ?? []).map((image: any) => image.imageUrl),
+          quantity: item.quantity,
+          is_deleted: (item as any).is_deleted ?? false,
+          time_slot_label: fallbackTimeSlotLabel,
+          seat_row_name: seatRow || null,
+          seat_number: seatNo || null,
+          seat_display_label: seatDisplayLabel,
+          schedule_date:
+            (item.schedule?.date ?? item.date) != null
+              ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
+              : undefined,
+          selected_addons: item.reservationItemAddons.map((addon: any) => ({
+            id: addon.addon.id,
+            name: addon.addon.name,
+            image_url: addon.addon.image_url,
+            price: Number(addon.unit_price ?? 0),
+            quantity: Number(addon.quantity ?? 0),
+          })),
+        };
+      }),
       summary: {
         sub_total: Number(existingReservation.sub_total),
         tax_amount: Number(existingReservation.tax_amount ?? 0),
-        taxes: [...consolidatedTaxesMap.values()],
+        taxes: existingReservation.reservationItemTaxes.map(tax => ({
+          tax_name: tax.tax_type?.name ?? '',
+          tax_amount: Number(tax.tax_amount ?? 0),
+        })),
         discounts: summaryDiscounts,
         // discount_amount: Number(existingReservation.discount_amount ?? 0),
         grand_total: Number(existingReservation.grand_total),
