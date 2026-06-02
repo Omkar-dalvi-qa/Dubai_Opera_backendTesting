@@ -7746,7 +7746,7 @@ export class ExternalService {
         slug,
         is_deleted: false,
         id: { in: allowedProductIds },
-        status: { in: [product_status.PUBLISHED] },
+        status: { in: [product_status.PUBLISHED, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER] },
         product_type: product_type.SINGLE,
         business_unit_id: { in: allowedBusinessUnitIds },
         schedules: {
