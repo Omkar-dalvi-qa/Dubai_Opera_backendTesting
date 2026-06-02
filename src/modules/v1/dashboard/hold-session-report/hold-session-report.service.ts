@@ -28,10 +28,6 @@ const formatPosUserName = (
   return name || '—';
 };
 
-/**
- * Joins seat labels from reservation_items.
- * Each item contributes "seatRowName:seatNumber" or whichever part is present.
- */
 const joinReservationSeatLabels = (
   items: Array<{ seat_row_name?: string | null; seat_number?: string | null }>,
 ): string => {
@@ -46,10 +42,6 @@ const joinReservationSeatLabels = (
   return seats.length ? seats.join(', ') : '—';
 };
 
-/**
- * Joins seat labels from the seats table.
- * Uses seat `name` + `seat_id` (the meta id field).
- */
 const joinSeatTableLabels = (
   seats: Array<{ name?: string | null; seat_id?: string | null }>,
 ): string => {
@@ -97,14 +89,12 @@ export class HoldSessionReportService {
       }
     }
 
+    // ── FIX 1: NO searchFields here — search is done in-memory after combining
+    // both sources so that product_name (and all other computed fields) are
+    // searchable uniformly across reservation rows AND seat rows.
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
-      searchFields: [
-        { field: 'customer_name' },
-        { field: 'email' },
-        { field: 'phone' },
-        { field: 'source' },
-      ],
+      searchFields: [], // intentionally empty — all search handled in-memory below
       filterFields: [
         { key: 'user_id', field: 'user_id', type: 'number' },
         { key: 'terminal_id', field: 'terminal_id', type: 'number' },
@@ -147,24 +137,17 @@ export class HoldSessionReportService {
       ],
     };
 
-    // ── Query 1: Reservations with status ON_HOLD (hold_type = "Payment") ──
+    // ── Query 1: Reservations ON_HOLD ──
     const reservationRecords = await prisma.reservation.findMany({
       where: reservationWhere as any,
       select: {
         id: true,
         source: true,
         external_distributor: {
-          select: {
-            id: true,
-            name: true 
-          },
+          select: { id: true, name: true },
         },
         sale_channel: {
-          select: { 
-            id: true,
-            name: true,
-            code: true,
-          },
+          select: { id: true, name: true, code: true },
         },
         customer_name: true,
         email: true,
@@ -195,64 +178,88 @@ export class HoldSessionReportService {
       orderBy: { created_at: 'desc' },
     });
 
-    // ── Query 2: Seats with status HOLD (hold_type = blocked_type.name) ──
-    // Scope: seats whose schedule belongs to the same organization via
-    // schedule → product → organization_id
-    const seatScopeConditions: Record<string, unknown> = {
-      status: { in: ['BLOCKED', 'HOLD'] },
-      is_deleted: false,
-      schedule_id: { not: null },
-      ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
-        ? {
-            schedule: {
-              product: {
-                organization_id: organization,
-                business_unit_id: { in: business_unit },
+    // ── FIX 2: Skip seat rows entirely when user_id or terminal_id filter is
+    // active — seats have no user/terminal relation so they should not appear
+    // in a POS-user-specific or terminal-specific filter result.
+    const hasUserFilter =
+      queryForPrisma.user_id !== undefined && queryForPrisma.user_id !== null &&
+      String(queryForPrisma.user_id).trim() !== '';
+    const hasTerminalFilter =
+      queryForPrisma.terminal_id !== undefined && queryForPrisma.terminal_id !== null &&
+      String(queryForPrisma.terminal_id).trim() !== '';
+    const skipSeatRows = hasUserFilter || hasTerminalFilter;
+
+    // ── Query 2: Seats BLOCKED/HOLD — skipped when user/terminal filter active ──
+    let heldSeats: Array<{
+      id: number;
+      name: string | null;
+      seat_id: string;
+      zone_name: string | null;
+      created_at: Date;
+      blocked_type: { name: string } | null;
+      schedule: {
+        start_datetime: Date | null;
+        end_datetime: Date | null;
+        product: { name: string } | null;
+      } | null;
+    }> = [];
+
+    if (!skipSeatRows) {
+      const seatScopeConditions: Record<string, unknown> = {
+        status: { in: ['BLOCKED', 'HOLD'] },
+        is_deleted: false,
+        schedule_id: { not: null },
+        ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
+          ? {
+              schedule: {
+                product: {
+                  organization_id: organization,
+                  business_unit_id: { in: business_unit },
+                },
               },
+            }
+          : {
+              schedule: {
+                product: { organization_id: organization },
+              },
+            }),
+      };
+
+      const seatDateFilters: Record<string, unknown>[] = [];
+      if (queryForPrisma.created_at_min) {
+        seatDateFilters.push({ created_at: { gte: queryForPrisma.created_at_min } });
+      }
+      if (queryForPrisma.created_at_max) {
+        seatDateFilters.push({ created_at: { lte: queryForPrisma.created_at_max } });
+      }
+
+      const seatWhere: Record<string, unknown> =
+        seatDateFilters.length > 0
+          ? { AND: [seatScopeConditions, ...seatDateFilters] }
+          : seatScopeConditions;
+
+      heldSeats = await prisma.seats.findMany({
+        where: seatWhere as any,
+        select: {
+          id: true,
+          name: true,
+          seat_id: true,
+          zone_name: true,
+          created_at: true,
+          blocked_type: {
+            select: { name: true },
+          },
+          schedule: {
+            select: {
+              start_datetime: true,
+              end_datetime: true,
+              product: { select: { name: true } },
             },
-          }
-        : {
-            schedule: {
-              product: { organization_id: organization },
-            },
-          }),
-    };
-
-    // Apply date filters on seats.created_at if provided
-    const seatDateFilters: Record<string, unknown>[] = [];
-    if (queryForPrisma.created_at_min) {
-      seatDateFilters.push({ created_at: { gte: queryForPrisma.created_at_min } });
-    }
-    if (queryForPrisma.created_at_max) {
-      seatDateFilters.push({ created_at: { lte: queryForPrisma.created_at_max } });
-    }
-
-    const seatWhere: Record<string, unknown> =
-      seatDateFilters.length > 0
-        ? { AND: [seatScopeConditions, ...seatDateFilters] }
-        : seatScopeConditions;
-
-    const heldSeats = await prisma.seats.findMany({
-      where: seatWhere as any,
-      select: {
-        id: true,
-        name: true,
-        seat_id: true,
-        zone_name: true,
-        created_at: true,
-        blocked_type: {
-          select: { name: true },
-        },
-        schedule: {
-          select: {
-            start_datetime: true,
-            end_datetime: true,
-            product: { select: { name: true } },
           },
         },
-      },
-      orderBy: { created_at: 'desc' },
-    });
+        orderBy: { created_at: 'desc' },
+      });
+    }
 
     // ── Fetch filter dropdowns (POS users + terminals) ──
     const terminalWhere: {
@@ -291,18 +298,18 @@ export class HoldSessionReportService {
       }),
     ]);
 
-    // ── Map reservation records → rows (hold_type = "Payment") ──
+    // ── Map reservation records → rows ──
     const reservationRows: HoldSessionReportRow[] = reservationRecords.map((record) => {
       const items = record.reservation_items ?? [];
       const firstItem = items[0];
 
       return {
         source:
-            record.sale_channel?.code === 'POS'
-              ? record.sale_channel?.name
-              : record.sale_channel?.code === 'THIRD_PARTY'
-                ? record.external_distributor?.name ?? '—'
-                : '—',
+          record.sale_channel?.code === 'POS'
+            ? record.sale_channel?.name ?? '—'
+            : record.sale_channel?.code === 'THIRD_PARTY'
+              ? record.external_distributor?.name ?? '—'
+              : '—',
         terminal: record.terminal?.name ?? '—',
         product_name: firstItem?.product?.name ?? '—',
         schedule_start_datetime: formatDateTime(firstItem?.schedule?.start_datetime),
@@ -311,7 +318,6 @@ export class HoldSessionReportService {
         seats: joinReservationSeatLabels(items),
         created_at: formatDateTime(record.created_at),
         expires_at: formatDateTime(record.expires_at),
-        // Reservation holds are always "Payment" type
         hold_type: 'Payment',
         pos_user: formatPosUserName(record.user),
         customer_name: record.customer_name ?? '—',
@@ -321,53 +327,35 @@ export class HoldSessionReportService {
       };
     });
 
-    // ── Map held seats → rows (hold_type = blocked_type.name) ──
-    // Group seats by schedule_id so each schedule becomes one row
-    const seatsBySchedule = new Map<
-      number,
-      typeof heldSeats
-    >();
-    for (const seat of heldSeats) {
-      if (!seat.schedule) continue;
-      const schedId = (seat as any).schedule_id as number;
-      if (!seatsBySchedule.has(schedId)) seatsBySchedule.set(schedId, []);
-      seatsBySchedule.get(schedId)!.push(seat);
-    }
+    // ── Map held seats → rows (one row per seat) ──
+    const seatRows: HoldSessionReportRow[] = heldSeats.map((seat) => {
+      const schedule = seat.schedule!;
+      const holdTypeName = seat.blocked_type?.name?.trim() || '—';
 
-    const seatRows: HoldSessionReportRow[] = Array.from(seatsBySchedule.entries()).map(
-      ([, seats]) => {
-        const firstSeat = seats[0];
-        const schedule = firstSeat?.schedule!;
-
-        // Use the blocked_type name of the first seat in the group;
-        // all seats in a schedule-hold should share the same blocked_type.
-        const holdTypeName = firstSeat?.blocked_type?.name?.trim() || '—';
-
-        return {
-          // Use a composite id so it's distinguishable in the UI
-          source: '—',
-          terminal: '—',
-          product_name: schedule?.product?.name ?? '—',
-          schedule_start_datetime: formatDateTime(schedule?.start_datetime),
-          schedule_end_datetime: formatDateTime(schedule?.end_datetime),
-          area_name: firstSeat?.zone_name?.trim() || '—',
-          seats: joinSeatTableLabels(seats),
-          created_at: formatDateTime(firstSeat?.created_at),
-          expires_at: '—',  
-          hold_type: holdTypeName,
-          pos_user: '—',
-          customer_name: '—',
-          customer_email: '—',
-          phone: '—',
-          grand_total: 0,
-        };
-      },
-    );
+      return {
+        source: '—',
+        terminal: '—',
+        product_name: schedule?.product?.name ?? '—',
+        schedule_start_datetime: formatDateTime(schedule?.start_datetime),
+        schedule_end_datetime: formatDateTime(schedule?.end_datetime),
+        area_name: seat.zone_name?.trim() || '—',
+        seats: joinSeatTableLabels([seat]),
+        created_at: formatDateTime(seat.created_at),
+        expires_at: '—',
+        hold_type: holdTypeName,
+        pos_user: '—',
+        customer_name: '—',
+        customer_email: '—',
+        phone: '—',
+        grand_total: 0,
+      };
+    });
 
     // ── Combine both sources ──
     let rows: HoldSessionReportRow[] = [...reservationRows, ...seatRows];
 
-    // ── Search filter ──
+    // ── FIX 1 (continued): All search is in-memory here, covering computed
+    // fields like product_name, hold_type, seats uniformly across both sources.
     if (query.search) {
       const search = query.search.trim().toLowerCase();
       rows = rows.filter((row) =>
