@@ -528,7 +528,6 @@ export class HoldSessionReportService {
     sheet.addRow([]);
 
     const headers = [
-      'ID',
       'Source',
       'Terminal',
       'Event Name',
