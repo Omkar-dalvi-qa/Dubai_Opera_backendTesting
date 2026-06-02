@@ -229,6 +229,8 @@ export class TransactionReportService {
         payment_mode_name: true,
         payment_reference_numbers: true,
         payment_gateway_names: true,
+        partner_name: true,
+        partner_id: true,
         user_name: true,
         terminal_name: true,
         terminal_type: true,
@@ -543,7 +545,7 @@ export class TransactionReportService {
           last_valid_scan: record.is_redeemed
             ? formatDateTime(record.redeemed_at)
             : '—',
-          partner: '—',
+          partner: record.partner_name ?? '—',
           sales_channel:
             record.sale_channel_code === 'POS'
               ? record.sale_channel_name
