@@ -72,7 +72,7 @@ export class ProductService {
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: 'PUBLISHED',
+      status: { in: [product_status.PUBLISHED, product_status.OPEN_TO_REGISTER, product_status.OPEN_TO_SALE, product_status.SALE_OPENING_SOON] },
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       id: { in: allowedProductIds },
