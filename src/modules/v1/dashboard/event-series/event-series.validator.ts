@@ -68,6 +68,8 @@ export const getAllEventSeriesQuerySchema = Joi.object({
       'id:desc',
       'name:asc',
       'name:desc',
+      'sort_order:asc',
+      'sort_order:desc',
       'created_at:asc',
       'created_at:desc',
       'updated_at:asc',
@@ -96,6 +98,11 @@ export const createEventSeriesBodySchema = Joi.object({
     'string.base': 'Slug must be a string',
     'string.max': 'Slug must not exceed 255 characters',
   }),
+  sort_order: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'Sort order must be a number',
+    'number.integer': 'Sort order must be an integer',
+    'number.min': 'Sort order cannot be negative',
+  }),
   thumbnail_url: stringOrNull(2000).optional(),
   business_unit_id: Joi.number().integer().positive().required().messages({
     'number.base': 'Business unit ID must be a number',
@@ -119,6 +126,11 @@ export const updateEventSeriesBodySchema = Joi.object({
   slug: Joi.string().min(1).max(255).allow(null, '').optional().messages({
     'string.base': 'Slug must be a string',
     'string.max': 'Slug must not exceed 255 characters',
+  }),
+  sort_order: Joi.number().integer().min(0).optional().messages({
+    'number.base': 'Sort order must be a number',
+    'number.integer': 'Sort order must be an integer',
+    'number.min': 'Sort order cannot be negative',
   }),
   thumbnail_url: stringOrNull(2000).optional(),
   business_unit_id: Joi.number().integer().positive().optional().messages({
