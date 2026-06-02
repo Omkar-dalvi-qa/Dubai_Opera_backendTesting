@@ -11555,7 +11555,7 @@ export class BookingService {
     }
   }
 
-  async getAddons(reservation_id: string): Promise<any> {
+  async getAddons(reservation_id: string, sort_order: 'ASC' | 'DESC' = 'ASC'): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
       where: {
@@ -11606,6 +11606,7 @@ export class BookingService {
                     valid_from: true,
                     valid_to: true,
                     quantity_equals_ticket_count: true,
+                    sort_order: true,
                   },
                 },
               },
@@ -11702,6 +11703,12 @@ export class BookingService {
           }
 
           return true;
+        })
+        // Sort addons by sort_order field based on specified direction
+        .sort((a, b) => {
+          const aOrder = Number(a.sort_order ?? 0);
+          const bOrder = Number(b.sort_order ?? 0);
+          return sort_order === 'DESC' ? bOrder - aOrder : aOrder - bOrder;
         });
       // ─────────────────────────────────────────────────────────────────────
 
@@ -11724,6 +11731,7 @@ export class BookingService {
             price: addon.price,
             is_required: addon.is_required,
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
+            sort_order: addon.sort_order,
             available_quantity:
               item.product.product_type === product_type.EVENT
                 ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
