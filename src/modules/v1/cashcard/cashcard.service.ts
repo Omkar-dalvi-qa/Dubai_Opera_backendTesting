@@ -143,19 +143,28 @@ export class CashCardService {
   async getCashCardsByUser(query: any) {
     const mobile = String(query?.mobile ?? '').trim();
     const email = String(query?.email ?? '').trim();
+    const identifier = String(query?.identifier ?? '').trim()
 
-    if (!mobile && !email) {
-      throw new Error('mobile or email is required');
+    if (!mobile && !email && !identifier) {
+      throw new Error('mobile, email, or identifier is required');
     }
 
-    const identityFilter =
-      mobile && email
-        ? {
-            OR: [{ holder_phone: mobile }, { holder_email: email }],
-          }
-        : mobile
-          ? { holder_phone: mobile }
-          : { holder_email: email };
+    let identityFilter: any = {};
+
+    if (identifier) {
+      // Identifier can match against mobile or card_number
+      identityFilter = {
+        OR: [{ holder_phone: identifier }, { card_number: identifier }],
+      };
+    } else if (mobile && email) {
+      identityFilter = {
+        OR: [{ holder_phone: mobile }, { holder_email: email }],
+      };
+    } else if (mobile) {
+      identityFilter = { holder_phone: mobile };
+    } else {
+      identityFilter = { holder_email: email };
+    }
 
     const where: any = {
       is_deleted: false,
