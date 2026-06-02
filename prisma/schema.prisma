@@ -3934,6 +3934,7 @@ model event_series {
   short_description String?
   description       String?       @db.LongText()
   slug              String
+  sort_order        Int           @default(0)
   thumbnail_url     String?
   business_unit_id  Int
   is_active         Boolean       @default(true)

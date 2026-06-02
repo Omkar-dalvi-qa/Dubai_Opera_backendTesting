@@ -10283,6 +10283,11 @@ export class BookingService {
       ) {
         continue;
       }
+      const productRecord = await tx.product.findFirst({
+        where: { id: productId, is_deleted: false },
+        select: { product_type: true },
+      });
+      const isEventProduct = productRecord?.product_type === product_type.EVENT;
 
       const dbItems = await tx.reservation_item.findMany({
         where: {
@@ -10313,7 +10318,7 @@ export class BookingService {
         a => Number(a.quantity ?? 0) > 0 && Number.isFinite(Number(a.id)),
       );
 
-      if (requestedAddons.length > 0 && scheduleId > 0) {
+      if (requestedAddons.length > 0 && scheduleId > 0 && isEventProduct) {
         await this.validateEventAddonScheduleStock(tx, {
           productId,
           scheduleId,
