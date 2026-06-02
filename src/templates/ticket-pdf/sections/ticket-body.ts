@@ -438,7 +438,7 @@ function drawDetail(
   value: string,
   x: number,
   y: number,
-  width = 128,
+  width = 145,
   labelSize = 7,
   valueSize = 12,
 ) {
