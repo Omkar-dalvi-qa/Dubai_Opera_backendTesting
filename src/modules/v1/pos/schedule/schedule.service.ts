@@ -21,6 +21,25 @@ function prismaProductTypesForPosTab(tab: string): product_type[] {
 }
 
 export class ScheduleService {
+  /** Combine schedule calendar date with time-slot start (time-only) for comparison. */
+  private buildSlotStartMoment(
+    scheduleDate: Date | string | null | undefined,
+    slotStartTime: Date | string,
+  ): moment.Moment | null {
+    if (!scheduleDate) return null;
+
+    const dayStart = moment(scheduleDate).startOf('day');
+    const slotTime = moment(new Date(slotStartTime));
+    if (!slotTime.isValid()) return null;
+
+    return dayStart.clone().set({
+      hour: slotTime.hour(),
+      minute: slotTime.minute(),
+      second: 0,
+      millisecond: 0,
+    });
+  }
+
   /**
    * Distinct calendar dates (YYYY-MM-DD) that have at least one active schedule
    * for products of the given POS tab type, strictly after today, scoped to the user's business units.
@@ -454,6 +473,7 @@ export class ScheduleService {
         >`
     SELECT DISTINCT
       s.id AS schedule_id,
+      s.start_datetime AS schedule_date,
       spc.price_card_id,
 
       tsr.id AS time_slot_range_id,
@@ -502,7 +522,7 @@ export class ScheduleService {
       ON tsr.id = pts.time_slot_range_id
     WHERE s.product_id = ${product_id}
       AND s.is_active = true
-      AND DATE(s.start_datetime) >= CURDATE()
+      AND TIMESTAMP(DATE(s.start_datetime), TIME(tsr.start_time)) > NOW()
       AND pcc.ticket_class_id = ${class_id}
       AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
@@ -579,7 +599,7 @@ export class ScheduleService {
       ON tsr.id = pts.time_slot_range_id
     WHERE s.product_id = ${product_id}
       AND s.is_active = true
-      AND DATE(s.start_datetime) >= CURDATE()
+      AND TIMESTAMP(DATE(s.start_datetime), TIME(tsr.start_time)) > NOW()
       AND pcc.ticket_class_id = ${class_id}
       AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
@@ -587,10 +607,16 @@ export class ScheduleService {
       )
     `;
 
-    // console.log('schedules====>', schedules);
+    const now = moment();
+    const activeSchedules = schedules.filter(schedule => {
+      const scheduleDate =
+        schedule.schedule_date ?? (hasDateFilter && formatted ? `${formatted}T00:00:00` : null);
+      const slotStart = this.buildSlotStartMoment(scheduleDate, schedule.start_time);
+      return slotStart != null && slotStart.isAfter(now);
+    });
 
     // Extract schedule IDs and fetch capacity records
-    const scheduleIds = schedules.map(s => Number(s.schedule_id));
+    const scheduleIds = activeSchedules.map(s => Number(s.schedule_id));
 
     const capacityRecords = await prisma.schedule_capacity_record.findMany({
       where: {
@@ -612,7 +638,7 @@ export class ScheduleService {
     // Create a map for quick lookup: key = schedule_id
     const capacityMap = new Map(capacityRecords.map(r => [r.schedule_id, r]));
 
-    const productTimeSlots = schedules.map(schedule => {
+    const productTimeSlots = activeSchedules.map(schedule => {
       const capacityRecord = capacityMap.get(schedule.schedule_id);
 
       // Calculate percentage filled and determine label
