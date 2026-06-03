@@ -1004,27 +1004,24 @@ export class ProductService {
       select: { id: true },
     });
 
-    const existingIds = items
+    const payloadIds = items
       .map(i => i.id)
       .filter((id): id is number => id !== undefined && id !== null && id > 0);
 
-    if (existingIds.length > 0) {
-      const idsToDelete = existingRecords
-        .map((r: { id: number }) => r.id)
-        .filter((id: number) => !existingIds.includes(id));
-      if (idsToDelete.length > 0) {
-        await tx.event_cast_and_crew.updateMany({
-          where: {
-            product_id: productId,
-            id: { in: idsToDelete },
-            is_deleted: false,
-          },
-          data: { is_deleted: true },
-        });
-      }
-    } else if (existingRecords.length > 0) {
+    const replaceAllRows = payloadIds.length === 0 && items.length > 0;
+    const idsToDelete = replaceAllRows
+      ? existingRecords.map((r: { id: number }) => r.id)
+      : existingRecords
+          .map((r: { id: number }) => r.id)
+          .filter((id: number) => !payloadIds.includes(id));
+
+    if (idsToDelete.length > 0) {
       await tx.event_cast_and_crew.updateMany({
-        where: { product_id: productId, is_deleted: false },
+        where: {
+          product_id: productId,
+          id: { in: idsToDelete },
+          is_deleted: false,
+        },
         data: { is_deleted: true },
       });
     }
@@ -1041,7 +1038,7 @@ export class ProductService {
         throw new Error(`Cast and crew ${row.cast_and_crew_id} was not found`);
       }
       const sort_order = row.sort_order ?? index;
-      if (row.id) {
+      if (row.id && row.id > 0) {
         const existing = await tx.event_cast_and_crew.findFirst({
           where: { id: row.id, product_id: productId },
         });
@@ -1087,27 +1084,24 @@ export class ProductService {
       select: { id: true },
     });
 
-    const existingIds = items
+    const payloadIds = items
       .map(i => i.id)
       .filter((id): id is number => id !== undefined && id !== null && id > 0);
 
-    if (existingIds.length > 0) {
-      const idsToDelete = existingRecords
-        .map((r: { id: number }) => r.id)
-        .filter((id: number) => !existingIds.includes(id));
-      if (idsToDelete.length > 0) {
-        await tx.event_timeline.updateMany({
-          where: {
-            product_id: productId,
-            id: { in: idsToDelete },
-            is_deleted: false,
-          },
-          data: { is_deleted: true },
-        });
-      }
-    } else if (existingRecords.length > 0) {
+    const replaceAllRows = payloadIds.length === 0 && items.length > 0;
+    const idsToDelete = replaceAllRows
+      ? existingRecords.map((r: { id: number }) => r.id)
+      : existingRecords
+          .map((r: { id: number }) => r.id)
+          .filter((id: number) => !payloadIds.includes(id));
+
+    if (idsToDelete.length > 0) {
       await tx.event_timeline.updateMany({
-        where: { product_id: productId, is_deleted: false },
+        where: {
+          product_id: productId,
+          id: { in: idsToDelete },
+          is_deleted: false,
+        },
         data: { is_deleted: true },
       });
     }
@@ -1123,7 +1117,7 @@ export class ProductService {
       }
       const sort_order = row.sort_order ?? index;
       const duration = row.duration ?? 0;
-      if (row.id) {
+      if (row.id && row.id > 0) {
         const existing = await tx.event_timeline.findFirst({
           where: { id: row.id, product_id: productId },
         });
@@ -1171,27 +1165,24 @@ export class ProductService {
       select: { id: true },
     });
 
-    const existingIds = items
+    const payloadIds = items
       .map(i => i.id)
       .filter((id): id is number => id !== undefined && id !== null && id > 0);
 
-    if (existingIds.length > 0) {
-      const idsToDelete = existingRecords
-        .map((r: { id: number }) => r.id)
-        .filter((id: number) => !existingIds.includes(id));
-      if (idsToDelete.length > 0) {
-        await tx.event_gallery.updateMany({
-          where: {
-            product_id: productId,
-            id: { in: idsToDelete },
-            is_deleted: false,
-          },
-          data: { is_deleted: true },
-        });
-      }
-    } else if (existingRecords.length > 0) {
+    const replaceAllRows = payloadIds.length === 0 && items.length > 0;
+    const idsToDelete = replaceAllRows
+      ? existingRecords.map((r: { id: number }) => r.id)
+      : existingRecords
+          .map((r: { id: number }) => r.id)
+          .filter((id: number) => !payloadIds.includes(id));
+
+    if (idsToDelete.length > 0) {
       await tx.event_gallery.updateMany({
-        where: { product_id: productId, is_deleted: false },
+        where: {
+          product_id: productId,
+          id: { in: idsToDelete },
+          is_deleted: false,
+        },
         data: { is_deleted: true },
       });
     }
@@ -1206,7 +1197,7 @@ export class ProductService {
         continue;
       }
       const sort_order = row.sort_order ?? index;
-      if (row.id) {
+      if (row.id && row.id > 0) {
         const existing = await tx.event_gallery.findFirst({
           where: { id: row.id, product_id: productId },
         });

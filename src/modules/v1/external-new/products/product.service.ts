@@ -575,6 +575,8 @@ export class ProductService {
           },
         },
         eventCastAndCrews: {
+          where: { is_deleted: false, cast_and_crew: { is_deleted: false } },
+          orderBy: { sort_order: 'asc' },
           select: {
             id: true,
             cast_and_crew_id: true,
@@ -592,6 +594,8 @@ export class ProductService {
           },
         },
         eventTimelines: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
           select: {
             // id: true,
             title: true,
@@ -601,6 +605,8 @@ export class ProductService {
           },
         },
         eventGalleries: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
           select: {
             // id: true,
             image_url: true,
@@ -1080,6 +1086,7 @@ export class ProductService {
       description,
       short_description,
       status: product.status,
+      event_default_duration: product.event_default_duration ?? null,
       category: product.category,
       thumbnail_url,
       // business_unit: product.business_unit,
