@@ -70,6 +70,7 @@ export class ProductService {
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
+    const todayStart = moment().startOf('day').toDate();
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
@@ -107,10 +108,22 @@ export class ProductService {
                 is_deleted: false,
                 is_active: true,
                 end_datetime: {
-                  lt: moment().startOf('day').toDate(),
+                  lt: todayStart,
                   ...(endDate && {
                     lte: endDate,
                   }),
+                },
+              },
+            },
+            NOT: {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  OR: [
+                    { end_datetime: { gte: todayStart } },
+                    { start_datetime: { gte: now } },
+                  ],
                 },
               },
             },
@@ -211,7 +224,7 @@ export class ProductService {
               ...(type === 'past'
                 ? {
                     end_datetime: {
-                      lt: moment().startOf('day').toDate(),
+                      lt: todayStart,
                       ...(endDate && {
                         lte: endDate,
                       }),
