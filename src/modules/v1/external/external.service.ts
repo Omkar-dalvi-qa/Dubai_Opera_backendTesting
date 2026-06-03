@@ -4197,6 +4197,7 @@ export class ExternalService {
       short_description: true,
       status: true,
       draft_password: true,
+      event_default_duration: true,
       event_cast_and_crew_description: true,
       event_dress_code_description: true,
       event_dress_code_image_url: true,
@@ -4236,6 +4237,8 @@ export class ExternalService {
         },
       },
       eventCastAndCrews: {
+        where: { is_deleted: false, cast_and_crew: { is_deleted: false } },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           cast_and_crew_id: true,
@@ -4253,6 +4256,8 @@ export class ExternalService {
         },
       },
       eventTimelines: {
+        where: { is_deleted: false },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           title: true,
@@ -4262,6 +4267,8 @@ export class ExternalService {
         },
       },
       eventGalleries: {
+        where: { is_deleted: false },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           image_url: true,
@@ -4479,6 +4486,7 @@ export class ExternalService {
       description,
       short_description,
       status: product.status,
+      event_default_duration: product.event_default_duration ?? null,
       category: product.category,
       thumbnail_url,
       business_unit: product.business_unit,
