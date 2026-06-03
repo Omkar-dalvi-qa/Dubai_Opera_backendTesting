@@ -16,7 +16,6 @@ import {
   resolveBookedEmailTemplateFile,
   groupBookingEventProductInfo,
   groupBookingSingleProductInfo,
-  buildTaxBreakdown,
 } from './utils';
 
 async function buildBookingConfirmedEmailHtml(args: {
@@ -61,7 +60,7 @@ async function buildBookingConfirmedEmailHtml(args: {
     };
   } else if (args.productType === 'EVENT') {
     let ticketQrUrl = '';
-	let tncQrUrl = '';
+	  let tncQrUrl = '';
     if (args.bookingRef) {
       try {
         ticketQrUrl = await generateQrCodeUrl(args.bookingRef);
@@ -88,19 +87,31 @@ async function buildBookingConfirmedEmailHtml(args: {
       addons: args.addons ?? [],
     };
   } else if (args.productType === 'SINGLE') {
+    let ticketQrUrl = '';
+	  let tncQrUrl = '';
+    if (args.bookingRef) {
+      try {
+        ticketQrUrl = await generateQrCodeUrl(args.bookingRef);
+        tncQrUrl = await generateQrCodeUrl('https://uat-opera.enpointe.io/en/terms-of-service');
+      } catch (error) {
+        console.error('QR generation failed:', error);
+      }
+    }
+
+    const singleProductInfo = (args.singleProductInfo || []).map((item) => ({
+      ...item,
+      ticket_qr_url: ticketQrUrl,
+      tnc_qr_url: tncQrUrl,
+    }));
+
     templateData = {
       customerName: args.customerName,
       bookingRef: args.bookingRef,
       amount: args.amount,
-      tax: args.tax,
       currency: args.currency,
       paymentDate: args.paymentDate,
-      singleProductInfo: args.singleProductInfo,
-      taxBreakdown: args.taxBreakdown || [],
-      giftCardApplied: args.giftCardApplied,
-      giftCardAmount: args.giftCardAmount,
-      offerApplied: args.offerApplied,
-      offerDiscountAmount: args.offerDiscountAmount,
+      singleProductInfo,
+      assets: emailAssets,
       addons: args.addons ?? [],
     };
   }
@@ -365,44 +376,27 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
         paymentDate,
         productType: 'EVENT',
         eventProductInfo,
-		addons,
+		    addons,
       });
 
       subject = `${emailSubject} - #${bookingRef}`;
     }
 
     if (type === 'SINGLE') {
-      const singleRecords = records as any[];
-      const singleProductInfo = groupBookingSingleProductInfo(singleRecords);
-
-      const amount = records.reduce((sum, r) => sum + Number(r.total_price ?? 0), 0);
-      const taxBreakdown = buildTaxBreakdown(records as any);
-      const totalTax = records.reduce((sum, r) => sum + Number(r.tax_amount ?? 0), 0);
+      const singleProductInfo = await groupBookingSingleProductInfo(records as any);
       const customerName = String(records[0]?.customer_name ?? '').trim() || 'Customer';
 
       html = await buildBookingConfirmedEmailHtml({
         customerName,
         bookingRef,
-        amount,
-        tax: totalTax.toFixed(2),
         currency,
         paymentDate,
         productType: 'SINGLE',
         singleProductInfo,
-        taxBreakdown,
-        giftCardApplied: Boolean(reservation.gift_card_applied),
-        giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),
-        offerApplied: records.some((r) => r.offer_applied),
-        offerDiscountAmount: records.reduce((total, r) => {
-          if (r.offer_applied) {
-            return total + Number(r.offer_discount_amount ?? 0);
-          }
-          return total;
-        }, 0),
-		addons,
+		    addons,
       });
 
-      subject = `Booking Confirmed - #${bookingRef}`;
+      subject = `${emailSubject} - #${bookingRef}`;
     }
 
     if (type === 'CASH_CARD') {

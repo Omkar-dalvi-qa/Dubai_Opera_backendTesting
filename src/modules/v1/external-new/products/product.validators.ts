@@ -40,6 +40,9 @@ export const getProductsQuerySchema = Joi.object({
   end_date: dateStringSchema.optional().messages({
     'string.pattern.base': 'End date must be in YYYY-MM-DD format',
   }),
+  type: Joi.string().valid('past').optional().messages({
+    'any.only': 'Type must be past',
+  }),
   locale: Joi.string().allow('').optional().messages({
     'string.base': 'Locale must be a string',
   }),
