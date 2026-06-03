@@ -29,6 +29,7 @@ export class ProductService {
       screen,
       start_date,
       end_date,
+      type,
       product_type,
       locale,
     } = req.query as unknown as GetProductsQuery;
@@ -99,39 +100,54 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(startDate
+      ...(type === 'past'
         ? {
             eventConfigs: {
               some: {
                 is_deleted: false,
                 is_active: true,
-                start_datetime: {
-                  gte: startDate,
-                },
-                ...(endDate && {
-                  end_datetime: {
+                end_datetime: {
+                  lt: moment().startOf('day').toDate(),
+                  ...(endDate && {
                     lte: endDate,
-                  },
-                }),
+                  }),
+                },
               },
             },
           }
-        : {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: now,
-                },
-                ...(endDate && {
-                  end_datetime: {
-                    lte: endDate,
+        : startDate
+          ? {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: startDate,
                   },
-                }),
+                  ...(endDate && {
+                    end_datetime: {
+                      lte: endDate,
+                    },
+                  }),
+                },
               },
-            },
-          }),
+            }
+          : {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: now,
+                  },
+                  ...(endDate && {
+                    end_datetime: {
+                      lte: endDate,
+                    },
+                  }),
+                },
+              },
+            }),
       ...(product_type === 'EVENT'
         ? {
             schedules: {
@@ -192,22 +208,31 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
-              ...(startDate
+              ...(type === 'past'
                 ? {
-                    start_datetime: {
-                      gte: startDate,
-                    },
-                    ...(endDate && {
-                      end_datetime: {
+                    end_datetime: {
+                      lt: moment().startOf('day').toDate(),
+                      ...(endDate && {
                         lte: endDate,
+                      }),
+                    },
+                  }
+                : startDate
+                  ? {
+                      start_datetime: {
+                        gte: startDate,
+                      },
+                      ...(endDate && {
+                        end_datetime: {
+                          lte: endDate,
+                        },
+                      }),
+                    }
+                  : {
+                      start_datetime: {
+                        gte: now,
                       },
                     }),
-                  }
-                : {
-                    start_datetime: {
-                      gte: now,
-                    },
-                  }),
             },
             select: {
               id: true,

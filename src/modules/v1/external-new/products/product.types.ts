@@ -8,6 +8,7 @@ export interface GetProductsQuery {
   screen?: string;
   start_date?: string;
   end_date?: string;
+  type?: 'past';
   product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
   locale?: string;
 }
