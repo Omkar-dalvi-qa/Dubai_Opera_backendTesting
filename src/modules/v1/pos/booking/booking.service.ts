@@ -12287,6 +12287,7 @@ export class BookingService {
             ticket_class: {
               select: {
                 name: true,
+                color: true,
               },
             },
             ticket_type_id: true,
@@ -12425,6 +12426,7 @@ export class BookingService {
           ticket_class: {
             id: item.ticket_class_id,
             name: item.ticket_class.name,
+            color: item.ticket_class.color,
           },
           ticket_type: {
             id: item.ticket_type_id,

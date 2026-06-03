@@ -1176,6 +1176,7 @@ export class ProductService {
         id: true,
         product_type: true,
         slug: true,
+        status: true,
         schedules: {
           where: {
             // schedulePriceCards: {
@@ -1475,6 +1476,7 @@ export class ProductService {
     return {
       product_id: product.id,
       slug: product.slug,
+      status: product.status,
       schedules: finalSchedules,
       min_price: minPrice,
       max_price: maxPrice,
