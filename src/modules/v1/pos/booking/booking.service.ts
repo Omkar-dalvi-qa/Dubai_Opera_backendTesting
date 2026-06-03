@@ -12441,6 +12441,16 @@ export class BookingService {
           seat_row_name: seatRow || null,
           seat_number: seatNo || null,
           seat_display_label: seatDisplayLabel,
+          ...(pt === product_type.EVENT
+            ? {
+                zone_id: item.zone_id ?? null,
+                zone_name: item.zone_name ?? null,
+                gate_id: item.gate_id ?? null,
+                gate_name: item.gate_name ?? null,
+                seat_id: item.layout_seat_id ?? null,
+                layout_seat_id: item.layout_seat_id ?? null,
+              }
+            : {}),
           schedule_date:
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
