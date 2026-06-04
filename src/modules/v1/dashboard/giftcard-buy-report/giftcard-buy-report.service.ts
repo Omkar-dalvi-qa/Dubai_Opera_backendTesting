@@ -78,10 +78,6 @@ async getGiftCardBuyReport(query: GiftCardBuyReportQuery, user: AuthenticatedReq
       },
     });
 
-    if (scopedBookingRecords.length === 0) {
-      return this.emptyResponse();
-    }
-
     // Build a map: reservation_id → booking_record (first match)
     const brByReservationId = new Map<string, typeof scopedBookingRecords[0]>();
     for (const br of scopedBookingRecords) {
@@ -300,29 +296,7 @@ async getGiftCardBuyReport(query: GiftCardBuyReportQuery, user: AuthenticatedReq
     };
   }
 
-  /* ── private helper for early empty return ─────────────────────────────── */
-  private emptyResponse() {
-    return {
-      rows: {
-        pageHeader: {
-          title: 'Gift Card Buy Report',
-          key: 'giftcard-buy-report',
-          showSearch: true,
-          showAdd: false,
-          showActionColumn: false,
-          showBulkDelete: false,
-          showDateRangeFilter: true,
-          showExportExcel: true,
-          filterBy: [],
-        },
-        tableHeader: [],
-        data: [],
-      },
-      total: 0,
-    };
-  }
-
-  /* ─── Excel export (unchanged) ─────────────────────────────────────────── */
+  /* ─── Excel export  ─────────────────────────────────────────── */
   async generateGiftCardBuyReportExcel(
     stream: any,
     rows: GiftCardBuyReportRow[],
