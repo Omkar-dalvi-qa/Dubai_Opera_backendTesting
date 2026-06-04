@@ -123,6 +123,11 @@ interface DETOrderDetail {
 export async function syncDetPerformanceData(): Promise<void> {
   logger.info('Syncing DET performance data');
 
+
+  console.log('syncDetPerformanceData');
+
+  try {
+
   const groupedByTxn = await prisma.booking_record.groupBy({
     by: ['transaction_id'],
     where: { det_status: 'DET' },
@@ -452,6 +457,11 @@ export async function syncDetPerformanceData(): Promise<void> {
       });
     }
   }
+  } catch (error) {
+    console.log('Error syncing DET performance data:', error);
+  }
+
+  console.log('Syncing DET performance data completed');
 }
 
 /**
