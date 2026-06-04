@@ -1161,15 +1161,14 @@ export class ProductService {
       description,
       short_description,
       status: product.status,
-      event_default_duration: product.event_default_duration ?? null,
       category: product.category,
       thumbnail_url,
       // business_unit: product.business_unit,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
+        event_default_duration: product.event_default_duration ?? null,
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
-        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             // id: timeline.id,
@@ -1206,6 +1205,7 @@ export class ProductService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
+      programme: timelineProgramme,
       terms_and_conditions,
       seo: {
         title: seoTitle,
