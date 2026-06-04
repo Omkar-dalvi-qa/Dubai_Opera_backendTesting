@@ -4353,7 +4353,9 @@ model event_season {
   name        String    @db.VarChar(128)
   slug        String    @db.VarChar(128)
   description String?   @db.LongText()
+  image_url   String?
   is_active   Boolean   @default(true)
+  is_current  Boolean   @default(false)
   is_deleted  Boolean   @default(false)
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
