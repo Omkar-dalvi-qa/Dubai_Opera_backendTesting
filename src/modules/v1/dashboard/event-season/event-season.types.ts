@@ -11,11 +11,15 @@ export interface GetAllEventSeasonParams {
 export interface CreateEventSeasonPayload {
   name: string;
   description?: string | null;
+  image_url?: string | null;
   is_active?: boolean;
+  is_current?: boolean;
 }
 
 export interface UpdateEventSeasonPayload {
   name?: string;
   description?: string | null;
+  image_url?: string | null;
   is_active?: boolean;
+  is_current?: boolean;
 }
