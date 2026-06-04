@@ -7,6 +7,7 @@ import {
   CashCardTransactionType,
   payment_status,
   product_type,
+  product_status,
   reservation_item_seat_status,
   reservation_seat_zone_type,
   reservation_status,
@@ -45,6 +46,52 @@ import moment from 'moment';
 // import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+const RESERVATION_ALLOWED_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_SALE,
+  product_status.PRIVATE
+];
+
+function assertProductAvailableForReservation(
+  product: { status: product_status } | null,
+  productName: String,
+): void {
+  if (!product) {
+    throw new AppError(`Product ${productName} was not found`, 404);
+  }
+  if (!RESERVATION_ALLOWED_PRODUCT_STATUSES.includes(product.status)) {
+    throw new AppError(`Product ${productName} is not published or open to sale`, 400);
+  }
+}
+
+function assertReservationLineProductsSalable(
+  items: Array<{
+    linked_product_id: number | null;
+    private_session_display_name: string | null;
+    product: { status: product_status; name: string } | null;
+    linked_product: { status: product_status; name: string } | null;
+  }>,
+): void {
+  const validatedLinkedProductIds = new Set<number>();
+
+  for (const item of items) {
+    const displayName =
+      item.private_session_display_name?.trim() || item.product?.name || 'Product';
+
+    assertProductAvailableForReservation(item.product, displayName);
+
+    const linkedProductId = toPositiveNumberOrNull(item.linked_product_id);
+    if (linkedProductId == null || validatedLinkedProductIds.has(linkedProductId)) {
+      continue;
+    }
+    validatedLinkedProductIds.add(linkedProductId);
+    assertProductAvailableForReservation(
+      item.linked_product,
+      item.linked_product?.name ?? displayName,
+    );
+  }
+}
 
 /** EVENT capacity / no seat map lines use `ga:*` slot keys — not layout seats. */
 function isGaEventSeatSlotKey(slotKey: unknown): boolean {
@@ -1838,8 +1885,25 @@ export class BookingService {
           for (const item of data.reservation_items) {
             const productRecord = await tx.product.findFirst({
               where: { id: item.product_id, is_deleted: false },
-              select: { product_type: true, course_type: true, base_price_card_id: true },
+              select: {
+                product_type: true,
+                course_type: true,
+                base_price_card_id: true,
+                status: true,
+              },
             });
+
+            assertProductAvailableForReservation(productRecord, String(item.name));
+
+            const linkedProductId = toPositiveNumberOrNull((item as { linked_product_id?: unknown })
+              .linked_product_id);
+            if (linkedProductId != null) {
+              const linkedProduct = await tx.product.findFirst({
+                where: { id: linkedProductId, is_deleted: false },
+                select: { status: true },
+              });
+              assertProductAvailableForReservation(linkedProduct, String(item.name));
+            }
 
             switch (productRecord?.product_type) {
               case 'COURSE':
@@ -5173,9 +5237,19 @@ export class BookingService {
         id: true,
         schedule_id: true,
         product_id: true,
+        linked_product_id: true,
+        private_session_display_name: true,
         product: {
           select: {
             product_type: true,
+            status: true,
+            name: true,
+          },
+        },
+        linked_product: {
+          select: {
+            status: true,
+            name: true,
           },
         },
         ticket_class_id: true,
@@ -5186,6 +5260,8 @@ export class BookingService {
     if (reservationItems.length === 0) {
       throw new Error('This reservation has no items');
     }
+
+    assertReservationLineProductsSalable(reservationItems);
 
     const scheduleIds = reservationItems.map(item => item.schedule_id);
     const productIds = [...new Set(reservationItems.map(item => item.product_id))];
@@ -8540,6 +8616,13 @@ export class BookingService {
             customer_name: transaction.customer?.name ?? reservation.customer_name ?? null,
             customer_email: transaction.customer?.email ?? reservation.email ?? null,
             customer_phone: transaction.customer?.phone ?? reservation.phone ?? null,
+            customer_nationality: transaction.customer?.nationality ?? null,
+            customer_dob: transaction.customer?.dateOfBirth ?? null,
+            customer_address: transaction.customer?.address ?? null,
+            customer_city: transaction.customer?.city ?? null,
+            customer_state: transaction.customer?.state ?? null,
+            customer_country: transaction.customer?.country ?? null,
+            customer_zip: transaction.customer?.zip ?? null,
 
             user_id: transaction.user_id,
             user_name: transaction.user
@@ -10200,6 +10283,11 @@ export class BookingService {
       ) {
         continue;
       }
+      const productRecord = await tx.product.findFirst({
+        where: { id: productId, is_deleted: false },
+        select: { product_type: true },
+      });
+      const isEventProduct = productRecord?.product_type === product_type.EVENT;
 
       const dbItems = await tx.reservation_item.findMany({
         where: {
@@ -10230,7 +10318,7 @@ export class BookingService {
         a => Number(a.quantity ?? 0) > 0 && Number.isFinite(Number(a.id)),
       );
 
-      if (requestedAddons.length > 0 && scheduleId > 0) {
+      if (requestedAddons.length > 0 && scheduleId > 0 && isEventProduct) {
         await this.validateEventAddonScheduleStock(tx, {
           productId,
           scheduleId,
@@ -11472,7 +11560,7 @@ export class BookingService {
     }
   }
 
-  async getAddons(reservation_id: string): Promise<any> {
+  async getAddons(reservation_id: string, sort_order: 'ASC' | 'DESC' = 'ASC'): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
       where: {
@@ -11523,6 +11611,7 @@ export class BookingService {
                     valid_from: true,
                     valid_to: true,
                     quantity_equals_ticket_count: true,
+                    sort_order: true,
                   },
                 },
               },
@@ -11619,6 +11708,12 @@ export class BookingService {
           }
 
           return true;
+        })
+        // Sort addons by sort_order field based on specified direction
+        .sort((a, b) => {
+          const aOrder = Number(a.sort_order ?? 0);
+          const bOrder = Number(b.sort_order ?? 0);
+          return sort_order === 'DESC' ? bOrder - aOrder : aOrder - bOrder;
         });
       // ─────────────────────────────────────────────────────────────────────
 
@@ -11641,6 +11736,7 @@ export class BookingService {
             price: addon.price,
             is_required: addon.is_required,
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
+            sort_order: addon.sort_order,
             available_quantity:
               item.product.product_type === product_type.EVENT
                 ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
@@ -12191,6 +12287,7 @@ export class BookingService {
             ticket_class: {
               select: {
                 name: true,
+                color: true,
               },
             },
             ticket_type_id: true,
@@ -12329,6 +12426,7 @@ export class BookingService {
           ticket_class: {
             id: item.ticket_class_id,
             name: item.ticket_class.name,
+            color: item.ticket_class.color,
           },
           ticket_type: {
             id: item.ticket_type_id,
@@ -12343,6 +12441,16 @@ export class BookingService {
           seat_row_name: seatRow || null,
           seat_number: seatNo || null,
           seat_display_label: seatDisplayLabel,
+          ...(pt === product_type.EVENT
+            ? {
+                zone_id: item.zone_id ?? null,
+                zone_name: item.zone_name ?? null,
+                gate_id: item.gate_id ?? null,
+                gate_name: item.gate_name ?? null,
+                seat_id: item.layout_seat_id ?? null,
+                layout_seat_id: item.layout_seat_id ?? null,
+              }
+            : {}),
           schedule_date:
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')

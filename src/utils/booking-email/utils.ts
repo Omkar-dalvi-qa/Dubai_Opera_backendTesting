@@ -82,66 +82,49 @@ export async function groupBookingEventProductInfo(bookingRecords: EventBookingR
     return Array.from(ticketInfoList);
 }
 
-export function groupBookingSingleProductInfo(bookingRecords: SingleBookingRecordEmailRow[]): GroupedSingleProductInfo[] {
-    // First pass: group by product + schedule
-    const productGrouped = new Map<string, {
-        product_name: string;
-        product_type: string;
-        event_start_time: string;
-        items: Map<string, { ticket_class: string; ticket_type: string | null; ticket_count: number; total_price: number }>;
-    }>();
+export async function groupBookingSingleProductInfo(bookingRecords: SingleBookingRecordEmailRow[]): Promise<GroupedSingleProductInfo[]> {
+    const ticketInfoList: GroupedSingleProductInfo[] = [];
 
     for (const record of bookingRecords) {
         const productName = String(record.product_name ?? '').trim() || 'Product';
+        const productClass = String(record.ticket_class_name ?? '').trim() || '-';
         const productType = normalizeProductType(record.product_type) || 'SINGLE';
-        const ticketClass = String(record.ticket_class_name ?? '').trim() || '-';
-        const ticketType = String(record.ticket_type_name ?? '').trim() || '-';
+        const screenName = String(record.screen_name ?? '').trim() || '-';
+        const ticketCount = Number(record.quantity ?? 0);
+        const eventStartValue = record.schedule_start ? new Date(record.schedule_start) : null;
 
         const eventStartTime =
-            !Number.isNaN(record.schedule_start?.getTime())
-                ? moment(record.schedule_start).format('ddd, DD MMM, YYYY hh:mm A')
+            eventStartValue &&
+            !Number.isNaN(eventStartValue.getTime())
+                ? moment(eventStartValue).format(
+                    'MMMM DD, h:mmA',
+                )
+                : '-';
+
+        const doorOpenTime =
+            eventStartValue &&
+            !Number.isNaN(eventStartValue.getTime())
+                ? moment(eventStartValue)
+                    .subtract(30, 'minutes')
+                    .format('h:mmA')
                 : '-';
 
         const totalPrice = Number(record.total_price ?? 0);
-        const ticketCount = Math.max(1, Number(record.quantity ?? 0) || 1);
 
-        // Group key: product + schedule
-        const groupKey = [String(record.product_name ?? ''), eventStartTime].join('|');
-        const lineItemKey = [ticketClass, ticketType].join('|');
-
-        if (!productGrouped.has(groupKey)) {
-            productGrouped.set(groupKey, {
-                product_name: productName,
-                product_type: productType,
-                event_start_time: eventStartTime,
-                items: new Map(),
-            });
-        }
-
-        const group = productGrouped.get(groupKey)!;
-        const existing = group.items.get(lineItemKey);
-
-        if (existing) {
-            existing.ticket_count += ticketCount;
-            existing.total_price += totalPrice;
-        } else {
-            group.items.set(lineItemKey, {
-                ticket_class: ticketClass,
-                ticket_type: ticketType,
-                ticket_count: ticketCount,
-                total_price: totalPrice,
-            });
-        }
+        ticketInfoList.push({
+            product_name: productName,
+            product_type: productType,
+            screen_name: screenName,
+            event_thumbnail_url: null,
+            product_class: productClass,
+            event_start_time: eventStartTime,
+            doors_open_time: doorOpenTime,
+            ticket_count: ticketCount,
+            total_price: totalPrice,
+        });
     }
 
-    // Convert to final structure
-    return Array.from(productGrouped.values()).map((group) => ({
-        product_name: group.product_name,
-        product_type: group.product_type,
-        event_start_time: group.event_start_time,
-        items: Array.from(group.items.values()),
-        total_price: Array.from(group.items.values()).reduce((sum, item) => sum + item.total_price, 0),
-    }));
+    return Array.from(ticketInfoList);
 }
 
 export function buildTaxBreakdown(bookingRecords: EventBookingRecordEmailRow[]): Array<{

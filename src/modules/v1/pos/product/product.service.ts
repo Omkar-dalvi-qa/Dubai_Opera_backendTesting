@@ -9,6 +9,11 @@ import {
   type EventPricingTicketRow,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 
+const POS_LISTABLE_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_SALE,
+];
+
 async function getBasePriceCardObjForEvent(
   eventId: number,
   saleChannelId: number,
@@ -148,6 +153,7 @@ export class ProductService {
             FROM product p
             WHERE
               p.is_deleted = false
+              AND p.status IN ('PUBLISHED', 'OPEN_TO_SALE')
               AND p.product_type = 'CASH_CARD'
           `
         : product_type === 'EVENT'
@@ -163,6 +169,7 @@ export class ProductService {
                   product: {
                     is_deleted: false,
                     product_type: 'EVENT',
+                    status: { in: POS_LISTABLE_PRODUCT_STATUSES },
                   },
                   eventConfigs: {
                     some: {
@@ -191,6 +198,7 @@ export class ProductService {
                   AND s.is_deleted = false
                 WHERE
                   p.is_deleted = false
+                  AND p.status IN ('PUBLISHED', 'OPEN_TO_SALE')
                   AND (
                     p.product_type IN ('COURSE', 'PRIVATE_SESSION')
                     OR DATE(s.start_datetime) = ${formattedDate}
@@ -210,6 +218,7 @@ export class ProductService {
                   AND s.is_deleted = false
                 WHERE
                   p.is_deleted = false
+                  AND p.status IN ('PUBLISHED', 'OPEN_TO_SALE')
                   AND (
                     p.product_type IN ('COURSE', 'PRIVATE_SESSION')
                     OR s.id IS NOT NULL
@@ -226,6 +235,7 @@ export class ProductService {
       where: {
         id: { in: productIds },
         is_deleted: false,
+        status: { in: POS_LISTABLE_PRODUCT_STATUSES },
         ...(category_id && {
           category_id: category_id,
         }),
@@ -715,7 +725,7 @@ export class ProductService {
           ],
         }),
         product_type: productTypeFilter,
-        status: product_status.PUBLISHED,
+        status: { in: POS_LISTABLE_PRODUCT_STATUSES },
         is_deleted: false,
       },
       select: {

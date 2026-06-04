@@ -15,6 +15,7 @@ export class MasterService {
     // const { settings } = req.distributor;
     const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
     const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
+    const now = new Date();
 
     const rows = await prisma.event_series.findMany({
       where: {
@@ -30,18 +31,54 @@ export class MasterService {
           },
         },
       },
-      orderBy: { name: 'asc' },
+      orderBy: { sort_order: 'asc' },
       select: {
-        // id: true,
+        id: true,
         name: true,
         short_description: true,
         description: true,
         slug: true,
+        sort_order: true,
         thumbnail_url: true,
       },
     });
 
-    return rows;
+    const seriesIds = rows.map(row => row.id);
+    if (!seriesIds.length) {
+      return [];
+    }
+
+    const upcomingSeriesRows = await prisma.product.findMany({
+      where: {
+        is_deleted: false,
+        status: product_status.PUBLISHED,
+        product_type: product_type.EVENT,
+        id: { in: allowedProductIds },
+        business_unit_id: { in: allowedBusinessUnitIds },
+        event_series_id: { in: seriesIds },
+        eventConfigs: {
+          some: {
+            is_deleted: false,
+            start_datetime: { gt: now },
+          },
+        },
+      },
+      select: {
+        event_series_id: true,
+      },
+      distinct: ['event_series_id'],
+    });
+
+    const upcomingSeriesSet = new Set(
+      upcomingSeriesRows
+        .map(row => row.event_series_id)
+        .filter((eventSeriesId): eventSeriesId is number => eventSeriesId != null),
+    );
+
+    return rows.map(({ id, ...row }) => ({
+      ...row,
+      is_upcoming_booking: upcomingSeriesSet.has(id),
+    }));
   }
 
   async getSeriesBySlug(req: ExternalRequest, _slug: string) {

@@ -14,6 +14,7 @@ export interface CreateEventSeriesPayload {
   short_description?: string | null;
   description?: string | null;
   slug?: string | null;
+  sort_order?: number;
   thumbnail_url?: string | null;
   business_unit_id: number;
   is_active?: boolean;
@@ -24,6 +25,7 @@ export interface UpdateEventSeriesPayload {
   short_description?: string | null;
   description?: string | null;
   slug?: string | null;
+  sort_order?: number;
   thumbnail_url?: string | null;
   business_unit_id?: number;
   is_active?: boolean;

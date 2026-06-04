@@ -537,24 +537,22 @@ export class VoucherPromotionService {
     }
   }
 
-  private buildApplicabilityForCreate(
-    payload: CreateVoucherPromotionPayload,
-    organizationId: number,
-  ) {
-    const productType = normalizeVoucherProductType(payload.product_type);
-    let rules = payload.applicability ?? [];
 
-    if (
-      productType === 'EVENT' &&
-      Array.isArray(payload.product_ids) &&
-      payload.product_ids.length > 0 &&
-      !rules.some(rule => rule.product_id != null && Number(rule.product_id) > 0)
-    ) {
-      rules = payload.product_ids
+  private resolveApplicabilityInput(
+    payload: CreateVoucherPromotionPayload | UpdateVoucherPromotionPayload,
+    options?: { product_type?: product_type; business_unit_id?: number | null },
+  ): CreateVoucherPromotionPayload['applicability'] | undefined {
+    const productType = normalizeVoucherProductType(
+      payload.product_type ?? options?.product_type ?? 'SINGLE',
+    );
+
+    if (productType === 'EVENT' && Array.isArray(payload.product_ids)) {
+      return payload.product_ids
         .map(id => Number(id))
         .filter(id => Number.isFinite(id) && id > 0)
         .map(product_id => ({
-          business_unit_id: payload.business_unit_id ?? null,
+          business_unit_id:
+            payload.business_unit_id ?? options?.business_unit_id ?? null,
           product_id,
           ticket_type_id: null,
           ticket_class_id: null,
@@ -563,6 +561,14 @@ export class VoucherPromotionService {
         }));
     }
 
+    return payload.applicability;
+  }
+
+  private buildApplicabilityForCreate(
+    payload: CreateVoucherPromotionPayload,
+    organizationId: number,
+  ) {
+    const rules = this.resolveApplicabilityInput(payload) ?? [];
     return mapApplicabilityRules(rules, organizationId);
   }
 
@@ -1438,27 +1444,17 @@ export class VoucherPromotionService {
           ? normalizeVoucherProductType(payload.product_type)
           : existingVoucher.product_type;
 
-      const shouldSyncEventProductIds =
-        effectiveProductType === 'EVENT' && Array.isArray(payload.product_ids);
+      const shouldSyncApplicability =
+        payload.applicability !== undefined || Array.isArray(payload.product_ids);
 
-      if (payload.applicability !== undefined || shouldSyncEventProductIds) {
-        let applicabilityInput = payload.applicability;
-        if (applicabilityInput === undefined && shouldSyncEventProductIds) {
-          applicabilityInput = (payload.product_ids ?? []).map(id => Number(id))
-            .map(id => Number(id))
-            .filter(id => Number.isFinite(id) && id > 0)
-            .map(product_id => ({
-              business_unit_id:
-                payload.business_unit_id ?? existingVoucher.business_unit_id ?? null,
-              product_id,
-              ticket_type_id: null,
-              ticket_class_id: null,
-              sale_channel_id: null,
-              price_card_id: null,
-            }));
-        }
+      if (shouldSyncApplicability) {
+        const applicabilityInput =
+          this.resolveApplicabilityInput(payload, {
+            product_type: effectiveProductType,
+            business_unit_id: existingVoucher.business_unit_id,
+          }) ?? [];
 
-        const rules = mapApplicabilityRules(applicabilityInput || [], organizationId);
+        const rules = mapApplicabilityRules(applicabilityInput, organizationId);
         await this.validateApplicabilityPriceCards(nextIsPriceCardBased, rules, organizationId);
         await tx.voucher_applicability_scope.deleteMany({ where: { voucher_id: id } });
         if (rules.length > 0) {

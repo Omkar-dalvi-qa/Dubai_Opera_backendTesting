@@ -1049,6 +1049,7 @@ model screen_layout {
   /// Public, shareable identifier for embedding (like Seats.io chart key). Nullable for legacy rows.
   chart_id               String?                  @unique
   eventConfigs           event_config[]
+  productsDefaultLayout  product[]                @relation("ProductDefaultLayout")
   screen_using_as_active screen?                  @relation("ScreenActiveLayout")
   screen                 screen                   @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
   screenLayoutCapacities screen_layout_capacity[]
@@ -1085,6 +1086,7 @@ model screen_layout_override {
 model screen_layout_capacity {
   id               Int           @id @default(autoincrement())
   screen_layout_id Int
+  schedule_id      Int?
   ticket_class_id  Int
   capacity         Int
   is_active        Boolean       @default(true)
@@ -1094,9 +1096,10 @@ model screen_layout_capacity {
   screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id], onDelete: Cascade)
   ticket_class     ticket_class  @relation(fields: [ticket_class_id], references: [id])
 
-  @@unique([screen_layout_id, ticket_class_id])
+  @@unique([screen_layout_id, ticket_class_id, schedule_id])
   @@index([screen_layout_id])
   @@index([ticket_class_id])
+  @@index([schedule_id])
 }
 
 
@@ -1120,6 +1123,7 @@ enum seat_status {
   RESERVED
   AVAILABLE
   BLOCKED
+  HIDDEN
 }
 
 enum seat_type {
@@ -1882,9 +1886,11 @@ model product {
   draft_password                  String?
   voucher_id                      Int?
   screen_id                       Int?
-
+  /// Default screen layout for EVENT products (auto-selected on new schedules).
+  default_layout_id               Int?
 
   screen                          screen?                        @relation(fields: [screen_id], references: [id])
+  default_layout                  screen_layout?                 @relation("ProductDefaultLayout", fields: [default_layout_id], references: [id])
   accessRuleProducts              access_rule_product[]
   bundles                         bundle[]                       @relation("ChildProduct")
   pbundles                        bundle[]                       @relation("ParentProduct")
@@ -2770,6 +2776,13 @@ model booking_record {
   customer_name                   String?
   customer_email                  String?
   customer_phone                  String?
+  customer_nationality            String?
+  customer_dob                    String? 
+  customer_address                String?
+  customer_city                   String?
+  customer_state                  String?
+  customer_country                String?
+  customer_zip                    String?
   user_id                         Int?
   user_name                       String?
   user_email                      String?
@@ -3921,6 +3934,7 @@ model event_series {
   short_description String?
   description       String?       @db.LongText()
   slug              String
+  sort_order        Int           @default(0)
   thumbnail_url     String?
   business_unit_id  Int
   is_active         Boolean       @default(true)
@@ -4474,6 +4488,7 @@ enum product_status {
   PRIVATE
   OPEN_TO_SALE
   SALE_OPENING_SOON
+  OPEN_TO_REGISTER
 }
 
 enum discount_type {

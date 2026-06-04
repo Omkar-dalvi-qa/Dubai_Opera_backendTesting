@@ -211,7 +211,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<string[]> 
 		if (PRODUCT_TYPES_WITHOUT_TICKET_PDF.has(normalizedType)) {
 			continue;
 		}
-		if (normalizedType === 'EVENT') {
+		if (normalizedType === 'EVENT' || normalizedType === 'SINGLE') {
 			const bookingRecords = await prisma.booking_record.findMany({
 				where: {
 					reservation_id: reservationId,

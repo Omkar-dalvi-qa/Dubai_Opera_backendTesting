@@ -4197,6 +4197,7 @@ export class ExternalService {
       short_description: true,
       status: true,
       draft_password: true,
+      event_default_duration: true,
       event_cast_and_crew_description: true,
       event_dress_code_description: true,
       event_dress_code_image_url: true,
@@ -4236,6 +4237,8 @@ export class ExternalService {
         },
       },
       eventCastAndCrews: {
+        where: { is_deleted: false, cast_and_crew: { is_deleted: false } },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           cast_and_crew_id: true,
@@ -4253,6 +4256,8 @@ export class ExternalService {
         },
       },
       eventTimelines: {
+        where: { is_deleted: false },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           title: true,
@@ -4262,6 +4267,8 @@ export class ExternalService {
         },
       },
       eventGalleries: {
+        where: { is_deleted: false },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           image_url: true,
@@ -4485,9 +4492,9 @@ export class ExternalService {
       is_grouping: product.is_grouping,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
+        event_default_duration: product.event_default_duration ?? null,
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
-        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             id: timeline.id,
@@ -4524,6 +4531,7 @@ export class ExternalService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
+      programme: timelineProgramme,
       terms_and_conditions,
       seo: {
         title: seoTitle,
@@ -7746,7 +7754,7 @@ export class ExternalService {
         slug,
         is_deleted: false,
         id: { in: allowedProductIds },
-        status: { in: [product_status.PUBLISHED] },
+        status: { in: [product_status.PUBLISHED, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER] },
         product_type: product_type.SINGLE,
         business_unit_id: { in: allowedBusinessUnitIds },
         schedules: {

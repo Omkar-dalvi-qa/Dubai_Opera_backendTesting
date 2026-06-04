@@ -4,7 +4,7 @@
   const firstItem = items[0] || {};
   const headerTitle = firstItem.product_name || 'Booking Confirmed';
   const detailsEventStartTime = firstItem.event_start_time || '-';
-  const detailsScreenName = firstItem.screen_name || '-';
+  const detailsScreenName = 'Dubai Opera, Downtown Dubai';
   const preheaderText = `Your e-ticket for ${headerTitle} at ${detailsScreenName}.`;
   const heroImageSrc = firstItem.event_thumbnail_url || '';
   const ticketQr = typeof ticketQrUrl !== 'undefined' ? ticketQrUrl : '';
@@ -338,6 +338,269 @@
         padding: 20px 16px !important;
       }
     }
+
+    /* ================================================================
+       RESPONSIVE FIXES — replaces / extends original mobile rules
+       ================================================================ */
+
+    /* ── Base container ── */
+    @media screen and (max-width: 600px) {
+      .email-container {
+        width: 100% !important;
+        max-width: 600px !important;
+      }
+
+      .fluid {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+      }
+
+      /* Hero: 16/9 on mobile, not forced square */
+      .square-mobile {
+        width: 100% !important;
+        height: auto !important;
+        aspect-ratio: 16 / 9 !important;
+        object-fit: cover !important;
+        border-radius: 10px !important;
+      }
+
+      .stack {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      .stack-center { text-align: center !important; }
+
+      .pad-mobile {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+      }
+
+      .hide-mobile {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
+        mso-hide: all !important;
+        max-height: 0 !important;
+      }
+
+      .show-mobile {
+        display: table !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      /* ── Ticket frame ── */
+      .ticket-frame {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+      }
+
+      .ticket-frame-cell {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        padding: 4% 6% 8% 6% !important;   /* extra bottom padding so border art never clips */
+        height: auto !important;
+        min-height: auto !important;
+        background-color: #ffffff !important;
+        /* mobile border image handled by borderMobileImage asset */
+        background-image: url('<%= assetsData.borderMobileImage || "" %>') !important;
+        background-repeat: no-repeat !important;
+        background-position: center top !important;
+        background-size: contain !important;  /* FIXED: was 100% 100% which stretches on tall tickets */
+        border: none !important;
+        border-radius: 0 !important;
+      }
+
+      .ticket-dark-mobile { border-color: #641D21 !important; }
+
+      /* ── Desktop ticket content: hide on mobile ── */
+      .ticket-content-desktop {
+        display: none !important;
+        width: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        mso-hide: all !important;
+      }
+
+      /* ── Mobile ticket layout ── */
+      .ticket-mobile-layout {
+        display: table !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        margin: 0 auto !important;
+      }
+
+      .ticket-mobile-stub {
+        height: auto !important;
+        min-height: 0 !important;      /* FIXED: removed fixed 200px min-height */
+        max-height: none !important;
+        padding: 0 !important;
+        vertical-align: top !important;
+        overflow: visible !important;
+      }
+
+      .ticket-mobile-stub-pad { padding-top: 0 !important; }
+
+      .ticket-mobile-qr-wrap {
+        width: 60% !important;
+        max-width: 180px !important;
+        margin: 0 auto !important;
+      }
+
+      .ticket-mobile-qr {
+        width: 100% !important;
+        max-width: 160px !important;
+        height: auto !important;
+        display: block !important;
+        margin: 0 auto !important;
+      }
+
+      /* FIXED: wallet button — auto-width, centred, not 78% which overflows */
+      .ticket-mobile-wallet-wrap {
+        width: auto !important;
+        max-width: 200px !important;
+        margin: 0 auto !important;
+      }
+
+      .ticket-mobile-wallet {
+        width: auto !important;
+        max-width: 200px !important;
+      }
+
+      .ticket-mobile-wallet-icon {
+        width: 100% !important;
+        max-width: 24px !important;
+        height: auto !important;
+      }
+
+      .ticket-mobile-wallet-sub   { font-size: 7px !important; }
+      .ticket-mobile-wallet-title { font-size: 11px !important; }
+      .ticket-mobile-wallet-pad      { padding: 5px 12px 5px 6px !important; }
+      .ticket-mobile-wallet-icon-pad { padding: 5px 0 5px 8px !important; }
+
+      /* ── Perforation row ── */
+      .ticket-mobile-perforation {
+        height: 40px !important;
+        max-height: 40px !important;
+        padding: 0 !important;
+        font-size: 0 !important;
+        line-height: 0 !important;
+      }
+
+      /* ── Ticket body (guest info, seat grid) ── */
+      .ticket-mobile-body {
+        height: auto !important;
+        min-height: 0 !important;    /* FIXED: was hardcoded 400px → blank space on short tickets */
+        padding: 0 8% !important;
+        vertical-align: top !important;
+      }
+
+      .ticket-mobile-center        { text-align: center !important; }
+      .ticket-mobile-grid-label    { text-align: center !important; }
+      .ticket-mobile-grid-value    { text-align: center !important; }
+      .text-on-ticket-mobile       { color: #641D21 !important; }
+      .label-on-ticket-mobile      { color: #7a6e67 !important; }
+
+      .dash-mobile {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
+        mso-hide: all !important;
+      }
+
+      /* ── Event info / add-ons info box: stack columns ── */
+      .info-pad-mobile { padding: 20px 16px !important; }
+      .info-container-pad { padding: 18px 14px !important; }
+
+      /* Make both inner columns of the info box go full-width on mobile */
+      .info-text-col,
+      .info-qr-col {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        float: none !important;
+      }
+
+      .info-text-col  { margin-bottom: 20px !important; }
+      .info-qr-col    { text-align: center !important; }
+
+      /* ── Add-ons grid: each cell → full-width card ── */
+      .addon-grid-table {
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      .addon-grid-row {
+        display: block !important;
+        width: 100% !important;
+      }
+
+      /* Each add-on card cell becomes a full-width stacked block */
+      .addon-card-cell {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 0 16px 0 !important;
+        text-align: center !important;
+      }
+
+      /* Inner card table: full width, centred */
+      .addon-card-inner {
+        width: 100% !important;
+        max-width: 340px !important;
+        margin: 0 auto !important;
+      }
+
+      /* ── Add-ons section title ── */
+      .add-ons-title-cell {
+        padding: 20px 16px 14px 16px !important;
+        text-align: center !important;
+      }
+
+      .add-ons-title-text {
+        font-size: 20px !important;
+        text-align: center !important;
+      }
+
+      /* ── Partners ── */
+      .partner-stack {
+        display: block !important;
+        width: 100% !important;
+        text-align: center !important;
+        padding-bottom: 24px !important;
+      }
+
+      .partner-stack img.partner-logo {
+        width: 160px !important;
+        max-width: 60vw !important;
+        height: auto !important;
+        display: block !important;
+        margin: 10px auto 0 auto !important;
+      }
+
+      .partner-stack .partner-label {
+        font-size: 10px !important;
+        letter-spacing: 1px !important;
+        color: #7a6e67 !important;
+        padding-bottom: 8px !important;
+      }
+
+    }
+    /* ── Very narrow screens (≤375px) ── */
+    @media screen and (max-width: 375px) {
+      .ticket-frame-cell { padding: 5% 5% 10% 5% !important; }
+      .ticket-mobile-body { padding: 0 5% !important; }
+      .addon-card-inner { max-width: 100% !important; }
+    }
+
   </style>
 </head>
 
@@ -466,7 +729,7 @@
                             <tr>
                               <td align="center"
                                 style="padding: 0 0 4px 0; font-family: 'Montserrat', Arial, Helvetica, sans-serif; font-size: 10px; color: #641D21; letter-spacing: 0.3px; text-align: center; line-height: 1.4;">
-                                <%= bookingRef %></td>
+                                #<%= bookingRef %></td>
                             </tr>
                           </table>
                         </td>
@@ -916,7 +1179,7 @@
                                     <td width="10" valign="top"
                                       style="width: 10px; padding: 0; vertical-align: top; color: #363636;">&#8226;</td>
                                     <td valign="top" style="padding: 0;"><span
-                                        style="font-weight: 600; color: #363636;">Booking Ref:</span> <%= bookingRef %></td>
+                                        style="font-weight: 600; color: #363636;">Booking Ref:</span> #<%= bookingRef %></td>
                                   </tr>
                                 </table>
                               </td>
