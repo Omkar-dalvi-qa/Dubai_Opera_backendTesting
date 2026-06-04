@@ -156,6 +156,62 @@ function apiSeatToCreateData(
   };
 }
 
+/** Large layouts exceed Prisma's default 5s interactive transaction timeout. */
+const SB_LAYOUT_SAVE_TX_OPTIONS = {
+  maxWait: 15_000,
+  timeout: 120_000,
+} as const;
+
+const SB_LAYOUT_CREATE_BATCH_SIZE = 500;
+
+function bulkCreateSeatsInTx(
+  tx: Prisma.TransactionClient,
+  seatsIn: SbLayoutSeatPayload[],
+  layoutId: number,
+  scheduleId: number | null,
+): Promise<void> {
+  if (seatsIn.length === 0) return Promise.resolve();
+  const rows = seatsIn.map(seat => apiSeatToCreateData(seat, layoutId, scheduleId));
+  return (async () => {
+    for (let i = 0; i < rows.length; i += SB_LAYOUT_CREATE_BATCH_SIZE) {
+      await tx.seats.createMany({
+        data: rows.slice(i, i + SB_LAYOUT_CREATE_BATCH_SIZE),
+      });
+    }
+  })();
+}
+
+function bulkCreateGeometryInTx(
+  tx: Prisma.TransactionClient,
+  geometryIn: SbLayoutGeometryPayload[],
+  layoutId: number,
+  scheduleId: number | null,
+): Promise<void> {
+  const rows: Prisma.layout_geometryCreateManyInput[] = [];
+  for (const item of geometryIn) {
+    const geo = item?.geometry;
+    const geometryId = geo?.id != null ? String(geo.id).trim() : '';
+    if (!geometryId || !item?.type) continue;
+    rows.push({
+      screen_layout_id: layoutId,
+      schedule_id: scheduleId,
+      geometry_id: geometryId,
+      type: String(item.type),
+      geometry: geo as object,
+      is_deleted: false,
+      is_active: true,
+    });
+  }
+  if (rows.length === 0) return Promise.resolve();
+  return (async () => {
+    for (let i = 0; i < rows.length; i += SB_LAYOUT_CREATE_BATCH_SIZE) {
+      await tx.layout_geometry.createMany({
+        data: rows.slice(i, i + SB_LAYOUT_CREATE_BATCH_SIZE),
+      });
+    }
+  })();
+}
+
 function geometryRowToApi(row: {
   type: string;
   geometry: unknown;
@@ -505,70 +561,47 @@ export class SbLayoutService {
     body: SaveSbLayoutBody,
     scheduleIdRaw?: number | null,
   ) {
-    // const layout = await this.assertLayout(layoutId);
+    await this.assertLayout(layoutId);
     const scheduleId = await this.resolveScheduleId(layoutId, scheduleIdRaw);
 
     const seatsIn = Array.isArray(body.seats) ? body.seats : [];
     const geometryIn = Array.isArray(body.geometry) ? body.geometry : [];
 
-    await prisma.$transaction(async tx => {
-      await tx.seats.updateMany({
-        where: {
-          screen_layout_id: layoutId,
-          schedule_id: scheduleId,
-        },
-        data: { is_deleted: true, is_active: false },
-      });
+    // Validate before opening a transaction (avoids P2028 after partial work).
+    for (const seat of seatsIn) {
+      apiSeatToCreateData(seat, layoutId, scheduleId);
+    }
 
-      await tx.layout_geometry.updateMany({
-        where: {
-          screen_layout_id: layoutId,
-          schedule_id: scheduleId,
-        },
-        data: { is_deleted: true, is_active: false },
-      });
-
-      for (const seat of seatsIn) {
-        await tx.seats.create({
-          data: apiSeatToCreateData(seat, layoutId, scheduleId),
-        });
-      }
-
-      for (const item of geometryIn) {
-        const geo = item?.geometry;
-        const geometryId =
-          geo?.id != null ? String(geo.id).trim() : '';
-        if (!geometryId || !item?.type) continue;
-        await tx.layout_geometry.create({
-          data: {
+    await prisma.$transaction(
+      async tx => {
+        await tx.seats.updateMany({
+          where: {
             screen_layout_id: layoutId,
             schedule_id: scheduleId,
-            geometry_id: geometryId,
-            type: String(item.type),
-            geometry: geo as object,
-            is_deleted: false,
-            is_active: true,
           },
+          data: { is_deleted: true, is_active: false },
         });
-      }
-      
-      // sync layout capacities
-      try {
+
+        await tx.layout_geometry.updateMany({
+          where: {
+            screen_layout_id: layoutId,
+            schedule_id: scheduleId,
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        await bulkCreateSeatsInTx(tx, seatsIn, layoutId, scheduleId);
+        await bulkCreateGeometryInTx(tx, geometryIn, layoutId, scheduleId);
+
         await this.syncScreenLayoutCapacities(
           tx,
           layoutId,
           scheduleId,
           seatsIn,
         );
-      } catch (error) {
-        console.error('Failed to sync screen layout capacities', {
-          layoutId,
-          scheduleId,
-          error,
-        });
-      }
-      
-    });
+      },
+      SB_LAYOUT_SAVE_TX_OPTIONS,
+    );
 
     return this.getSbLayoutByLayoutId(layoutId, scheduleId);
   }
