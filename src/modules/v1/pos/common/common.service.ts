@@ -75,7 +75,7 @@ export class CommonService {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
       EVENT: [product_type.EVENT],
-      CASH_CARD: [],
+      CASH_CARD: [product_type.CASH_CARD],
     };
 
     const categories = await prisma.category.findMany({
@@ -87,12 +87,22 @@ export class CommonService {
             in: productTypeMap[productType],
           },
         }),
-        ...(date && {
+        ...(date && productType !== 'CASH_CARD' && {
           products: {
             some: {
+              is_deleted: false,
               schedules: {
                 some: { start_datetime: { gte: start }, end_datetime: { lte: end } },
               },
+            },
+          },
+        }),
+        ...(productType === 'CASH_CARD' && {
+          products: {
+            some: {
+              is_deleted: false,
+              product_type: product_type.CASH_CARD,
+              status: { in: ['PUBLISHED', 'OPEN_TO_SALE'] },
             },
           },
         }),

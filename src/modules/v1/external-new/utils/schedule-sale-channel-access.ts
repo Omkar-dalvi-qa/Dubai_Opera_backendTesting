@@ -18,6 +18,19 @@ const activeOverrideWhere = {
   is_active: true,
 } as const;
 
+/** Exclude event_pricing rows linked to an active voucher. */
+export const eventPricingWithoutVoucherWhere: Pick<
+  Prisma.event_pricingWhereInput,
+  'eventPricingVouchers'
+> = {
+  eventPricingVouchers: {
+    none: {
+      is_active: true,
+      is_deleted: false,
+    },
+  },
+};
+
 /** True when the schedule has any active `schedule_sale_channel_override` row. */
 export async function scheduleUsesSaleChannelOverrides(scheduleId: number): Promise<boolean> {
   const row = await prisma.schedule_sale_channel_override.findFirst({
@@ -411,6 +424,7 @@ export async function loadEventPricingsByScheduleId(
       product_id: productId,
       is_deleted: false,
       is_active: true,
+      ...eventPricingWithoutVoucherWhere,
       eventPricingSchedules: {
         some: {
           schedule_id: { in: scheduleIds },
