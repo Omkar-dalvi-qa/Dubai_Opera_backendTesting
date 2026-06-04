@@ -5,7 +5,13 @@ import {
   eventPricingWithoutVoucherWhere,
 } from '../utils/schedule-sale-channel-access';
 import { prisma } from '@/config/prisma';
-import { Prisma, product_type } from '@prisma/client';
+import { Prisma, product_status, product_type } from '@prisma/client';
+
+const SEARCHABLE_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_REGISTER,
+  product_status.OPEN_TO_SALE,
+];
 
 export class SearchService {
   async search(req: ExternalRequest) {
@@ -171,7 +177,7 @@ export class SearchService {
 
     const where: Prisma.productWhereInput = {
       is_deleted: false,
-      status: 'PUBLISHED',
+      status: { in: SEARCHABLE_PRODUCT_STATUSES },
       product_type: {
         in: [product_type.EVENT, product_type.COURSE, product_type.SINGLE, product_type.CASH_CARD],
       },
