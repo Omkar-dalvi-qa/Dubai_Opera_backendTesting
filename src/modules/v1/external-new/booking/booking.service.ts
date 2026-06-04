@@ -955,7 +955,7 @@ export class BookingService {
       throw new Error('Transaction was not found');
     }
 
-    const transaction = await bookingService.getBookingDetails(String(transactionId));
+    const transaction = await bookingService.getBookingDetails(String(orderNumber));
     return transaction;
   }
 
