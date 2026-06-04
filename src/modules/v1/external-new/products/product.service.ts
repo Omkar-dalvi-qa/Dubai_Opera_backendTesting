@@ -3,6 +3,7 @@ import type { GetProductsQuery } from './product.types';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
+  eventPricingWithoutVoucherWhere,
   loadEventPricingsByScheduleId,
   mapEventPricingsToTickets,
   resolveScheduleAccess,
@@ -70,6 +71,16 @@ export class ProductService {
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
+    const todayStart = moment().startOf('day').toDate();
+    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
+      req.distributor.sale_channel.id,
+      req.distributor.id,
+    );
+    const activeFutureOccurrenceWhere: Prisma.event_configWhereInput = {
+      is_deleted: false,
+      is_active: true,
+      OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
+    };
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
@@ -102,18 +113,59 @@ export class ProductService {
       }),
       ...(type === 'past'
         ? {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                end_datetime: {
-                  lt: moment().startOf('day').toDate(),
-                  ...(endDate && {
-                    lte: endDate,
-                  }),
+            AND: [
+              {
+                eventConfigs: {
+                  some: {
+                    is_deleted: false,
+                    is_active: true,
+                    end_datetime: {
+                      lt: todayStart,
+                      ...(endDate && {
+                        lte: endDate,
+                      }),
+                    },
+                  },
                 },
               },
-            },
+              {
+                NOT: {
+                  eventConfigs: {
+                    some: activeFutureOccurrenceWhere,
+                  },
+                },
+              },
+              ...(product_type === 'EVENT'
+                ? [
+                    {
+                      schedules: {
+                        some: {
+                          ...scheduleAccessWhere,
+                          end_datetime: {
+                            lt: todayStart,
+                            ...(endDate && {
+                              lte: endDate,
+                            }),
+                          },
+                        },
+                      },
+                    },
+                    {
+                      NOT: {
+                        schedules: {
+                          some: {
+                            ...scheduleAccessWhere,
+                            OR: [
+                              { end_datetime: { gte: todayStart } },
+                              { start_datetime: { gte: now } },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  ]
+                : []),
+            ],
           }
         : startDate
           ? {
@@ -148,28 +200,27 @@ export class ProductService {
                 },
               },
             }),
-      ...(product_type === 'EVENT'
+      ...(product_type === 'EVENT' && type !== 'past'
         ? {
             schedules: {
-              some: buildScheduleDistributorAccessWhere(
-                req.distributor.sale_channel.id,
-                req.distributor.id,
-              ),
+              some: scheduleAccessWhere,
             },
           }
-        : {
-            schedules: {
-              some: {
-                schedulePriceCards: {
-                  some: {
-                    sale_channel_id: req.distributor.sale_channel.id,
-                    is_deleted: false,
-                    is_active: true,
+        : product_type !== 'EVENT'
+          ? {
+              schedules: {
+                some: {
+                  schedulePriceCards: {
+                    some: {
+                      sale_channel_id: req.distributor.sale_channel.id,
+                      is_deleted: false,
+                      is_active: true,
+                    },
                   },
                 },
               },
-            },
-          }),
+            }
+          : {}),
     };
 
     const [rows, total] = await Promise.all([
@@ -211,7 +262,7 @@ export class ProductService {
               ...(type === 'past'
                 ? {
                     end_datetime: {
-                      lt: moment().startOf('day').toDate(),
+                      lt: todayStart,
                       ...(endDate && {
                         lte: endDate,
                       }),
@@ -260,6 +311,7 @@ export class ProductService {
                   where: {
                     is_deleted: false,
                     is_active: true,
+                    ...eventPricingWithoutVoucherWhere,
                     eventPricingSchedules: {
                       some: {
                         is_deleted: false,
@@ -1111,15 +1163,14 @@ export class ProductService {
       description,
       short_description,
       status: product.status,
-      event_default_duration: product.event_default_duration ?? null,
       category: product.category,
       thumbnail_url,
       // business_unit: product.business_unit,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
+        event_default_duration: product.event_default_duration ?? null,
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
-        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             // id: timeline.id,
@@ -1156,6 +1207,7 @@ export class ProductService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
+      programme: timelineProgramme,
       terms_and_conditions,
       seo: {
         title: seoTitle,

@@ -11777,13 +11777,9 @@ export class BookingService {
         { customer_name: { contains: searchTrim } },
         { email: { contains: searchTrim } },
         { phone: { contains: searchTrim } },
+        { order_number: { contains: searchTrim } },
+        { id: { contains: searchTrim } },
       );
-      if (/^\d+$/.test(searchTrim)) {
-        const idNum = Number.parseInt(searchTrim, 10);
-        if (Number.isSafeInteger(idNum) && idNum > 0) {
-          searchOr.push({ id: idNum });
-        }
-      }
     }
 
     const whereClause: any = {
@@ -11893,9 +11889,6 @@ export class BookingService {
 
     if (!session) throw new Error('Session not found');
 
-    const sessionDayStart = moment(session.start_time).startOf('day').toDate();
-    const sessionDayEnd = moment(session.start_time).endOf('day').toDate();
-
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
 
@@ -11934,11 +11927,13 @@ export class BookingService {
           },
           {
             reservation: {
-              order_number: {
-                contains: searchTrimmed,
-              },
+              OR: [
+                { order_number: { contains: searchTrimmed } },
+                { id: { contains: searchTrimmed } },
+              ],
             },
           },
+          { transaction_number: { contains: searchTrimmed } },
         ]
       : [];
 
@@ -11952,15 +11947,7 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      ...(hasSearch
-        ? {}
-        : {
-            user_id: user_id,
-            payment_date: {
-              gte: sessionDayStart,
-              lte: sessionDayEnd,
-            },
-          }),
+      user_id: user_id,
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
@@ -12441,6 +12428,16 @@ export class BookingService {
           seat_row_name: seatRow || null,
           seat_number: seatNo || null,
           seat_display_label: seatDisplayLabel,
+          ...(pt === product_type.EVENT
+            ? {
+                zone_id: item.zone_id ?? null,
+                zone_name: item.zone_name ?? null,
+                gate_id: item.gate_id ?? null,
+                gate_name: item.gate_name ?? null,
+                seat_id: item.layout_seat_id ?? null,
+                layout_seat_id: item.layout_seat_id ?? null,
+              }
+            : {}),
           schedule_date:
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')

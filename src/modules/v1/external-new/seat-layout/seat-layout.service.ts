@@ -172,7 +172,6 @@ function findZoneForSeatPosition(
 function enrichSeatZones<T extends LayoutSeatWithZone>(
   seats: T[],
   zoneAreas: ZoneArea[],
-  classNameByTicketClassId: Map<number, string | null>,
 ): T[] {
   return seats.map(seat => {
     let zone_id = strOrNull(seat.zone_id);
@@ -191,17 +190,6 @@ function enrichSeatZones<T extends LayoutSeatWithZone>(
       }
     }
 
-    if (!zone_name) {
-      const classId = seat.ticket_class_id;
-      if (classId != null && Number.isFinite(Number(classId))) {
-        const className = strOrNull(classNameByTicketClassId.get(Number(classId)));
-        if (className) {
-          zone_name = className;
-          zone_id = zone_id ?? String(classId);
-        }
-      }
-    }
-
     return { ...seat, zone_id, zone_name };
   });
 }
@@ -210,11 +198,10 @@ function finalizeLayoutSeats<T extends LayoutSeatWithZone>(
   seats: T[],
   scheduleId: number,
   geometry: { type: string; geometry: unknown }[],
-  classNameByTicketClassId: Map<number, string | null>,
 ): Omit<T, 'schedule_id'>[] {
   const merged = mergeLayoutSeatsForSchedule(seats, scheduleId);
   const zoneAreas = buildZoneAreasFromGeometry(geometry);
-  return enrichSeatZones(merged, zoneAreas, classNameByTicketClassId).map(
+  return enrichSeatZones(merged, zoneAreas).map(
     ({ schedule_id: _scheduleId, ...seat }) => seat,
   );
 }
@@ -453,14 +440,10 @@ export class SeatLayoutService {
     });
 
     const class_pricing = Array.from(classPricingMap.values());
-    const classNameByTicketClassId = new Map(
-      class_pricing.map(c => [c.class_id, c.class_name]),
-    );
     const seatsForResponse = finalizeLayoutSeats(
       layoutRecord.seats,
       scheduleId,
       geometry,
-      classNameByTicketClassId,
     );
 
     const seatIdBySlotKey = new Map<string, string>();
@@ -751,14 +734,10 @@ export class SeatLayoutService {
     });
 
     const class_pricing = Array.from(classPricingMap.values());
-    const classNameByTicketClassId = new Map(
-      class_pricing.map(c => [c.class_id, c.class_name]),
-    );
     const seatsForResponse = finalizeLayoutSeats(
       layoutRecord.seats,
       scheduleId,
       geometry,
-      classNameByTicketClassId,
     );
 
     const seatIdBySlotKey = new Map<string, string>();
