@@ -186,8 +186,7 @@ export class DETReportService {
             detStatus = 'FAILED';
             break;
 
-          default:
-            return null;
+          default: detStatus = 'PENDING';
         }
         
         const detOrderId = (detStatus === 'SUCCESS') ? String(record.det_order_id) : '—';
@@ -413,7 +412,9 @@ export class DETReportService {
     /* ---------------- HEADERS ---------------- */
     const headers = [
       'DET Status',
-      'DET ID',
+      'DET Order ID',
+      'DET Barcode',
+      'DET Section Code',
       'Transaction ID',
       'Transaction Date',
       'Transaction Time',
@@ -456,7 +457,9 @@ export class DETReportService {
     for (const row of rows) {
       sheet.addRow([
         row.det_status,
-        row.det_id,
+        row.det_order_id,
+        row.det_barcode,
+        row.det_section_code,
         row.transaction_id,
         row.transaction_date,
         row.transaction_time,
@@ -484,36 +487,32 @@ export class DETReportService {
 
     /* ---------------- SET COLUMN WIDTHS ---------------- */
     sheet.columns = [
-      { width: 20 }, // Bank Name
-      { width: 26 }, // Amount Collectable from Bank
-      { width: 16 }, // Transaction ID
-      { width: 14 }, // Transaction Date
-      { width: 14 }, // Transaction Time
-      { width: 14 }, // Visit Date
-      { width: 14 }, // Visit Time
-      { width: 22 }, // Customer Name
-      { width: 28 }, // Customer Email
-      { width: 26 }, // Product Name
-      { width: 16 }, // SKU
-      { width: 16 }, // Ticket Class
-      { width: 30 }, // AddOns
-      { width: 12 }, // Quantity
-      { width: 14 }, // Sold Price
+      { width: 15 }, // DET Status
+      { width: 25 }, // DET Order ID
+      { width: 25 }, // DET Barcode
+      { width: 20 }, // DET Section Code
+      { width: 18 }, // Transaction ID
+      { width: 15 }, // Transaction Date
+      { width: 15 }, // Transaction Time
+      { width: 15 }, // Visit Date
+      { width: 15 }, // Visit Time
+      { width: 25 }, // Customer Name
+      { width: 30 }, // Customer Email
       { width: 20 }, // Discount Name
-      { width: 16 }, // Discount Type
-      { width: 16 }, // Discount Amount
-      { width: 16 }, // Gross Amount
-      { width: 14 }, // Tax Amount
-      { width: 16 }, // Addon Amount
-      { width: 16 }, // Net Amount
-      { width: 16 }, // Payment Mode
-      { width: 14 }, // Source
+      { width: 15 }, // Discount Type
+      { width: 15 }, // Sub Total
+      { width: 15 }, // Tax Amount
+      { width: 15 }, // Addon Amount
+      { width: 15 }, // Discount Amount
+      { width: 15 }, // Gross Amount
+      { width: 18 }, // Payment Mode
+      { width: 15 }, // Source
       { width: 18 }, // Terminal
       { width: 18 }, // Cashier
       { width: 20 }, // Business Unit
-      { width: 18 }, // Location
+      { width: 20 }, // Location
       { width: 20 }, // Sub-Location
-      { width: 16 }, // Status
+      { width: 15 }, // Status
     ];
 
     /* ---------------- COMMIT AND FINALIZE ---------------- */
