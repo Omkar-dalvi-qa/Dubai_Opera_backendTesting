@@ -135,44 +135,18 @@ export class SearchService {
     ];
 
     if (query) {
-      andClauses.push({
-        OR: [
-          { name: { contains: query } },
-          { short_description: { contains: query } },
-          { event_seo_title: { contains: query } },
-          { event_seo_description: { contains: query } },
-          { event_seo_keywords: { array_contains: [query] } },
-          {
-            eventCastAndCrews: {
-              some: {
-                is_deleted: false,
-                cast_and_crew: {
-                  is_deleted: false,
-                  name: { contains: query },
-                },
-              },
-            },
-          },
-          {
-            category: {
-              is_deleted: false,
+      const nameMatchClauses: Prisma.productWhereInput[] = [{ name: { contains: query } }];
+      if (translationLanguageId != null) {
+        nameMatchClauses.push({
+          productTranslations: {
+            some: {
+              language_id: translationLanguageId,
               name: { contains: query },
             },
           },
-          {
-            event_series: {
-              is_deleted: false,
-              name: { contains: query },
-            },
-          },
-          {
-            event_season: {
-              is_deleted: false,
-              name: { contains: query },
-            },
-          },
-        ],
-      });
+        });
+      }
+      andClauses.push({ OR: nameMatchClauses });
     }
 
     const where: Prisma.productWhereInput = {
