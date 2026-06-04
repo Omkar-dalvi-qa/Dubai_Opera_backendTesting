@@ -776,7 +776,7 @@ export class ProductService {
                   .map(s => s.start_datetime?.toISOString().split('T')[0])
                   .filter((d): d is string => Boolean(d)),
               ),
-            ],
+            ].sort((a, b) => a.localeCompare(b)),
     }));
 
     if (posTabType === 'CASH_CARD') {

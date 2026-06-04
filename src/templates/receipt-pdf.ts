@@ -368,7 +368,26 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 				});
 			x += labelSpanW;
 			// Remaining 3 cols: Amount (idx 3), VAT/TAX (idx 4), Line Total (idx 5)
-			const totals = [money(input.subtotal), money(input.vatTotal), money(input.grandTotal)];
+			const calculatedSubtotal = lines.reduce(
+				(sum, line) => sum + Number(line.amount || 0),
+				0
+			);
+
+			const calculatedVatTotal = lines.reduce(
+				(sum, line) => sum + Number(line.vatAmount || 0),
+				0
+			);
+
+			const calculatedGrandTotal = lines.reduce(
+				(sum, line) => sum + Number(line.lineTotal || 0),
+				0
+			);
+
+			const totals = [
+				money(calculatedSubtotal),
+				money(calculatedVatTotal),
+				money(calculatedGrandTotal),
+			];
 			for (let i = 0; i < 3; i++) {
 				const colW = tableCols[3 + i] as number;
 				const val  = totals[i]        as string;

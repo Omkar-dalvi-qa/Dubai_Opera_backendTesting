@@ -490,7 +490,7 @@ export class OrganiserService {
     const capacitySummary = await prisma.screen_layout_capacity.aggregate({
       where: {
         screen_layout_id: layout.id,
-        schedule_id: scheduleId,
+        ...(scheduleId != null ? { schedule_id: scheduleId } : {schedule_id: null}),
         is_deleted: false,
         is_active: true,
       },
