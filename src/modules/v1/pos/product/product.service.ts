@@ -254,6 +254,7 @@ export class ProductService {
       },
       select: {
         id: true,
+        sku: true,
         name: true,
         description: true,
         short_description: true,
@@ -496,6 +497,7 @@ export class ProductService {
     const result: Array<{
       event_series: string | null;
       product_id: number;
+      sku: string;
       name: string;
       description: string | null;
       short_description: string | null;
@@ -666,6 +668,7 @@ export class ProductService {
 
       result.push({
         product_id: id,
+        sku: product.sku,
         name,
         description: description ?? null,
         short_description: short_description ?? null,
@@ -745,17 +748,25 @@ export class ProductService {
       },
     });
 
-    const transformedProducts = products
-      .map(p => {
-        return {
-          ...p,
-          schedules: [
-            ...new Set(p.schedules.map(s => s.start_datetime?.toISOString().split('T')[0])),
-          ],
-        };
-      })
-      .filter(p => p.schedules.length > 0);
+    const transformedProducts = products.map(p => ({
+      id: p.id,
+      name: p.name,
+      schedules:
+        posTabType === 'CASH_CARD'
+          ? []
+          : [
+              ...new Set(
+                p.schedules
+                  .map(s => s.start_datetime?.toISOString().split('T')[0])
+                  .filter((d): d is string => Boolean(d)),
+              ),
+            ],
+    }));
 
-    return transformedProducts;
+    if (posTabType === 'CASH_CARD') {
+      return transformedProducts;
+    }
+
+    return transformedProducts.filter(p => p.schedules.length > 0);
   }
 }
