@@ -3,6 +3,7 @@ import type { GetProductsQuery } from './product.types';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
+  eventPricingWithoutVoucherWhere,
   loadEventPricingsByScheduleId,
   mapEventPricingsToTickets,
   resolveScheduleAccess,
@@ -310,6 +311,7 @@ export class ProductService {
                   where: {
                     is_deleted: false,
                     is_active: true,
+                    ...eventPricingWithoutVoucherWhere,
                     eventPricingSchedules: {
                       some: {
                         is_deleted: false,

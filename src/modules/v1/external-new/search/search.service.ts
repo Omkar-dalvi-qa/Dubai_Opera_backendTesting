@@ -1,6 +1,9 @@
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { resolveTranslationLanguageId } from '../utils/common';
-import { buildScheduleDistributorAccessWhere } from '../utils/schedule-sale-channel-access';
+import {
+  buildScheduleDistributorAccessWhere,
+  eventPricingWithoutVoucherWhere,
+} from '../utils/schedule-sale-channel-access';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_type } from '@prisma/client';
 
@@ -239,6 +242,7 @@ export class SearchService {
         where: {
           is_deleted: false,
           is_active: true,
+          ...eventPricingWithoutVoucherWhere,
           eventPricingSchedules: {
             some: {
               is_deleted: false,

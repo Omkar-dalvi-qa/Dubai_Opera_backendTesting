@@ -345,6 +345,13 @@ export class ProductService {
         course_type: true,
         product_type: true,
         private_sessions: true,
+        cashCardConfig: {
+          where: { is_deleted: false, is_active: true },
+          select: {
+            validity_days: true,
+            max_cards_per_transaction: true,
+          },
+        },
       },
     });
 
@@ -519,6 +526,8 @@ export class ProductService {
         registration_end?: Date | null;
       };
       tickets: any[];
+      validity_days?: number | null;
+      max_cards_per_transaction?: number | null;
     }> = [];
 
     const combineTickets = (tickets: any[]) => {
@@ -666,6 +675,9 @@ export class ProductService {
       const effectiveView = pt === 'EVENT' ? eventView : baseView;
       const finalTickets = effectiveView === 'combined' ? combineTickets(tickets) : tickets;
 
+      const cashCardCfg =
+        pt === 'CASH_CARD' ? product.cashCardConfig : null;
+
       result.push({
         product_id: id,
         sku: product.sku,
@@ -694,6 +706,10 @@ export class ProductService {
           registration_end: product.registration_end,
         },
         tickets: finalTickets,
+        ...(pt === 'CASH_CARD' && {
+          validity_days: cashCardCfg?.validity_days ?? null,
+          max_cards_per_transaction: cashCardCfg?.max_cards_per_transaction ?? null,
+        }),
       });
     }
 
