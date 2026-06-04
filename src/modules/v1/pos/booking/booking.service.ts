@@ -17,6 +17,7 @@ import {
   VenueType,
   EventPricingCompTicket,
   email_resend_reason,
+  addon_type,
 } from '@prisma/client';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -11560,7 +11561,7 @@ export class BookingService {
     }
   }
 
-  async getAddons(reservation_id: string, sort_order: 'ASC' | 'DESC' = 'ASC'): Promise<any> {
+  async getAddons(reservation_id: string, sort_order: 'ASC' | 'DESC' = 'ASC', addon_type?: addon_type): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
       where: {
@@ -11612,6 +11613,7 @@ export class BookingService {
                     valid_to: true,
                     quantity_equals_ticket_count: true,
                     sort_order: true,
+                    addon_type: true,
                   },
                 },
               },
@@ -11670,6 +11672,12 @@ export class BookingService {
       const validAddons = item.product.product_addon
         .map(pa => pa.addon)
         .filter(addon => {
+
+          // filter by addon_type param if provided
+          if (addon_type && addon.addon_type !== addon_type) {
+            return false;
+          }
+          
           // Check days_of_week — if array is empty, no restriction applies
           if (
             addon.days_of_week &&
@@ -11717,6 +11725,11 @@ export class BookingService {
         });
       // ─────────────────────────────────────────────────────────────────────
 
+      const labelMap: Record<string, string> = {
+        FNB: "Food & Beverages",
+        MERCHANDISE: "Merchandise",
+      };
+
       return {
         schedule_id: item.schedule_id,
         time_slot_label:
@@ -11732,17 +11745,24 @@ export class BookingService {
             id: addon.id,
             name: addon.name,
             image_url: addon.image_url,
+            addon_type: addon.addon_type,
             description: addon.description,
             price: addon.price,
             is_required: addon.is_required,
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
             sort_order: addon.sort_order,
             available_quantity:
-              item.product.product_type === product_type.EVENT
-                ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
-                : null,
+            item.product.product_type === product_type.EVENT
+            ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
+            : null,
           };
         }),
+        addon_types: [
+          ...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean)),
+        ].map(type => ({
+          value: type,
+          label: labelMap[type] ?? type,
+        })),
       };
     });
 
@@ -11777,13 +11797,9 @@ export class BookingService {
         { customer_name: { contains: searchTrim } },
         { email: { contains: searchTrim } },
         { phone: { contains: searchTrim } },
+        { order_number: { contains: searchTrim } },
+        { id: { contains: searchTrim } },
       );
-      if (/^\d+$/.test(searchTrim)) {
-        const idNum = Number.parseInt(searchTrim, 10);
-        if (Number.isSafeInteger(idNum) && idNum > 0) {
-          searchOr.push({ id: idNum });
-        }
-      }
     }
 
     const whereClause: any = {
@@ -11893,9 +11909,6 @@ export class BookingService {
 
     if (!session) throw new Error('Session not found');
 
-    const sessionDayStart = moment(session.start_time).startOf('day').toDate();
-    const sessionDayEnd = moment(session.start_time).endOf('day').toDate();
-
     const { search, status, selected_tab, selectedTab } = query;
     const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
 
@@ -11934,11 +11947,13 @@ export class BookingService {
           },
           {
             reservation: {
-              order_number: {
-                contains: searchTrimmed,
-              },
+              OR: [
+                { order_number: { contains: searchTrimmed } },
+                { id: { contains: searchTrimmed } },
+              ],
             },
           },
+          { transaction_number: { contains: searchTrimmed } },
         ]
       : [];
 
@@ -11952,15 +11967,7 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      ...(hasSearch
-        ? {}
-        : {
-            user_id: user_id,
-            payment_date: {
-              gte: sessionDayStart,
-              lte: sessionDayEnd,
-            },
-          }),
+      user_id: user_id,
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 

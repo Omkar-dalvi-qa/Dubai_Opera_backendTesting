@@ -3,6 +3,7 @@ import type { GetProductsQuery } from './product.types';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
+  eventPricingWithoutVoucherWhere,
   loadEventPricingsByScheduleId,
   mapEventPricingsToTickets,
   resolveScheduleAccess,
@@ -310,6 +311,7 @@ export class ProductService {
                   where: {
                     is_deleted: false,
                     is_active: true,
+                    ...eventPricingWithoutVoucherWhere,
                     eventPricingSchedules: {
                       some: {
                         is_deleted: false,
@@ -561,8 +563,18 @@ export class ProductService {
         };
       });
 
+    const sortedRows = transformedRows.sort((a, b) => {
+      if (!a.start_date) return 1;
+      if (!b.start_date) return -1;
+
+      return (
+        new Date(a.start_date).getTime() -
+        new Date(b.start_date).getTime()
+      );
+    });
+
     return {
-      data: transformedRows,
+      data: sortedRows,
       total,
       page: pageNum,
       limit: limitNum,
@@ -1583,6 +1595,9 @@ export class ProductService {
         product_type: product_type.EVENT,
         status: { in : [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER] },
         business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      orderBy: {
+        created_at: 'desc',
       },
       select: {
         id: true,

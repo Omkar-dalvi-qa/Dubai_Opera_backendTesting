@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
+import { addon_type } from '@prisma/client';
 
 const bookingService = new BookingService();
 
@@ -11,6 +12,8 @@ export class AddonService {
     }
 
     const distributorId = Number(req.distributor.id);
+    const addonType = req.query["addon_type"] as addon_type;
+    const sortOrder = req.query["sort_order"] as 'ASC' | 'DESC';
     const { reservation_id } = req.params as { reservation_id: string };
 
     if (!reservation_id) {
@@ -18,9 +21,6 @@ export class AddonService {
     }
 
     const reservationId = String(reservation_id ?? '').trim();
-    // if (!reservationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
-    //   throw new Error('Invalid reservation ID');
-    // }
 
     const reservation = await prisma.reservation.findFirst({
       where: {
@@ -39,6 +39,6 @@ export class AddonService {
       );
     }
 
-    return await bookingService.getAddons(reservationId);
+    return await bookingService.getAddons(reservationId, sortOrder, addonType);
   }
 }

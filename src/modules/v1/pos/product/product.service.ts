@@ -254,6 +254,7 @@ export class ProductService {
       },
       select: {
         id: true,
+        sku: true,
         name: true,
         description: true,
         short_description: true,
@@ -344,6 +345,13 @@ export class ProductService {
         course_type: true,
         product_type: true,
         private_sessions: true,
+        cashCardConfig: {
+          where: { is_deleted: false, is_active: true },
+          select: {
+            validity_days: true,
+            max_cards_per_transaction: true,
+          },
+        },
       },
     });
 
@@ -496,6 +504,7 @@ export class ProductService {
     const result: Array<{
       event_series: string | null;
       product_id: number;
+      sku: string;
       name: string;
       description: string | null;
       short_description: string | null;
@@ -517,6 +526,8 @@ export class ProductService {
         registration_end?: Date | null;
       };
       tickets: any[];
+      validity_days?: number | null;
+      max_cards_per_transaction?: number | null;
     }> = [];
 
     const combineTickets = (tickets: any[]) => {
@@ -664,8 +675,12 @@ export class ProductService {
       const effectiveView = pt === 'EVENT' ? eventView : baseView;
       const finalTickets = effectiveView === 'combined' ? combineTickets(tickets) : tickets;
 
+      const cashCardCfg =
+        pt === 'CASH_CARD' ? product.cashCardConfig : null;
+
       result.push({
         product_id: id,
+        sku: product.sku,
         name,
         description: description ?? null,
         short_description: short_description ?? null,
@@ -691,6 +706,10 @@ export class ProductService {
           registration_end: product.registration_end,
         },
         tickets: finalTickets,
+        ...(pt === 'CASH_CARD' && {
+          validity_days: cashCardCfg?.validity_days ?? null,
+          max_cards_per_transaction: cashCardCfg?.max_cards_per_transaction ?? null,
+        }),
       });
     }
 
@@ -745,17 +764,25 @@ export class ProductService {
       },
     });
 
-    const transformedProducts = products
-      .map(p => {
-        return {
-          ...p,
-          schedules: [
-            ...new Set(p.schedules.map(s => s.start_datetime?.toISOString().split('T')[0])),
-          ],
-        };
-      })
-      .filter(p => p.schedules.length > 0);
+    const transformedProducts = products.map(p => ({
+      id: p.id,
+      name: p.name,
+      schedules:
+        posTabType === 'CASH_CARD'
+          ? []
+          : [
+              ...new Set(
+                p.schedules
+                  .map(s => s.start_datetime?.toISOString().split('T')[0])
+                  .filter((d): d is string => Boolean(d)),
+              ),
+            ].sort((a, b) => a.localeCompare(b)),
+    }));
 
-    return transformedProducts;
+    if (posTabType === 'CASH_CARD') {
+      return transformedProducts;
+    }
+
+    return transformedProducts.filter(p => p.schedules.length > 0);
   }
 }
