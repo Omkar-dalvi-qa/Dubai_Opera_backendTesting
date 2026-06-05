@@ -7762,9 +7762,14 @@ export class ExternalService {
     if (!distributor) {
       throw new Error('The distributor is not authenticated');
     }
-    const { settings } = distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const allowedBusinessUnitIds = [...new Set(distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(distributor.product_ids.map(Number))];
+    const saleChannelId = distributor.sale_channel.id;
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
 
     const slug = (req.params as { slug: string }).slug;
     if (!slug) {
@@ -7773,6 +7778,12 @@ export class ExternalService {
 
     const start = moment().startOf('day').toDate();
     const end = moment().endOf('day').toDate();
+
+    const scheduleSaleChannelWhere = {
+      sale_channel_id: saleChannelId,
+      is_deleted: false,
+      is_active: true,
+    };
 
     const product = await prisma.product.findFirst({
       where: {
@@ -7786,9 +7797,12 @@ export class ExternalService {
           some: {
             is_deleted: false,
             is_active: true,
-            date: {
+            start_datetime: {
               gte: start,
               lte: end,
+            },
+            schedulePriceCards: {
+              some: scheduleSaleChannelWhere,
             },
           },
         },
@@ -7841,22 +7855,45 @@ export class ExternalService {
             },
           },
         },
-        schedules: {
+      },
+    });
+
+    if (!product) {
+      throw new AppError('Product not found', 404);
+    }
+
+    const schedulesRaw = await prisma.schedule.findMany({
+      where: {
+        product_id: product.id,
+        is_deleted: false,
+        is_active: true,
+        start_datetime: {
+          gte: start,
+          lte: end,
+        },
+        schedulePriceCards: {
+          some: scheduleSaleChannelWhere,
+        },
+      },
+      select: {
+        id: true,
+        start_datetime: true,
+        end_datetime: true,
+        product_time_slot: {
           select: {
             id: true,
-            date: true,
-            product_time_slot: {
+            time_slot_range: {
               select: {
                 id: true,
-                time_slot_range: {
-                  select: {
-                    id: true,
-                    start_time: true,
-                    end_time: true,
-                  },
-                },
+                start_time: true,
+                end_time: true,
               },
             },
+          },
+        },
+        schedulePriceCards: {
+          where: scheduleSaleChannelWhere,
+          select: {
             price_card: {
               select: {
                 priceCardClasses: {
@@ -7889,38 +7926,35 @@ export class ExternalService {
       },
     });
 
-    if (!product) {
-      throw new AppError('Product not found', 404);
-    }
-
-    const schedules =
-      product?.schedules?.map(schedule => {
+    const schedules = schedulesRaw
+      .map(schedule => {
         const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
         const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
         return {
           schedule_id: schedule.id,
-          date: moment(schedule.date).format('YYYY-MM-DD'),
+          date: schedule.start_datetime
+            ? moment(schedule.start_datetime).format('YYYY-MM-DD')
+            : '',
           time_slot: {
             time_slot_id: schedule.product_time_slot?.time_slot_range?.id,
             start_time: startTime ? moment(startTime).format('HH:mm') : null,
             end_time: endTime ? moment(endTime).format('HH:mm') : null,
           },
           tickets:
-            schedule.price_card?.priceCardClasses?.map(pc => {
-              return {
+            (schedule.schedulePriceCards ?? []).flatMap(spc =>
+              spc.price_card?.priceCardClasses?.map(pc => ({
                 class_id: pc.ticket_class_id,
                 class_name: pc.ticket_class?.name,
-                types: pc.priceCardTicketTypes?.map(ptt => {
-                  return {
-                    type_id: ptt.ticket_type_id,
-                    type_name: ptt.ticket_type?.name,
-                    price: Number(ptt.price ?? 0),
-                  };
-                }),
-              };
-            }) ?? [],
+                types: pc.priceCardTicketTypes?.map(ptt => ({
+                  type_id: ptt.ticket_type_id,
+                  type_name: ptt.ticket_type?.name,
+                  price: Number(ptt.price ?? 0),
+                })),
+              })) ?? [],
+            ) ?? [],
         };
-      }) ?? [];
+      })
+      .filter(schedule => (schedule.tickets?.length ?? 0) > 0);
 
     const min_price = schedules.reduce<number | null>((min, schedule) => {
       schedule.tickets?.forEach(ticket => {
