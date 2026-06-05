@@ -143,9 +143,16 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 		},
 	});
 
+	const addonTypeLabelMap: Record<string, string> = {
+      FNB: "F&B",
+      MERCHANDISE: "Merchandise",
+      NO_CATEGORY: "No Category",
+    };
+
 	if (foundAddons.length > 0) {
 		addons = foundAddons.map(addon => ({
 			...addon.addon,
+			addon_type: addonTypeLabelMap[addon.addon.addon_type] ?? addon.addon.addon_type,
 			price: Number(addon.unit_price ?? 0),
 			total_price: Number(addon.total_price?.toFixed(2)),
 			quantity: Number(addon.quantity),
