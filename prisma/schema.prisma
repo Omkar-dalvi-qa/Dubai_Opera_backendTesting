@@ -584,6 +584,7 @@ model users {
   gender                            genders?                     @relation(fields: [gender_id], references: [id])
   organization                      organization                 @relation(fields: [organization_id], references: [id])
   role                              roles                        @relation(fields: [role_id], references: [id])
+  redeemedReservationItemAddons     reservation_item_addons[]    @relation("ReservationItemAddonRedeemedBy")
 
   @@index([email])
   @@index([organization_id, is_deleted])
@@ -2736,7 +2737,11 @@ model reservation_item_addons {
   addon_id            Int
   unit_price          Decimal?         @db.Decimal(10, 2)
   quantity            Int
+  redeemed_quantity   Int              @default(0)
   total_price         Decimal?         @db.Decimal(10, 2)
+  is_redeemed         Boolean          @default(false)
+  redeemed_at         DateTime?
+  redeemed_by         Int?
   is_active           Boolean          @default(true)
   is_deleted          Boolean          @default(false)
   created_at          DateTime         @default(now())
@@ -2745,10 +2750,12 @@ model reservation_item_addons {
   product             product          @relation(fields: [product_id], references: [id])
   reservation         reservation      @relation(fields: [reservation_id], references: [id])
   reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+  redeemedBy          users?           @relation("ReservationItemAddonRedeemedBy", fields: [redeemed_by], references: [id])
 
   @@unique([reservation_item_id, addon_id], name: "reservation_item_addons_unique")
   @@index([reservation_id])
   @@index([reservation_item_id])
+  @@index([addon_id, is_redeemed])
 }
 
 enum bookingEventType {

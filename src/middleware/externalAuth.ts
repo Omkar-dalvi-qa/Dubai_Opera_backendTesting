@@ -64,7 +64,7 @@ export const verifyExternalAccessKey = async (
       res.unauthorized('Access key secret is required');
       return;
     }
-    
+
     console.log('manavaccessKeySecret===>', accessKeySecret);
 
     const jwtSecret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
@@ -126,8 +126,6 @@ export const verifyExternalAccessKey = async (
       }
     }
 
-    
-
     // Day-of-week gate from distributor.settings_json.allowed_days_of_week
     // (see SalesChannelSettings). Skip when missing/empty (no restriction).
     const distributorSettings =
@@ -140,7 +138,7 @@ export const verifyExternalAccessKey = async (
           (d): d is string => typeof d === 'string' && d.trim() !== '',
         )
       : [];
-      console.log('manavallowedDaysOfWeek===>', allowedDaysOfWeek);
+    console.log('manavallowedDaysOfWeek===>', allowedDaysOfWeek);
     // if (allowedDaysOfWeek.length > 0) {
     //   const today = moment().format('ddd').toUpperCase();
     //   const normalized = allowedDaysOfWeek.map(d => d.trim().toUpperCase());
@@ -149,8 +147,6 @@ export const verifyExternalAccessKey = async (
     //     return;
     //   }
     // }
-
-    
 
     // console.log('jwtPayload', jwtPayload);
 
@@ -245,7 +241,6 @@ export const verifyExternalAccessKey = async (
         SalesChannelSettings['allowed_days_of_week']
       >,
       sale_channel: saleChannel,
-      
     };
 
     console.log('manavreq.distributor===>', req.distributor);
