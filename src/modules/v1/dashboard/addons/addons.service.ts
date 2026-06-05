@@ -37,22 +37,20 @@ function convertTimeStringToDateTime(timeString: string | Date): Date {
 
 export class AddonService {
   async getAllAddons(params: GetAllAddonsParams) {
-    const { page, limit, search, sort, is_all, is_active, is_required, product_type, created_at_min, created_at_max } = params;
+    const { page, limit, search, sort, is_all, is_active, is_required, product_type, created_at_min, created_at_max, addon_type } = params;
     const { skip, take } = getPaginationOptions({ page, limit, is_all }, 10);
     console.log(params)
     const { where: queryWhere, orderBy } = buildPrismaQuery({
-      query: { search, sort, is_active, is_required, product_type, created_at_min, created_at_max },
+      query: { search, sort, is_active, is_required, product_type, created_at_min, created_at_max, addon_type },
       searchFields: [{ field: 'name' }, { field: 'description' }],
       filterFields: [
         { key: 'is_required', field: 'is_required', type: 'boolean' },
+        { key: 'addon_type', field: 'addon_type', type: 'enum' },
+        { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'is_active', field: 'is_active', type: 'boolean' },
         { key: 'product_type', field: 'product_type', type: 'enum' },
         { key: 'created_at_min', field: 'valid_from', type: 'date' },
         { key: 'created_at_max', field: 'valid_to', type: 'date' },
-        // { key: 'valid_from_min', field: 'valid_from', type: 'date' },
-        // { key: 'valid_from_max', field: 'valid_from', type: 'date' },
-        // { key: 'valid_to_min', field: 'valid_to', type: 'date' },
-        // { key: 'valid_to_max', field: 'valid_to', type: 'date' },
       ],
       sortFields: [
         { key: 'sort_order', field: 'sort_order' },
@@ -92,14 +90,21 @@ export class AddonService {
       prisma.addon.count({ where }),
     ]);
 
-    const formattedAddons = addons.map(addon => ({
+    const addonTypeLabelMap: Record<string, string> = {
+      FNB: "Food & Beverage",
+      MERCHANDISE: "Merchandise",
+      NO_CATEGORY: "No Category",
+    };
+
+    const formattedAddons = addons.map((addon) => ({
       ...addon,
-      price: typeof addon.price === 'object' ? addon.price.toNumber() : addon.price,
-      availability: addon.addonAvailabilities.map(avail => ({
+      price: typeof addon.price === "object" ? addon.price.toNumber() : addon.price,
+      availability: addon.addonAvailabilities.map((avail) => ({
         ...avail,
         start_time: formatTimeToString(avail.start_time),
         end_time: formatTimeToString(avail.end_time),
       })),
+      addon_type: addonTypeLabelMap[addon.addon_type] ?? addon.addon_type,
     }));
 
     const dataToSend = {
@@ -111,6 +116,25 @@ export class AddonService {
         addType: 'page',
         showDateRangeFilter: true,
         filterBy: [
+          {
+            key: 'addon_type',
+            label: 'Category',
+            type: 'enum',
+            options: [
+              {
+                label: 'No Category',
+                value: "NO_CATEGORY",
+              },
+              {
+                label: 'Food & Beverage',
+                value: "FNB",
+              },
+              {
+                label: 'Merchandise',
+                value: "MERCHANDISE",
+              },
+            ],
+          },
           {
             key: 'is_required',
             label: 'Required',
@@ -150,6 +174,13 @@ export class AddonService {
           type: 'text',
           width: 150,
           sortable: true,
+        },
+        {
+          key: 'addon_type',
+          title: 'Type',
+          type: 'text',
+          width: 100,
+          sortable: false,
         },
         {
           key: 'description',
