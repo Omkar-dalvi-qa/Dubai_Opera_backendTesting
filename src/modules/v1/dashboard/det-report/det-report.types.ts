@@ -13,7 +13,9 @@ export type DETReportQuery = {
 
 export type DETReportRow = {
   det_status: string;
-  det_id: string | null;
+  det_order_id: string | null;
+  det_barcode: string | null;
+  det_section_code: string | null;
   transaction_id: number;
   transaction_date: string;
   transaction_time: string;

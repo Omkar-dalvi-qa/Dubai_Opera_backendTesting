@@ -2114,7 +2114,7 @@ model addon {
   name                         String
   description                  String?                   @db.LongText()
   product_type                 product_type              @default(SINGLE)
-  addon_type                   addon_type                @default(FNB)
+  addon_type                   addon_type                @default(NO_CATEGORY)
   is_required                  Boolean                   @default(false)  
   quantity_equals_ticket_count Boolean                   @default(false)
   default_stock_quantity       Int                       @default(0)
@@ -4481,6 +4481,7 @@ enum product_type {
 enum addon_type {
   FNB
   MERCHANDISE
+  NO_CATEGORY
 }
 
 enum product_status {
