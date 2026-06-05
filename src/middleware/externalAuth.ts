@@ -64,8 +64,6 @@ export const verifyExternalAccessKey = async (
       res.unauthorized('Access key secret is required');
       return;
     }
-    
-    
 
     const jwtSecret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
 
@@ -91,8 +89,6 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
-    
-
     const distributor = await prisma.distributor.findFirst({
       where: {
         id: jwtPayload.distributor_id,
@@ -105,8 +101,6 @@ export const verifyExternalAccessKey = async (
         distributorProducts: true,
       },
     });
-
-    
 
     if (!distributor) {
       res.unauthorized('Invalid access key credentials');
@@ -123,21 +117,19 @@ export const verifyExternalAccessKey = async (
       }
     }
 
-    
-
     // Day-of-week gate from distributor.settings_json.allowed_days_of_week
     // (see SalesChannelSettings). Skip when missing/empty (no restriction).
     const distributorSettings =
       distributor.settings_json && typeof distributor.settings_json === 'object'
         ? (distributor.settings_json as SalesChannelSettings)
         : null;
-    
+
     const allowedDaysOfWeek = Array.isArray(distributorSettings?.allowed_days_of_week)
       ? (distributorSettings!.allowed_days_of_week as string[]).filter(
           (d): d is string => typeof d === 'string' && d.trim() !== '',
         )
       : [];
-      
+
     // if (allowedDaysOfWeek.length > 0) {
     //   const today = moment().format('ddd').toUpperCase();
     //   const normalized = allowedDaysOfWeek.map(d => d.trim().toUpperCase());
@@ -146,10 +138,6 @@ export const verifyExternalAccessKey = async (
     //     return;
     //   }
     // }
-
-    
-
-    
 
     // const distributorSetting = await prisma.distributor_setting.findFirst({
     //   where: {
@@ -223,8 +211,6 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
-    
-
     req.distributor = {
       id: distributor.id,
       name: distributor.name,
@@ -242,10 +228,7 @@ export const verifyExternalAccessKey = async (
         SalesChannelSettings['allowed_days_of_week']
       >,
       sale_channel: saleChannel,
-      
     };
-
-    
 
     next();
   } catch (error) {
