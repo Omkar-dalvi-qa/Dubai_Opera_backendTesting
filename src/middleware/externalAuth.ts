@@ -65,8 +65,6 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
-    console.log('manavaccessKeySecret===>', accessKeySecret);
-
     const jwtSecret = process.env['EXTERNAL_JWT_SECRET'] || process.env['JWT_SECRET'];
 
     const parseJwtToken = (token: string): { distributor_id: number } | null => {
@@ -91,8 +89,6 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
-    console.log('manavjwtPayload===>', jwtPayload);
-
     const distributor = await prisma.distributor.findFirst({
       where: {
         id: jwtPayload.distributor_id,
@@ -106,15 +102,10 @@ export const verifyExternalAccessKey = async (
       },
     });
 
-    console.log('manavdistributor===>', distributor);
-
     if (!distributor) {
       res.unauthorized('Invalid access key credentials');
       return;
     }
-
-    console.log('manavdistributor.start_date===>', distributor.start_date);
-    console.log('manavdistributor.end_date===>', distributor.end_date);
 
     if (distributor.start_date && distributor.end_date) {
       if (
@@ -132,13 +123,13 @@ export const verifyExternalAccessKey = async (
       distributor.settings_json && typeof distributor.settings_json === 'object'
         ? (distributor.settings_json as SalesChannelSettings)
         : null;
-    console.log('manavdistributorSettings===>', distributorSettings);
+
     const allowedDaysOfWeek = Array.isArray(distributorSettings?.allowed_days_of_week)
       ? (distributorSettings!.allowed_days_of_week as string[]).filter(
           (d): d is string => typeof d === 'string' && d.trim() !== '',
         )
       : [];
-    console.log('manavallowedDaysOfWeek===>', allowedDaysOfWeek);
+
     // if (allowedDaysOfWeek.length > 0) {
     //   const today = moment().format('ddd').toUpperCase();
     //   const normalized = allowedDaysOfWeek.map(d => d.trim().toUpperCase());
@@ -147,8 +138,6 @@ export const verifyExternalAccessKey = async (
     //     return;
     //   }
     // }
-
-    // console.log('jwtPayload', jwtPayload);
 
     // const distributorSetting = await prisma.distributor_setting.findFirst({
     //   where: {
@@ -222,8 +211,6 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
-    console.log('manavsaleChannel===>', saleChannel);
-
     req.distributor = {
       id: distributor.id,
       name: distributor.name,
@@ -242,8 +229,6 @@ export const verifyExternalAccessKey = async (
       >,
       sale_channel: saleChannel,
     };
-
-    console.log('manavreq.distributor===>', req.distributor);
 
     next();
   } catch (error) {
