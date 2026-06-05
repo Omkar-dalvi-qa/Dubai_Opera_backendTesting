@@ -11759,10 +11759,12 @@ export class BookingService {
         }),
         addon_types: [
           ...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean)),
-        ].map(type => ({
-          value: type,
-          label: labelMap[type] ?? type,
-        })),
+        ]
+          .map(type => ({
+            value: type,
+            label: labelMap[type] ?? type,
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
       };
     });
 
