@@ -127,7 +127,7 @@ Set a base URL first (adjust host/port as needed):
 
 ```bash
 BASE_URL="http://localhost:3000/endpoint/v1"
-REDIRECT_URI="https://dev-jitu/redirect" # must be whitelisted in EmaarPASS
+REDIRECT_URI="https://dev-test/redirect" # must be whitelisted in EmaarPASS
 STATE="some-csrf-or-return-state"
 ```
 

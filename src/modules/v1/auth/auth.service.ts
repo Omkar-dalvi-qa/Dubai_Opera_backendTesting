@@ -217,7 +217,6 @@ export class AuthService {
       },
     });
 
-    console.log('resetToken ====>', resetToken);
 
     // Send password reset email
     const userName = user.first_name || user.username;
