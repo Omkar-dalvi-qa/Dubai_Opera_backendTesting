@@ -1016,6 +1016,7 @@ export class BookingService {
       select: {
         id: true,
         pdf_generated: true,
+        ticket_pdf_url: true,
       },
     });
 
@@ -1023,28 +1024,10 @@ export class BookingService {
       throw new Error('Reservation was not found');
     }
 
-    const normalizePdfUrls = (value: unknown): string[] => {
-      if (Array.isArray(value)) return value.filter(Boolean) as string[];
-      if (typeof value === 'string' && value.trim()) return [value];
-      return [];
-    };
+    const ticketUrl = reservation?.ticket_pdf_url;
 
-    const bookingRecords = await prisma.booking_record.findMany({
-      where: {
-        reservation_id: reservation?.id ?? '',
-        is_deleted: false,
-      },
-      select: {
-        ticket_pdf_url: true,
-      },
-    });
-
-    const ticketUrlsFromRecords = bookingRecords.flatMap((record) =>
-      normalizePdfUrls(record.ticket_pdf_url),
-    );
-
-    if (reservation.pdf_generated && ticketUrlsFromRecords.length > 0) {
-      return { ticket_urls: ticketUrlsFromRecords };
+    if (reservation.pdf_generated && ticketUrl) {
+      return { ticket_urls: [ticketUrl] };
     }
 
     const ticketUrls = await generateTicketPdf(orderNumber);

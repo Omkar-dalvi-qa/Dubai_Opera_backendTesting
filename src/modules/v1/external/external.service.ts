@@ -1069,6 +1069,29 @@ function externalMergeCustomerForVoucherValidate(params: {
   return { customerEmail, customerPhone };
 }
 
+export async function mergePdfUrls(pdfUrls: string[]): Promise<Buffer> {
+  const mergedPdf = await PDFDocument.create();
+
+  for (const url of pdfUrls) {
+    const response = await axios.get(url, {
+      responseType: 'arraybuffer',
+    });
+
+    const pdf = await PDFDocument.load(response.data);
+
+    const pages = await mergedPdf.copyPages(
+      pdf,
+      pdf.getPageIndices(),
+    );
+
+    pages.forEach((page) => mergedPdf.addPage(page));
+  }
+
+  const bytes = await mergedPdf.save();
+
+  return Buffer.from(bytes);
+}
+
 // const REDEEMTION_TIME = 60;
 
 export class ExternalService {
@@ -2758,9 +2781,11 @@ export class ExternalService {
       throw new Error('Transaction was not found');
     }
 
-    const ticketUrls = await generateTicketPdf(tx.reservation?.order_number ?? '');
+    const result = await generateTicketPdf(
+      tx.reservation?.order_number ?? '',
+    );
 
-    return ticketUrls;
+    return [result.mergedPdfUrl];
   }
 
   /**

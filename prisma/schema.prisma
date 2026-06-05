@@ -2605,6 +2605,7 @@ model reservation {
   email_sent              Boolean            @default(false)
   email_resend_reason     email_resend_reason?
   pdf_generated           Boolean            @default(false)
+  ticket_pdf_url          String?
 
   cash_card_transactions cash_card_transaction[]
   offers_logs            offers_log[]

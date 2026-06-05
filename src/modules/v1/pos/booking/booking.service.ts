@@ -10747,6 +10747,7 @@ export class BookingService {
             phone: true,
             gift_card_applied: true,
             gift_card_amount: true,
+            ticket_pdf_url: true,
             reservation_items: {
               where: { is_deleted: false, is_active: true },
               select: {
@@ -10961,9 +10962,8 @@ export class BookingService {
       return [];
     };
 
-    const ticket_pdf_urls = bookingRecords.flatMap(record =>
-      normalizePdfUrls(record.ticket_pdf_url),
-    );
+    const ticket_pdf_urls = normalizePdfUrls(existingTransaction.reservation?.ticket_pdf_url);
+
     const receipt_pdf_url =
       bookingRecords
         .map(record => record.receipt_pdf_url)
