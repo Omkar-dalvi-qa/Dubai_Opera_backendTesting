@@ -8,6 +8,11 @@ import {
 } from './auth.validator';
 import { validateRequest } from '@/middleware/validateRequest';
 import { verifyUserToken } from '@/middleware/authmiddleware';
+import {
+  authLoginRateLimit,
+  authForgotPasswordRateLimit,
+  authResetPasswordRateLimit,
+} from '@/middleware/authRateLimit';
 
 const authController = new AuthController();
 
@@ -18,6 +23,7 @@ router.post(
   validateRequest({
     body: loginBodySchema,
   }),
+  authLoginRateLimit,
   authController.login,
 );
 
@@ -26,6 +32,7 @@ router.post(
   validateRequest({
     body: forgotPasswordBodySchema,
   }),
+  authForgotPasswordRateLimit,
   authController.forgotPassword,
 );
 
@@ -34,6 +41,7 @@ router.post(
   validateRequest({
     body: resetPasswordBodySchema,
   }),
+  authResetPasswordRateLimit,
   authController.resetPassword,
 );
 
