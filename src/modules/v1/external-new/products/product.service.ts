@@ -8,6 +8,7 @@ import {
   mapEventPricingsToTickets,
   resolveScheduleAccess,
 } from '../utils/schedule-sale-channel-access';
+import { getSchedulesSoldOutMap } from '../utils/schedule-sold-out';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
@@ -1567,11 +1568,18 @@ export class ProductService {
       }
     }
 
+    const soldOutByScheduleId = await getSchedulesSoldOutMap(
+      finalSchedules.map(schedule => schedule.schedule_id),
+    );
+
     return {
       product_id: product.id,
       slug: product.slug,
       status: product.status,
-      schedules: finalSchedules,
+      schedules: finalSchedules.map(schedule => ({
+        ...schedule,
+        is_sold_out: soldOutByScheduleId.get(schedule.schedule_id) ?? false,
+      })),
       min_price: minPrice,
       max_price: maxPrice,
       min_duration: minDuration,
