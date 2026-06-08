@@ -15,7 +15,7 @@ export async function getCourierAddonPrice(): Promise<number | null> {
 }
 
 async function getCourierAddonRow(): Promise<{ id: number; price: unknown } | null> {
-  return prisma.addon.findFirst({
+  return await prisma.addon.findFirst({
     where: {
       name: COURIER_ADDON_NAME,
       is_deleted: false,
@@ -62,12 +62,8 @@ export function resolveShowCourierAddonMoreThanSevenDays(
   });
 }
 
-export async function resolveShowCourierFromScheduleIds(
-  scheduleIds: number[],
-): Promise<boolean> {
-  const uniqueIds = [
-    ...new Set(scheduleIds.filter(id => Number.isFinite(id) && id > 0)),
-  ];
+export async function resolveShowCourierFromScheduleIds(scheduleIds: number[]): Promise<boolean> {
+  const uniqueIds = [...new Set(scheduleIds.filter(id => Number.isFinite(id) && id > 0))];
   if (!uniqueIds.length) {
     return false;
   }
@@ -87,8 +83,6 @@ export async function resolveShowCourierFromScheduleIds(
 
   const threshold = Date.now() + SHOW_COURIER_LEAD_MS;
   return schedules.some(
-    schedule =>
-      schedule.start_datetime != null &&
-      schedule.start_datetime.getTime() >= threshold,
+    schedule => schedule.start_datetime != null && schedule.start_datetime.getTime() >= threshold,
   );
 }
