@@ -10,6 +10,7 @@ import {
   isLocationUser,
   isOrganizationUser,
   isSubLocationUser,
+  resolveUniqueSlug,
   slugify,
 } from '@/utils/commonFunctions';
 import {
@@ -3572,14 +3573,13 @@ export class ProductService {
       }
     }
 
-    const slug = slugify(name);
-    const slugExists = await prisma.product.findFirst({
-      where: { slug, is_deleted: false },
+    const slug = await resolveUniqueSlug(slugify(name), async candidate => {
+      const existing = await prisma.product.findFirst({
+        where: { slug: candidate, is_deleted: false },
+        select: { id: true },
+      });
+      return existing != null;
     });
-
-    if (slugExists) {
-      throw new Error('Slug already exists');
-    }
 
     this.assertPublishRequirements({
       status,
@@ -4016,20 +4016,20 @@ export class ProductService {
       throw new Error('Product was not found');
     }
 
-    const slug = slugify(payload.name ?? '');
-    if (slug) {
-      const slugExists = await prisma.product.findFirst({
-        where: { slug, is_deleted: false, id: { not: productId } },
-      });
-      if (slugExists) {
-        throw new Error('Slug already exists');
-      }
-    }
-
     const updateData: any = {};
 
     if (payload.name !== undefined) {
       updateData.name = payload.name;
+      const baseSlug = slugify(payload.name);
+      if (baseSlug) {
+        updateData.slug = await resolveUniqueSlug(baseSlug, async candidate => {
+          const existing = await prisma.product.findFirst({
+            where: { slug: candidate, is_deleted: false, id: { not: productId } },
+            select: { id: true },
+          });
+          return existing != null;
+        });
+      }
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
