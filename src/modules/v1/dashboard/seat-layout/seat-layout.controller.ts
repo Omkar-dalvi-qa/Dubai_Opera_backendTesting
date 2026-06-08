@@ -80,6 +80,24 @@ export class SeatLayoutController {
     }
   }
 
+  async applyLayoutToEventProduct(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productId = Number(req.params['productId']);
+      const layoutId = Number((req.body as { layout_id: number }).layout_id);
+      const data = await seatLayoutService.applyLayoutToEventProduct(
+        productId,
+        layoutId,
+      );
+      res.success(data, 'Event default layout and schedules updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listEventSchedulesForLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
