@@ -207,7 +207,7 @@ export class BookingController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { reservation_id } = req.params as { reservation_id: string };
+      const { reservation_id } = req.body as { reservation_id: string };
       const data = await bookingService.releaseReservationSeats(req, reservation_id);
       res.success(data, 'Reservation seats released successfully');
     } catch (error) {
