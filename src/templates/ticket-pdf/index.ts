@@ -82,6 +82,42 @@ export async function generateTicketPDFOpera(
                 'Montserrat-Bold.ttf',
                 ),
             );
+            
+            doc.registerFont(
+                'Optima-Regular',
+                path.join(
+                process.cwd(),
+                'fonts',
+                'Optima-Regular.ttf',
+                ),
+            );
+
+            doc.registerFont(
+                'Optima-Medium',
+                path.join(
+                process.cwd(),
+                'fonts',
+                'Optima-Medium.ttf',
+                ),
+            );
+
+            doc.registerFont(
+                'Optima-Bold',
+                path.join(
+                process.cwd(),
+                'fonts',
+                'Optima-Bold.ttf',
+                ),
+            );
+
+            doc.registerFont(
+                'Optima-Itatlic',
+                path.join(
+                process.cwd(),
+                'fonts',
+                'Optima-Italic.ttf',
+                ),
+            );
 
             /* -------------------------------------------------------------- */
             /* Buffer Handling                                                */

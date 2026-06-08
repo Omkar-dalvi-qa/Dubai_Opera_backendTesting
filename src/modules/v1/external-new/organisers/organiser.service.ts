@@ -491,17 +491,45 @@ export class OrganiserService {
         };
       });
 
-      if (!layoutId) {
-        throw new Error('No screen layout is configured for analytics capacity lookup');
-      }
+    if (!layoutId) {
+      throw new Error('No screen layout is configured for analytics capacity lookup');
+    }
+
+    const baseCapacityWhere: Prisma.screen_layout_capacityWhereInput = {
+      screen_layout_id: layoutId,
+      is_deleted: false,
+      is_active: true,
+    };
+
+    let capacityWhere: Prisma.screen_layout_capacityWhereInput;
+
+    if (scheduleId != null) {
+      const scheduleSpecificCount = await prisma.screen_layout_capacity.count({
+        where: {
+          ...baseCapacityWhere,
+          schedule_id: scheduleId,
+        },
+      });
+
+      capacityWhere =
+        scheduleSpecificCount > 0
+          ? {
+              ...baseCapacityWhere,
+              schedule_id: scheduleId,
+            }
+          : {
+              ...baseCapacityWhere,
+              schedule_id: null,
+            };
+    } else {
+      capacityWhere = {
+        ...baseCapacityWhere,
+        schedule_id: null,
+      };
+    }
 
     const capacitySummary = await prisma.screen_layout_capacity.aggregate({
-      where: {
-        screen_layout_id: layoutId,
-        ...(scheduleId != null ? { schedule_id: scheduleId } : {schedule_id: null}),
-        is_deleted: false,
-        is_active: true,
-      },
+      where: capacityWhere,
       _sum: {
         capacity: true,
       },
@@ -509,12 +537,7 @@ export class OrganiserService {
 
     const capacityByClass = await prisma.screen_layout_capacity.groupBy({
       by: ['ticket_class_id'],
-      where: {
-        screen_layout_id: layoutId,
-        schedule_id: scheduleId ?? null,
-        is_deleted: false,
-        is_active: true,
-      },
+      where: capacityWhere,
       _sum: {
         capacity: true,
       },

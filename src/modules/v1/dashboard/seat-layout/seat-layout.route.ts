@@ -1,12 +1,14 @@
 import express from 'express';
 import { SeatLayoutController } from './seat-layout.controller';
 import {
+  applyLayoutToEventProductBodySchema,
   createScreenLayoutBodySchema,
   patchScreenLayoutBodySchema,
   saveSeatLayoutBodySchema,
   screenLayoutsByBusinessUnitQuerySchema,
   seatLayoutChartIdParamsSchema,
   seatLayoutLayoutIdParamsSchema,
+  seatLayoutProductIdParamsSchema,
   seatLayoutScreenIdParamsSchema,
   setActiveScreenLayoutBodySchema,
   getSeatLayoutPublicParamsSchema,
@@ -54,6 +56,15 @@ router.post(
     body: createScreenLayoutBodySchema,
   }),
   controller.createLayout.bind(controller),
+);
+
+router.post(
+  '/products/:productId/apply-event-layout',
+  validateRequest({
+    params: seatLayoutProductIdParamsSchema,
+    body: applyLayoutToEventProductBodySchema,
+  }),
+  controller.applyLayoutToEventProduct.bind(controller),
 );
 
 router.patch(

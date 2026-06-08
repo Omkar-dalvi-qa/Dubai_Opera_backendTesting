@@ -1,4 +1,5 @@
 import { fetchImageBuffer } from '../utils/fetch-image';
+import { COLORS } from '../constants';
 
 import {
   americalExpressLogo,
@@ -8,35 +9,32 @@ import {
   vanClifLogo,
 } from '../assets/urls';
 
-const maroon = '#7F1D2D';
+const maroon = COLORS.maroon;
 
 export async function drawFooter(
   doc: any,
 ) {
-  const pageWidth =
-    doc.page.width;
+  const pageWidth = doc.page.width;
 
-  const pageHeight =
-    doc.page.height;
+  const pageHeight = doc.page.height;
 
-  const PARTNER_H = 88;
+  const PARTNER_H = 80;
 
   const PARTNER_MARGIN_B = 10;
 
   const partnerSectionY =
     pageHeight -
-    PARTNER_H -
+    60 -
     PARTNER_MARGIN_B;
 
-  const adjustedPartnerY =
-    partnerSectionY - 34;
+  const adjustedPartnerY = partnerSectionY - 34;
 
   /* ------------------------------------------------------------------ */
   /* Heading                                                            */
   /* ------------------------------------------------------------------ */
 
   doc
-    .font('Montserrat-SemiBold')
+    .font('Optima-Medium')
     .fontSize(20)
     .fillColor(maroon)
     .text(

@@ -507,6 +507,7 @@ export class MasterService {
       where: {
         is_deleted: false,
         is_active: true,
+        is_current: false,
         // business_unit_id: { in: allowedBusinessUnitIds },
         products: {
           some: {
@@ -523,6 +524,7 @@ export class MasterService {
         // id: true,
         name: true,
         slug: true,
+        image_url: true,
       },
     });
 

@@ -36,14 +36,14 @@ export async function drawTicketInfo(
   /* ------------------------------------------------------------------ */
 
   doc
-    .lineWidth(1)
+    .lineWidth(0.5)
     .strokeColor(border)
     .roundedRect(
       infoBoxX,
       infoSectionY,
       infoBoxWidth,
       infoBoxHeight,
-      10,
+      6,
     )
     .stroke();
 

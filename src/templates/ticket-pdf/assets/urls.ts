@@ -21,3 +21,4 @@ export const hsbcLogo = bucketUrl('uploads/images/image-77-1-1779101667108-57856
 export const amouageLogo = bucketUrl('uploads/images/image-78-1779101705064-354448602.png');
 export const americanHospitalLogo = bucketUrl('uploads/images/image-80-1779101745491-563687833.png');
 export const vanClifLogo = bucketUrl('uploads/images/group-1779101794804-44015822.png');
+export const ticketBorder = bucketUrl('uploads/images/vector-1780657943248-327602650.png');

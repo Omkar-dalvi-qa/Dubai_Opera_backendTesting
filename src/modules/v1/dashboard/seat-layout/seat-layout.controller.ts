@@ -54,8 +54,15 @@ export class SeatLayoutController {
   async createLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const screenId = Number(req.params['screenId']);
-      const label = (req.body as { label?: string | null })?.label;
-      const layout = await seatLayoutService.createLayout(screenId, label);
+      const body = req.body as {
+        label?: string | null;
+        product_id?: number | null;
+      };
+      const layout = await seatLayoutService.createLayout(
+        screenId,
+        body.label,
+        body.product_id,
+      );
       res.created(layout, 'Seat layout created successfully');
     } catch (error) {
       next(error);
@@ -68,6 +75,24 @@ export class SeatLayoutController {
       const layoutId = Number((req.body as { layout_id: number }).layout_id);
       const layout = await seatLayoutService.setActiveLayout(screenId, layoutId);
       res.success(layout, 'Active seat layout updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async applyLayoutToEventProduct(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const productId = Number(req.params['productId']);
+      const layoutId = Number((req.body as { layout_id: number }).layout_id);
+      const data = await seatLayoutService.applyLayoutToEventProduct(
+        productId,
+        layoutId,
+      );
+      res.success(data, 'Event default layout and schedules updated');
     } catch (error) {
       next(error);
     }
