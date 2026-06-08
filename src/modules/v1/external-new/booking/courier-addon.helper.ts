@@ -11,6 +11,7 @@ export async function getCourierAddonId(): Promise<number | null> {
 
 export async function getCourierAddonPrice(): Promise<number | null> {
   const row = await getCourierAddonRow();
+  console.log('row===>', row);
   return row != null ? Number(row.price) : null;
 }
 
