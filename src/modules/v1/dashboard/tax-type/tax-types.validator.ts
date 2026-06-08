@@ -3,31 +3,30 @@ import Joi from 'joi';
 const decimalSchema = Joi.alternatives()
   .try(
     Joi.number().messages({
-      'number.base': 'Must be a number',
+      'number.base': '{{#label}} must be a number',
     }),
     Joi.string()
       .pattern(/^[-+]?\d+(\.\d+)?$/)
       .messages({
-        'string.pattern.base': 'Must be a valid decimal string',
+        'string.pattern.base': '{{#label}} must be a valid decimal string',
       }),
   )
   .messages({
-    'alternatives.match': 'Must be a valid number or numeric string',
+    'alternatives.match':
+      '{{#label}} must be a valid number or numeric string',
   });
 
-const stringOrNull = (max?: number) => {
+const stringOrNull = (label: string, max?: number) => {
   let schema = Joi.string()
     .allow(null, '')
     .custom(value => {
-      if (value === '') {
-        return null;
-      }
+      if (value === '') return null;
       return value;
     });
 
   if (max) {
     schema = schema.max(max).messages({
-      'string.max': `Must not exceed ${max} characters`,
+      'string.max': `${label} must not exceed ${max} characters`,
     });
   }
 
@@ -102,9 +101,9 @@ export const createTaxTypeBodySchema = Joi.object({
     'any.required': 'Name is required',
     'string.empty': 'Name cannot be empty',
   }),
-  code: stringOrNull(50).optional(),
-  description: stringOrNull(255).optional(),
-  value: decimalSchema.required().messages({
+  code: stringOrNull('Tax code', 50).optional(),
+  description: stringOrNull('Description', 255).optional(),
+  value: decimalSchema.label('Tax value').required().messages({
     'any.required': 'Tax value is required',
   }),
   type: Joi.string().max(50).required().messages({
@@ -123,9 +122,9 @@ export const updateTaxTypeBodySchema = Joi.object({
     'string.min': 'Name must be at least 3 characters',
     'string.max': 'Name must not exceed 255 characters',
   }),
-  code: stringOrNull(50).optional(),
-  description: stringOrNull(255).optional(),
-  value: decimalSchema.optional(),
+  code: stringOrNull('Tax code', 50).optional(),
+  description: stringOrNull('Description', 255).optional(),
+  value: decimalSchema.label('Tax value').optional(),
   type: Joi.string().max(50).optional().messages({
     'string.base': 'Type must be a string',
     'string.max': 'Type must not exceed 50 characters',
