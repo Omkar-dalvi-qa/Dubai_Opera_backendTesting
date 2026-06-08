@@ -1568,7 +1568,7 @@ export class ProductService {
       }
     }
 
-    const soldOutByScheduleId = await getSchedulesSoldOutMap(
+    const seatAvailabilityByScheduleId = await getSchedulesSoldOutMap(
       finalSchedules.map(schedule => schedule.schedule_id),
     );
 
@@ -1576,10 +1576,14 @@ export class ProductService {
       product_id: product.id,
       slug: product.slug,
       status: product.status,
-      schedules: finalSchedules.map(schedule => ({
-        ...schedule,
-        is_sold_out: soldOutByScheduleId.get(schedule.schedule_id) ?? false,
-      })),
+      schedules: finalSchedules.map(schedule => {
+        const availability = seatAvailabilityByScheduleId.get(schedule.schedule_id);
+        return {
+          ...schedule,
+          is_sold_out: availability?.is_sold_out ?? false,
+          available_seats: availability?.available_seats ?? null,
+        };
+      }),
       min_price: minPrice,
       max_price: maxPrice,
       min_duration: minDuration,

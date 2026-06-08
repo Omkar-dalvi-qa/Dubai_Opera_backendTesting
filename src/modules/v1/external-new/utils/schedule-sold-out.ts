@@ -30,6 +30,11 @@ type ReservationSeatLine = {
   layout_seat_id: string | null;
 };
 
+export type ScheduleSeatAvailability = {
+  is_sold_out: boolean;
+  available_seats: number | null;
+};
+
 function buildSeatSlotKeyFromSeat(
   seat: Pick<LayoutSlotSeatRow, 'seat_id' | 'row' | 'name' | 'col' | 'zone_id'>,
   chartId: string,
@@ -80,12 +85,14 @@ function isLayoutSeatUnavailable(status: string | null): boolean {
   return UNAVAILABLE_LAYOUT_SEAT_STATUSES.has(status);
 }
 
-function computeSoldOutFromMerged(
+function computeSeatAvailabilityFromMerged(
   mergedSeats: MergedSeatRow[],
   reservationLines: ReservationSeatLine[],
   seatIdBySlotKey: Map<string, string>,
-): boolean {
-  if (mergedSeats.length === 0) return false;
+): ScheduleSeatAvailability {
+  if (mergedSeats.length === 0) {
+    return { is_sold_out: false, available_seats: 0 };
+  }
 
   const unavailableSeatIds = new Set<string>();
 
@@ -100,7 +107,12 @@ function computeSoldOutFromMerged(
     if (seatId) unavailableSeatIds.add(seatId);
   }
 
-  return unavailableSeatIds.size >= mergedSeats.length;
+  const available_seats = Math.max(0, mergedSeats.length - unavailableSeatIds.size);
+
+  return {
+    is_sold_out: available_seats === 0,
+    available_seats,
+  };
 }
 
 /**
@@ -243,16 +255,22 @@ function groupSlotSeatsByLayout(rows: LayoutSlotSeatRow[]): Map<number, LayoutSl
   return byLayout;
 }
 
+const DEFAULT_SEAT_AVAILABILITY: ScheduleSeatAvailability = {
+  is_sold_out: false,
+  available_seats: null,
+};
+
 /**
- * Returns `is_sold_out` per schedule id.
- * A schedule is sold out when every sellable seat in its layout is blocked,
- * reserved, on hold, booked, or tied to an active reservation line.
+ * Returns seat availability per schedule id.
+ * `available_seats` is null when seat booking is not enabled for that schedule.
  */
-export async function getSchedulesSoldOutMap(scheduleIds: number[]): Promise<Map<number, boolean>> {
-  const result = new Map<number, boolean>();
+export async function getSchedulesSoldOutMap(
+  scheduleIds: number[],
+): Promise<Map<number, ScheduleSeatAvailability>> {
+  const result = new Map<number, ScheduleSeatAvailability>();
   const uniqueIds = [...new Set(scheduleIds.filter(id => Number.isFinite(id) && id > 0))];
   for (const id of uniqueIds) {
-    result.set(id, false);
+    result.set(id, { ...DEFAULT_SEAT_AVAILABILITY });
   }
 
   if (uniqueIds.length === 0) return result;
@@ -318,7 +336,7 @@ export async function getSchedulesSoldOutMap(scheduleIds: number[]): Promise<Map
   for (const { scheduleId, layoutId } of seatBookingSchedules) {
     result.set(
       scheduleId,
-      computeSoldOutFromMerged(
+      computeSeatAvailabilityFromMerged(
         mergedBySchedule.get(scheduleId) ?? [],
         reservationsBySchedule.get(scheduleId) ?? [],
         seatIdBySlotKeyByLayout.get(layoutId) ?? new Map(),
@@ -331,5 +349,5 @@ export async function getSchedulesSoldOutMap(scheduleIds: number[]): Promise<Map
 
 export async function isScheduleSoldOut(scheduleId: number): Promise<boolean> {
   const map = await getSchedulesSoldOutMap([scheduleId]);
-  return map.get(scheduleId) ?? false;
+  return map.get(scheduleId)?.is_sold_out ?? false;
 }
