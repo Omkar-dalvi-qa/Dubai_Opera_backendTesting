@@ -11,6 +11,7 @@ import {
   GroupedEventProductInfo,
   GroupedSingleProductInfo,
   CashCardEmailInfo,
+  GroupedAddon,
 } from './types';
 
 import {
@@ -37,6 +38,7 @@ async function buildBookingConfirmedEmailHtml(args: {
   productType: string;
   eventProductInfo?: GroupedEventProductInfo[];
   singleProductInfo?: GroupedSingleProductInfo[];
+  groupedAddons?: GroupedAddon[];
   taxBreakdown?: Array<{ name: string; nature: string; value: string; amount: string }>;
   cashCards?: CashCardEmailInfo[];
   giftCardApplied?: boolean;
@@ -73,6 +75,7 @@ async function buildBookingConfirmedEmailHtml(args: {
       showDateTime: args.paymentDate,
       ticketSummary: 'Tickets',
       eventProductInfo: args.eventProductInfo,
+      groupedAddons: args.groupedAddons ?? [],
       giftCardApplied: args.giftCardApplied,
       giftCardAmount: args.giftCardAmount,
       offerApplied: args.offerApplied,
@@ -88,6 +91,7 @@ async function buildBookingConfirmedEmailHtml(args: {
       currency: args.currency,
       paymentDate: args.paymentDate,
       singleProductInfo: args.singleProductInfo,
+      groupedAddons: args.groupedAddons ?? [],
       taxBreakdown: args.taxBreakdown ?? [],
       giftCardApplied: args.giftCardApplied,
       giftCardAmount: args.giftCardAmount,
@@ -275,9 +279,11 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
 
       if (records.length === 0) continue;
 
-      const eventProductInfo = await groupBookingEventProductInfo(
-        records as unknown as EventBookingRecordEmailRow[],
-      );
+      // ✅ After — destructure first
+      const { products: eventProductInfo, groupedAddons: eventGroupedAddons } =
+        await groupBookingEventProductInfo(
+          records as unknown as EventBookingRecordEmailRow[],
+        );
       const taxBreakdown = buildTaxBreakdown(
         records as unknown as EventBookingRecordEmailRow[],
       );
@@ -306,6 +312,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
         paymentDate,
         productType: 'EVENT',
         eventProductInfo,
+        groupedAddons: eventGroupedAddons,
         taxBreakdown,
         giftCardApplied: Boolean(reservation.gift_card_applied),
         giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),
@@ -424,9 +431,10 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
 
       if (!records || records.length === 0) continue;
 
-      const singleProductInfo = await groupBookingSingleProductInfo(
-        records as unknown as SingleBookingRecordEmailRow[],
-      );
+      const { products: singleProductInfo, groupedAddons: singleGroupedAddons } =
+        await groupBookingSingleProductInfo(
+          records as unknown as SingleBookingRecordEmailRow[],
+        );
 
       const amount = Number(
         reservation.grand_total ??
@@ -456,6 +464,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
         paymentDate,
         productType: 'SINGLE',
         singleProductInfo,
+        groupedAddons: singleGroupedAddons,
         taxBreakdown,
         giftCardApplied: Boolean(reservation.gift_card_applied),
         giftCardAmount: Number(reservation.gift_card_amount ?? 0).toFixed(2),

@@ -3,6 +3,9 @@ import {
   GroupedEventProductInfo,
   GroupedSingleProductInfo,
   SingleBookingRecordEmailRow,
+  Addon,
+  GroupedAddon,
+  BookingEmailResult,
 } from './types';
 import moment from 'moment';
 import { safeBucketUrl } from './assests';
@@ -23,7 +26,7 @@ export function resolveBookedEmailTemplateFile(productType: string): string | nu
 
 async function fetchAddonsByReservationItemId(
   reservationItemId: number,
-): Promise<Array<{ id: number; name: string; type: string; quantity: number; price: number }>> {
+): Promise<Array<Addon>> {
   const { prisma } = await import('@/config/prisma');
 
   const rows = await prisma.reservation_item_addons.findMany({
@@ -44,20 +47,54 @@ async function fetchAddonsByReservationItemId(
       },
     },
   });
+  
+  const addonTypeLabelMap: Record<string, string> = {
+    FNB: "Food & Beverage",
+    MERCHANDISE: "Merchandise",
+    NO_CATEGORY: "No Category",
+  };
 
   return rows.map((row) => ({
     id: row.addon.id,
     name: String(row.addon.name ?? '').trim(),
-    type: String(row.addon.addon_type ?? '').trim(),
+    type: addonTypeLabelMap[row.addon.addon_type] ?? row.addon.addon_type,
     quantity: Number(row.quantity ?? 0),
     price: Number(row.unit_price ?? 0),
   }));
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Merge addons from all products into a single grouped list
+// Same addon id → sum quantities, keep unit price, compute totalPrice
+// ─────────────────────────────────────────────────────────────────────────────
+function mergeAddons(allAddons: Addon[]): GroupedAddon[] {
+  const map = new Map<number, GroupedAddon>();
+
+  for (const addon of allAddons) {
+    const existing = map.get(addon.id);
+    if (existing) {
+      existing.quantity += addon.quantity;
+      existing.totalPrice = existing.quantity * existing.price;
+    } else {
+      map.set(addon.id, {
+        id: addon.id,
+        name: addon.name,
+        type: addon.type,
+        quantity: addon.quantity,
+        price: addon.price,
+        totalPrice: addon.quantity * addon.price,
+      });
+    }
+  }
+
+  return Array.from(map.values());
+}
+
 export async function groupBookingEventProductInfo(
   bookingRecords: EventBookingRecordEmailRow[],
-): Promise<GroupedEventProductInfo[]> {
+): Promise<BookingEmailResult<GroupedEventProductInfo>> {
   const grouped = new Map<string, GroupedEventProductInfo>();
+  const allAddons: Addon[] = [];
 
   for (const record of bookingRecords) {
     const productName = String(record.product_name ?? '').trim() || 'Product';
@@ -94,36 +131,39 @@ export async function groupBookingEventProductInfo(
       }
       existing.ticket_count += ticketCount;
       existing.total_price += totalPrice;
-      continue;
+    } else {
+      const entry: GroupedEventProductInfo = {
+        product_name: productName,
+        product_type: productType,
+        screen_name: screenName,
+        event_thumbnail_url: eventThumbnailUrl,
+        product_class: productClass,
+        event_start_time: eventStartTime,
+        ticket_count: ticketCount,
+        seats: seatLabel && seatLabel !== '-' ? [seatLabel] : [],
+        total_price: totalPrice,
+      };
+      grouped.set(groupKey, entry);
     }
 
-    const entry: GroupedEventProductInfo = {
-      product_name: productName,
-      product_type: productType,
-      screen_name: screenName,
-      event_thumbnail_url: eventThumbnailUrl,
-      product_class: productClass,
-      event_start_time: eventStartTime,
-      ticket_count: ticketCount,
-      seats: seatLabel && seatLabel !== '-' ? [seatLabel] : [],
-      total_price: totalPrice,
-    };
-
+    // Collect addons from every record (regardless of grouping)
     if (record.is_addon_purchased && record.reservation_item_id) {
       const addons = await fetchAddonsByReservationItemId(record.reservation_item_id);
-      if (addons.length > 0) entry.addons = addons;
+      allAddons.push(...addons);
     }
-
-    grouped.set(groupKey, entry);
   }
 
-  return Array.from(grouped.values());
+  return {
+    products: Array.from(grouped.values()),
+    groupedAddons: mergeAddons(allAddons),
+  };
 }
 
 export async function groupBookingSingleProductInfo(
   bookingRecords: SingleBookingRecordEmailRow[],
-): Promise<GroupedSingleProductInfo[]> {
+): Promise<BookingEmailResult<GroupedSingleProductInfo>> {
   const ticketInfoList: GroupedSingleProductInfo[] = [];
+  const allAddons: Addon[] = [];
 
   for (const record of bookingRecords) {
     const productName = String(record.product_name ?? '').trim() || 'Product';
@@ -158,15 +198,19 @@ export async function groupBookingSingleProductInfo(
       total_price: totalPrice,
     };
 
+    ticketInfoList.push(entry);
+
+    // Collect addons from every record
     if (record.is_addon_purchased && record.reservation_item_id) {
       const addons = await fetchAddonsByReservationItemId(record.reservation_item_id);
-      if (addons.length > 0) entry.addons = addons;
+      allAddons.push(...addons);
     }
-
-    ticketInfoList.push(entry);
   }
 
-  return ticketInfoList;
+  return {
+    products: ticketInfoList,
+    groupedAddons: mergeAddons(allAddons),
+  };
 }
 
 export function buildTaxBreakdown(

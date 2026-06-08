@@ -141,7 +141,8 @@ export async function sendBookingVoidEmail(
     if (type !== 'EVENT') continue;
 
     const customerName = String(records[0]?.customer_name ?? '').trim() || 'Customer';
-    const eventProductInfo = await groupBookingEventProductInfo(records as any);
+    const { products: eventProductInfo } =
+      await groupBookingEventProductInfo(records as any);
     
     const html = await buildBookingVoidEmailHtml({
       customerName,
