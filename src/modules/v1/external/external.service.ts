@@ -2311,11 +2311,12 @@ export class ExternalService {
     }
 
     // Map external payload to UpsertReservationPayload expected by BookingService
+    const upsertReservationIdRaw = (payload as { reservation_id?: unknown }).reservation_id;
+    const upsertReservationId =
+      typeof upsertReservationIdRaw === 'string' ? upsertReservationIdRaw.trim() : '';
+
     const upsertPayload: UpsertReservationPayload = {
-      reservation_id:
-        (payload as any)?.reservation_id != null && (payload as any).reservation_id > 0
-          ? (payload as any).reservation_id
-          : undefined,
+      reservation_id: upsertReservationId || undefined,
       customer_id: null,
       customer_name: String(payload.customer_name ?? '').trim(),
       email: String(payload.email ?? '').trim(),
@@ -4890,10 +4891,12 @@ export class ExternalService {
       selected_seats?: unknown[];
     };
 
-    if (data.reservation_id != null && data.reservation_id > 0) {
+    const existingReservationId =
+      typeof data.reservation_id === 'string' ? data.reservation_id.trim() : '';
+    if (existingReservationId) {
       const owned = await prisma.reservation.findFirst({
         where: {
-          id: data.reservation_id,
+          id: existingReservationId,
           is_deleted: false,
           is_active: true,
           external_distributor_id: distributorId,
@@ -5034,8 +5037,8 @@ export class ExternalService {
       selected_seats: data.selected_seats,
     };
 
-    if (data.reservation_id != null && data.reservation_id > 0) {
-      reservation_payload.reservation_id = data.reservation_id;
+    if (existingReservationId) {
+      reservation_payload.reservation_id = existingReservationId;
     }
 
     const reservation = await bookingService.upsertReservation(null, reservation_payload);
