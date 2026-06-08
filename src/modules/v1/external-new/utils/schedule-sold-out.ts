@@ -1,27 +1,37 @@
 import { prisma } from '@/config/prisma';
-import { Prisma, reservation_item_seat_status } from '@prisma/client';
+import { reservation_item_seat_status, seat_status } from '@prisma/client';
 
-const UNAVAILABLE_LAYOUT_SEAT_STATUSES = new Set(['BLOCKED', 'RESERVED', 'HOLD', 'BOOKED']);
+const UNAVAILABLE_LAYOUT_SEAT_STATUSES = new Set<seat_status>([
+  seat_status.BLOCKED,
+  seat_status.RESERVED,
+  seat_status.HOLD,
+  seat_status.BOOKED,
+]);
+
+const layoutSeatSelect = {
+  schedule_id: true,
+  seat_id: true,
+  status: true,
+  row: true,
+  name: true,
+  col: true,
+  zone_id: true,
+} as const;
+
+type LayoutSeatRow = {
+  seat_id: string;
+  schedule_id: number | null;
+  status: seat_status | null;
+  row: number | null;
+  name: string | null;
+  col: number | null;
+  zone_id: string | null;
+};
 
 type SeatBookingSchedule = {
   scheduleId: number;
   layoutId: number;
   chartId: string;
-};
-
-type MergedSeatRow = {
-  schedule_id: number;
-  seat_id: string;
-  status: string | null;
-};
-
-type LayoutSlotSeatRow = {
-  layout_id: number;
-  seat_id: string;
-  row: number | null;
-  name: string | null;
-  col: number | null;
-  zone_id: string | null;
 };
 
 type ReservationSeatLine = {
@@ -35,8 +45,23 @@ export type ScheduleSeatAvailability = {
   available_seats: number | null;
 };
 
+const DEFAULT_SEAT_AVAILABILITY: ScheduleSeatAvailability = {
+  is_sold_out: false,
+  available_seats: null,
+};
+
+function mergeLayoutSeatsForSchedule(seats: LayoutSeatRow[], scheduleId: number): LayoutSeatRow[] {
+  const master = seats.filter(s => s.schedule_id == null);
+  const overrides = seats.filter(s => s.schedule_id === scheduleId);
+  const byKey = new Map(master.map(s => [s.seat_id, s]));
+  for (const seat of overrides) {
+    byKey.set(seat.seat_id, seat);
+  }
+  return Array.from(byKey.values());
+}
+
 function buildSeatSlotKeyFromSeat(
-  seat: Pick<LayoutSlotSeatRow, 'seat_id' | 'row' | 'name' | 'col' | 'zone_id'>,
+  seat: Pick<LayoutSeatRow, 'seat_id' | 'row' | 'name' | 'col' | 'zone_id'>,
   chartId: string,
 ): string {
   const rawLabel = String(seat.name ?? '').trim();
@@ -51,7 +76,7 @@ function buildSeatSlotKeyFromSeat(
     : `${chartId}|${zone_id}|${seat_row}|${seat_number}`;
 }
 
-function buildSeatIdBySlotKeyMap(seats: LayoutSlotSeatRow[], chartId: string): Map<string, string> {
+function buildSeatIdBySlotKeyMap(seats: LayoutSeatRow[], chartId: string): Map<string, string> {
   const seatIdBySlotKey = new Map<string, string>();
   for (const seat of seats) {
     const seatId = String(seat.seat_id ?? '').trim();
@@ -80,24 +105,30 @@ function resolveLayoutSeatId(
   return '';
 }
 
-function isLayoutSeatUnavailable(status: string | null): boolean {
-  if (!status || status === 'AVAILABLE' || status === 'HIDDEN') return false;
-  return UNAVAILABLE_LAYOUT_SEAT_STATUSES.has(status);
+function isSellableLayoutSeat(seat: LayoutSeatRow): boolean {
+  return seat.status !== seat_status.HIDDEN;
+}
+
+function isLayoutSeatUnavailable(seat: LayoutSeatRow): boolean {
+  if (!isSellableLayoutSeat(seat)) return false;
+  if (!seat.status || seat.status === seat_status.AVAILABLE) return false;
+  return UNAVAILABLE_LAYOUT_SEAT_STATUSES.has(seat.status);
 }
 
 function computeSeatAvailabilityFromMerged(
-  mergedSeats: MergedSeatRow[],
+  mergedSeats: LayoutSeatRow[],
   reservationLines: ReservationSeatLine[],
   seatIdBySlotKey: Map<string, string>,
 ): ScheduleSeatAvailability {
-  if (mergedSeats.length === 0) {
+  const sellableSeats = mergedSeats.filter(isSellableLayoutSeat);
+  if (sellableSeats.length === 0) {
     return { is_sold_out: false, available_seats: 0 };
   }
 
   const unavailableSeatIds = new Set<string>();
 
-  for (const seat of mergedSeats) {
-    if (isLayoutSeatUnavailable(seat.status)) {
+  for (const seat of sellableSeats) {
+    if (isLayoutSeatUnavailable(seat)) {
       unavailableSeatIds.add(seat.seat_id);
     }
   }
@@ -107,7 +138,7 @@ function computeSeatAvailabilityFromMerged(
     if (seatId) unavailableSeatIds.add(seatId);
   }
 
-  const available_seats = Math.max(0, mergedSeats.length - unavailableSeatIds.size);
+  const available_seats = Math.max(0, sellableSeats.length - unavailableSeatIds.size);
 
   return {
     is_sold_out: available_seats === 0,
@@ -115,169 +146,12 @@ function computeSeatAvailabilityFromMerged(
   };
 }
 
-/**
- * Merges master + per-schedule seat overrides in SQL (one row per schedule/seat).
- * Excludes HIDDEN seats so downstream logic only sees sellable seats.
- */
-async function fetchMergedSellableSeats(pairs: SeatBookingSchedule[]): Promise<MergedSeatRow[]> {
-  if (pairs.length === 0) return [];
-
-  const scheduleIds = pairs.map(p => p.scheduleId);
-  const layoutIds = pairs.map(p => p.layoutId);
-
-  return prisma.$queryRaw<MergedSeatRow[]>`
-    WITH schedule_layout AS (
-      SELECT *
-      FROM UNNEST(
-        ${scheduleIds}::int[],
-        ${layoutIds}::int[]
-      ) AS t(schedule_id, layout_id)
-    ),
-    ranked_seats AS (
-      SELECT
-        sl.schedule_id,
-        s.seat_id,
-        s.status::text AS status,
-        ROW_NUMBER() OVER (
-          PARTITION BY sl.schedule_id, s.seat_id
-          ORDER BY CASE
-            WHEN s.schedule_id = sl.schedule_id THEN 0
-            WHEN s.schedule_id IS NULL THEN 1
-            ELSE 2
-          END
-        ) AS rn
-      FROM schedule_layout sl
-      INNER JOIN seats s
-        ON s.screen_layout_id = sl.layout_id
-        AND s.is_deleted = false
-        AND s.is_active = true
-        AND (s.schedule_id IS NULL OR s.schedule_id = sl.schedule_id)
-    )
-    SELECT schedule_id, seat_id, status
-    FROM ranked_seats
-    WHERE rn = 1
-      AND (status IS NULL OR status <> 'HIDDEN')
-  `;
-}
-
-/**
- * One geometry row per layout seat (schedule override wins over master) for slot-key resolution.
- */
-async function fetchLayoutSlotSeats(
-  layoutIds: number[],
+async function loadSeatBookingSchedules(
   scheduleIds: number[],
-): Promise<LayoutSlotSeatRow[]> {
-  if (layoutIds.length === 0) return [];
-
-  return prisma.$queryRaw<LayoutSlotSeatRow[]>`
-    SELECT DISTINCT ON (s.screen_layout_id, s.seat_id)
-      s.screen_layout_id AS layout_id,
-      s.seat_id,
-      s.row,
-      s.name,
-      s.col,
-      s.zone_id
-    FROM seats s
-    WHERE s.screen_layout_id IN (${Prisma.join(layoutIds)})
-      AND s.is_deleted = false
-      AND s.is_active = true
-      AND (
-        s.schedule_id IS NULL
-        OR s.schedule_id IN (${Prisma.join(scheduleIds)})
-      )
-    ORDER BY
-      s.screen_layout_id,
-      s.seat_id,
-      CASE WHEN s.schedule_id IS NULL THEN 1 ELSE 0 END
-  `;
-}
-
-async function fetchActiveReservationSeatLines(
-  scheduleIds: number[],
-): Promise<ReservationSeatLine[]> {
-  if (scheduleIds.length === 0) return [];
-
-  const now = new Date();
-
-  return prisma.reservation_item.findMany({
-    where: {
-      schedule_id: { in: scheduleIds },
-      is_deleted: false,
-      seat_slot_key: { not: '' },
-      reservation: { is_deleted: false },
-      OR: [
-        { seat_status: reservation_item_seat_status.SOLD },
-        { seat_status: reservation_item_seat_status.RESERVED },
-        {
-          seat_status: reservation_item_seat_status.HOLD,
-          seat_release_time: { gt: now },
-        },
-      ],
-    },
-    select: {
-      schedule_id: true,
-      seat_slot_key: true,
-      layout_seat_id: true,
-    },
-  });
-}
-
-function groupMergedSeatsBySchedule(rows: MergedSeatRow[]): Map<number, MergedSeatRow[]> {
-  const bySchedule = new Map<number, MergedSeatRow[]>();
-  for (const row of rows) {
-    const list = bySchedule.get(row.schedule_id) ?? [];
-    list.push(row);
-    bySchedule.set(row.schedule_id, list);
-  }
-  return bySchedule;
-}
-
-function groupReservationsBySchedule(
-  rows: ReservationSeatLine[],
-): Map<number, ReservationSeatLine[]> {
-  const bySchedule = new Map<number, ReservationSeatLine[]>();
-  for (const row of rows) {
-    if (row.schedule_id == null) continue;
-    const list = bySchedule.get(row.schedule_id) ?? [];
-    list.push(row);
-    bySchedule.set(row.schedule_id, list);
-  }
-  return bySchedule;
-}
-
-function groupSlotSeatsByLayout(rows: LayoutSlotSeatRow[]): Map<number, LayoutSlotSeatRow[]> {
-  const byLayout = new Map<number, LayoutSlotSeatRow[]>();
-  for (const row of rows) {
-    const list = byLayout.get(row.layout_id) ?? [];
-    list.push(row);
-    byLayout.set(row.layout_id, list);
-  }
-  return byLayout;
-}
-
-const DEFAULT_SEAT_AVAILABILITY: ScheduleSeatAvailability = {
-  is_sold_out: false,
-  available_seats: null,
-};
-
-/**
- * Returns seat availability per schedule id.
- * `available_seats` is null when seat booking is not enabled for that schedule.
- */
-export async function getSchedulesSoldOutMap(
-  scheduleIds: number[],
-): Promise<Map<number, ScheduleSeatAvailability>> {
-  const result = new Map<number, ScheduleSeatAvailability>();
-  const uniqueIds = [...new Set(scheduleIds.filter(id => Number.isFinite(id) && id > 0))];
-  for (const id of uniqueIds) {
-    result.set(id, { ...DEFAULT_SEAT_AVAILABILITY });
-  }
-
-  if (uniqueIds.length === 0) return result;
-
+): Promise<SeatBookingSchedule[]> {
   const eventConfigs = await prisma.event_config.findMany({
     where: {
-      schedule_id: { in: uniqueIds },
+      schedule_id: { in: scheduleIds },
       is_deleted: false,
       is_active: true,
       is_seat_booking_enabled: true,
@@ -303,41 +177,134 @@ export async function getSchedulesSoldOutMap(
     if (!layoutId || !chartId) continue;
     seatBookingSchedules.push({ scheduleId, layoutId, chartId });
   }
+  return seatBookingSchedules;
+}
 
+async function loadLayoutsWithSeats(
+  layoutIds: number[],
+  scheduleIds: number[],
+): Promise<Map<number, { chartId: string | null; seats: LayoutSeatRow[] }>> {
+  if (layoutIds.length === 0) return new Map();
+
+  const layouts = await prisma.screen_layout.findMany({
+    where: {
+      id: { in: layoutIds },
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      id: true,
+      chart_id: true,
+      seats: {
+        where: {
+          is_deleted: false,
+          is_active: true,
+          OR: [{ schedule_id: null }, { schedule_id: { in: scheduleIds } }],
+        },
+        select: layoutSeatSelect,
+      },
+    },
+  });
+
+  const byLayout = new Map<number, { chartId: string | null; seats: LayoutSeatRow[] }>();
+  for (const layout of layouts) {
+    byLayout.set(layout.id, {
+      chartId: layout.chart_id,
+      seats: layout.seats,
+    });
+  }
+  return byLayout;
+}
+
+async function loadActiveReservationSeatsBySchedule(
+  scheduleIds: number[],
+): Promise<Map<number, ReservationSeatLine[]>> {
+  if (scheduleIds.length === 0) return new Map();
+
+  const now = new Date();
+  const rows = await prisma.reservation_item.findMany({
+    where: {
+      schedule_id: { in: scheduleIds },
+      is_deleted: false,
+      seat_slot_key: { not: '' },
+      reservation: { is_deleted: false },
+      OR: [
+        { seat_status: reservation_item_seat_status.SOLD },
+        { seat_status: reservation_item_seat_status.RESERVED },
+        {
+          seat_status: reservation_item_seat_status.HOLD,
+          seat_release_time: { gt: now },
+        },
+      ],
+    },
+    select: {
+      schedule_id: true,
+      seat_slot_key: true,
+      layout_seat_id: true,
+    },
+  });
+
+  const bySchedule = new Map<number, ReservationSeatLine[]>();
+  for (const row of rows) {
+    if (row.schedule_id == null) continue;
+    const list = bySchedule.get(row.schedule_id) ?? [];
+    list.push(row);
+    bySchedule.set(row.schedule_id, list);
+  }
+  return bySchedule;
+}
+
+/**
+ * Returns seat availability per schedule id (Prisma-only; no raw SQL).
+ * `available_seats` is null when seat booking is not enabled for that schedule.
+ */
+export async function getSchedulesSoldOutMap(
+  scheduleIds: number[],
+): Promise<Map<number, ScheduleSeatAvailability>> {
+  const result = new Map<number, ScheduleSeatAvailability>();
+  const uniqueIds = [...new Set(scheduleIds.filter(id => Number.isFinite(id) && id > 0))];
+  for (const id of uniqueIds) {
+    result.set(id, { ...DEFAULT_SEAT_AVAILABILITY });
+  }
+
+  if (uniqueIds.length === 0) return result;
+
+  const seatBookingSchedules = await loadSeatBookingSchedules(uniqueIds);
   if (seatBookingSchedules.length === 0) return result;
 
   const seatBookingScheduleIds = seatBookingSchedules.map(s => s.scheduleId);
   const uniqueLayoutIds = [...new Set(seatBookingSchedules.map(s => s.layoutId))];
 
-  const [mergedSeats, slotSeats, reservationLines] = await Promise.all([
-    fetchMergedSellableSeats(seatBookingSchedules),
-    fetchLayoutSlotSeats(uniqueLayoutIds, seatBookingScheduleIds),
-    fetchActiveReservationSeatLines(seatBookingScheduleIds),
+  const [layoutsById, reservationsBySchedule] = await Promise.all([
+    loadLayoutsWithSeats(uniqueLayoutIds, seatBookingScheduleIds),
+    loadActiveReservationSeatsBySchedule(seatBookingScheduleIds),
   ]);
 
-  const mergedBySchedule = groupMergedSeatsBySchedule(mergedSeats);
-  const reservationsBySchedule = groupReservationsBySchedule(reservationLines);
-  const slotSeatsByLayout = groupSlotSeatsByLayout(slotSeats);
-
-  const chartIdByLayout = new Map<number, string>();
-  for (const schedule of seatBookingSchedules) {
-    if (!chartIdByLayout.has(schedule.layoutId)) {
-      chartIdByLayout.set(schedule.layoutId, schedule.chartId);
-    }
-  }
-
   const seatIdBySlotKeyByLayout = new Map<number, Map<string, string>>();
-  for (const [layoutId, seats] of slotSeatsByLayout) {
-    const chartId = chartIdByLayout.get(layoutId);
-    if (!chartId) continue;
-    seatIdBySlotKeyByLayout.set(layoutId, buildSeatIdBySlotKeyMap(seats, chartId));
+  for (const layoutId of uniqueLayoutIds) {
+    const layout = layoutsById.get(layoutId);
+    if (!layout?.chartId || layout.seats.length === 0) continue;
+
+    const uniqueBySeatId = new Map<string, LayoutSeatRow>();
+    for (const seat of layout.seats) {
+      const existing = uniqueBySeatId.get(seat.seat_id);
+      if (!existing || seat.schedule_id != null) {
+        uniqueBySeatId.set(seat.seat_id, seat);
+      }
+    }
+    seatIdBySlotKeyByLayout.set(
+      layoutId,
+      buildSeatIdBySlotKeyMap(Array.from(uniqueBySeatId.values()), layout.chartId),
+    );
   }
 
   for (const { scheduleId, layoutId } of seatBookingSchedules) {
+    const layout = layoutsById.get(layoutId);
+    const mergedSeats = mergeLayoutSeatsForSchedule(layout?.seats ?? [], scheduleId);
     result.set(
       scheduleId,
       computeSeatAvailabilityFromMerged(
-        mergedBySchedule.get(scheduleId) ?? [],
+        mergedSeats,
         reservationsBySchedule.get(scheduleId) ?? [],
         seatIdBySlotKeyByLayout.get(layoutId) ?? new Map(),
       ),
