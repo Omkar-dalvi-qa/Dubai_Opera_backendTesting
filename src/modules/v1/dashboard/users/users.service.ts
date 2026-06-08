@@ -1020,8 +1020,6 @@ export class UsersService {
       shift_end_time,
     } = payload;
 
-    console.log('data_scope333', password, payload);
-
     if (password !== undefined && password !== password_confirm) {
       throw new Error('Password and confirmation do not match');
     }

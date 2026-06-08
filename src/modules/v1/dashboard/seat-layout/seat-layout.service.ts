@@ -1982,7 +1982,7 @@ export class SeatLayoutService {
       }
     }
 
-    console.log('schedulesmanav', schedules);
+    
     // return;
 
     // Backfill chart_id for layouts created before chart_id was persisted (legacy raw SQL used PG placeholders on MySQL).

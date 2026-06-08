@@ -148,7 +148,7 @@ async function buildBookingConfirmedEmailHtml(args: {
 // Main export
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function sendBookingConfirmedEmail(orderNumber: string): Promise<void> {
+export async function sendBookingConfirmedEmail(orderNumber: string, emailSubject: string): Promise<void> {
   const reservation = await prisma.reservation.findFirst({
     where: { order_number: orderNumber, is_deleted: false },
     select: {
@@ -317,7 +317,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string): Promise<vo
         ),
       });
 
-      subject = `Booking Confirmed - ${bookingRef}`;
+      subject = `${emailSubject} - #${bookingRef}`;
     }
 
     // ── CASH_CARD ────────────────────────────────────────────────────────────
@@ -330,14 +330,14 @@ export async function sendBookingConfirmedEmail(orderNumber: string): Promise<vo
             select: {
               grand_total: true,
               tax_amount: true,
-              currency_code: true,
+              currency: { select: { code: true } },
               payment_date: true,
             },
           },
         },
       });
 
-      const currency = String(ccTxRows[0]?.transaction?.currency_code ?? '').trim();
+      const currency = String(ccTxRows[0]?.transaction?.currency?.code ?? '').trim();
       const paymentDate: string = ccTxRows[0]?.transaction?.payment_date
         ? new Date(ccTxRows[0].transaction.payment_date).toISOString().split('T')[0]!
         : '';
@@ -378,7 +378,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string): Promise<vo
         cashCards,
       });
 
-      subject = `Gift Card Received - ${bookingRef}`;
+      subject = `Gift Card Received - #${bookingRef}`;
     }
 
     // ── SINGLE ───────────────────────────────────────────────────────────────
@@ -467,7 +467,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string): Promise<vo
         ),
       });
 
-      subject = `Booking Confirmed - ${bookingRef}`;
+      subject = `${emailSubject} - #${bookingRef}`;
     }
 
     // ── Send ─────────────────────────────────────────────────────────────────

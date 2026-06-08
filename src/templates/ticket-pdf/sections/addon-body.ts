@@ -39,7 +39,7 @@ export async function drawAddonBody(
     );
 
   doc
-    .font('Montserrat-Regular')
+    .font('Optima-Regular')
     .fontSize(24)
     .fillColor(maroon)
     .text(
@@ -145,7 +145,7 @@ export async function drawAddonBody(
       .text(
         addon.addon_type.toUpperCase(),
         badgeX,
-        startY + 14,
+        startY + 13,
         {
           width: badgeWidth,
           align: 'center',

@@ -91,4 +91,8 @@ export const getOrganiserAnalyticsByProductIdQuerySchema = Joi.object({
     .messages({
       'string.max': 'search must be at most 255 characters',
     }),
+  schedule_id: Joi.number().integer().optional().messages({
+    'number.base': 'Schedule ID must be a number',
+    'number.integer': 'Schedule ID must be an integer',
+  }),
 }).options({ abortEarly: false });
