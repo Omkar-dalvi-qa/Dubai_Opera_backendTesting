@@ -51,7 +51,7 @@ const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 const RESERVATION_ALLOWED_PRODUCT_STATUSES: product_status[] = [
   product_status.PUBLISHED,
   product_status.OPEN_TO_SALE,
-  product_status.PRIVATE
+  product_status.PRIVATE,
 ];
 
 function assertProductAvailableForReservation(
@@ -1896,8 +1896,9 @@ export class BookingService {
 
             assertProductAvailableForReservation(productRecord, String(item.name));
 
-            const linkedProductId = toPositiveNumberOrNull((item as { linked_product_id?: unknown })
-              .linked_product_id);
+            const linkedProductId = toPositiveNumberOrNull(
+              (item as { linked_product_id?: unknown }).linked_product_id,
+            );
             if (linkedProductId != null) {
               const linkedProduct = await tx.product.findFirst({
                 where: { id: linkedProductId, is_deleted: false },
@@ -11561,7 +11562,11 @@ export class BookingService {
     }
   }
 
-  async getAddons(reservation_id: string, sort_order: 'ASC' | 'DESC' = 'ASC', addon_type?: addon_type): Promise<any> {
+  async getAddons(
+    reservation_id: string,
+    sort_order: 'ASC' | 'DESC' = 'ASC',
+    addon_type?: addon_type,
+  ): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
       where: {
@@ -11672,12 +11677,11 @@ export class BookingService {
       const validAddons = item.product.product_addon
         .map(pa => pa.addon)
         .filter(addon => {
-
           // filter by addon_type param if provided
           if (addon_type && addon.addon_type !== addon_type) {
             return false;
           }
-          
+
           // Check days_of_week — if array is empty, no restriction applies
           if (
             addon.days_of_week &&
@@ -11726,8 +11730,8 @@ export class BookingService {
       // ─────────────────────────────────────────────────────────────────────
 
       const labelMap: Record<string, string> = {
-        FNB: "Food & Beverages",
-        MERCHANDISE: "Merchandise",
+        FNB: 'Food & Beverages',
+        MERCHANDISE: 'Merchandise',
       };
 
       return {
@@ -11752,14 +11756,12 @@ export class BookingService {
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
             sort_order: addon.sort_order,
             available_quantity:
-            item.product.product_type === product_type.EVENT
-            ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
-            : null,
+              item.product.product_type === product_type.EVENT
+                ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
+                : null,
           };
         }),
-        addon_types: [
-          ...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean)),
-        ]
+        addon_types: [...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean))]
           .map(type => ({
             value: type,
             label: labelMap[type] ?? type,
@@ -12487,7 +12489,7 @@ export class BookingService {
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
       show_courier_addon: showCourierAddon,
-      ...(showCourierAddon ? { courier_price: courierPrice ?? 0 } : {}),
+      courier_price: showCourierAddon ? (courierPrice ?? 0) : null,
     };
 
     return transformedReservation;
