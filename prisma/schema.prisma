@@ -1035,6 +1035,8 @@ model screen_layout {
   screen_id              Int
   /// Draft name / version label (e.g. "v2", "Published 2026-04-01").
   label                  String?
+  product_id             Int?
+  product                product?                 @relation(fields: [product_id], references: [id])
   sort_order             Int                      @default(0)
   is_draft               Boolean                  @default(true)
   published_at           DateTime?
@@ -1951,6 +1953,7 @@ model product {
   @@index([organization_id, is_deleted])
   @@index([product_type, is_deleted])
   @@index([status, is_deleted])
+  screenLayouts screen_layout[]
 }
 
 model product_translation {

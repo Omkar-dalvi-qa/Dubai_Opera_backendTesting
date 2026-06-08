@@ -1213,7 +1213,11 @@ export class SeatLayoutService {
     }));
   }
 
-  async createLayout(screenId: number, label?: string | null) {
+  async createLayout(
+    screenId: number,
+    label?: string | null,
+    productId?: number | null,
+  ) {
     const screen = await prisma.screen.findFirst({
       where: { id: screenId, is_deleted: false },
     });
@@ -1221,11 +1225,25 @@ export class SeatLayoutService {
       throw new AppError('Screen not found', 404);
     }
 
+    let resolvedProductId: number | null = null;
+    const pid = productId != null ? Number(productId) : NaN;
+    if (Number.isFinite(pid) && pid > 0) {
+      const product = await prisma.product.findFirst({
+        where: { id: pid, is_deleted: false },
+        select: { id: true },
+      });
+      if (!product) {
+        throw new AppError('Product not found', 404);
+      }
+      resolvedProductId = product.id;
+    }
+
     const trimmed = label?.trim();
     const chartId = crypto.randomUUID();
     const created = await prisma.screen_layout.create({
       data: {
         screen_id: screenId,
+        product_id: resolvedProductId,
         chart_id: chartId,
         label:
           trimmed && trimmed.length > 0

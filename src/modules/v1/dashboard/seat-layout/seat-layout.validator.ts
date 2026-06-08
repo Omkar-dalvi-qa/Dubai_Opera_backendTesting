@@ -61,6 +61,7 @@ export const saveSeatLayoutBodySchema = Joi.object({
 
 export const createScreenLayoutBodySchema = Joi.object({
   label: Joi.string().max(255).allow('', null).optional(),
+  product_id: Joi.number().integer().positive().optional(),
 }).options({ abortEarly: false, stripUnknown: true });
 
 export const setActiveScreenLayoutBodySchema = Joi.object({

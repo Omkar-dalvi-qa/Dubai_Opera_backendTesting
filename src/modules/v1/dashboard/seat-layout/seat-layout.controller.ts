@@ -54,8 +54,15 @@ export class SeatLayoutController {
   async createLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const screenId = Number(req.params['screenId']);
-      const label = (req.body as { label?: string | null })?.label;
-      const layout = await seatLayoutService.createLayout(screenId, label);
+      const body = req.body as {
+        label?: string | null;
+        product_id?: number | null;
+      };
+      const layout = await seatLayoutService.createLayout(
+        screenId,
+        body.label,
+        body.product_id,
+      );
       res.created(layout, 'Seat layout created successfully');
     } catch (error) {
       next(error);
