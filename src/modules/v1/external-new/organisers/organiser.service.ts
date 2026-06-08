@@ -222,11 +222,31 @@ export class OrganiserService {
         sku: true,
         slug: true,
         business_unit_id: true,
+        default_layout_id: true,
       },
     });
 
     if (!event) {
       throw new Error('Event was not found for this organiser');
+    }
+
+    let layoutId: number | null = event.default_layout_id ?? null;
+
+    if (scheduleId != null) {
+      const eventConfig = await prisma.event_config.findFirst({
+        where: {
+          product_id: productId,
+          schedule_id: scheduleId,
+          is_deleted: false,
+        },
+        select: {
+          layout_id: true,
+        },
+      });
+
+      if (eventConfig?.layout_id) {
+        layoutId = eventConfig.layout_id;
+      }
     }
 
     const fromRaw = date_from?.trim() ? String(date_from).trim() : '';
@@ -471,29 +491,45 @@ export class OrganiserService {
         };
       });
 
-      
-    const layoutChartId = records[0]?.seat_chart_id;
+    if (!layoutId) {
+      throw new Error('No screen layout is configured for analytics capacity lookup');
+    }
 
-    const layout = await prisma.screen_layout.findFirst({
-      where: {
-        chart_id: layoutChartId,
-      },
-      select: {
-        id: true,
-      }
-    });
+    const baseCapacityWhere: Prisma.screen_layout_capacityWhereInput = {
+      screen_layout_id: layoutId,
+      is_deleted: false,
+      is_active: true,
+    };
 
-    if (!layout?.id) {
-      throw new Error('Screen layout id not found for analytics capacity lookup');
+    let capacityWhere: Prisma.screen_layout_capacityWhereInput;
+
+    if (scheduleId != null) {
+      const scheduleSpecificCount = await prisma.screen_layout_capacity.count({
+        where: {
+          ...baseCapacityWhere,
+          schedule_id: scheduleId,
+        },
+      });
+
+      capacityWhere =
+        scheduleSpecificCount > 0
+          ? {
+              ...baseCapacityWhere,
+              schedule_id: scheduleId,
+            }
+          : {
+              ...baseCapacityWhere,
+              schedule_id: null,
+            };
+    } else {
+      capacityWhere = {
+        ...baseCapacityWhere,
+        schedule_id: null,
+      };
     }
 
     const capacitySummary = await prisma.screen_layout_capacity.aggregate({
-      where: {
-        screen_layout_id: layout.id,
-        ...(scheduleId != null ? { schedule_id: scheduleId } : {schedule_id: null}),
-        is_deleted: false,
-        is_active: true,
-      },
+      where: capacityWhere,
       _sum: {
         capacity: true,
       },
@@ -501,12 +537,7 @@ export class OrganiserService {
 
     const capacityByClass = await prisma.screen_layout_capacity.groupBy({
       by: ['ticket_class_id'],
-      where: {
-        screen_layout_id: layout.id,
-        schedule_id: scheduleId ?? null,
-        is_deleted: false,
-        is_active: true,
-      },
+      where: capacityWhere,
       _sum: {
         capacity: true,
       },

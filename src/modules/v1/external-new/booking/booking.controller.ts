@@ -43,7 +43,7 @@ export class BookingController {
       const transformedData = {
         order_number: data.reservation.order_number,
         reservation_id: data.reservation_id,
-      }
+      };
       res.success(transformedData, 'Checkout completed');
     } catch (error) {
       next(error);
@@ -196,6 +196,20 @@ export class BookingController {
         channel: 'web',
       });
       res.success(data, 'Payment initiated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async releaseReservationSeats(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.params as { reservation_id: string };
+      const data = await bookingService.releaseReservationSeats(req, reservation_id);
+      res.success(data, 'Reservation seats released successfully');
     } catch (error) {
       next(error);
     }

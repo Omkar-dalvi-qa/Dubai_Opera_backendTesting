@@ -101,7 +101,6 @@ export class AuthService {
     //   }
     //   terminal_id = terminal.id;
     //   const userDataScope: UserDataScope | null = await checkUserDataScope(user.id);
-    //   console.log('userDataScope ====>', userDataScope);
     //   if (!userDataScope || userDataScope.business_unit.length === 0) {
     //     throw new Error('User is not assigned to any business unit');
     //   }
@@ -220,7 +219,6 @@ export class AuthService {
       },
     });
 
-    console.log('resetToken ====>', resetToken);
 
     // Send password reset email
     const userName = user.first_name || user.username;
@@ -322,8 +320,6 @@ export class AuthService {
     token: string,
     payload: UserProperty,
   ): Promise<{ message: string }> {
-    console.log('token ====>', token);
-    console.log('payload ====>', payload);
 
     const tokenRecord = await prisma.token.findFirst({
       where: {

@@ -72,4 +72,12 @@ router.get(
 // payment
 router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
 
+router.get(
+  '/reservations/release/:reservation_id',
+  validateRequest({
+    params: reservationIdParamsSchema,
+  }),
+  bookingController.releaseReservationSeats.bind(bookingController),
+);
+
 export default router;

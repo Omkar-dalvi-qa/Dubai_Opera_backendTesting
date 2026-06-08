@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
+import { bookingEventType } from '@prisma/client';
 
 export class DETReportService {
   async getBankReport(query: DETReportQuery, user: AuthenticatedRequest['user']) {
@@ -52,7 +53,6 @@ export class DETReportService {
     if (searchQuery) {
       additionalConditions.push({
         OR: [
-          { det_status: { contains: searchQuery } },
           { customer_name: { contains: searchQuery } },
           { customer_email: { contains: searchQuery } },
           ...(numericTransactionId !== null ? [{ transaction_id: numericTransactionId }] : []),
@@ -62,13 +62,25 @@ export class DETReportService {
 
     if (detStatusFilter === 'PENDING') {
       additionalConditions.push({
-        OR: [{ det_status: null }, { det_status: '0' }, { det_status: '1' }],
+        det_status: bookingEventType.DET,
+      });
+    }
+
+    if (detStatusFilter === 'PROGRESS') {
+      additionalConditions.push({
+        det_status: bookingEventType.DET_PROGRESS,
       });
     }
 
     if (detStatusFilter === 'SUCCESS') {
       additionalConditions.push({
-        AND: [{ det_status: { not: null } }, { det_status: { notIn: ['0', '1'] } }],
+        det_status: bookingEventType.DET_COMPLETED,
+      });
+    }
+
+    if (detStatusFilter === 'FAILED') {
+      additionalConditions.push({
+        det_status: bookingEventType.DET_CANCELLED,
       });
     }
 
@@ -76,7 +88,7 @@ export class DETReportService {
       AND: [
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
-        { is_deleted: false, det_status: { not: null } },
+        { is_deleted: false, det_status: { not: bookingEventType.NON_DET } },
         { booking_status: 'CONVERTED' },
       ],
     };
@@ -141,6 +153,8 @@ export class DETReportService {
         product_sub_location_name: true,
         det_status: true,
         det_order_id: true,
+        det_barcode: true,
+        det_section_code: true,
       },
       orderBy: {
         payment_date: 'desc',
@@ -153,14 +167,36 @@ export class DETReportService {
       .map(record => {
         const txnDate = record.payment_date!;
         const agg = aggMap.get(record.transaction_id);
-        const detStatus = (record.det_status === null || record.det_status === 'DET_PROGRESS' || record.det_status === 'DET')
-          ? 'PENDING'
-          : 'SUCCESS';
-        const detId = (detStatus === 'SUCCESS') ? String(record.det_order_id) : '—'; 
+        let detStatus: 'PENDING' | 'PROGRESS' | 'SUCCESS' | 'FAILED';
+
+        switch (record.det_status) {
+          case bookingEventType.DET:
+            detStatus = 'PENDING';
+            break;
+
+          case bookingEventType.DET_PROGRESS:
+            detStatus = 'PROGRESS';
+            break;
+
+          case bookingEventType.DET_COMPLETED:
+            detStatus = 'SUCCESS';
+            break;
+
+          case bookingEventType.DET_CANCELLED:
+            detStatus = 'FAILED';
+            break;
+
+          default: detStatus = 'PENDING';
+        }
+        
+        const detOrderId = (detStatus === 'SUCCESS') ? String(record.det_order_id) : '—';
+        const detBarcode = (detStatus === 'SUCCESS') ? (record.det_barcode ?? '—') : '—';
 
         return {
           det_status: detStatus,
-          det_id: detId,
+          det_order_id: detOrderId,
+          det_barcode: detBarcode,
+          det_section_code: record.det_section_code ?? '—',
           transaction_id: record.transaction_id ?? record.id,
           transaction_date: txnDate.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '',
           transaction_time: txnDate.toTimeString().slice(0, 8),
@@ -245,7 +281,9 @@ export class DETReportService {
     /* ---------------- TABLE HEADERS ---------------- */
     const tableHeader = [
       { key: 'det_status', title: 'DET Status', sortable: false },
-      { key: 'det_id', title: 'DET ID', sortable: false },
+      { key: 'det_order_id', title: 'DET Order ID', sortable: false },
+      { key: 'det_barcode', title: 'DET Barcode', sortable: false },
+      { key: 'det_section_code', title: 'DET Section Code', sortable: false },
       { key: 'transaction_id', title: 'Transaction ID', sortable: true },
       { key: 'transaction_date', title: 'Transaction Date', sortable: true },
       { key: 'transaction_time', title: 'Transaction Time', sortable: false },
@@ -288,7 +326,9 @@ export class DETReportService {
               type: 'select',
               options: [
                 { label: 'Pending', value: 'PENDING' },
+                { label: 'Progress', value: 'PROGRESS' },
                 { label: 'Success', value: 'SUCCESS' },
+                { label: 'Failed', value: 'FAILED' },
               ],
             },
             {
@@ -372,7 +412,9 @@ export class DETReportService {
     /* ---------------- HEADERS ---------------- */
     const headers = [
       'DET Status',
-      'DET ID',
+      'DET Order ID',
+      'DET Barcode',
+      'DET Section Code',
       'Transaction ID',
       'Transaction Date',
       'Transaction Time',
@@ -415,7 +457,9 @@ export class DETReportService {
     for (const row of rows) {
       sheet.addRow([
         row.det_status,
-        row.det_id,
+        row.det_order_id,
+        row.det_barcode,
+        row.det_section_code,
         row.transaction_id,
         row.transaction_date,
         row.transaction_time,
@@ -443,36 +487,32 @@ export class DETReportService {
 
     /* ---------------- SET COLUMN WIDTHS ---------------- */
     sheet.columns = [
-      { width: 20 }, // Bank Name
-      { width: 26 }, // Amount Collectable from Bank
-      { width: 16 }, // Transaction ID
-      { width: 14 }, // Transaction Date
-      { width: 14 }, // Transaction Time
-      { width: 14 }, // Visit Date
-      { width: 14 }, // Visit Time
-      { width: 22 }, // Customer Name
-      { width: 28 }, // Customer Email
-      { width: 26 }, // Product Name
-      { width: 16 }, // SKU
-      { width: 16 }, // Ticket Class
-      { width: 30 }, // AddOns
-      { width: 12 }, // Quantity
-      { width: 14 }, // Sold Price
+      { width: 15 }, // DET Status
+      { width: 25 }, // DET Order ID
+      { width: 25 }, // DET Barcode
+      { width: 20 }, // DET Section Code
+      { width: 18 }, // Transaction ID
+      { width: 15 }, // Transaction Date
+      { width: 15 }, // Transaction Time
+      { width: 15 }, // Visit Date
+      { width: 15 }, // Visit Time
+      { width: 25 }, // Customer Name
+      { width: 30 }, // Customer Email
       { width: 20 }, // Discount Name
-      { width: 16 }, // Discount Type
-      { width: 16 }, // Discount Amount
-      { width: 16 }, // Gross Amount
-      { width: 14 }, // Tax Amount
-      { width: 16 }, // Addon Amount
-      { width: 16 }, // Net Amount
-      { width: 16 }, // Payment Mode
-      { width: 14 }, // Source
+      { width: 15 }, // Discount Type
+      { width: 15 }, // Sub Total
+      { width: 15 }, // Tax Amount
+      { width: 15 }, // Addon Amount
+      { width: 15 }, // Discount Amount
+      { width: 15 }, // Gross Amount
+      { width: 18 }, // Payment Mode
+      { width: 15 }, // Source
       { width: 18 }, // Terminal
       { width: 18 }, // Cashier
       { width: 20 }, // Business Unit
-      { width: 18 }, // Location
+      { width: 20 }, // Location
       { width: 20 }, // Sub-Location
-      { width: 16 }, // Status
+      { width: 15 }, // Status
     ];
 
     /* ---------------- COMMIT AND FINALIZE ---------------- */

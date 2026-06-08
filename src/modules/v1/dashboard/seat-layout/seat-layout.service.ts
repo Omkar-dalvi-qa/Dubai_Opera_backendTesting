@@ -1150,6 +1150,7 @@ export class SeatLayoutService {
         sort_order: true,
         is_draft: true,
         screen_id: true,
+        product_id: true,
         screen: { select: { id: true, name: true } },
       },
     });
@@ -1160,6 +1161,7 @@ export class SeatLayoutService {
       sort_order: l.sort_order,
       is_draft: l.is_draft,
       screen_id: l.screen_id,
+      product_id: l.product_id,
       screen_name: l.screen.name,
     }));
   }
@@ -1213,7 +1215,11 @@ export class SeatLayoutService {
     }));
   }
 
-  async createLayout(screenId: number, label?: string | null) {
+  async createLayout(
+    screenId: number,
+    label?: string | null,
+    productId?: number | null,
+  ) {
     const screen = await prisma.screen.findFirst({
       where: { id: screenId, is_deleted: false },
     });
@@ -1221,11 +1227,25 @@ export class SeatLayoutService {
       throw new AppError('Screen not found', 404);
     }
 
+    let resolvedProductId: number | null = null;
+    const pid = productId != null ? Number(productId) : NaN;
+    if (Number.isFinite(pid) && pid > 0) {
+      const product = await prisma.product.findFirst({
+        where: { id: pid, is_deleted: false },
+        select: { id: true },
+      });
+      if (!product) {
+        throw new AppError('Product not found', 404);
+      }
+      resolvedProductId = product.id;
+    }
+
     const trimmed = label?.trim();
     const chartId = crypto.randomUUID();
     const created = await prisma.screen_layout.create({
       data: {
         screen_id: screenId,
+        product_id: resolvedProductId,
         chart_id: chartId,
         label:
           trimmed && trimmed.length > 0
@@ -1245,6 +1265,70 @@ export class SeatLayoutService {
     });
 
     return created;
+  }
+
+  /**
+   * Point an event product's default layout and all occurrences at a layout
+   * (e.g. after duplicating from the product default-layout editor).
+   */
+  async applyLayoutToEventProduct(productId: number, layoutId: number) {
+    const product = await prisma.product.findFirst({
+      where: { id: productId, is_deleted: false, product_type: 'EVENT' },
+      select: { id: true, business_unit_id: true, screen_id: true },
+    });
+    if (!product) {
+      throw new AppError('Event product not found', 404);
+    }
+
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      include: {
+        screen: {
+          select: { id: true, business_unit_id: true, is_deleted: true },
+        },
+      },
+    });
+    if (!layout || layout.screen?.is_deleted) {
+      throw new AppError('Seat layout not found', 404);
+    }
+    if (
+      product.business_unit_id != null &&
+      layout.screen.business_unit_id !== product.business_unit_id
+    ) {
+      throw new AppError(
+        'Seat layout belongs to a different business unit than this event',
+        400,
+      );
+    }
+
+    const layoutScreenId = layout.screen.id;
+
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: productId },
+        data: {
+          default_layout_id: layoutId,
+          screen_id: layoutScreenId,
+        },
+      });
+
+      const scheduleUpdate = await tx.event_config.updateMany({
+        where: { product_id: productId, is_deleted: false },
+        data: {
+          layout_id: layoutId,
+          screen_id: layoutScreenId,
+        },
+      });
+
+      return { updated_schedule_count: scheduleUpdate.count };
+    });
+
+    return {
+      product_id: productId,
+      default_layout_id: layoutId,
+      screen_id: layoutScreenId,
+      updated_schedule_count: result.updated_schedule_count,
+    };
   }
 
   async setActiveLayout(screenId: number, layoutId: number) {
@@ -1898,7 +1982,7 @@ export class SeatLayoutService {
       }
     }
 
-    console.log('schedulesmanav', schedules);
+    
     // return;
 
     // Backfill chart_id for layouts created before chart_id was persisted (legacy raw SQL used PG placeholders on MySQL).

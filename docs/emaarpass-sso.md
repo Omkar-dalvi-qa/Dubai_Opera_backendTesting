@@ -32,7 +32,7 @@ All routes are under:
 BASE_URL="http://localhost:3000/endpoint/v1"
 
 # Must be whitelisted in EmaarPASS
-REDIRECT_URI="https://dev-jitu/redirect"
+REDIRECT_URI="https://dev-test/redirect"
 
 # Optional but recommended (CSRF / return path)
 STATE="some-csrf-or-return-state"
