@@ -2985,6 +2985,7 @@ export class ProductService {
     const product: any = {
       id: productDataAny.id,
       name: productDataAny.name,
+      slug: productDataAny.slug,
       description: productDataAny.description,
       shortDescription: productDataAny.short_description,
       sku: productDataAny.sku,
