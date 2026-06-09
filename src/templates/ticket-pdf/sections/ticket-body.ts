@@ -102,7 +102,7 @@ export async function drawTicketBody(
   const leftFrameW = ss(1137.49);
 
   const rightFrameX = sx(1524.31);
-  const rightFrameY = cy(114);
+  const rightFrameY = cy(100);
   const rightFrameW = ss(520.77);
 
   doc.save();
@@ -268,7 +268,7 @@ export async function drawTicketBody(
   const qrWrapW = ss(521);
   const qrSize = ss(500);
 
-  const badgeText = (product.product_class || 'VIP COMPS').trim();
+  const badgeText = (product.product_class).trim();
 
   const badgeMinW = ss(278);
   const badgeMaxW = Math.min(ss(500), qrWrapW);
