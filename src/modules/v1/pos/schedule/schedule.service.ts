@@ -20,6 +20,53 @@ import {
   utcBoundsForCalendarDayYmd,
 } from '@/utils/business-timezone.helper';
 import moment from 'moment';
+import {
+  buildSchedulePosAccessWhere,
+  loadEventPricingsByScheduleIdForPos,
+  resolveSchedulePosAccess,
+  type EventPricingTicketRow,
+} from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
+
+function buildEventOccurrencePricesFromRows(rows: EventPricingTicketRow[]): Array<{
+  class_id: number;
+  class_name: string;
+  types: { type_id: number; type_name: string; price: number }[];
+}> {
+  const byClass = new Map<
+    number,
+    { class_name: string; types: Map<number, { type_name: string; price: number }> }
+  >();
+
+  for (const row of rows) {
+    const classId = row.ticket_class?.id;
+    const typeId = row.ticket_type?.id;
+    if (!classId || !typeId) {
+      continue;
+    }
+
+    const price = Number(row.price ?? 0);
+    let classEntry = byClass.get(classId);
+    if (!classEntry) {
+      classEntry = { class_name: row.ticket_class!.name, types: new Map() };
+      byClass.set(classId, classEntry);
+    }
+
+    const existing = classEntry.types.get(typeId);
+    if (!existing || price < existing.price) {
+      classEntry.types.set(typeId, { type_name: row.ticket_type!.name, price });
+    }
+  }
+
+  return Array.from(byClass.entries()).map(([class_id, { class_name, types }]) => ({
+    class_id,
+    class_name,
+    types: Array.from(types.entries()).map(([type_id, { type_name, price }]) => ({
+      type_id,
+      type_name,
+      price,
+    })),
+  }));
+}
 
 /** POS tab values → DB `product_type` (aligned with `ProductService.getAllProducts`). */
 function prismaProductTypesForPosTab(tab: string): product_type[] {
@@ -832,6 +879,9 @@ export class ScheduleService {
       throw new Error('Business unit was not found');
     }
 
+    const saleChannel = req.posSession?.sale_channel_id ?? null;
+    if (!saleChannel) throw new Error('Sale channel not found');
+
     const businessTimezone = await resolveBusinessUnitTimezone(product.business_unit_id);
     const nowInstant = new Date();
 
@@ -839,6 +889,7 @@ export class ScheduleService {
       product_id,
       is_deleted: false,
       is_active: true,
+      ...buildSchedulePosAccessWhere(saleChannel),
     };
 
     if (dateYmd) {
@@ -899,22 +950,6 @@ export class ScheduleService {
       ],
     });
 
-    // const salesChannels = await prisma.sale_channel.findFirst({
-    //   where: {
-    //     is_deleted: false,
-    //     is_active: true,
-    //     code: 'POS',
-    //   },
-    //   select: {
-    //     id: true,
-    //     name: true,
-    //   },
-    // });
-
-    const saleChannel = req.posSession?.sale_channel_id ?? null;
-
-    if(!saleChannel) throw new Error('Sale channel not found');
-
     const upcomingSchedules = schedules.filter(s => {
       if (!s.start_datetime) {
         return false;
@@ -929,105 +964,54 @@ export class ScheduleService {
       return isScheduleSlotAfterNow(s.start_datetime, slotStart, businessTimezone);
     });
 
-    const data = await Promise.all(
-      upcomingSchedules.map(async s => {
-        const slotRange = s.product_time_slot?.time_slot_range;
-        const ymd = formatScheduleWallDateYmd(s.start_datetime);
-        const start = slotRange?.start_time
-          ? formatScheduleWallTimeHm(slotRange.start_time)
-          : formatScheduleWallTimeHm(s.start_datetime);
-        const end = slotRange?.end_time
-          ? formatScheduleWallTimeHm(slotRange.end_time)
-          : formatScheduleWallTimeHm(s.end_datetime);
-        const ec =
-          s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
-          s.eventConfigs?.[0] ??
-          null;
-
-          console.log('ec====>', s.eventConfigs);
-
-        const pricing = await prisma.event_pricing.findMany({
-          where: {
-            product_id: product_id,
-            is_deleted: false,
-            is_active: true,
-            eventPricingVouchers:{
-              none: {
-                is_active: true,
-                is_deleted: false,
-              }
-            },
-            eventPricingSchedules: {
-              some: {
-                schedule_id: s.id,
-              },
-            },
-            eventPricingSaleChannels: {
-              some: {
-                sale_channel_id: saleChannel,
-              },
-            },
-          },
-          select: {
-            ticket_class: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            ticket_type: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            price: true,
-          },
-        });
-
-        const bestPricingByClass = new Map<number, (typeof pricing)[number]>();
-        for (const row of pricing) {
-          const classId = row.ticket_class.id;
-          const existing = bestPricingByClass.get(classId);
-          if (!existing || Number(row.price) > Number(existing.price)) {
-            bestPricingByClass.set(classId, row);
-          }
-        }
-
-        const prices = Array.from(bestPricingByClass.values()).map(p => {
-          return {
-            class_id: p.ticket_class.id,
-            class_name: p.ticket_class.name,
-            types: [
-              {
-                type_id: p.ticket_type.id,
-                type_name: p.ticket_type.name,
-                price: Number(p.price),
-              },
-            ],
-          };
-        });
-
-        return {
-          schedule_id: s.id,
-          event_config_id: ec?.id ?? null,
-          occurrence_name: ec?.name ?? null,
-          is_seat_booking_enabled: Boolean(ec?.is_seat_booking_enabled),
-          date: ymd ?? '',
-          start_time: start ?? '',
-          end_time: end ?? '',
-          // price_card: {
-          //   id: s.price_card?.id ?? null,
-          //   name: s.price_card?.name ?? null,
-          // },
-          seat_layout: {
-            layout_id: ec?.layout?.id ?? null,
-            chart_id: ec?.layout?.chart_id ?? null,
-          },
-          prices: prices ?? [],
-        };
-      }),
+    const scheduleIds = upcomingSchedules.map(s => s.id);
+    const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveSchedulePosAccess(
+      scheduleIds,
+      saleChannel,
     );
+    const accessibleSchedules = upcomingSchedules.filter(s => allowedScheduleIds.has(s.id));
+    const pricingBySchedule = await loadEventPricingsByScheduleIdForPos(
+      product_id,
+      [...allowedScheduleIds],
+      saleChannel,
+      scheduleIdsUsingOverrides,
+    );
+
+    const data = accessibleSchedules.map(s => {
+      const slotRange = s.product_time_slot?.time_slot_range;
+      const ymd = formatScheduleWallDateYmd(s.start_datetime);
+      const start = slotRange?.start_time
+        ? formatScheduleWallTimeHm(slotRange.start_time)
+        : formatScheduleWallTimeHm(s.start_datetime);
+      const end = slotRange?.end_time
+        ? formatScheduleWallTimeHm(slotRange.end_time)
+        : formatScheduleWallTimeHm(s.end_datetime);
+      const ec =
+        s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
+        s.eventConfigs?.[0] ??
+        null;
+
+      const prices = buildEventOccurrencePricesFromRows(pricingBySchedule.get(s.id) ?? []);
+
+      return {
+        schedule_id: s.id,
+        event_config_id: ec?.id ?? null,
+        occurrence_name: ec?.name ?? null,
+        is_seat_booking_enabled: Boolean(ec?.is_seat_booking_enabled),
+        date: ymd ?? '',
+        start_time: start ?? '',
+        end_time: end ?? '',
+        // price_card: {
+        //   id: s.price_card?.id ?? null,
+        //   name: s.price_card?.name ?? null,
+        // },
+        seat_layout: {
+          layout_id: ec?.layout?.id ?? null,
+          chart_id: ec?.layout?.chart_id ?? null,
+        },
+        prices,
+      };
+    });
 
     return data.filter(r => Boolean(r.start_time && r.end_time));
 
