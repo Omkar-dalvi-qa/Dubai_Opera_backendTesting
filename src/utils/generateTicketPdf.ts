@@ -176,7 +176,7 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 	return Array.from({ length: quantity }, () => ({
 		...baseTicket,
 		seats: [],
-		ticket_count: 1,
+		ticket_count: quantity,
 		total_price: unitPrice,
 		addons,
 	}));
