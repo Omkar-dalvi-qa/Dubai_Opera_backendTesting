@@ -176,7 +176,9 @@ export class PaymentService {
     if (!baseUrl) throw new AppError('UPG_BASE_URL is required', 500);
     if (!apiKey) throw new AppError('UPG_API_KEY is required', 500);
     if (!appKey) throw new AppError('UPG_APP_KEY is required', 500);
-
+    console.log('baseUrl===>', baseUrl);
+    console.log('apiKey===>', apiKey);
+    console.log('appKey===>', appKey);
     return {
       baseUrl,
       apiKey,
@@ -359,6 +361,7 @@ export class PaymentService {
     payload: Record<string, unknown>,
   ): Promise<UpgRedirectInitiateResponse & { auth_url?: string }> {
     const cfg = this.getUpgConfigFromEnv();
+
     const url = `${cfg.baseUrl.replace(/\/+$/, '')}/payment/initiate`;
 
     const jwtToken = String(payload['jwt_token'] ?? '').trim();
