@@ -5,6 +5,7 @@ import { validateRequest } from '@/middleware/validateRequest';
 import { PaymentController } from './payment.controller';
 import {
   getPaymentStatusBodySchema,
+  initiateRedirectBodySchema,
   initiateUpgPaymentBodySchema,
   validatePayLaterParamsSchema,
 } from '@/modules/v1/payment/payment.validator';
@@ -25,6 +26,12 @@ router.post(
   '/initiate',
   validateRequest({ body: initiateUpgPaymentBodySchema }),
   controller.initiate.bind(controller),
+);
+
+router.post(
+  '/initiate-redirect',
+  validateRequest({ body: initiateRedirectBodySchema }),
+  controller.initiateRedirect.bind(controller),
 );
 
 // Get payment status

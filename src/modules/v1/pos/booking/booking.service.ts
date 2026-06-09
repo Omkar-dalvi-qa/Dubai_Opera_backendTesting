@@ -2038,6 +2038,12 @@ export class BookingService {
             addon_amount: true,
             tax_amount: true,
             is_tax_exclusive: true,
+            date: true,
+            schedule: {
+              select: {
+                start_datetime: true,
+              },
+            },
           },
         });
 
@@ -2047,6 +2053,15 @@ export class BookingService {
 
           return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
         }, 0);
+
+        const ticket_sub_total = finalItems.reduce(
+          (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+          0,
+        );
+        const addon_subtotal = finalItems.reduce(
+          (sum, item) => sum + Number(item.addon_amount ?? 0),
+          0,
+        );
 
         tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
 
@@ -2265,6 +2280,26 @@ export class BookingService {
           isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
         }
 
+        const msPerDay = 1000 * 60 * 60 * 24;
+        const nowMs = currentDate.getTime();
+        let showCourierAddon = false;
+        for (const item of finalItems) {
+          const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
+          if (startRaw == null) {
+            continue;
+          }
+          const eventStartDate = new Date(startRaw);
+          if (Number.isNaN(eventStartDate.getTime())) {
+            continue;
+          }
+          const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
+          if (remainingDays >= 7) {
+            showCourierAddon = true;
+            break;
+          }
+        }
+        const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
+
         return {
           reservation_id: final_reservation_id,
           order_number: order_number,
@@ -2274,11 +2309,24 @@ export class BookingService {
           reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
           summary: {
             sub_total,
+            ticket_sub_total,
+            addon_subtotal,
             taxes: taxesSummaryFinalList,
             // discounts: [],
             discounts: summaryDiscountEntries,
             grand_total,
           },
+          show_courier_addon: showCourierAddon,
+          courier_price: courierAddon != null ? Number(courierAddon.price) : null,
+          courier_addon:
+            courierAddon != null
+              ? {
+                  id: courierAddon.id,
+                  name: courierAddon.name,
+                  price: Number(courierAddon.price),
+                  quantity: 1,
+                }
+              : null,
         };
       })
       .catch(error => {

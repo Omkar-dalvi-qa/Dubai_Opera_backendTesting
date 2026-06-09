@@ -8,6 +8,11 @@ import {
   resolveSchedulePosAccess,
   type EventPricingTicketRow,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
+import {
+  formatScheduleDateYmd,
+  resolveBusinessUnitTimezone,
+  todayYmdInBusinessTimezone,
+} from '@/utils/business-timezone.helper';
 
 const POS_LISTABLE_PRODUCT_STATUSES: product_status[] = [
   product_status.PUBLISHED,
@@ -718,12 +723,12 @@ export class ProductService {
   }
 
   async getProductsSearch(
+    user: AuthenticatedRequest['user'],
     posTabType: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD',
     search: string,
   ): Promise<any> {
     const q = String(search ?? '').trim();
-    const todayStart = moment().startOf('day').toDate();
-
+    const buIds = user.data_scope.business_unit ?? [];
     const productTypeFilter =
       posTabType === 'EVENT'
         ? { equals: product_type.EVENT }
@@ -746,13 +751,17 @@ export class ProductService {
         product_type: productTypeFilter,
         status: { in: POS_LISTABLE_PRODUCT_STATUSES },
         is_deleted: false,
+        ...(buIds.length > 0 ? { business_unit_id: { in: buIds } } : {}),
       },
       select: {
         id: true,
         name: true,
+        business_unit_id: true,
         schedules: {
           where: {
-            start_datetime: { gte: todayStart },
+            is_deleted: false,
+            is_active: true,
+            start_datetime: { gte: new Date() },
           },
           orderBy: {
             start_datetime: 'asc',
@@ -764,20 +773,33 @@ export class ProductService {
       },
     });
 
-    const transformedProducts = products.map(p => ({
-      id: p.id,
-      name: p.name,
-      schedules:
-        posTabType === 'CASH_CARD'
-          ? []
-          : [
-              ...new Set(
-                p.schedules
-                  .map(s => s.start_datetime?.toISOString().split('T')[0])
-                  .filter((d): d is string => Boolean(d)),
-              ),
-            ].sort((a, b) => a.localeCompare(b)),
-    }));
+    const timezoneByBusinessUnit = new Map<number, string>();
+    const transformedProducts = await Promise.all(
+      products.map(async p => {
+        const businessUnitId = p.business_unit_id ?? 0;
+        let timezone = timezoneByBusinessUnit.get(businessUnitId);
+        if (!timezone) {
+          timezone = await resolveBusinessUnitTimezone(businessUnitId);
+          timezoneByBusinessUnit.set(businessUnitId, timezone);
+        }
+        const todayYmd = todayYmdInBusinessTimezone(timezone);
+
+        return {
+          id: p.id,
+          name: p.name,
+          schedules:
+            posTabType === 'CASH_CARD'
+              ? []
+              : [
+                  ...new Set(
+                    p.schedules
+                      .map(s => formatScheduleDateYmd(s.start_datetime, timezone))
+                      .filter((d): d is string => Boolean(d && d >= todayYmd)),
+                  ),
+                ].sort((a, b) => a.localeCompare(b)),
+        };
+      }),
+    );
 
     if (posTabType === 'CASH_CARD') {
       return transformedProducts;

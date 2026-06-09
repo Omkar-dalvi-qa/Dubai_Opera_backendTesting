@@ -23,6 +23,17 @@ export class PaymentController {
     }
   }
 
+  async initiateRedirect(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const payload = req.body as Record<string, unknown>;
+      const { jwt_token } = await this.service.createJwtToken();
+      const data = await this.service.initiateRedirectPayment({ ...payload, jwt_token });
+      res.success(data, 'Payment redirect initiated');
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async getStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await this.service.getPaymentStatus(req.body as Record<string, unknown>);
