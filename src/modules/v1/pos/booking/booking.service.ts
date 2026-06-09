@@ -1,5 +1,3 @@
-import { detPriceMapperUpdateBodySchema } from './../../dashboard/products/products.validator';
-import { det_event } from './../../../../../node_modules/.prisma/client/index.d';
 import { prisma } from '@/config/prisma';
 import {
   Prisma,
@@ -8574,7 +8572,7 @@ export class BookingService {
         const currentDiscountAmount = currentOfferLog
           ? Number(currentOfferLog.discount_amount ?? 0)
           : 0;
-          
+
         const detPerformanceCode = item.schedule?.det_performance_code ?? null;
 
         /* ── GIFT CARD ALLOCATION FOR THIS ITEM ───────────────────────────
