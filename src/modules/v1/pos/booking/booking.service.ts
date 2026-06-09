@@ -12401,6 +12401,15 @@ export class BookingService {
 
     const courierPrice = showCourierAddon ? await getCourierAddonPrice() : null;
 
+    const ticket_sub_total = rawReservationItems.reduce(
+      (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+      0,
+    );
+    const addon_subtotal = rawReservationItems.reduce(
+      (sum, item) => sum + Number(item.addon_amount ?? 0),
+      0,
+    );
+
     const transformedReservation = {
       reservation_id: existingReservation.id,
       customer_name: existingReservation.customer_name,
@@ -12495,6 +12504,8 @@ export class BookingService {
       }),
       summary: {
         sub_total: Number(existingReservation.sub_total),
+        ticket_sub_total,
+        addon_subtotal,
         tax_amount: Number(existingReservation.tax_amount ?? 0),
         taxes: existingReservation.reservationItemTaxes.map(tax => ({
           tax_name: tax.tax_type?.name ?? '',
