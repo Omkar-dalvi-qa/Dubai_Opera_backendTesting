@@ -27,8 +27,10 @@ router.get(
   seatLayoutController.getSeatLayoutByScheduleNew.bind(seatLayoutController),
 );
 
-
-
-
+router.get(
+  '/schedule/:schedule_id',
+  validateRequest({ params: getSeatLayoutByScheduleParamsSchema }),
+  seatLayoutController.getSeatLayoutBasic.bind(seatLayoutController),
+);
 
 export default router;
