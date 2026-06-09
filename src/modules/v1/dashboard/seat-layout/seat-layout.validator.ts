@@ -151,6 +151,7 @@ const sbLayoutSeatSchema = Joi.object({
   is_standing_section: Joi.boolean().optional(),
   standing_id: Joi.string().allow(null, '').optional(),
   standing_name: Joi.string().allow(null, '').optional(),
+  seat_group_id: Joi.string().trim().max(200).allow(null, '').optional(),
 });
 
 const sbLayoutGeometrySchema = Joi.object({
