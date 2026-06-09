@@ -4,7 +4,7 @@ import { fetchImageBuffer } from '../utils/fetch-image';
 import { walletLogo, ticketBorder } from '../assets/urls';
 import { TicketProductInfo } from '../types';
 
-const { maroon, dark } = COLORS;
+const { maroon } = COLORS;
 
 export async function drawTicketBody(
   doc: any,
@@ -143,7 +143,7 @@ export async function drawTicketBody(
   doc
     .font('Montserrat-Medium')
     .fontSize(ss(32))
-    .fillColor(dark)
+    .fillColor(maroon)
     .text('Our Dear Guest', leftFrameX, guestLabelY, {
       width: leftFrameW,
       lineBreak: false,
@@ -211,7 +211,7 @@ export async function drawTicketBody(
     doc
       .font('Montserrat-Medium')
       .fontSize(labelSize)
-      .fillColor(dark)
+      .fillColor(maroon)
       .text(label, x, y, {
         width,
         lineBreak: false,
