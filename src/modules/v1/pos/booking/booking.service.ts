@@ -2048,6 +2048,15 @@ export class BookingService {
           return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
         }, 0);
 
+        const ticket_sub_total = finalItems.reduce(
+          (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+          0,
+        );
+        const addon_subtotal = finalItems.reduce(
+          (sum, item) => sum + Number(item.addon_amount ?? 0),
+          0,
+        );
+
         tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
 
         discount_amount = 0;
@@ -2274,6 +2283,8 @@ export class BookingService {
           reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
           summary: {
             sub_total,
+            ticket_sub_total,
+            addon_subtotal,
             taxes: taxesSummaryFinalList,
             // discounts: [],
             discounts: summaryDiscountEntries,
