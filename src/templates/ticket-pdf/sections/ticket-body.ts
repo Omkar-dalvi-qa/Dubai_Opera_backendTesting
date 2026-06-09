@@ -63,11 +63,21 @@ export async function drawTicketBody(
         const bannerWidth = pageWidth - 72;
         const bannerX = (pageWidth - bannerWidth) / 2;
 
+        const bannerRadius = 8;
+
+        doc.save();
+
+        doc
+          .roundedRect(bannerX, bannerTop, bannerWidth, bannerHeight, bannerRadius)
+          .clip();
+
         doc.image(thumbnailBuffer, bannerX, bannerTop, {
           fit: [bannerWidth, bannerHeight],
           align: 'center',
           valign: 'center',
         });
+
+        doc.restore();
         
 
         currentY = bannerTop + bannerHeight + 10;
