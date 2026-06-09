@@ -34,7 +34,7 @@ export async function drawHeader(
       season,
       pageWidth - 58,
       18,
-      { width: 30 },
+      { width: 38 },
     );
   }
 }
