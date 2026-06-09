@@ -99,11 +99,11 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         if (reservation.email_resend_reason) {
           switch (reservation.email_resend_reason) {
             case email_resend_reason.SEAT_SWAP:
-              emailSubject = 'Booking Updated';
+              emailSubject = 'Booking Updated (Seat Swapped)';
               break;
 
             case email_resend_reason.PARTIAL_CANCELLATION:
-              emailSubject = 'Booking Partially Cancelled';
+              emailSubject = 'Booking Updated (Partial Cancellation)';
               break;
           }
         }
@@ -112,10 +112,10 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
         logger.info(`Email sent for order ${reservation.order_number}`);
       } catch (error: any) {
-        logger.error(
-          { error: error?.message ?? error, orderNumber: reservation.order_number },
-          'Email send failed for order',
-        );
+        // logger.error(
+        //   { error: error?.message ?? error, orderNumber: reservation.order_number },
+        //   'Email send failed for order',
+        // );
       }
     }
   } catch (error: any) {
