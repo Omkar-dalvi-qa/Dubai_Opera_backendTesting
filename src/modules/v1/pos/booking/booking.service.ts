@@ -40,7 +40,7 @@ import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
-import { getCourierAddonPrice } from '@/modules/v1/external-new/booking/courier-addon.helper';
+import { getCourierAddonRow } from '@/modules/v1/external-new/booking/courier-addon.helper';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -12399,7 +12399,7 @@ export class BookingService {
       }
     }
 
-    const courierPrice = showCourierAddon ? await getCourierAddonPrice() : null;
+    const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
 
     const ticket_sub_total = rawReservationItems.reduce(
       (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
@@ -12518,7 +12518,16 @@ export class BookingService {
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
       show_courier_addon: showCourierAddon,
-      courier_price: showCourierAddon ? (courierPrice ?? 0) : null,
+      courier_price: courierAddon != null ? Number(courierAddon.price) : null,
+      courier_addon:
+        courierAddon != null
+          ? {
+              id: courierAddon.id,
+              name: courierAddon.name,
+              price: Number(courierAddon.price),
+              quantity: 1,
+            }
+          : null,
     };
 
     return transformedReservation;

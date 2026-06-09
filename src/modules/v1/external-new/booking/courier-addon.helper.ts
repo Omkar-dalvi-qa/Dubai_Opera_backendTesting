@@ -11,18 +11,21 @@ export async function getCourierAddonId(): Promise<number | null> {
 
 export async function getCourierAddonPrice(): Promise<number | null> {
   const row = await getCourierAddonRow();
-  console.log('row===>', row);
   return row != null ? Number(row.price) : null;
 }
 
-async function getCourierAddonRow(): Promise<{ id: number; price: unknown } | null> {
+export async function getCourierAddonRow(): Promise<{
+  id: number;
+  name: string;
+  price: unknown;
+} | null> {
   return await prisma.addon.findFirst({
     where: {
       name: COURIER_ADDON_NAME,
       is_deleted: false,
       is_active: true,
     },
-    select: { id: true, price: true },
+    select: { id: true, name: true, price: true },
   });
 }
 
