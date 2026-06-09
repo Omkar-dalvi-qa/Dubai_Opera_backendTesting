@@ -201,13 +201,13 @@ export class DistributerService {
               width: 150,
               sortable: false,
             },
-            {
-              key: 'is_active',
-              title: 'Active',
-              type: 'boolean',
-              width: 100,
-              sortable: true,
-            },
+            // {
+            //   key: 'is_active',
+            //   title: 'Active',
+            //   type: 'boolean',
+            //   width: 100,
+            //   sortable: true,
+            // },
           ],
           data: rows,
         };
@@ -483,6 +483,7 @@ export class DistributerService {
   }
 
   async update(id: number, payload: DistributorPayload) {
+    console.log('Updating distributer with payload:', payload);
     const updated = await prisma.$transaction(async tx => {
       const existing = await tx.distributor.findFirst({
         where: { id: id, is_deleted: false },
