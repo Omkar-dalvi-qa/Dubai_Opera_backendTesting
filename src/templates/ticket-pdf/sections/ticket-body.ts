@@ -30,6 +30,24 @@ export async function drawTicketBody(
 
   const rawThumbnail = product.event_thumbnail_url?.trim();
 
+  function fitTextToWidth(
+    doc: any,
+    text: string,
+    maxWidth: number,
+    startSize: number,
+    minSize: number,
+    fontName: string,
+  ): number {
+    let size = startSize;
+    while (size > minSize) {
+      doc.font(fontName).fontSize(size);
+      const textWidth = doc.widthOfString(text);
+      if (textWidth <= maxWidth) return size;
+      size -= 1;
+    }
+    return minSize;
+  }
+
   const thumbnail =
     rawThumbnail &&
     process.env['BUCKET_HOST'] &&
@@ -233,32 +251,64 @@ export async function drawTicketBody(
 
   /* ------------------------------------------------------------------ */
   /* Right panel from Figma                                             */
-  /* ------------------------------------------------------------------ */
-
-  const badgeW = ss(278);
-  const badgeH = ss(75);
-  const badgeX = rightFrameX + (rightFrameW - badgeW) / 2;
-  const badgeY = rightFrameY;
-
-  doc
-    .roundedRect(badgeX, badgeY, badgeW, badgeH, ss(16))
-    .fill(maroon);
-
-  doc
-    .font('Montserrat-Medium')
-    .fontSize(ss(34))
-    .fillColor('#FFFFFF')
-    .text(product.product_class || 'VIP COMPS', badgeX, badgeY + ss(17), {
-      width: badgeW,
-      align: 'center',
-      lineBreak: false,
-      ellipsis: true,
-    });
+  /* ------------------------------------------------------------------ */  
 
   const qrWrapX = rightFrameX;
   const qrWrapY = rightFrameY + ss(96);
   const qrWrapW = ss(521);
   const qrSize = ss(500);
+
+  const badgeText = (product.product_class || 'VIP COMPS').trim();
+
+  const badgeMinW = ss(278);
+  const badgeMaxW = Math.min(ss(500), qrWrapW);
+  const badgeH = ss(75);
+  const badgePaddingX = ss(50);
+  const badgeRadius = ss(16);
+
+  doc.font('Montserrat-Medium').fontSize(ss(34));
+  const naturalTextWidth = doc.widthOfString(badgeText);
+  const requiredBadgeW = naturalTextWidth + badgePaddingX * 2;
+
+  let finalBadgeW = Math.min(Math.max(badgeMinW, requiredBadgeW), badgeMaxW);
+
+  let badgeFontSize = ss(34);
+  const maxTextWidth = finalBadgeW - badgePaddingX * 2;
+
+  if (naturalTextWidth > maxTextWidth) {
+    badgeFontSize = fitTextToWidth(
+      doc,
+      badgeText,
+      maxTextWidth,
+      ss(34),
+      ss(18),
+      'Montserrat-Medium',
+    );
+  }
+
+  const badgeX = qrWrapX + (qrWrapW - finalBadgeW) / 2;
+  const badgeY = rightFrameY;
+
+  doc
+    .roundedRect(badgeX, badgeY, finalBadgeW, badgeH, badgeRadius)
+    .fill(maroon);
+
+  doc.font('Montserrat-Medium').fontSize(badgeFontSize);
+  const badgeTextH = doc.currentLineHeight();
+
+  doc
+    .fillColor('#FFFFFF')
+    .text(
+      badgeText,
+      badgeX + badgePaddingX,
+      badgeY + (badgeH - badgeTextH) / 2,
+      {
+        width: finalBadgeW - badgePaddingX * 2,
+        align: 'center',
+        lineBreak: false,
+        ellipsis: true,
+      },
+    );
 
   const qrX = qrWrapX + (qrWrapW - qrSize) / 2;
   const qrY = qrWrapY + ss(31);
