@@ -1,3 +1,5 @@
+import { detPriceMapperUpdateBodySchema } from './../../dashboard/products/products.validator';
+import { det_event } from './../../../../../node_modules/.prisma/client/index.d';
 import { prisma } from '@/config/prisma';
 import {
   Prisma,
@@ -8379,14 +8381,6 @@ export class BookingService {
           ? sellerCodeFromDetIntegration
           : reservation.external_distributor?.det_seller_code?.trim() || null;
 
-      console.log(
-        'sellerCodeForBooking',
-        sellerCodeFromDetIntegration,
-        sellerCodeForBooking,
-        reservation.source,
-        reservation.external_distributor,
-      );
-
       const organization = organizationId
         ? await tx.organization.findFirst({
             where: { id: organizationId, is_deleted: false },
@@ -8580,6 +8574,8 @@ export class BookingService {
         const currentDiscountAmount = currentOfferLog
           ? Number(currentOfferLog.discount_amount ?? 0)
           : 0;
+          
+        const detPerformanceCode = item.schedule?.det_performance_code ?? null;
 
         /* ── GIFT CARD ALLOCATION FOR THIS ITEM ───────────────────────────
          * Uses item.total_price as the ceiling.
@@ -8594,7 +8590,7 @@ export class BookingService {
         /* ---------------- CREATE BOOKING RECORD ROW ---------------------- */
         const record = await tx.booking_record.create({
           data: {
-            det_status: item.schedule?.det_performance_code ? 'DET' : 'NON_DET',
+            det_status: detPerformanceCode ? 'DET' : 'NON_DET',
             reservation_id: reservationId,
             transaction_id: transactionId,
             order_number: reservation.order_number,
