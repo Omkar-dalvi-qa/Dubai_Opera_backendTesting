@@ -23,6 +23,8 @@ export type SbLayoutSeatPayload = {
   is_standing_section?: boolean;
   standing_id?: string | null;
   standing_name?: string | null;
+  /** Shared booking group id for multi-seat group selection in the editor. */
+  seat_group_id?: string | null;
 };
 
 export type SbLayoutGeometryPayload = {

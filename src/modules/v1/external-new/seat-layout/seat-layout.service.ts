@@ -219,6 +219,7 @@ function shapeBasicSeatResponse(
     is_standing_section: boolean | null;
     standing_id: string | null;
     standing_name: string | null;
+    seat_group_id: string | null;
   },
   screenLayoutId: number,
 ) {
@@ -252,6 +253,7 @@ function shapeBasicSeatResponse(
     is_standing_section: Boolean(seat.is_standing_section),
     standing_id: seat.standing_id,
     standing_name: seat.standing_name,
+    seat_group_id: seat.seat_group_id?.trim() || null,
     is_active: true,
     is_deleted: false,
   };
@@ -308,6 +310,7 @@ const layoutSeatSelect = {
   is_standing_section: true,
   standing_id: true,
   standing_name: true,
+  seat_group_id: true,
   schedule_id: true,
 } as const;
 
@@ -1060,6 +1063,7 @@ export class SeatLayoutService {
             is_standing_section: true,
             standing_id: true,
             standing_name: true,
+            seat_group_id: true,
             schedule_id: true,
           },
         },

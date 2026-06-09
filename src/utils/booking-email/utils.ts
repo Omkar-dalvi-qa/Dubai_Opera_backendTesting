@@ -120,33 +120,80 @@ export async function groupBookingEventProductInfo(
     const seatLabel =
       seatName && seatNumber
         ? `${seatName}:${seatNumber}`
-        : (seatName || seatNumber || '-').trim();
+        : (seatName || seatNumber || '').trim();
 
-    const groupKey = [productName, eventStartTime, productClass].join('|');
-    const existing = grouped.get(groupKey);
+    const gateName = String(record.gate_name ?? '').trim() || null;
 
-    if (existing) {
-      if (seatLabel && seatLabel !== '-') {
-        existing.seats.push(seatLabel);
-      }
-      existing.ticket_count += ticketCount;
-      existing.total_price += totalPrice;
-    } else {
-      const entry: GroupedEventProductInfo = {
+    const groupKey = [productName, eventStartTime].join('|');
+    const existingProduct = grouped.get(groupKey);
+
+    if (!existingProduct) {
+      grouped.set(groupKey, {
         product_name: productName,
         product_type: productType,
         screen_name: screenName,
         event_thumbnail_url: eventThumbnailUrl,
-        product_class: productClass,
         event_start_time: eventStartTime,
-        ticket_count: ticketCount,
-        seats: seatLabel && seatLabel !== '-' ? [seatLabel] : [],
         total_price: totalPrice,
-      };
-      grouped.set(groupKey, entry);
+        ticket_classes: [
+          {
+            product_class: productClass,
+            ticket_count: ticketCount,
+            seats:
+              seatLabel
+                ? [
+                    {
+                      seatNames: [seatLabel],
+                      gate_name: gateName,
+                    },
+                  ]
+                : [],
+          },
+        ],
+      });
+    } else {
+      existingProduct.total_price += totalPrice;
+
+      let existingTicketClass = existingProduct.ticket_classes.find(
+        (ticketClass) => ticketClass.product_class === productClass,
+      );
+
+      if (!existingTicketClass) {
+        existingTicketClass = {
+          product_class: productClass,
+          ticket_count: ticketCount,
+          seats:
+            seatLabel
+              ? [
+                  {
+                    seatNames: [seatLabel],
+                    gate_name: gateName,
+                  },
+                ]
+              : [],
+        };
+
+        existingProduct.ticket_classes.push(existingTicketClass);
+      } else {
+        existingTicketClass.ticket_count += ticketCount;
+
+        if (seatLabel) {
+          const existingSeatGroup = existingTicketClass.seats.find(
+            (seatGroup) => (seatGroup.gate_name ?? null) === gateName,
+          );
+
+          if (existingSeatGroup) {
+            existingSeatGroup.seatNames.push(seatLabel);
+          } else {
+            existingTicketClass.seats.push({
+              seatNames: [seatLabel],
+              gate_name: gateName,
+            });
+          }
+        }
+      }
     }
 
-    // Collect addons from every record (regardless of grouping)
     if (record.is_addon_purchased && record.reservation_item_id) {
       const addons = await fetchAddonsByReservationItemId(record.reservation_item_id);
       allAddons.push(...addons);

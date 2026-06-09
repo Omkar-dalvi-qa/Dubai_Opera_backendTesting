@@ -4,6 +4,7 @@ import ejs from 'ejs';
 import moment from 'moment';
 import { readFile } from 'fs/promises';
 import path from 'path';
+import { product_type, reservation_status } from '@prisma/client';
 
 import {
   EventBookingRecordEmailRow,
@@ -184,6 +185,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
     where: {
       reservation_id: reservation.id,
       is_deleted: false,
+      booking_status: reservation_status.CONVERTED,
     },
     select: {
       ticket_pdf_url: true,
@@ -238,7 +240,8 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
       const records = await prisma.booking_record.findMany({
         where: {
           order_number: orderNumber,
-          product_type: 'EVENT',
+          product_type: product_type.EVENT,
+          booking_status: reservation_status.CONVERTED,
           is_deleted: false,
           is_active: true,
         },
@@ -279,7 +282,7 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
 
       if (records.length === 0) continue;
 
-      // ✅ After — destructure first
+      // After — destructure first
       const { products: eventProductInfo, groupedAddons: eventGroupedAddons } =
         await groupBookingEventProductInfo(
           records as unknown as EventBookingRecordEmailRow[],
@@ -393,7 +396,8 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
       const records = await prisma.booking_record.findMany({
         where: {
           order_number: orderNumber,
-          product_type: 'SINGLE',
+          product_type: product_type.SINGLE,
+          booking_status: reservation_status.CONVERTED,
           is_deleted: false,
           is_active: true,
         },

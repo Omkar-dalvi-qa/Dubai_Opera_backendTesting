@@ -45,6 +45,7 @@ type LayoutSeatRow = {
   is_standing_section: boolean | null;
   standing_id: string | null;
   standing_name: string | null;
+  seat_group_id: string | null;
 };
 
 function formatSeatForApi(row: LayoutSeatRow) {
@@ -69,6 +70,7 @@ function formatSeatForApi(row: LayoutSeatRow) {
     is_standing_section: Boolean(row.is_standing_section),
     standing_id: row.standing_id,
     standing_name: row.standing_name,
+    seat_group_id: row.seat_group_id?.trim() || null,
     is_active: true,
     is_deleted: false,
   };
@@ -290,6 +292,7 @@ export class SeatLayoutService {
             is_standing_section: true,
             standing_id: true,
             standing_name: true,
+            seat_group_id: true,
             schedule_id: true,
             blocked_type_id: true,
             blocked_type: {
