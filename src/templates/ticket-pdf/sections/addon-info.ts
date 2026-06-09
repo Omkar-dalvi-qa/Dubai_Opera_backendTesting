@@ -29,14 +29,14 @@ export async function drawAddonInfo(
   /* -------------------------------------------------------------- */
 
   doc
-    .lineWidth(1)
+    .lineWidth(0.5)
     .strokeColor(border)
     .roundedRect(
       boxX,
       boxY,
       boxWidth,
       boxHeight,
-      8,
+      6,
     )
     .stroke();
 
@@ -80,7 +80,7 @@ export async function drawAddonInfo(
     /* Title */
 
     doc
-    .font('Montserrat-Bold')
+    .font('Montserrat-SemiBold')
     .fontSize(14)
     .fillColor(maroon)
     .text(
@@ -122,7 +122,7 @@ export async function drawAddonInfo(
   /* Warning */
 
   doc
-    .font('Montserrat-Bold')
+    .font('Montserrat-SemiBold')
     .fontSize(8)
     .fillColor(maroon)
     .text(

@@ -98,29 +98,45 @@
                 %>
 
                 <% if (items.length > 0) { %>
-
-                  <%/* ── Products (no per-product addons) ── */%>
                   <% items.forEach(function(info) { %>
                     <div style="margin: 0 0 16px 0; padding-bottom: 14px; border-bottom: 1px solid #ececec;">
                       <p style="margin: 0 0 10px 0; font-size: 24px; color: #767070; font-weight: 700;">
                         <%= info.product_name %>
                       </p>
 
-                      <p style="margin: 0 0 8px 0; font-size: 13px; color: #767070; font-weight: 600;">
+                      <p style="margin: 0 0 12px 0; font-size: 13px; color: #767070; font-weight: 600;">
                         Date : <%= info.event_start_time %>
                       </p>
 
-                      <p style="margin: 0 0 8px 0; font-size: 20px; color: #767070; font-weight: 700;">
-                        <%= info.product_class %> x <%= info.ticket_count %>
-                      </p>
+                      <%
+                        const ticketClasses = Array.isArray(info.ticket_classes) ? info.ticket_classes : [];
+                      %>
 
-                      <p style="margin: 0; font-size: 14px; color: #7f7f7f;">
-                        <strong>Seats : </strong><%= info.seats && info.seats.length ? info.seats.join(', ') : '-' %>
-                      </p>
+                      <% ticketClasses.forEach(function(ticketClass, classIndex) { %>
+                        <div style="<%= classIndex < ticketClasses.length - 1 ? 'margin: 0 0 12px 0; padding-bottom: 12px; border-bottom: 1px dashed #ececec;' : 'margin: 0;' %>">
+                          <p style="margin: 0 0 8px 0; font-size: 20px; color: #767070; font-weight: 700;">
+                            <%= ticketClass.product_class %> x <%= ticketClass.ticket_count %>
+                          </p>
+
+                          <% if (ticketClass.seats && ticketClass.seats.length) { %>
+                            <% ticketClass.seats.forEach(function(seatGroup) { %>
+                              <p style="margin: 0 0 8px 0; font-size: 14px; color: #7f7f7f;">
+                                <strong>Seats :</strong> <%= seatGroup.seatNames && seatGroup.seatNames.length ? seatGroup.seatNames.join(', ') : '-' %>
+                                <% if (seatGroup.gate_name) { %>
+                                  &nbsp;&nbsp;<strong>Entry :</strong> <%= seatGroup.gate_name %>
+                                <% } %>
+                              </p>
+                            <% }) %>
+                          <% } else { %>
+                            <p style="margin: 0; font-size: 14px; color: #7f7f7f;">
+                              <strong>Seats :</strong> -
+                            </p>
+                          <% } %>
+                        </div>
+                      <% }); %>
                     </div>
                   <% }); %>
 
-                  <%/* ── Grouped Add-ons (single section for all products) ── */%>
                   <%
                     const addons = Array.isArray(groupedAddons) ? groupedAddons : [];
                   %>
@@ -137,7 +153,6 @@
                         cellspacing="0"
                         width="100%"
                       >
-                        <%/* Header row */%>
                         <tr style="border-bottom: 1px solid #e0e0e0;">
                           <td style="padding: 0 0 8px 0; font-size: 12px; color: #aaaaaa; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; width: 40%;">
                             Name
@@ -156,7 +171,6 @@
                           </td>
                         </tr>
 
-                        <%/* Addon rows */%>
                         <% addons.forEach(function(addon, idx) { %>
                           <tr style="<%= idx < addons.length - 1 ? 'border-bottom: 1px solid #f0f0f0;' : '' %>">
                             <td style="padding: 10px 0; font-size: 13px; color: #333333; font-weight: 600;">
@@ -179,7 +193,6 @@
                       </table>
                     </div>
                   <% } %>
-
                 <% } else { %>
                   <p style="margin: 0 0 10px 0; font-size: 24px; color: #767070; font-weight: 700;">
                     <%= showTitle %>

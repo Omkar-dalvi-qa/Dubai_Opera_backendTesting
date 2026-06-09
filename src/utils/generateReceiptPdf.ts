@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import { generateReceiptPDF } from '@/templates/receipt-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
+import { reservation_status } from '@prisma/client';
 
 type BookingRecordRow = {
 	id: number;
@@ -154,11 +155,8 @@ async function buildReceiptLines(
 		let addonVatAmount = 0;
 
 		if (inferredTaxPercent > 0) {
-			addonBaseAmount =
-			addonTotal / (1 + inferredTaxPercent / 100);
-
-			addonVatAmount =
-			addonTotal - addonBaseAmount;
+			addonBaseAmount = addonTotal;
+			addonVatAmount = addonBaseAmount * (inferredTaxPercent / 100);
 		}
 
 		addonBaseAmount = Math.round(addonBaseAmount * 100) / 100;
@@ -262,6 +260,7 @@ export async function generateReceiptPdf(orderNumber: string): Promise<string[]>
 			reservation_id: reservationId,
 			is_deleted: false,
 			is_active: true,
+			booking_status: reservation_status.CONVERTED,
 		},
 		orderBy: { id: 'asc' },
 		select: {
