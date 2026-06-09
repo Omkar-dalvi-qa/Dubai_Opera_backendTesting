@@ -36,6 +36,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import { assertGiftCardNotExpired } from '@/utils/gift-card.helper';
 import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
@@ -2037,6 +2038,12 @@ export class BookingService {
             addon_amount: true,
             tax_amount: true,
             is_tax_exclusive: true,
+            date: true,
+            schedule: {
+              select: {
+                start_datetime: true,
+              },
+            },
           },
         });
 
@@ -2046,6 +2053,15 @@ export class BookingService {
 
           return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
         }, 0);
+
+        const ticket_sub_total = finalItems.reduce(
+          (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+          0,
+        );
+        const addon_subtotal = finalItems.reduce(
+          (sum, item) => sum + Number(item.addon_amount ?? 0),
+          0,
+        );
 
         tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
 
@@ -2110,6 +2126,25 @@ export class BookingService {
           where: { id: final_reservation_id },
           select: { gift_card_applied: true, gift_card_amount: true },
         });
+        if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
+          const pendingGiftCards = await tx.cash_card_transaction.findMany({
+            where: {
+              reservation_id: final_reservation_id,
+              transaction_type: 'DEBIT' as any,
+              status: CashCardTransactionStatus.PENDING,
+            } as any,
+            include: {
+              cash_card: {
+                select: { id: true, card_number: true, expires_at: true },
+              },
+            },
+          });
+          for (const row of pendingGiftCards) {
+            if (row.cash_card) {
+              assertGiftCardNotExpired(row.cash_card);
+            }
+          }
+        }
         // if (giftSnap?.gift_card_applied) {
         if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
           const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
@@ -2245,6 +2280,26 @@ export class BookingService {
           isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
         }
 
+        const msPerDay = 1000 * 60 * 60 * 24;
+        const nowMs = currentDate.getTime();
+        let showCourierAddon = false;
+        for (const item of finalItems) {
+          const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
+          if (startRaw == null) {
+            continue;
+          }
+          const eventStartDate = new Date(startRaw);
+          if (Number.isNaN(eventStartDate.getTime())) {
+            continue;
+          }
+          const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
+          if (remainingDays >= 7) {
+            showCourierAddon = true;
+            break;
+          }
+        }
+        const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
+
         return {
           reservation_id: final_reservation_id,
           order_number: order_number,
@@ -2254,11 +2309,24 @@ export class BookingService {
           reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
           summary: {
             sub_total,
+            ticket_sub_total,
+            addon_subtotal,
             taxes: taxesSummaryFinalList,
             // discounts: [],
             discounts: summaryDiscountEntries,
             grand_total,
           },
+          show_courier_addon: showCourierAddon,
+          courier_price: courierAddon != null ? Number(courierAddon.price) : null,
+          courier_addon:
+            courierAddon != null
+              ? {
+                  id: courierAddon.id,
+                  name: courierAddon.name,
+                  price: Number(courierAddon.price),
+                  quantity: 1,
+                }
+              : null,
         };
       })
       .catch(error => {
@@ -4248,6 +4316,13 @@ export class BookingService {
     final_reservation_id: string,
     productRecord: any,
   ): Promise<any> {
+    const cashCardQty = Math.max(Number(item.quantity || 0), 0);
+    if (cashCardQty > 0) {
+      await cashCardService.assertMaxCardsPerTransaction(Number(item.product_id), cashCardQty, {
+        tx,
+      });
+    }
+
     let addonAmount = 0;
     const taxesSummary: {
       reservation_item_tax_id: number;
@@ -6079,6 +6154,7 @@ export class BookingService {
       if (!card) {
         throw new Error(`Gift card ${cardId} was not found`);
       }
+      assertGiftCardNotExpired(card);
       const cardAny = card as any;
       if (String(cardAny.pin_code) !== String(item.pin_code)) {
         throw new Error(`Invalid PIN for gift card ${card.card_number}`);
@@ -6171,9 +6247,12 @@ export class BookingService {
               is_active: true,
               status: 'active',
             },
-            select: { id: true, balance: true },
+            select: { id: true, balance: true, expires_at: true, card_number: true },
           })
         : [];
+      for (const card of cards) {
+        assertGiftCardNotExpired(card);
+      }
       const { appliedAmount, grandTotal, appliedCardIds } =
         await this.applyGiftCardAdjustmentToReservation(
           tx,
@@ -6396,6 +6475,7 @@ export class BookingService {
       if (!card) {
         throw new Error(`Gift card ${row.cash_card_id} was not found`);
       }
+      assertGiftCardNotExpired(card);
 
       const balanceBefore = Number(card.balance || 0);
       const deductionAmount = Number(row.amount || 0);
@@ -6520,6 +6600,24 @@ export class BookingService {
         transaction_id: transactionId,
         reservation_id: reservationId,
       };
+
+      const newCardsToIssue = Math.max(
+        qty -
+          rechargeQueue
+            .filter(intent => Number(intent.product_id) === Number(item.product_id))
+            .reduce((sum, intent) => sum + Math.max(Number(intent.remaining || 0), 0), 0),
+        0,
+      );
+      if (newCardsToIssue > 0) {
+        await cashCardService.assertMaxCardsPerTransaction(
+          Number(item.product_id),
+          newCardsToIssue,
+          {
+            transactionId,
+            reservationId: reservationId ?? undefined,
+          },
+        );
+      }
 
       for (let i = 0; i < qty; i += 1) {
         const rechargeIntent = takeRechargeIntent(Number(item.product_id));

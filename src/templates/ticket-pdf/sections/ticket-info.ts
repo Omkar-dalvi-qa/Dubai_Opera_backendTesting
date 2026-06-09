@@ -60,7 +60,7 @@ export async function drawTicketInfo(
   const badgeInfoY =
     infoSectionY + 13;
 
-  const badgeInfoWidth = 138;
+  const badgeInfoWidth = 125;
 
   const badgeInfoHeight = 22;
 
@@ -70,18 +70,18 @@ export async function drawTicketInfo(
       badgeInfoY,
       badgeInfoWidth,
       badgeInfoHeight,
-      7,
+      4,
     )
     .fill(maroon);
 
   doc
-    .font('Montserrat-Bold')
+    .font('Montserrat-Medium')
     .fontSize(8.5)
     .fillColor('#FFFFFF')
     .text(
       'THIS IS YOUR E-TICKET',
       badgeInfoX,
-      badgeInfoY + 6.8,
+      badgeInfoY + 6,
       {
         width: badgeInfoWidth,
         align: 'center',
@@ -94,7 +94,7 @@ export async function drawTicketInfo(
   /* ------------------------------------------------------------------ */
 
   doc
-    .font('Montserrat-Bold')
+    .font('Montserrat-SemiBold')
     .fontSize(13)
     .fillColor(maroon)
     .text(
@@ -188,7 +188,7 @@ export async function drawTicketInfo(
   /* Title */
 
   doc
-    .font('Montserrat-Bold')
+    .font('Montserrat-SemiBold')
     .fontSize(10)
     .fillColor(maroon)
     .text(
@@ -233,7 +233,7 @@ export async function drawTicketInfo(
   );
 
   doc
-    .font('Montserrat-Bold')
+    .font('Montserrat-SemiBold')
     .fontSize(7)
     .fillColor(maroon)
     .text(

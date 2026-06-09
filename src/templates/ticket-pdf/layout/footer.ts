@@ -34,7 +34,7 @@ export async function drawFooter(
   /* ------------------------------------------------------------------ */
 
   doc
-    .font('Optima-Medium')
+    .font('Optima-Regular')
     .fontSize(20)
     .fillColor(maroon)
     .text(

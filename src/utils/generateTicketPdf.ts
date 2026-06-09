@@ -3,6 +3,7 @@ import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
 import { PDFDocument } from 'pdf-lib';
+import { reservation_status } from '@prisma/client';
 
 type BookingRecordRow = {
 	id: number;
@@ -175,7 +176,7 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 	return Array.from({ length: quantity }, () => ({
 		...baseTicket,
 		seats: [],
-		ticket_count: 1,
+		ticket_count: quantity,
 		total_price: unitPrice,
 		addons,
 	}));
@@ -252,6 +253,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 					product_type: normalizedType,
 					is_deleted: false,
 					is_active: true,
+					booking_status: reservation_status.CONVERTED,
 				},
 				orderBy: { id: 'asc' },
 				select: {

@@ -39,14 +39,13 @@ export type Addon = {
   price: number;
 };
 
-// Grouped addon: merges same addon (by id) across all products
 export type GroupedAddon = {
   id: number;
   name: string;
   type: string;
-  quantity: number;   // sum of qty across all products
-  price: number;      // unit price (same for same addon)
-  totalPrice: number; // quantity * price
+  quantity: number;
+  price: number;
+  totalPrice: number;
 };
 
 export type SingleBookingRecordEmailRow = {
@@ -78,17 +77,25 @@ export type SingleBookingRecordEmailRow = {
   payment_date?: Date | null;
 };
 
+export type GroupedEventSeatInfo = {
+  seatNames: string[];
+  gate_name: string | null;
+};
+
+export type GroupedEventTicketClassInfo = {
+  product_class: string;
+  ticket_count: number;
+  seats: GroupedEventSeatInfo[];
+};
+
 export type GroupedEventProductInfo = {
   product_name: string;
   product_type: string;
   screen_name: string;
   event_thumbnail_url: string | null;
-  product_class: string;
   event_start_time: string;
-  ticket_count: number;
-  seats: string[];
   total_price: number;
-  // addons removed from product level — now top-level grouped
+  ticket_classes: GroupedEventTicketClassInfo[];
 };
 
 export type GroupedSingleProductInfo = {
@@ -103,10 +110,8 @@ export type GroupedSingleProductInfo = {
   ticket_count: number;
   ticket_qr_url?: string;
   tnc_qr_url?: string;
-  // addons removed from product level — now top-level grouped
 };
 
-// New: returned alongside product info arrays
 export type BookingEmailResult<T> = {
   products: T[];
   groupedAddons: GroupedAddon[];

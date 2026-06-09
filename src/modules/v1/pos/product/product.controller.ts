@@ -45,6 +45,7 @@ export class ProductController {
       const { search } = req.query;
       const { product_type } = req.params;
       const products = await productService.getProductsSearch(
+        req.user,
         product_type as 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD',
         typeof search === 'string' ? search : '',
       );

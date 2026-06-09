@@ -2,11 +2,7 @@ import { AddonItem } from '../types';
 import { COLORS } from '../constants';
 import { loadQrBuffer } from '../utils/qr';
 
-const {
-  maroon,
-  border,
-  dark,
-} = COLORS;
+const { maroon, border, dark } = COLORS;
 
 export async function drawAddonBody(
   doc: any,
@@ -15,9 +11,7 @@ export async function drawAddonBody(
   currencyCode: string,
   pageIndex: number,
 ): Promise<number> {
-
-  const pageWidth =
-    doc.page.width;
+  const pageWidth = doc.page.width;
 
   /* -------------------------------------------------------------- */
   /* Heading                                                        */
@@ -27,44 +21,29 @@ export async function drawAddonBody(
     .font('Montserrat-Medium')
     .fontSize(8)
     .fillColor(maroon)
-    .text(
-      'DUBAI OPERA · 25/26',
-      0,
-      90,
-      {
-        width: pageWidth,
-        align: 'center',
-        characterSpacing: 2,
-      },
-    );
+    .text('DUBAI OPERA · 25/26', 0, 90, {
+      width: pageWidth,
+      align: 'center',
+      characterSpacing: 2,
+    });
 
   doc
     .font('Optima-Regular')
     .fontSize(24)
     .fillColor(maroon)
-    .text(
-      'Add-ons Pickup Voucher',
-      0,
-      108,
-      {
-        width: pageWidth,
-        align: 'center',
-      },
-    );
+    .text('Add-ons Pickup Voucher', 0, 108, {
+      width: pageWidth,
+      align: 'center',
+    });
 
   doc
     .font('Montserrat-Medium')
     .fontSize(8)
     .fillColor(maroon)
-    .text(
-      'Merchandise · Food & Beverage',
-      0,
-      145,
-      {
-        width: pageWidth,
-        align: 'center',
-      },
-    );
+    .text('Merchandise · Food & Beverage', 0, 145, {
+      width: pageWidth,
+      align: 'center',
+    });
 
   /* -------------------------------------------------------------- */
   /* Section Title                                                  */
@@ -74,66 +53,114 @@ export async function drawAddonBody(
     .font('Montserrat-SemiBold')
     .fontSize(14)
     .fillColor(maroon)
-    .text(
-      'Your Add-ons',
-      36,
-      200,
-    );
+    .text('Your Add-ons', 36, 200);
 
   /* -------------------------------------------------------------- */
   /* Cards                                                          */
   /* -------------------------------------------------------------- */
 
   const cardGap = 12;
-
-  const cardWidth =
-    (pageWidth - 72 - cardGap * 2) / 3;
-
-  const cardHeight = 200;
-
+  const cardWidth = (pageWidth - 72 - cardGap * 2) / 3;
+  const minCardHeight = 200;
   const startX = 36;
-
   const startY = 230;
 
   const pageAddons = addons.slice(pageIndex * 3, pageIndex * 3 + 3);
 
-  for (const [index, addon] of pageAddons.entries()) {
-    const cardX = startX + index * (cardWidth + cardGap);
-    const qrBuffer = await loadQrBuffer(`${bookingRef}-${addon.id}`);
+  const cardLayouts = await Promise.all(
+    pageAddons.map(async (addon, index) => {
+      const cardX = startX + index * (cardWidth + cardGap);
+      const qrBuffer = await loadQrBuffer(`${bookingRef}-${addon.id}`);
 
-    /* Card */
+      const badgeWidth = 58;
+      const badgeHeight = 12;
+      const badgeX = cardX + (cardWidth - badgeWidth) / 2;
+      const badgeY = startY + 10;
 
+      const innerWidth = cardWidth - 28;
+      const nameX = cardX + 14;
+      const nameY = startY + 30;
+
+      const qtyText = `Qty ${addon.quantity} · ${currencyCode} ${addon.total_price.toFixed(2)}`;
+      const codeText = `${bookingRef}-${addon.id}`;
+      const qrSize = 105;
+
+      doc.font('Montserrat-SemiBold').fontSize(10);
+      const nameHeight = doc.heightOfString(addon.name, {
+        width: innerWidth,
+        align: 'center',
+      });
+
+      const qtyY = nameY + nameHeight + 6;
+
+      doc.font('Montserrat-Medium').fontSize(7);
+      const qtyHeight = doc.heightOfString(qtyText, {
+        width: innerWidth,
+        align: 'center',
+      });
+
+      const qrX = cardX + (cardWidth - qrSize) / 2;
+      const qrY = qtyY + qtyHeight + 10;
+
+      const codeY = qrY + qrSize + 8;
+
+      doc.font('Montserrat-Medium').fontSize(5.5);
+      const codeHeight = doc.heightOfString(codeText, {
+        width: cardWidth,
+        align: 'center',
+      });
+
+      const requiredHeight = Math.max(
+        minCardHeight,
+        codeY + codeHeight - startY + 12,
+      );
+
+      return {
+        addon,
+        qrBuffer,
+        cardX,
+        badgeX,
+        badgeY,
+        badgeWidth,
+        badgeHeight,
+        innerWidth,
+        nameX,
+        nameY,
+        nameHeight,
+        qtyText,
+        qtyY,
+        qtyHeight,
+        qrX,
+        qrY,
+        qrSize,
+        codeText,
+        codeY,
+        requiredHeight,
+      };
+    }),
+  );
+
+  const uniformCardHeight = Math.max(
+    minCardHeight,
+    ...cardLayouts.map((card) => card.requiredHeight),
+  );
+
+  for (const card of cardLayouts) {
     doc
       .lineWidth(1)
-      .dash(1.5, {
-        space: 1.5,
-      })
+      .dash(1.5, { space: 1.5 })
       .strokeColor(border)
-      .roundedRect(
-        cardX,
-        startY,
-        cardWidth,
-        cardHeight,
-        8,
-      )
+      .roundedRect(card.cardX, startY, cardWidth, uniformCardHeight, 8)
       .stroke();
 
     doc.undash();
 
-    /* Badge */
-
-    const badgeWidth = 58;
-
-    const badgeX =
-      cardX +
-      (cardWidth - badgeWidth) / 2;
-
     doc
       .roundedRect(
-        badgeX,
-        startY + 10,
-        badgeWidth,
-        12,
+        card.badgeX,
+        card.badgeY,
+        card.badgeWidth,
+        card.badgeHeight,
         6,
       )
       .fill(maroon);
@@ -142,89 +169,45 @@ export async function drawAddonBody(
       .font('Montserrat-Bold')
       .fontSize(5)
       .fillColor('#FFFFFF')
-      .text(
-        addon.addon_type.toUpperCase(),
-        badgeX,
-        startY + 13,
-        {
-          width: badgeWidth,
-          align: 'center',
-          lineBreak: false,
-        },
-      );
-
-    /* Name */
+      .text(card.addon.addon_type.toUpperCase(), card.badgeX, startY + 13, {
+        width: card.badgeWidth,
+        align: 'center',
+        lineBreak: false,
+      });
 
     doc
       .font('Montserrat-SemiBold')
       .fontSize(10)
       .fillColor(dark)
-      .text(
-        addon.name,
-        cardX + 14,
-        startY + 30,
-        {
-          width: cardWidth - 28,
-          align: 'center',
-        },
-      );
-
-    /* Qty */
+      .text(card.addon.name, card.nameX, card.nameY, {
+        width: card.innerWidth,
+        align: 'center',
+      });
 
     doc
       .font('Montserrat-Medium')
       .fontSize(7)
       .fillColor(maroon)
-      .text(
-        `Qty ${addon.quantity} · ${currencyCode} ${addon.total_price.toFixed(2)}`,
-        cardX + 14,
-        startY + 45,
-        {
-          width: cardWidth - 28,
-          align: 'center',
-          lineBreak: false,
-        },
-      );
+      .text(card.qtyText, card.nameX, card.qtyY, {
+        width: card.innerWidth,
+        align: 'center',
+        lineBreak: false,
+      });
 
-    /* QR */
-
-    const qrSize = 105;
-
-    const qrX =
-      cardX +
-      (cardWidth - qrSize) / 2;
-
-    const qrY =
-      startY + 65;
-
-    doc.image(
-      qrBuffer,
-      qrX,
-      qrY,
-      {
-        width: qrSize,
-      },
-    );
-
-    /* Code */
+    doc.image(card.qrBuffer, card.qrX, card.qrY, {
+      width: card.qrSize,
+    });
 
     doc
       .font('Montserrat-Medium')
       .fontSize(5.5)
       .fillColor(maroon)
-      .text(
-        `${bookingRef}-${addon.id}`,
-        cardX,
-        qrY + qrSize + 8,
-        {
-          width: cardWidth,
-          align: 'center',
-          lineBreak: false,
-        },
-      );
+      .text(card.codeText, card.cardX, card.codeY, {
+        width: cardWidth,
+        align: 'center',
+        lineBreak: false,
+      });
   }
 
-  /* RETURN END Y */
-
-  return startY + cardHeight;
+  return startY + uniformCardHeight;
 }
