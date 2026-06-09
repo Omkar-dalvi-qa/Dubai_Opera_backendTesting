@@ -11,6 +11,7 @@ import {
   reserveNewBodySchema,
   ticketPdfParamsSchema,
   bookingDetailsByOrderNumberParamsSchema,
+  getTransactionsQuerySchema,
 } from './booking.validators';
 
 const bookingController = new BookingController();
@@ -50,7 +51,12 @@ router.post(
   bookingController.checkout.bind(bookingController),
 );
 
-// Booking details by transaction id
+router.get(
+  '/transactions',
+  validateRequest({ query: getTransactionsQuerySchema }),
+  bookingController.getTransactions.bind(bookingController),
+);
+
 router.get(
   '/transaction/:transaction_id',
   validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),

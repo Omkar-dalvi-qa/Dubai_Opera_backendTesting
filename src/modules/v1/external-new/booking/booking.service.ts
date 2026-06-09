@@ -8,7 +8,9 @@ import {
   ReservePayload,
   ReserveSeat,
 } from './booking.types';
-import { product_type, reservation_status } from '@prisma/client';
+import { AppError } from '@/middleware/errorHandler';
+import { payment_status, product_type, reservation_status } from '@prisma/client';
+import moment from 'moment';
 import type {
   CreateTransactionPayload,
   // CreateTransactionPayload,
@@ -1096,5 +1098,132 @@ export class BookingService {
     }
 
     return await bookingService.releaseReservationEventSeats(rid);
+  }
+
+  async getTransactions(
+    req: ExternalRequest,
+    query: {
+      start_date: string;
+      end_date: string;
+      page?: number;
+      limit?: number;
+      payment_status?: payment_status;
+    },
+  ) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const saleChannelId = Number(req.distributor.sale_channel.id);
+
+    const startDate = moment(query.start_date).startOf('day').toDate();
+    const endDate = moment(query.end_date).endOf('day').toDate();
+
+    if (!moment(query.start_date).isValid() || !moment(query.end_date).isValid()) {
+      throw new AppError('Invalid date format. Use YYYY-MM-DD', 400);
+    }
+
+    if (endDate < startDate) {
+      throw new AppError('end_date must be on or after start_date', 400);
+    }
+
+    const parsedPage = Number(query.page ?? 1);
+    const parsedLimit = Number(query.limit ?? 20);
+    const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 20;
+    const skip = (page - 1) * limit;
+
+    const where = {
+      is_deleted: false,
+      is_active: true,
+      payment_date: {
+        gte: startDate,
+        lte: endDate,
+      },
+      ...(query.payment_status ? { payment_status: query.payment_status } : {}),
+      reservation: {
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+        sale_channel_id: saleChannelId,
+      },
+    };
+
+    const [rows, total] = await Promise.all([
+      prisma.transaction_master.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { payment_date: 'desc' },
+        select: {
+          id: true,
+          payment_status: true,
+          payment_date: true,
+          sub_total: true,
+          tax_amount: true,
+          discount_amount: true,
+          grand_total: true,
+          transaction_number: true,
+          currency: {
+            select: {
+              code: true,
+            },
+          },
+          payment_mode: {
+            select: {
+              code: true,
+              name: true,
+            },
+          },
+          customer: {
+            select: {
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+          reservation: {
+            select: {
+              id: true,
+              order_number: true,
+              customer_name: true,
+              email: true,
+              phone: true,
+            },
+          },
+        },
+      }),
+      prisma.transaction_master.count({ where }),
+    ]);
+
+    const transactions = rows.map(row => ({
+      transaction_id: row.id,
+      order_number: row.reservation?.order_number ?? null,
+      reservation_id: row.reservation?.id ?? null,
+      payment_status: row.payment_status,
+      payment_date: row.payment_date,
+      sub_total: row.sub_total.toString(),
+      tax_amount: row.tax_amount.toString(),
+      discount_amount: row.discount_amount.toString(),
+      grand_total: row.grand_total.toString(),
+      currency_code: row.currency?.code ?? null,
+      payment_mode: row.payment_mode?.code ?? row.payment_mode?.name ?? null,
+      transaction_number: row.transaction_number ?? null,
+      customer_name: row.customer?.name ?? row.reservation?.customer_name ?? null,
+      customer_email: row.customer?.email ?? row.reservation?.email ?? null,
+      customer_phone: row.customer?.phone ?? row.reservation?.phone ?? null,
+    }));
+
+    return {
+      transactions,
+      total,
+      page,
+      limit,
+      total_pages: Math.ceil(total / limit) || 0,
+      start_date: query.start_date,
+      end_date: query.end_date,
+    };
   }
 }

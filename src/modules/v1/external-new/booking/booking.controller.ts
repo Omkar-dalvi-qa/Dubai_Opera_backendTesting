@@ -50,6 +50,28 @@ export class BookingController {
     }
   }
 
+  async getTransactions(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const q = req.query as {
+        start_date?: string;
+        end_date?: string;
+        page?: string;
+        limit?: string;
+        payment_status?: string;
+      };
+      const data = await bookingService.getTransactions(req, {
+        start_date: String(q.start_date),
+        end_date: String(q.end_date),
+        page: q.page != null ? Number(q.page) : undefined,
+        limit: q.limit != null ? Number(q.limit) : undefined,
+        payment_status: q.payment_status as any,
+      });
+      res.success(data, 'Transactions fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getBookingDetailsByTransactionId(
     req: ExternalRequest,
     res: Response,
