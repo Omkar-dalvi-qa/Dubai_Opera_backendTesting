@@ -5841,7 +5841,7 @@ export class ProductService {
     // Build base where clause with data scope restrictions
     const baseWhere: any = {
       is_deleted: false,
-      status: status ? status : { in: ['PUBLISHED', 'PRIVATE', 'DRAFT'] },
+      status: status ? status : { in: ['PUBLISHED', 'PRIVATE', 'DRAFT','OPEN_TO_SALE','OPEN_TO_REGISTER','SALE_OPENING_SOON'] },
       ...(isOrganizationUser(user.data_scope) ? { organization_id: organization } : {}),
       ...(isLocationUser(user.data_scope) ? { location_id: { in: location } } : {}),
       ...(isSubLocationUser(user.data_scope) ? { sub_location_id: { in: sub_location } } : {}),
