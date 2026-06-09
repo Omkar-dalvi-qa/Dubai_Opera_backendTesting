@@ -11,7 +11,6 @@ import {
   reserveNewBodySchema,
   ticketPdfParamsSchema,
   bookingDetailsByOrderNumberParamsSchema,
-  getTransactionsQuerySchema,
 } from './booking.validators';
 
 const bookingController = new BookingController();
@@ -49,12 +48,6 @@ router.post(
   '/checkout',
   validateRequest({ body: checkoutBodySchema }),
   bookingController.checkout.bind(bookingController),
-);
-
-router.get(
-  '/transactions',
-  validateRequest({ query: getTransactionsQuerySchema }),
-  bookingController.getTransactions.bind(bookingController),
 );
 
 router.get(

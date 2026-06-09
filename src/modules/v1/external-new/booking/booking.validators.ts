@@ -229,40 +229,6 @@ export const checkoutBodySchema = Joi.object({
   payment_notes: Joi.string().allow('', null).optional(),
 }).options({ abortEarly: false });
 
-const dateStringSchema = Joi.string()
-  .pattern(/^\d{4}-\d{2}-\d{2}$/)
-  .messages({
-    'string.pattern.base': 'Date must be in YYYY-MM-DD format',
-  });
-
-export const getTransactionsQuerySchema = Joi.object({
-  start_date: dateStringSchema.required().messages({
-    'any.required': 'start_date is required',
-    'string.pattern.base': 'start_date must be in YYYY-MM-DD format',
-  }),
-  end_date: dateStringSchema.required().messages({
-    'any.required': 'end_date is required',
-    'string.pattern.base': 'end_date must be in YYYY-MM-DD format',
-  }),
-  page: Joi.number().integer().min(1).optional().messages({
-    'number.base': 'page must be a number',
-    'number.integer': 'page must be an integer',
-    'number.min': 'page must be at least 1',
-  }),
-  limit: Joi.number().integer().min(1).max(100).optional().messages({
-    'number.base': 'limit must be a number',
-    'number.integer': 'limit must be an integer',
-    'number.min': 'limit must be at least 1',
-    'number.max': 'limit must not exceed 100',
-  }),
-  payment_status: Joi.string()
-    .valid('INITIATED', 'PAID', 'REFUNDED', 'VOID', 'FAILED')
-    .optional()
-    .messages({
-      'any.only': 'payment_status must be INITIATED, PAID, REFUNDED, VOID, or FAILED',
-    }),
-}).options({ abortEarly: false });
-
 export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
   transaction_id: Joi.string().trim().min(1).required().messages({
     'any.required': 'Transaction ID is required',
