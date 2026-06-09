@@ -59,7 +59,7 @@ export class CommonController {
     try {
       const productType = req.query['product_type'] as "PRODUCT" | "COURSE" | "EVENT" | "CASH_CARD" | undefined;
       const date = req.query['date'] as string | undefined;
-      const categories = await commonService.getCategories(productType,date  );
+      const categories = await commonService.getCategories(req.user, productType, date);
       res.success(categories, 'Categories fetched successfully');
     } catch (error) {
       console.log('getCategories error:', error);

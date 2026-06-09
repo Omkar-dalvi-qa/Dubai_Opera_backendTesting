@@ -9,6 +9,15 @@ import {
   PrivateSessionConfigItem,
 } from './schedule.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
+import {
+  formatScheduleDateYmd,
+  formatScheduleTimeHm,
+  isScheduleSlotAfterNow,
+  nowInBusinessTimezone,
+  resolveBusinessUnitTimezone,
+  todayYmdInBusinessTimezone,
+  utcBoundsForCalendarDayYmd,
+} from '@/utils/business-timezone.helper';
 import moment from 'moment';
 
 /** POS tab values → DB `product_type` (aligned with `ProductService.getAllProducts`). */
@@ -21,28 +30,9 @@ function prismaProductTypesForPosTab(tab: string): product_type[] {
 }
 
 export class ScheduleService {
-  /** Combine schedule calendar date with time-slot start (time-only) for comparison. */
-  private buildSlotStartMoment(
-    scheduleDate: Date | string | null | undefined,
-    slotStartTime: Date | string,
-  ): moment.Moment | null {
-    if (!scheduleDate) return null;
-
-    const dayStart = moment(scheduleDate).startOf('day');
-    const slotTime = moment(new Date(slotStartTime));
-    if (!slotTime.isValid()) return null;
-
-    return dayStart.clone().set({
-      hour: slotTime.hour(),
-      minute: slotTime.minute(),
-      second: 0,
-      millisecond: 0,
-    });
-  }
-
   /**
    * Distinct calendar dates (YYYY-MM-DD) that have at least one active schedule
-   * for products of the given POS tab type, strictly after today, scoped to the user's business units.
+   * for products of the given POS tab type, on or after today in each schedule's business-unit timezone.
    */
   async getAllSchedules(
     user: AuthenticatedRequest['user'],
@@ -64,17 +54,34 @@ export class ScheduleService {
           product_type: { in: prismaTypes },
         },
       },
-      select: { start_datetime: true },
+      select: { start_datetime: true, business_unit_id: true },
     });
 
-    const todayStr = moment().format('YYYY-MM-DD');
-    const uniqueAfterToday = new Set<string>();
+    const timezoneByBusinessUnit = new Map<number, string>();
+    const uniqueOnOrAfterToday = new Set<string>();
+
     for (const row of schedules) {
-      const dayStr = moment(row.start_datetime).format('YYYY-MM-DD');
-      if (dayStr > todayStr) uniqueAfterToday.add(dayStr);
+      if (!row.start_datetime) {
+        continue;
+      }
+
+      let timezone = timezoneByBusinessUnit.get(row.business_unit_id);
+      if (!timezone) {
+        timezone = await resolveBusinessUnitTimezone(row.business_unit_id);
+        timezoneByBusinessUnit.set(row.business_unit_id, timezone);
+      }
+
+      const dayStr = formatScheduleDateYmd(row.start_datetime, timezone);
+      if (!dayStr) {
+        continue;
+      }
+
+      if (dayStr >= todayYmdInBusinessTimezone(timezone)) {
+        uniqueOnOrAfterToday.add(dayStr);
+      }
     }
 
-    return Array.from(uniqueAfterToday).sort();
+    return Array.from(uniqueOnOrAfterToday).sort();
   }
 
   async getProductTimeSlots(
@@ -104,6 +111,8 @@ export class ScheduleService {
     if (!existingProduct) {
       throw new Error('Product was not found');
     }
+
+    const businessTimezone = await resolveBusinessUnitTimezone(existingProduct.business_unit_id);
 
     // PRIVATE_SESSION (legacy): return only configs with price (no time slots)
     if (existingProduct.product_type === 'PRIVATE_SESSION') {
@@ -453,7 +462,11 @@ export class ScheduleService {
     }
 
     const hasDateFilter = !!date;
-    const formatted = hasDateFilter ? moment(date).format('YYYY-MM-DD') : null;
+    const formatted = hasDateFilter
+      ? formatScheduleDateYmd(date, businessTimezone) ??
+        moment(date).format('YYYY-MM-DD')
+      : null;
+    const nowInstant = nowInBusinessTimezone(businessTimezone).toUTC().toJSDate();
 
     const schedules = hasDateFilter
       ? await prisma.$queryRaw<
@@ -522,7 +535,7 @@ export class ScheduleService {
       ON tsr.id = pts.time_slot_range_id
     WHERE s.product_id = ${product_id}
       AND s.is_active = true
-      AND TIMESTAMP(DATE(s.start_datetime), TIME(tsr.start_time)) > NOW()
+      AND TIMESTAMP(DATE(s.start_datetime), TIME(tsr.start_time)) > ${nowInstant}
       AND pcc.ticket_class_id = ${class_id}
       AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
@@ -599,7 +612,7 @@ export class ScheduleService {
       ON tsr.id = pts.time_slot_range_id
     WHERE s.product_id = ${product_id}
       AND s.is_active = true
-      AND TIMESTAMP(DATE(s.start_datetime), TIME(tsr.start_time)) > NOW()
+      AND TIMESTAMP(DATE(s.start_datetime), TIME(tsr.start_time)) > ${nowInstant}
       AND pcc.ticket_class_id = ${class_id}
       AND (
         (pc.price_on_class = true AND pcc.price IS NOT NULL)
@@ -607,12 +620,10 @@ export class ScheduleService {
       )
     `;
 
-    const now = moment();
     const activeSchedules = schedules.filter(schedule => {
       const scheduleDate =
         schedule.schedule_date ?? (hasDateFilter && formatted ? `${formatted}T00:00:00` : null);
-      const slotStart = this.buildSlotStartMoment(scheduleDate, schedule.start_time);
-      return slotStart != null && slotStart.isAfter(now);
+      return isScheduleSlotAfterNow(scheduleDate, schedule.start_time, businessTimezone);
     });
 
     // Extract schedule IDs and fetch capacity records
@@ -663,7 +674,7 @@ export class ScheduleService {
         start_time: formatTimeToString(new Date(schedule.start_time)),
         end_time: formatTimeToString(new Date(schedule.end_time)),
         date: schedule.schedule_date
-          ? new Date(schedule.schedule_date).toISOString().split('T')[0]
+          ? formatScheduleDateYmd(schedule.schedule_date, businessTimezone)
           : null,
         price_card_id: schedule.price_card_id ? Number(schedule.price_card_id) : null,
         price: schedule.price,
@@ -820,25 +831,28 @@ export class ScheduleService {
       throw new Error('Business unit was not found');
     }
 
+    const businessTimezone = await resolveBusinessUnitTimezone(product.business_unit_id);
+    const nowInstant = new Date();
+
     const whereClause: any = {
       product_id,
       is_deleted: false,
       is_active: true,
     };
 
-    const now = moment().startOf('day').toDate();
-
     if (dateYmd) {
-      const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
-      const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
+      const { start: dayStart, end: dayEnd } = utcBoundsForCalendarDayYmd(
+        dateYmd,
+        businessTimezone,
+      );
 
       whereClause.start_datetime = {
-        gte: dayStart,
+        gte: dayStart > nowInstant ? dayStart : nowInstant,
         lte: dayEnd,
       };
-    }else{
+    } else {
       whereClause.start_datetime = {
-        gte: now,
+        gte: nowInstant,
       };
     }
 
@@ -900,11 +914,25 @@ export class ScheduleService {
 
     if(!saleChannel) throw new Error('Sale channel not found');
 
+    const upcomingSchedules = schedules.filter(s => {
+      if (!s.start_datetime) {
+        return false;
+      }
+      if (s.start_datetime.getTime() > nowInstant.getTime()) {
+        return true;
+      }
+      const slotStart = s.product_time_slot?.time_slot_range?.start_time;
+      if (!slotStart) {
+        return false;
+      }
+      return isScheduleSlotAfterNow(s.start_datetime, slotStart, businessTimezone);
+    });
+
     const data = await Promise.all(
-      schedules.map(async s => {
-        const ymd = s.start_datetime ? s.start_datetime.toISOString().slice(0, 10) : null;
-        const start = moment(s.start_datetime).format('HH:mm');
-        const end = moment(s.end_datetime).format('HH:mm');
+      upcomingSchedules.map(async s => {
+        const ymd = formatScheduleDateYmd(s.start_datetime, businessTimezone);
+        const start = formatScheduleTimeHm(s.start_datetime, businessTimezone);
+        const end = formatScheduleTimeHm(s.end_datetime, businessTimezone);
         const ec =
           s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
           s.eventConfigs?.[0] ??
@@ -995,7 +1023,7 @@ export class ScheduleService {
       }),
     );
 
-    return data.filter(r => r.start_time && r.end_time);
+    return data.filter(r => Boolean(r.start_time && r.end_time));
 
     // return schedules
     //   .map(s => {

@@ -2,6 +2,10 @@ import { prisma } from '@/config/prisma';
 import {  product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment-timezone';
+import {
+  resolveBusinessUnitTimezone,
+  utcBoundsForCalendarDayYmd,
+} from '@/utils/business-timezone.helper';
 
 export class CommonService {
   private async getCurrencyDetails(user: AuthenticatedRequest['user']): Promise<any> {
@@ -62,14 +66,21 @@ export class CommonService {
   }
 
   async getCategories(
+    user: AuthenticatedRequest['user'],
     productType: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD' | undefined,
     date: string | undefined,
   ): Promise<any> {
+    const buIds = user.data_scope.business_unit ?? [];
+    const businessTimezone = buIds.length
+      ? await resolveBusinessUnitTimezone(buIds[0])
+      : 'UTC';
 
-    console.log("date===>", date)
-
-    const start = moment(date).startOf('day').toDate();
-    const end = moment(date).endOf('day').toDate();
+    const start = date
+      ? utcBoundsForCalendarDayYmd(date, businessTimezone).start
+      : moment().tz(businessTimezone).startOf('day').toDate();
+    const end = date
+      ? utcBoundsForCalendarDayYmd(date, businessTimezone).end
+      : moment().tz(businessTimezone).endOf('day').toDate();
     
     const productTypeMap = {
       PRODUCT: [product_type.SINGLE],
