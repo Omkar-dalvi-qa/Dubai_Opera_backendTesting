@@ -6,6 +6,11 @@ import { payment_status, reservation_item_seat_status, reservation_status } from
 import { emailService } from '@/utils/email.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
+import {
+  generateUpgHash,
+  isUpgEncryptionConfigured,
+  rsaEncryptUpg,
+} from './payment-upg.crypto';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
@@ -177,8 +182,6 @@ export class PaymentService {
     if (!apiKey) throw new AppError('UPG_API_KEY is required', 500);
     if (!appKey) throw new AppError('UPG_APP_KEY is required', 500);
     console.log('baseUrl===>', baseUrl);
-    console.log('apiKey===>', apiKey);
-    console.log('appKey===>', appKey);
     return {
       baseUrl,
       apiKey,
@@ -282,25 +285,52 @@ export class PaymentService {
       ];
     }
 
+    const customerIdentifierPlain = String(payload['customer_identifier'] ?? '').trim();
+
+    let upgHash = String(payload['upg_hash'] ?? '').trim();
+    if (!upgHash) {
+      if (!isUpgEncryptionConfigured()) {
+        throw new AppError('UPG_RSA_PUBLIC_KEY is required to generate upg_hash', 500);
+      }
+      if (!orderId || !totalAmount || !paymentType) {
+        throw new AppError('order_id, total_amount and payment_type are required for upg_hash', 400);
+      }
+      if (!customerIdentifierPlain) {
+        throw new AppError('customer_identifier is required for upg_hash', 400);
+      }
+      upgHash = generateUpgHash(
+        cfg.appKey,
+        orderId,
+        totalAmount,
+        paymentType,
+        customerIdentifierPlain,
+      );
+    }
+
     const body: Record<string, unknown> = {
       order_id: orderId,
       payment_type: paymentType,
       total_amount: totalAmount,
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
-      upg_hash: payload['upg_hash'] != null ? String(payload['upg_hash']) : '',
+      upg_hash: upgHash,
       payment_summary: paymentSummary,
       payment_title: paymentTitle,
       payment_description: paymentDescription,
     };
 
-    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
-    if (customerIdentifier) {
-      body['customer_identifier'] = customerIdentifier;
+    if (customerIdentifierPlain) {
+      body['customer_identifier'] = isUpgEncryptionConfigured()
+        ? rsaEncryptUpg(customerIdentifierPlain)
+        : customerIdentifierPlain;
     }
 
     const customerDetails = payload['customer_details'];
     if (customerDetails != null && String(customerDetails).trim() !== '') {
-      body['customer_details'] = customerDetails;
+      const detailsValue =
+        typeof customerDetails === 'string' ? customerDetails : JSON.stringify(customerDetails);
+      body['customer_details'] = isUpgEncryptionConfigured()
+        ? rsaEncryptUpg(detailsValue)
+        : customerDetails;
     }
 
     return body;
@@ -370,7 +400,6 @@ export class PaymentService {
     }
 
     const body = this.normalizeRedirectBody(payload, cfg);
-    console.log('body===>', body);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -380,7 +409,6 @@ export class PaymentService {
       },
       20_000,
     );
-    console.log('json===>', json);
     const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
     if (status < 200 || status >= 300 || String(parsed.status ?? '').toUpperCase() !== 'SUCCESS') {
       throw new AppError(
@@ -594,7 +622,6 @@ export class PaymentService {
       total_amount,
       currency: cfg.currency ?? 'AED',
       customer_identifier,
-      upg_hash: '',
       payment_title: customer_name || 'Booking Payment',
       payment_description: `Reservation ${reservationId}`,
       payment_summary: [
