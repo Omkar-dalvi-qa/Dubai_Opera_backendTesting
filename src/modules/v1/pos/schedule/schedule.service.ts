@@ -11,7 +11,8 @@ import {
 import { formatTimeToString } from '@/utils/commonFunctions';
 import {
   formatScheduleDateYmd,
-  formatScheduleTimeHm,
+  formatScheduleWallDateYmd,
+  formatScheduleWallTimeHm,
   isScheduleSlotAfterNow,
   nowInBusinessTimezone,
   resolveBusinessUnitTimezone,
@@ -930,9 +931,14 @@ export class ScheduleService {
 
     const data = await Promise.all(
       upcomingSchedules.map(async s => {
-        const ymd = formatScheduleDateYmd(s.start_datetime, businessTimezone);
-        const start = formatScheduleTimeHm(s.start_datetime, businessTimezone);
-        const end = formatScheduleTimeHm(s.end_datetime, businessTimezone);
+        const slotRange = s.product_time_slot?.time_slot_range;
+        const ymd = formatScheduleWallDateYmd(s.start_datetime);
+        const start = slotRange?.start_time
+          ? formatScheduleWallTimeHm(slotRange.start_time)
+          : formatScheduleWallTimeHm(s.start_datetime);
+        const end = slotRange?.end_time
+          ? formatScheduleWallTimeHm(slotRange.end_time)
+          : formatScheduleWallTimeHm(s.end_datetime);
         const ec =
           s.eventConfigs?.find(c => Number(c.schedule_id) === Number(s.id)) ??
           s.eventConfigs?.[0] ??

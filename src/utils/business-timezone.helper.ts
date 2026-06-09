@@ -124,3 +124,21 @@ export function formatScheduleTimeHm(
     .setZone(timezone || DEFAULT_TIMEZONE)
     .toFormat('HH:mm');
 }
+
+/** Wall-clock date from stored schedule datetime (UTC components, no timezone shift). */
+export function formatScheduleWallDateYmd(
+  value: Date | string | null | undefined,
+): string | null {
+  if (!value) {
+    return null;
+  }
+  return DateTime.fromJSDate(new Date(value), { zone: 'utc' }).toFormat('yyyy-MM-dd');
+}
+
+/** Wall-clock time HH:mm from stored schedule datetime (UTC components, no timezone shift). */
+export function formatScheduleWallTimeHm(value: Date | string | null | undefined): string {
+  if (!value) {
+    return '';
+  }
+  return DateTime.fromJSDate(new Date(value), { zone: 'utc' }).toFormat('HH:mm');
+}
