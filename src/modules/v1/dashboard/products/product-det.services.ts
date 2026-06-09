@@ -827,6 +827,7 @@ export class ProductService {
           id: scheduleId,
           //organization_id,
           is_deleted: false,
+          start_datetime: {gte: new Date()},
         },
         select: {
           id: true,

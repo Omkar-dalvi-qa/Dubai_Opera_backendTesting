@@ -3,7 +3,7 @@ import { AppError } from '@/middleware/errorHandler';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
 import { resolveScheduleAccess } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
-import { reservation_item_seat_status } from '@prisma/client';
+import { reservation_item_seat_status, seat_status, seat_type } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 import moment from 'moment';
 
@@ -121,9 +121,7 @@ function mergeLayoutGeometryForSchedule<
   return Array.from(byKey.values());
 }
 
-function buildZoneAreasFromGeometry(
-  geometry: { type: string; geometry: unknown }[],
-): ZoneArea[] {
+function buildZoneAreasFromGeometry(geometry: { type: string; geometry: unknown }[]): ZoneArea[] {
   const areas: ZoneArea[] = [];
   for (const row of geometry) {
     const geo =
@@ -169,10 +167,7 @@ function findZoneForSeatPosition(
   return null;
 }
 
-function enrichSeatZones<T extends LayoutSeatWithZone>(
-  seats: T[],
-  zoneAreas: ZoneArea[],
-): T[] {
+function enrichSeatZones<T extends LayoutSeatWithZone>(seats: T[], zoneAreas: ZoneArea[]): T[] {
   return seats.map(seat => {
     let zone_id = strOrNull(seat.zone_id);
     let zone_name = strOrNull(seat.zone_name);
@@ -201,9 +196,93 @@ function finalizeLayoutSeats<T extends LayoutSeatWithZone>(
 ): Omit<T, 'schedule_id'>[] {
   const merged = mergeLayoutSeatsForSchedule(seats, scheduleId);
   const zoneAreas = buildZoneAreasFromGeometry(geometry);
-  return enrichSeatZones(merged, zoneAreas).map(
-    ({ schedule_id: _scheduleId, ...seat }) => seat,
-  );
+  return enrichSeatZones(merged, zoneAreas).map(({ schedule_id: _scheduleId, ...seat }) => seat);
+}
+
+function shapeBasicSeatResponse(
+  seat: {
+    id: number;
+    row: number | null;
+    name: string | null;
+    col: number | null;
+    ticket_class_id: number | null;
+    status: seat_status | null;
+    reserve_type_id: number | null;
+    seat_id: string;
+    is_table_seat: boolean | null;
+    is_round: boolean | null;
+    zone_id: string | null;
+    zone_name: string | null;
+    gate_id: string | null;
+    gate_name: string | null;
+    seat_type: seat_type | null;
+    is_standing_section: boolean | null;
+    standing_id: string | null;
+    standing_name: string | null;
+  },
+  screenLayoutId: number,
+) {
+  const statusMap: Record<seat_status, number> = {
+    [seat_status.AVAILABLE]: 0,
+    [seat_status.HOLD]: 1,
+    [seat_status.BOOKED]: 2,
+    [seat_status.RESERVED]: 3,
+    [seat_status.BLOCKED]: 4,
+    [seat_status.HIDDEN]: 5,
+  };
+  const status = seat.status == null ? 0 : (statusMap[seat.status] ?? 0);
+
+  return {
+    id: seat.id,
+    screen_layout_id: screenLayoutId,
+    row: seat.row ?? 0,
+    name: seat.name ?? '',
+    col: seat.col ?? 0,
+    ticket_class_id: seat.ticket_class_id ?? 0,
+    status,
+    reserve_type_id: seat.reserve_type_id,
+    seat_id: seat.seat_id,
+    is_table_seat: seat.is_table_seat,
+    is_round: seat.is_round ?? false,
+    zone_id: seat.zone_id,
+    zone_name: seat.zone_name,
+    gate_id: seat.gate_id,
+    gate_name: seat.gate_name,
+    seat_type: seat.seat_type ?? seat_type.NORMAL,
+    is_standing_section: Boolean(seat.is_standing_section),
+    standing_id: seat.standing_id,
+    standing_name: seat.standing_name,
+    is_active: true,
+    is_deleted: false,
+  };
+}
+
+function shapeBasicSeatClassResponse(entry: {
+  class_id: number;
+  class_name: string | null;
+  class_color: string | null;
+  price: Decimal;
+  price_variants: { name: string; price: Decimal }[];
+}) {
+  return {
+    class_id: entry.class_id,
+    class_name: entry.class_name ?? '',
+    class_color: entry.class_color,
+    price: entry.price.toString(),
+    price_variants: entry.price_variants.map(v => ({
+      name: v.name,
+      price: v.price.toString(),
+    })),
+  };
+}
+
+function shapeBasicBlockedSeatResponse(entry: BlockedSeatEntry) {
+  return {
+    seat_id: entry.seat_id,
+    blocked_at: entry.blocked_at,
+    blocked_by: entry.blocked_by,
+    blocked_reason: entry.blocked_reason,
+  };
 }
 
 const layoutSeatSelect = {
@@ -368,10 +447,12 @@ export class SeatLayoutService {
         is_active: true,
         is_deleted: false,
         product_id: eventConfigRecord.product_id,
-        eventPricingVouchers: { none: {
-          is_active: true,
-          is_deleted: false,
-        } },
+        eventPricingVouchers: {
+          none: {
+            is_active: true,
+            is_deleted: false,
+          },
+        },
         eventPricingSchedules: {
           some: {
             schedule_id: scheduleId,
@@ -440,11 +521,7 @@ export class SeatLayoutService {
     });
 
     const class_pricing = Array.from(classPricingMap.values());
-    const seatsForResponse = finalizeLayoutSeats(
-      layoutRecord.seats,
-      scheduleId,
-      geometry,
-    );
+    const seatsForResponse = finalizeLayoutSeats(layoutRecord.seats, scheduleId, geometry);
 
     const seatIdBySlotKey = new Map<string, string>();
     for (const seat of seatsForResponse) {
@@ -662,10 +739,12 @@ export class SeatLayoutService {
         is_active: true,
         is_deleted: false,
         product_id: eventConfigRecord.product_id,
-        eventPricingVouchers: { none: {
-          is_active: true,
-          is_deleted: false,
-        } },
+        eventPricingVouchers: {
+          none: {
+            is_active: true,
+            is_deleted: false,
+          },
+        },
         eventPricingSchedules: {
           some: {
             schedule_id: scheduleId,
@@ -734,11 +813,7 @@ export class SeatLayoutService {
     });
 
     const class_pricing = Array.from(classPricingMap.values());
-    const seatsForResponse = finalizeLayoutSeats(
-      layoutRecord.seats,
-      scheduleId,
-      geometry,
-    );
+    const seatsForResponse = finalizeLayoutSeats(layoutRecord.seats, scheduleId, geometry);
 
     const seatIdBySlotKey = new Map<string, string>();
     for (const seat of seatsForResponse) {
@@ -874,5 +949,294 @@ export class SeatLayoutService {
     );
 
     return rows;
+  }
+
+  async getSeatLayoutBasic(req: ExternalRequest, scheduleId: number) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const schedule = await prisma.schedule.findFirst({
+      where: {
+        id: scheduleId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        start_datetime: true,
+      },
+    });
+
+    if (!schedule) {
+      throw new AppError('Schedule not found', 404);
+    }
+
+    const allowedDaysSet = new Set(
+      (req.distributor.allowed_days_of_week ?? []).map(d => String(d).trim().toUpperCase()),
+    );
+    if (allowedDaysSet.size > 0) {
+      if (!schedule.start_datetime) {
+        throw new Error('Schedule is not available for this distributor today');
+      }
+      const day = moment(schedule.start_datetime).format('ddd').toUpperCase();
+      if (!allowedDaysSet.has(day)) {
+        throw new Error('Schedule is not available for this distributor today');
+      }
+    }
+
+    const accessCtx = {
+      saleChannelId: req.distributor.sale_channel.id,
+      distributorId: req.distributor.id,
+    };
+    const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
+      [scheduleId],
+      accessCtx,
+    );
+
+    if (!allowedScheduleIds.has(scheduleId)) {
+      throw new AppError('Schedule not available for this distributor', 404);
+    }
+
+    const usesScheduleSaleChannelOverrides = scheduleIdsUsingOverrides.has(scheduleId);
+
+    const eventConfig = await prisma.event_config.findFirst({
+      where: {
+        schedule_id: scheduleId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        is_seat_booking_enabled: true,
+        product_id: true,
+        layout: {
+          select: {
+            chart_id: true,
+          },
+        },
+      },
+    });
+
+    if (!eventConfig) {
+      throw new Error('Schedule no found');
+    }
+
+    if (!eventConfig.is_seat_booking_enabled) {
+      throw new Error('No seat layout available for this schedule');
+    }
+
+    const layoutChartId = String(eventConfig.layout?.chart_id ?? '').trim();
+
+    const layoutRecord = await prisma.screen_layout.findFirst({
+      where: {
+        chart_id: layoutChartId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        id: true,
+        seats: {
+          where: {
+            is_deleted: false,
+            is_active: true,
+            OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
+          },
+          select: {
+            id: true,
+            row: true,
+            name: true,
+            col: true,
+            ticket_class_id: true,
+            status: true,
+            reserve_type_id: true,
+            seat_id: true,
+            is_table_seat: true,
+            is_round: true,
+            zone_id: true,
+            zone_name: true,
+            gate_id: true,
+            gate_name: true,
+            seat_type: true,
+            is_standing_section: true,
+            standing_id: true,
+            standing_name: true,
+            schedule_id: true,
+          },
+        },
+      },
+    });
+
+    if (!layoutRecord) {
+      throw new AppError('Layout not found for this schedule', 404);
+    }
+
+    type BasicSeatRow = (typeof layoutRecord.seats)[number];
+    const masterSeats = layoutRecord.seats.filter(s => s.schedule_id == null);
+    const scheduleSeats = layoutRecord.seats.filter(s => s.schedule_id === scheduleId);
+    const seatByKey = new Map(masterSeats.map(s => [s.seat_id, s]));
+    for (const s of scheduleSeats) {
+      seatByKey.set(s.seat_id, s);
+    }
+    const mergedSeats = Array.from(seatByKey.values());
+
+    const seats = mergedSeats.map((seat: BasicSeatRow) =>
+      shapeBasicSeatResponse(seat, layoutRecord.id),
+    );
+
+    const eventPricingRecords = await prisma.event_pricing.findMany({
+      where: {
+        is_active: true,
+        is_deleted: false,
+        product_id: eventConfig.product_id,
+        eventPricingVouchers: {
+          none: {
+            is_active: true,
+            is_deleted: false,
+          },
+        },
+        eventPricingSchedules: {
+          some: {
+            schedule_id: scheduleId,
+            is_active: true,
+            is_deleted: false,
+          },
+        },
+        ...(!usesScheduleSaleChannelOverrides && {
+          eventPricingSaleChannels: {
+            some: {
+              sale_channel_id: accessCtx.saleChannelId,
+              is_active: true,
+              is_deleted: false,
+              distributor_ids: { array_contains: [accessCtx.distributorId] },
+            },
+          },
+        }),
+      },
+      select: {
+        price: true,
+        det_section: true,
+        ticket_class: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+      },
+    });
+
+    const classPricingMap = new Map<
+      number,
+      {
+        class_id: number;
+        class_name: string | null;
+        class_color: string | null;
+        price: Decimal;
+        price_variants: { name: string; price: Decimal }[];
+      }
+    >();
+
+    for (const ep of eventPricingRecords) {
+      const ticketClassId = ep.ticket_class?.id;
+      if (!ticketClassId) continue;
+
+      if (!classPricingMap.has(ticketClassId)) {
+        classPricingMap.set(ticketClassId, {
+          class_id: ticketClassId,
+          class_name: ep.ticket_class?.name ?? null,
+          class_color: ep.ticket_class?.color ?? null,
+          price: ep.price,
+          price_variants: [],
+        });
+      }
+
+      classPricingMap.get(ticketClassId)?.price_variants.push({
+        name: ep.det_section ?? '',
+        price: ep.price,
+      });
+    }
+
+    const seat_classes = Array.from(classPricingMap.values()).map(shapeBasicSeatClassResponse);
+
+    const seatIdBySlotKey = new Map<string, string>();
+    for (const seat of mergedSeats) {
+      const seatId = String(seat.seat_id ?? '').trim();
+      if (!seatId) continue;
+      const slotKey = buildSeatSlotKeyFromSeat(seat, layoutChartId);
+      if (slotKey) seatIdBySlotKey.set(slotKey, seatId);
+    }
+
+    const heldReservationSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        schedule_id: scheduleId,
+        is_deleted: false,
+        seat_slot_key: { not: '' },
+        reservation: { is_deleted: false },
+        OR: [
+          { seat_status: reservation_item_seat_status.SOLD },
+          { seat_status: reservation_item_seat_status.RESERVED },
+          {
+            seat_status: reservation_item_seat_status.HOLD,
+            seat_release_time: { gt: new Date() },
+          },
+        ],
+      },
+      select: {
+        seat_slot_key: true,
+        layout_seat_id: true,
+        seat_status: true,
+        created_at: true,
+        reservation: {
+          select: {
+            user_id: true,
+            external_distributor_id: true,
+          },
+        },
+      },
+    });
+
+    const blockedSeatById = new Map<string, BlockedSeatEntry>();
+    const statusBySeatId = new Map<string, reservation_item_seat_status>();
+
+    for (const line of heldReservationSeatLines) {
+      const status = line.seat_status;
+      if (!status) continue;
+
+      const seatId = resolveLayoutSeatId(line, seatIdBySlotKey);
+      if (!seatId) continue;
+
+      const prev = statusBySeatId.get(seatId);
+      if (prev && seatStatusRank(status) < seatStatusRank(prev)) continue;
+
+      statusBySeatId.set(seatId, status);
+      blockedSeatById.set(seatId, {
+        seat_id: seatId,
+        blocked_at: line.created_at,
+        blocked_by:
+          line.reservation?.user_id != null || line.reservation?.external_distributor_id != null
+            ? 'user'
+            : 'system',
+        blocked_reason: blockedReasonFromStatus(status),
+      });
+    }
+
+    for (const seat of seats) {
+      if (seat.status !== 4) continue;
+      const seatId = String(seat.seat_id ?? '').trim();
+      if (!seatId || blockedSeatById.has(seatId)) continue;
+      blockedSeatById.set(seatId, {
+        seat_id: seatId,
+        blocked_at: new Date(),
+        blocked_by: 'system',
+        blocked_reason: 'blocked',
+      });
+    }
+
+    return {
+      schedule_id: scheduleId,
+      seats,
+      seat_classes,
+      blocked_seats: Array.from(blockedSeatById.values()).map(shapeBasicBlockedSeatResponse),
+    };
   }
 }

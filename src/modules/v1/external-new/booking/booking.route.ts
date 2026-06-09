@@ -50,7 +50,6 @@ router.post(
   bookingController.checkout.bind(bookingController),
 );
 
-// Booking details by transaction id
 router.get(
   '/transaction/:transaction_id',
   validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),
