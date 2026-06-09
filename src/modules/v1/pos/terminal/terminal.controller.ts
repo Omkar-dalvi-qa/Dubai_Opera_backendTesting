@@ -19,6 +19,11 @@ export class TerminalController {
       const payload: CreateTerminalPayload = {
         mac_address: data.mac_address,
         ip_address: ip_address,
+        // POS app sends `deviceId`; accept `hardware_id` as an alias too.
+        hardware_id: data.hardware_id ?? data.deviceId,
+        device_name: data.device_name ?? data.deviceName,
+        device_os: data.device_os ?? data.deviceOs,
+        device_os_version: data.device_os_version ?? data.osVersion,
       };
       const terminal = await terminalService.createTerminal(payload);
       res.created(terminal, 'Terminal created successfully');

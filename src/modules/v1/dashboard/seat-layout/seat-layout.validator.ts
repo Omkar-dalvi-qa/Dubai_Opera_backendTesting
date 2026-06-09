@@ -21,6 +21,20 @@ export const seatLayoutLayoutIdParamsSchema = Joi.object({
   }),
 });
 
+export const seatLayoutProductIdParamsSchema = Joi.object({
+  productId: Joi.number().integer().positive().required().messages({
+    'number.base': 'Product ID must be a number',
+    'any.required': 'Product ID is required',
+  }),
+});
+
+export const applyLayoutToEventProductBodySchema = Joi.object({
+  layout_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'Layout ID must be a number',
+    'any.required': 'Layout ID is required',
+  }),
+}).options({ abortEarly: false, stripUnknown: true });
+
 export const seatLayoutChartIdParamsSchema = Joi.object({
   chartId: Joi.string().trim().min(8).max(80).required().messages({
     'string.base': 'Chart ID must be a string',
@@ -61,6 +75,7 @@ export const saveSeatLayoutBodySchema = Joi.object({
 
 export const createScreenLayoutBodySchema = Joi.object({
   label: Joi.string().max(255).allow('', null).optional(),
+  product_id: Joi.number().integer().positive().optional(),
 }).options({ abortEarly: false, stripUnknown: true });
 
 export const setActiveScreenLayoutBodySchema = Joi.object({

@@ -6,6 +6,7 @@ import {
   checkoutBodySchema,
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
+  releaseReservationBodySchema,
   // reserveBodySchema,
   reserveNewBodySchema,
   ticketPdfParamsSchema,
@@ -71,5 +72,13 @@ router.get(
 
 // payment
 router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
+
+router.post(
+  '/reservations/release',
+  validateRequest({
+    body: releaseReservationBodySchema,
+  }),
+  bookingController.releaseReservationSeats.bind(bookingController),
+);
 
 export default router;

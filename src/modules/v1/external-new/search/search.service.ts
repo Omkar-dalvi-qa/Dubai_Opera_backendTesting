@@ -62,6 +62,11 @@ export class SearchService {
       is_active: true,
     };
 
+    const scheduleOccurrenceWhere: Prisma.scheduleWhereInput = {
+      is_deleted: false,
+      is_active: true,
+    };
+
     const applyYmdOccurrenceFilter = (dateYmd: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
         throw new Error('date must be in YYYY-MM-DD format');
@@ -69,6 +74,7 @@ export class SearchService {
       const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
       const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
       eventConfigWhere.start_datetime = { gte: dayStart, lte: dayEnd };
+      scheduleOccurrenceWhere.start_datetime = { gte: dayStart, lte: dayEnd };
     };
 
     // Optional explicit date filter: YYYY-MM-DD
@@ -157,8 +163,32 @@ export class SearchService {
       },
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
-      eventConfigs: { some: eventConfigWhere },
-      AND: andClauses,
+      AND: [
+        {
+          OR: [
+            {
+              product_type: product_type.EVENT,
+              eventConfigs: { some: eventConfigWhere },
+            },
+            {
+              product_type: product_type.SINGLE,
+              schedules: {
+                some: {
+                  ...scheduleOccurrenceWhere,
+                  schedulePriceCards: {
+                    some: {
+                      sale_channel_id: saleChannelId,
+                      is_deleted: false,
+                      is_active: true,
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+        ...andClauses,
+      ],
     };
 
     // const includeEventPricings = !product_type || product_type === 'EVENT';
@@ -236,8 +266,7 @@ export class SearchService {
       },
       schedules: {
         where: {
-          is_deleted: false,
-          is_active: true,
+          ...scheduleOccurrenceWhere,
           schedulePriceCards: {
             some: {
               sale_channel_id: saleChannelId,
