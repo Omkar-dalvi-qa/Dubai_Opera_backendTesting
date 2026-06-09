@@ -2874,7 +2874,7 @@ model booking_record {
   schedule_id                     Int?
   schedule_start                  DateTime?
   seat_id                         String?
-  seat_name                       String?
+  seat_name                       String?             @db.LongText()
   seat_number                     String?
   ticket_class_id                 Int?
   ticket_class_name               String?
