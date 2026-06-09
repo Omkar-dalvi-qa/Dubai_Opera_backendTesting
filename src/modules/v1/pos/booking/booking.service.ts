@@ -36,6 +36,7 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import { assertGiftCardNotExpired } from '@/utils/gift-card.helper';
 import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
@@ -2110,6 +2111,25 @@ export class BookingService {
           where: { id: final_reservation_id },
           select: { gift_card_applied: true, gift_card_amount: true },
         });
+        if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
+          const pendingGiftCards = await tx.cash_card_transaction.findMany({
+            where: {
+              reservation_id: final_reservation_id,
+              transaction_type: 'DEBIT' as any,
+              status: CashCardTransactionStatus.PENDING,
+            } as any,
+            include: {
+              cash_card: {
+                select: { id: true, card_number: true, expires_at: true },
+              },
+            },
+          });
+          for (const row of pendingGiftCards) {
+            if (row.cash_card) {
+              assertGiftCardNotExpired(row.cash_card);
+            }
+          }
+        }
         // if (giftSnap?.gift_card_applied) {
         if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
           const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
@@ -4248,6 +4268,13 @@ export class BookingService {
     final_reservation_id: string,
     productRecord: any,
   ): Promise<any> {
+    const cashCardQty = Math.max(Number(item.quantity || 0), 0);
+    if (cashCardQty > 0) {
+      await cashCardService.assertMaxCardsPerTransaction(Number(item.product_id), cashCardQty, {
+        tx,
+      });
+    }
+
     let addonAmount = 0;
     const taxesSummary: {
       reservation_item_tax_id: number;
@@ -6079,6 +6106,7 @@ export class BookingService {
       if (!card) {
         throw new Error(`Gift card ${cardId} was not found`);
       }
+      assertGiftCardNotExpired(card);
       const cardAny = card as any;
       if (String(cardAny.pin_code) !== String(item.pin_code)) {
         throw new Error(`Invalid PIN for gift card ${card.card_number}`);
@@ -6171,9 +6199,12 @@ export class BookingService {
               is_active: true,
               status: 'active',
             },
-            select: { id: true, balance: true },
+            select: { id: true, balance: true, expires_at: true, card_number: true },
           })
         : [];
+      for (const card of cards) {
+        assertGiftCardNotExpired(card);
+      }
       const { appliedAmount, grandTotal, appliedCardIds } =
         await this.applyGiftCardAdjustmentToReservation(
           tx,
@@ -6396,6 +6427,7 @@ export class BookingService {
       if (!card) {
         throw new Error(`Gift card ${row.cash_card_id} was not found`);
       }
+      assertGiftCardNotExpired(card);
 
       const balanceBefore = Number(card.balance || 0);
       const deductionAmount = Number(row.amount || 0);
@@ -6520,6 +6552,24 @@ export class BookingService {
         transaction_id: transactionId,
         reservation_id: reservationId,
       };
+
+      const newCardsToIssue = Math.max(
+        qty -
+          rechargeQueue
+            .filter(intent => Number(intent.product_id) === Number(item.product_id))
+            .reduce((sum, intent) => sum + Math.max(Number(intent.remaining || 0), 0), 0),
+        0,
+      );
+      if (newCardsToIssue > 0) {
+        await cashCardService.assertMaxCardsPerTransaction(
+          Number(item.product_id),
+          newCardsToIssue,
+          {
+            transactionId,
+            reservationId: reservationId ?? undefined,
+          },
+        );
+      }
 
       for (let i = 0; i < qty; i += 1) {
         const rechargeIntent = takeRechargeIntent(Number(item.product_id));
