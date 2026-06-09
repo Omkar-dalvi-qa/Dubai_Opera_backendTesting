@@ -367,7 +367,7 @@ export class PaymentService {
     }
 
     const body = this.normalizeRedirectBody(payload, cfg);
-
+    console.log('body===>', body);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -377,7 +377,7 @@ export class PaymentService {
       },
       20_000,
     );
-
+    console.log('json===>', json);
     const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
     if (status < 200 || status >= 300 || String(parsed.status ?? '').toUpperCase() !== 'SUCCESS') {
       throw new AppError(
