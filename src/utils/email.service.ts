@@ -105,7 +105,7 @@ class EmailService {
     resetToken: string,
     userName?: string,
   ): Promise<void> {
-    const resetUrl = `${config.FRONTEND_URL}/reset-password?token=${resetToken}`;
+    const resetUrl = `${config.FRONTEND_URL}/reset-password/${resetToken}`;
     const subject = 'Password Reset Request';
     const html = `
       <!DOCTYPE html>
