@@ -1617,7 +1617,7 @@ export async function seedPrintFormatBuilder(
         "content": "PRESENTS"
     },
     {
-        "x": 0,
+        "x": 10,
         "y": 22,
         "id": "title3",
         "type": "dynamic_value",
@@ -1626,7 +1626,7 @@ export async function seedPrintFormatBuilder(
             "textAlign": "center",
             "fontWeight": "bold"
         },
-        "width": 120,
+        "width": 100,
         "properties": {
             "dynamicKey": "product_name"
         }
