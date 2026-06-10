@@ -360,6 +360,44 @@ export class PaymentService {
     return body;
   }
 
+  private buildPciInitiatePayload(args: {
+    order_id: string;
+    total_amount: string;
+    payment_type: string;
+    customer_identifier: string;
+    encrypted_card: string;
+    CallbackURL: string;
+    SuccessURL: string;
+    FailureURL: string;
+    channel: string;
+  }): Record<string, unknown> {
+    return {
+      order_id: args.order_id,
+      total_amount: args.total_amount,
+      UUId: null,
+      payment_type: args.payment_type,
+      payment_data: [
+        {
+          type: 'CARD',
+          data: args.encrypted_card,
+        },
+      ],
+      otp: null,
+      otp_reference: null,
+      Header: null,
+      PreviousOrder_id: null,
+      TokenId: null,
+      customer_identifier: args.customer_identifier,
+      other_parameters: null,
+      CallbackURL: args.CallbackURL,
+      ApprovalCode: '',
+      PaymentDetails: null,
+      SuccessURL: args.SuccessURL,
+      FailureURL: args.FailureURL,
+      channel: args.channel,
+    };
+  }
+
   async createJwtToken(): Promise<UpgJwtTokenResponse> {
     const cfg = this.getUpgConfigFromEnv();
 
@@ -647,7 +685,7 @@ export class PaymentService {
       cfg,
     });
 
-    const payload: Record<string, unknown> = {
+    const redirectPayload: Record<string, unknown> = {
       order_id,
       payment_type,
       total_amount,
@@ -670,9 +708,29 @@ export class PaymentService {
       channel,
     };
 
+    const encryptedCard = String(body?.encrypted_card ?? '').trim();
     const { jwt_token } = await this.createJwtToken();
-    const resp = await this.initiatePayment({ ...payload, jwt_token });
-    // const resp = await this.initiateRedirectPayment({ ...payload, jwt_token });
+
+    let payload: Record<string, unknown>;
+    let resp: UpgInitiateResponse | (UpgRedirectInitiateResponse & { auth_url?: string });
+
+    if (encryptedCard) {
+      payload = this.buildPciInitiatePayload({
+        order_id,
+        total_amount,
+        payment_type,
+        customer_identifier,
+        encrypted_card: encryptedCard,
+        CallbackURL,
+        SuccessURL,
+        FailureURL,
+        channel,
+      });
+      resp = await this.initiatePayment({ ...payload, jwt_token });
+    } else {
+      payload = redirectPayload;
+      resp = await this.initiateRedirectPayment({ ...payload, jwt_token });
+    }
 
     let customerId: string | null = null;
     const customerWhere =
