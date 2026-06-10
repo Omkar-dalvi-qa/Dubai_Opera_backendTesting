@@ -778,10 +778,23 @@ async function mapSelectedSeatToReservationFields(seat: any, chartFallback: stri
     throw new Error('layout_seat_id missing');
   }
 
+  const seatChartId = strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
+  const scheduleId = toPositiveNumberOrNull(seat?.pos_hold_schedule_id ?? seat?.schedule_id);
+
+  const layout = await prisma.screen_layout.findFirst({
+    where: { chart_id: seatChartId },
+    select: { id: true },
+  });
+
+  const layoutId = layout?.id;
+
   const dbSeat = await prisma.seats.findFirst({
     where: {
+      screen_layout_id: layoutId,
       seat_id: layout_seat_id,
       is_deleted: false,
+      is_active: true,
+      OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
     },
   });
 
