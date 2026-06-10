@@ -70,6 +70,7 @@ router.get(
 );
 
 // payment
+router.get('/callback', bookingController.paymentCallback.bind(bookingController));
 router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
 
 router.post(
