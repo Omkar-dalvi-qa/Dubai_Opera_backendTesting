@@ -671,7 +671,8 @@ export class PaymentService {
     };
 
     const { jwt_token } = await this.createJwtToken();
-    const resp = await this.initiateRedirectPayment({ ...payload, jwt_token });
+    const resp = await this.initiatePayment({ ...payload, jwt_token });
+    // const resp = await this.initiateRedirectPayment({ ...payload, jwt_token });
 
     let customerId: string | null = null;
     const customerWhere =
