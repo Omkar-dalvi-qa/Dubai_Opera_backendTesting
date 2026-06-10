@@ -52,6 +52,34 @@ import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
 
+function seatGridFallbackNumber(raw: unknown): string {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return String(n);
+}
+
+function parseSeatLabelToRowAndNumber(
+  rawLabelInput: string,
+  fallback?: { rowRaw?: unknown; colRaw?: unknown },
+): { seat_row_name: string; seat_number: string } {
+  const rawLabel = strSeat(rawLabelInput);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/i);
+  if (m?.[1] && m?.[2]) {
+    return {
+      seat_row_name: String(m[1]).toUpperCase(),
+      seat_number: String(m[2]),
+    };
+  }
+
+  const rowNumRaw = fallback?.rowRaw;
+  const colNumRaw = fallback?.colRaw;
+  return {
+    seat_row_name: strSeat(rowNumRaw) || seatGridFallbackNumber(rowNumRaw),
+    seat_number: strSeat(colNumRaw) || seatGridFallbackNumber(colNumRaw) || rawLabel,
+  };
+}
+
 const RESERVATION_ALLOWED_PRODUCT_STATUSES: product_status[] = [
   product_status.PUBLISHED,
   product_status.OPEN_TO_SALE,
@@ -331,17 +359,12 @@ function assertEventSeatSwapNotDowngrade(oldUnitPrice: number, newUnitPrice: num
 function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const parsed = parseSeatLabelToRowAndNumber(
+    strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label),
+    { rowRaw: rowNumRaw, colRaw: colNumRaw },
+  );
+  const seat_row = parsed.seat_row_name;
+  const seat_number = parsed.seat_number;
   const seat_chart_id = strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
   const zone_id = strSeat(seat?.zone_id ?? seat?.zoneId);
   const layout_seat_id = strSeat(
@@ -805,22 +828,14 @@ async function mapSelectedSeatToReservationFields(seat: any, chartFallback: stri
     throw new Error(`Seat not found for layout_seat_id: ${layout_seat_id}`);
   }
 
-  const rawLabel = strSeat(dbSeat.name);
-
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : dbSeat.row != null
-      ? String(dbSeat.row)
-      : '';
+  const { seat_row_name, seat_number } = parseSeatLabelToRowAndNumber(strSeat(dbSeat.name), {
+    rowRaw: dbSeat.row,
+    colRaw: dbSeat.col,
+  });
 
   const zoneType = dbSeat.is_standing_section
     ? reservation_seat_zone_type.OPEN
     : reservation_seat_zone_type.SEAT;
-  const seat_number = m?.[2] ? String(m[2]) : dbSeat.col != null ? String(dbSeat.col) : '';
 
   return {
     seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
@@ -885,17 +900,10 @@ function layoutSeatMetaLayoutId(sl: any): string {
 function layoutSeatParsedRowNumber(sl: any): { seat_row_name: string; seat_number: string } | null {
   const rowNumRaw = sl?.sl_row_num ?? sl?.row ?? sl?.seat_row;
   const colNumRaw = sl?.sl_col_num ?? sl?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const { seat_row_name, seat_number } = parseSeatLabelToRowAndNumber(
+    strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label),
+    { rowRaw: rowNumRaw, colRaw: colNumRaw },
+  );
   const rn = strSeat(seat_row_name);
   const sn = strSeat(seat_number);
   if (!rn || !sn) return null;
