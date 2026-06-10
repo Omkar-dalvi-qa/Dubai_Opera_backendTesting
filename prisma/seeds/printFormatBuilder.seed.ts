@@ -1587,38 +1587,10 @@ export async function seedPrintFormatBuilder(
             </body>
             </html>
         `,
-      "elements": [
-    {
-        "x": 0,
-        "y": 10,
-        "id": "title1",
-        "type": "dynamic_value",
-        "style": {
-            "fontSize": 14,
-            "textAlign": "center",
-            "fontWeight": "bold"
-        },
-        "width": 120,
-        "properties": {
-            "dynamicKey": "product_business_unit_name"
-        }
-    },
-    {
-        "x": 0,
-        "y": 16,
-        "id": "title2",
-        "type": "text",
-        "style": {
-            "fontSize": 8,
-            "textAlign": "center",
-            "fontWeight": "bold"
-        },
-        "width": 120,
-        "content": "PRESENTS"
-    },
+"elements": [
     {
         "x": 10,
-        "y": 22,
+        "y": 18,
         "id": "title3",
         "type": "dynamic_value",
         "style": {
@@ -1633,24 +1605,26 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 0,
-        "y": 34,
+        "y": 32,
         "id": "desc1",
         "type": "text",
         "style": {
-            "fontSize": 7,
-            "textAlign": "center"
+            "fontSize": 8,
+            "textAlign": "center",
+            "fontWeight": "bold"
         },
         "width": 120,
         "content": "Latecomers will only be allowed during intermission"
     },
     {
         "x": 0,
-        "y": 38,
+        "y": 36,
         "id": "desc2",
         "type": "text",
         "style": {
-            "fontSize": 7,
-            "textAlign": "center"
+            "fontSize": 8,
+            "textAlign": "center",
+            "fontWeight": "bold"
         },
         "width": 120,
         "content": "DOORS WILL OPEN 30 MINS PRIOR TO THE SHOW"
@@ -1701,7 +1675,22 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 0,
-        "y": 60,
+        "y": 54,
+        "id": "det_section",
+        "type": "dynamic_value",
+        "style": {
+            "fontSize": 12,
+            "textAlign": "center",
+            "fontWeight": "bold"
+        },
+        "width": 120,
+        "properties": {
+            "dynamicKey": "det_section"
+        }
+    },
+    {
+        "x": 0,
+        "y": 62,
         "id": "door_label",
         "type": "text",
         "style": {
@@ -1714,7 +1703,7 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 0,
-        "y": 65,
+        "y": 67,
         "id": "door_value",
         "type": "dynamic_value",
         "style": {
@@ -1729,7 +1718,7 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 40,
-        "y": 60,
+        "y": 62,
         "id": "section_label",
         "type": "text",
         "style": {
@@ -1742,7 +1731,7 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 40,
-        "y": 65,
+        "y": 67,
         "id": "section_value",
         "type": "dynamic_value",
         "style": {
@@ -1757,7 +1746,7 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 80,
-        "y": 60,
+        "y": 62,
         "id": "seat_label",
         "type": "text",
         "style": {
@@ -1770,7 +1759,7 @@ export async function seedPrintFormatBuilder(
     },
     {
         "x": 80,
-        "y": 65,
+        "y": 67,
         "id": "seat_value",
         "type": "dynamic_value",
         "style": {
@@ -1788,10 +1777,10 @@ export async function seedPrintFormatBuilder(
         "y": 8,
         "id": "qr",
         "type": "qrcode",
-        "width": 22,
-        "height": 22,
+        "width": 20,
+        "height": 20,
         "properties": {
-            "dynamicKey": "reservation_id"
+            "dynamicKey": "order_number"
         }
     },
     {
@@ -1800,7 +1789,8 @@ export async function seedPrintFormatBuilder(
         "id": "label_booking",
         "type": "text",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "width": 48,
         "content": "Booking No:",
@@ -1815,7 +1805,8 @@ export async function seedPrintFormatBuilder(
         "id": "value_booking",
         "type": "dynamic_value",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "properties": {
             "degree": 270,
@@ -1829,7 +1820,8 @@ export async function seedPrintFormatBuilder(
         "id": "label_date",
         "type": "text",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "width": 48,
         "content": "Purchased on:",
@@ -1844,7 +1836,8 @@ export async function seedPrintFormatBuilder(
         "id": "value_date",
         "type": "dynamic_value",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "properties": {
             "degree": 270,
@@ -1858,7 +1851,8 @@ export async function seedPrintFormatBuilder(
         "id": "lable_seller",
         "type": "text",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "width": 48,
         "content": "Seller:",
@@ -1873,8 +1867,10 @@ export async function seedPrintFormatBuilder(
         "id": "seller_value",
         "type": "dynamic_value",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
+        "width": 25,
         "properties": {
             "degree": 270,
             "rotate": true,
@@ -1887,7 +1883,8 @@ export async function seedPrintFormatBuilder(
         "id": "label_pax",
         "type": "text",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "width": 48,
         "content": "PAX:",
@@ -1902,7 +1899,8 @@ export async function seedPrintFormatBuilder(
         "id": "value_pax",
         "type": "text",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "content": "1",
         "properties": {
@@ -1916,7 +1914,8 @@ export async function seedPrintFormatBuilder(
         "id": "lable_price",
         "type": "dynamic_value",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "width": 48,
         "properties": {
@@ -1931,7 +1930,8 @@ export async function seedPrintFormatBuilder(
         "id": "value_price",
         "type": "dynamic_value",
         "style": {
-            "fontSize": 7
+            "fontSize": 7,
+            "fontWeight": "bold"
         },
         "properties": {
             "degree": 270,
