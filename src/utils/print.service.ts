@@ -1181,6 +1181,7 @@ export async function getPrintPdf(
         user_name: true,
         quantity: true,
         ticket_class_name: true,
+        det_section: true,
         seat_name: true,
         seat_number: true,
         product_name: true,
@@ -1234,6 +1235,7 @@ export async function getPrintPdf(
     const modifiedData = ticketsData.map((t) => ({
       ...t,
       seat: `${t.seat_name}:${t.seat_number}`,
+      ticket_class_name: `${t.ticket_class_name} ${t.det_section}`,
       schedule_date_time: formatScheduleDateTime(t.schedule_start),
       purchased_on: `${formatBookingDate(t.booking_date)}`
     }));

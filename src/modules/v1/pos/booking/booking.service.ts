@@ -8431,7 +8431,7 @@ export class BookingService {
                     include: { addon: true },
                   },
                   event_pricing: {
-                    select: { det_section_code: true },
+                    select: { det_section_code: true, det_section: true},
                   },
                 },
               },
@@ -8799,6 +8799,7 @@ export class BookingService {
             gate_name: item.gate_name ?? null,
             seat_chart_id: item.seat_chart_id ?? null,
             det_section_code: item.event_pricing?.det_section_code ?? null,
+            det_section: item.event_pricing?.det_section ?? null,
             seller_code: sellerCodeForBooking,
 
             /* ITEM PRICING */
