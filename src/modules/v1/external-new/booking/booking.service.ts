@@ -261,7 +261,7 @@ export class BookingService {
 
     return {
       reservation_id: updatedReservation.id,
-      order_number: updatedReservation.order_number,
+      // order_number: updatedReservation.order_number,
       expire_date: updatedReservation.expires_at,
       extended_by_mins: extensionMins,
     };

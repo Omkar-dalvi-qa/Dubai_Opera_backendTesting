@@ -46,11 +46,14 @@ export const getProductsQuerySchema = Joi.object({
   locale: Joi.string().allow('').optional().messages({
     'string.base': 'Locale must be a string',
   }),
-  product_type: Joi.string().required().valid('PRODUCT', 'EVENT', 'CASH_CARD').messages({
-    'string.base': 'Product type must be a string',
-    'any.only': 'Product type must be either PRODUCT or EVENT or CASH_CARD',
-    'any.required': 'Product type is required',
-  }),
+  product_type: Joi.string()
+    .valid('PRODUCT', 'EVENT', 'CASH_CARD')
+    .optional()
+    .default('EVENT')
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only': 'Product type must be either PRODUCT or EVENT or CASH_CARD',
+    }),
 }).options({ abortEarly: false });
 
 export const productSlugParamsSchema = Joi.object({

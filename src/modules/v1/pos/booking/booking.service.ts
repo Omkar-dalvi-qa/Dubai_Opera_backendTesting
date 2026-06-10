@@ -1767,7 +1767,7 @@ export class BookingService {
         );
 
         let final_reservation_id: string;
-        let order_number: string;
+        // let order_number: string;
         let expire_date: Date | null = null;
 
         let sub_total = 0;
@@ -1803,7 +1803,7 @@ export class BookingService {
 
           final_reservation_id = existingReservation.id;
           expire_date = existingReservation.expires_at;
-          order_number = existingReservation.order_number;
+          // order_number = existingReservation.order_number;
         } else {
           let orgRecord = null;
 
@@ -1883,7 +1883,7 @@ export class BookingService {
           }
 
           final_reservation_id = newReservation.id;
-          order_number = newReservation.order_number;
+          //order_number = newReservation.order_number;
           expire_date = newReservation.expires_at;
         }
 
@@ -2318,7 +2318,7 @@ export class BookingService {
 
         return {
           reservation_id: final_reservation_id,
-          order_number: order_number,
+          //order_number: order_number,
           partner_id: partnerSnap?.partner_id ?? null,
           is_paylater_allowed: isPayLaterAllowed,
           expiry_time: expire_date,
@@ -12857,8 +12857,7 @@ export class BookingService {
         generateReceiptPdf(order),
       ]);
 
-      const pdfFailed =
-        ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
+      const pdfFailed = ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
 
       if (pdfFailed) {
         throw new AppError('Failed to generate ticket attachments for email', 500);

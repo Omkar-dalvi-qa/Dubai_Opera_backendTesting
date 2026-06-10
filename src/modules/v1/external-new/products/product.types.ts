@@ -9,6 +9,6 @@ export interface GetProductsQuery {
   start_date?: string;
   end_date?: string;
   type?: 'past';
-  product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
+  product_type?: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
   locale?: string;
 }

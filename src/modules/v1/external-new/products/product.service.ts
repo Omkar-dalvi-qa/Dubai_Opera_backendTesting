@@ -32,7 +32,7 @@ export class ProductService {
       start_date,
       end_date,
       type,
-      product_type,
+      product_type = 'EVENT',
       locale,
     } = req.query as unknown as GetProductsQuery;
 
@@ -85,7 +85,14 @@ export class ProductService {
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: { in: [product_status.PUBLISHED, product_status.OPEN_TO_REGISTER, product_status.OPEN_TO_SALE, product_status.SALE_OPENING_SOON] },
+      status: {
+        in: [
+          product_status.PUBLISHED,
+          product_status.OPEN_TO_REGISTER,
+          product_status.OPEN_TO_SALE,
+          product_status.SALE_OPENING_SOON,
+        ],
+      },
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       id: { in: allowedProductIds },
@@ -568,10 +575,7 @@ export class ProductService {
       if (!a.start_date) return 1;
       if (!b.start_date) return -1;
 
-      return (
-        new Date(a.start_date).getTime() -
-        new Date(b.start_date).getTime()
-      );
+      return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
     return {
@@ -604,7 +608,14 @@ export class ProductService {
         : '';
     const hasDraftPassword = passwordFromQuery.length > 0;
 
-    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER];
+    const statusFilter = [
+      product_status.PUBLISHED,
+      product_status.PRIVATE,
+      product_status.DRAFT,
+      product_status.OPEN_TO_SALE,
+      product_status.SALE_OPENING_SOON,
+      product_status.OPEN_TO_REGISTER,
+    ];
 
     const product = await prisma.product.findFirst({
       where: {
@@ -1255,7 +1266,14 @@ export class ProductService {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
 
-    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER];
+    const statusFilter = [
+      product_status.PUBLISHED,
+      product_status.PRIVATE,
+      product_status.DRAFT,
+      product_status.OPEN_TO_SALE,
+      product_status.SALE_OPENING_SOON,
+      product_status.OPEN_TO_REGISTER,
+    ];
 
     const now = moment().toDate();
 
@@ -1605,7 +1623,16 @@ export class ProductService {
         id: { in: allowedProductIds },
         is_deleted: false,
         product_type: product_type.EVENT,
-        status: { in : [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER] },
+        status: {
+          in: [
+            product_status.PUBLISHED,
+            product_status.PRIVATE,
+            product_status.DRAFT,
+            product_status.OPEN_TO_SALE,
+            product_status.SALE_OPENING_SOON,
+            product_status.OPEN_TO_REGISTER,
+          ],
+        },
         business_unit_id: { in: allowedBusinessUnitIds },
       },
       orderBy: {
