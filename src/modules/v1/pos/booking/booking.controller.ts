@@ -515,6 +515,22 @@ export class BookingController {
     }
   }
 
+  async sendBookingConfirmationEmail(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { order_number } = req.params;
+      const email = String(req.body?.email ?? '').trim();
+      await bookingService.sendBookingConfirmationEmail(String(order_number ?? ''), email);
+      res.success(null, 'Booking confirmation email sent successfully');
+    } catch (error) {
+      console.log('sendBookingConfirmationEmail error:', error);
+      next(error);
+    }
+  }
+
   async getVoidReason(
     _req: AuthenticatedRequest,
     res: Response,
