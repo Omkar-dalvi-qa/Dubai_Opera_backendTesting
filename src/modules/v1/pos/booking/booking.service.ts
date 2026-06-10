@@ -10826,6 +10826,8 @@ export class BookingService {
         grand_total: true,
         meta: true,
         payment_status: true,
+        payment_date: true,
+        created_at: true,
         is_swapped: true,
         is_refunded: true,
         customer: {
@@ -10844,6 +10846,7 @@ export class BookingService {
           select: {
             id: true,
             order_number: true,
+            created_at: true,
             sub_total: true,
             tax_amount: true,
             discount_amount: true,
@@ -11107,6 +11110,9 @@ export class BookingService {
       gift_card_amount: giftCardCredit > 0.001 ? roundMoney(giftCardCredit) : 0,
       is_swapped: existingTransaction.is_swapped,
       is_refunded: existingTransaction.is_refunded,
+      booking_date: existingTransaction.reservation?.created_at ?? null,
+      transaction_date: existingTransaction.payment_date ?? null,
+      created_at: existingTransaction.created_at ?? null,
       reservation_id: existingTransaction.reservation?.id ?? null,
       reservation_items: existingTransaction.reservation?.reservation_items.map((item: any) => ({
         id: item.id,
