@@ -1587,369 +1587,359 @@ export async function seedPrintFormatBuilder(
             </body>
             </html>
         `,
-        elements :[
-        {
-            "x": 0,
-            "y": 8,
-            "id": "title1",
-            "type": "dynamic_value",
-            "style": {
+      "elements": [
+    {
+        "x": 0,
+        "y": 10,
+        "id": "title1",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 14,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 120,
-            "properties": {
-            "dynamicKey": "product_business_unit_name"
-            }
         },
-        {
-            "x": 0,
-            "y": 16,
-            "id": "title2",
-            "type": "text",
-            "style": {
+        "width": 120,
+        "properties": {
+            "dynamicKey": "product_business_unit_name"
+        }
+    },
+    {
+        "x": 0,
+        "y": 16,
+        "id": "title2",
+        "type": "text",
+        "style": {
             "fontSize": 8,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 120,
-            "content": "PRESENTS"
         },
-        {
-            "x": 0,
-            "y": 22,
-            "id": "title3",
-            "type": "dynamic_value",
-            "style": {
-            "fontSize": 16,
+        "width": 120,
+        "content": "PRESENTS"
+    },
+    {
+        "x": 10,
+        "y": 22,
+        "id": "title3",
+        "type": "dynamic_value",
+        "style": {
+            "fontSize": 14,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 120,
-            "properties": {
+        },
+        "width": 100,
+        "properties": {
             "dynamicKey": "product_name"
-            }
-        },
-        {
-            "x": 0,
-            "y": 32,
-            "id": "desc1",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 0,
+        "y": 34,
+        "id": "desc1",
+        "type": "text",
+        "style": {
             "fontSize": 7,
             "textAlign": "center"
-            },
-            "width": 120,
-            "content": "Latecomers will only be allowed during intermission"
         },
-        {
-            "x": 0,
-            "y": 36,
-            "id": "desc2",
-            "type": "text",
-            "style": {
+        "width": 120,
+        "content": "Latecomers will only be allowed during intermission"
+    },
+    {
+        "x": 0,
+        "y": 38,
+        "id": "desc2",
+        "type": "text",
+        "style": {
             "fontSize": 7,
             "textAlign": "center"
-            },
-            "width": 120,
-            "content": "DOORS WILL OPEN 30 MINS PRIOR TO THE SHOW"
         },
-        {
-            "x": 8,
-            "y": 43,
-            "id": "line_top",
-            "type": "dotted_line",
-            "width": 112
-        },
-        {
-            "x": 0,
-            "y": 46,
-            "id": "schedule_time",
-            "type": "dynamic_value",
-            "style": {
+        "width": 120,
+        "content": "DOORS WILL OPEN 30 MINS PRIOR TO THE SHOW"
+    },
+    {
+        "x": 8,
+        "y": 43,
+        "id": "line_top",
+        "type": "dotted_line",
+        "width": 112
+    },
+    {
+        "x": 0,
+        "y": 46,
+        "id": "schedule_time",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 10,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 120,
-            "properties": {
+        },
+        "width": 120,
+        "properties": {
             "dynamicKey": "schedule_date_time"
-            }
-        },
-        {
-            "x": 8,
-            "y": 51,
-            "id": "line_bottom",
-            "type": "dotted_line",
-            "width": 112
-        },
-        {
-            "x": 0,
-            "y": 54,
-            "id": "category",
-            "type": "dynamic_value",
-            "style": {
+        }
+    },
+    {
+        "x": 8,
+        "y": 51,
+        "id": "line_bottom",
+        "type": "dotted_line",
+        "width": 112
+    },
+    {
+        "x": 0,
+        "y": 54,
+        "id": "category",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 12,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 120,
-            "properties": {
+        },
+        "width": 120,
+        "properties": {
             "dynamicKey": "ticket_class_name"
-            }
-        },
-        {
-            "x": 0,
-            "y": 60,
-            "id": "door_label",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 0,
+        "y": 60,
+        "id": "door_label",
+        "type": "text",
+        "style": {
             "fontSize": 10,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 40,
-            "content": "DOOR"
         },
-        {
-            "x": 0,
-            "y": 65,
-            "id": "door_value",
-            "type": "dynamic_value",
-            "style": {
+        "width": 40,
+        "content": "DOOR"
+    },
+    {
+        "x": 0,
+        "y": 65,
+        "id": "door_value",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 12,
-            "fontWeight": "bold",
-            "textAlign": "center"
-            },
-            "width": 40,
-            "properties": {
+            "textAlign": "center",
+            "fontWeight": "bold"
+        },
+        "width": 40,
+        "properties": {
             "dynamicKey": "gate_name"
-            }
-        },
-        {
-            "x": 40,
-            "y": 60,
-            "id": "section_label",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 40,
+        "y": 60,
+        "id": "section_label",
+        "type": "text",
+        "style": {
             "fontSize": 10,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 40,
-            "content": "SECTION"
         },
-        {
-            "x": 40,
-            "y": 65,
-            "id": "section_value",
-            "type": "dynamic_value",
-            "style": {
+        "width": 40,
+        "content": "SECTION"
+    },
+    {
+        "x": 40,
+        "y": 65,
+        "id": "section_value",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 12,
-            "fontWeight": "bold",
-            "textAlign": "center"
-            },
-            "width": 40,
-            "properties": {
+            "textAlign": "center",
+            "fontWeight": "bold"
+        },
+        "width": 40,
+        "properties": {
             "dynamicKey": "zone_name"
-            }
-        },
-        {
-            "x": 80,
-            "y": 60,
-            "id": "seat_label",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 80,
+        "y": 60,
+        "id": "seat_label",
+        "type": "text",
+        "style": {
             "fontSize": 10,
             "textAlign": "center",
             "fontWeight": "bold"
-            },
-            "width": 40,
-            "content": "SEAT"
         },
-        {
-            "x": 80,
-            "y": 65,
-            "id": "seat_value",
-            "type": "dynamic_value",
-            "style": {
+        "width": 40,
+        "content": "SEAT"
+    },
+    {
+        "x": 80,
+        "y": 65,
+        "id": "seat_value",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 12,
-            "fontWeight": "bold",
-            "textAlign": "center"
-            },
-            "width": 40,
-            "properties": {
+            "textAlign": "center",
+            "fontWeight": "bold"
+        },
+        "width": 40,
+        "properties": {
             "dynamicKey": "seat"
-            }
-        },
-        // {
-        //     "x": 120,
-        //     "y": 0,
-        //     "id": "cut",
-        //     "type": "dashed_line",
-        //     "width": 80,
-        //     "properties": {
-        //     "vertical": true
-        //     }
-        // },
-        {
-            "x": 127,
-            "y": 8,
-            "id": "qr",
-            "type": "qrcode",
-            "width": 25,
-            "height": 25,
-            "properties": {
+        }
+    },
+    {
+        "x": 127,
+        "y": 8,
+        "id": "qr",
+        "type": "qrcode",
+        "width": 22,
+        "height": 22,
+        "properties": {
             "dynamicKey": "reservation_id"
-            }
-        },
-        {
-            "x": 130,
-            "y": 64,
-            "id": "label_booking",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 130,
+        "y": 64,
+        "id": "label_booking",
+        "type": "text",
+        "style": {
             "fontSize": 7
-            },
-            "width": 48,
-            "content": "Booking No:",
-            "properties": {
+        },
+        "width": 48,
+        "content": "Booking No:",
+        "properties": {
             "degree": 270,
             "rotate": true
-            }
-        },
-        {
-            "x": 130,
-            "y": 44,
-            "id": "value_booking",
-            "type": "dynamic_value",
-            "style": {
+        }
+    },
+    {
+        "x": 130,
+        "y": 44,
+        "id": "value_booking",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 7
-            },
-            "properties": {
+        },
+        "properties": {
             "degree": 270,
             "rotate": true,
-            "dynamicKey": "reservation_id"
-            }
-        },
-        {
-            "x": 133,
-            "y": 64,
-            "id": "label_date",
-            "type": "text",
-            "style": {
+            "dynamicKey": "order_number"
+        }
+    },
+    {
+        "x": 133,
+        "y": 64,
+        "id": "label_date",
+        "type": "text",
+        "style": {
             "fontSize": 7
-            },
-            "width": 48,
-            "content": "Purchased on:",
-            "properties": {
+        },
+        "width": 48,
+        "content": "Purchased on:",
+        "properties": {
             "degree": 270,
             "rotate": true
-            }
-        },
-        {
-            "x": 133,
-            "y": 44,
-            "id": "value_date",
-            "type": "dynamic_value",
-            "style": {
+        }
+    },
+    {
+        "x": 133,
+        "y": 44,
+        "id": "value_date",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 7
-            },
-            "properties": {
+        },
+        "properties": {
             "degree": 270,
             "rotate": true,
             "dynamicKey": "purchased_on"
-            }
-        },
-        {
-            "x": 136,
-            "y": 64,
-            "id": "lable_seller",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 136,
+        "y": 64,
+        "id": "lable_seller",
+        "type": "text",
+        "style": {
             "fontSize": 7
-            },
-            "width": 48,
-            "content": "Seller:",
-            "properties": {
+        },
+        "width": 48,
+        "content": "Seller:",
+        "properties": {
             "degree": 270,
             "rotate": true
-            }
-        },
-        {
-            "x": 136,
-            "y": 44,
-            "id": "seller_value",
-            "type": "dynamic_value",
-            "style": {
+        }
+    },
+    {
+        "x": 136,
+        "y": 44,
+        "id": "seller_value",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 7
-            },
-            "properties": {
+        },
+        "properties": {
             "degree": 270,
             "rotate": true,
             "dynamicKey": "user_name"
-            }
-        },
-        {
-            "x": 139,
-            "y": 64,
-            "id": "label_pax",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 139,
+        "y": 64,
+        "id": "label_pax",
+        "type": "text",
+        "style": {
             "fontSize": 7
-            },
-            "width": 48,
-            "content": "PAX:",
-            "properties": {
+        },
+        "width": 48,
+        "content": "PAX:",
+        "properties": {
             "degree": 270,
             "rotate": true
-            }
-        },
-        {
-            "x": 139,
-            "y": 44,
-            "id": "value_pax",
-            "type": "text",
-            "style": {
+        }
+    },
+    {
+        "x": 139,
+        "y": 44,
+        "id": "value_pax",
+        "type": "text",
+        "style": {
             "fontSize": 7
-            },
-            "content": "1",
-            "properties": {
+        },
+        "content": "1",
+        "properties": {
             "degree": 270,
             "rotate": true
-            }
-        },
-        {
-            "x": 142,
-            "y": 64,
-            "id": "lable_price",
-            "type": "dynamic_value",
-            "style": {
+        }
+    },
+    {
+        "x": 142,
+        "y": 64,
+        "id": "lable_price",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 7
-            },
-            "width": 48,
-            "properties": {
+        },
+        "width": 48,
+        "properties": {
             "degree": 270,
             "rotate": true,
             "dynamicKey": "currency_code"
-            }
-        },
-        {
-            "x": 142,
-            "y": 44,
-            "id": "value_price",
-            "type": "dynamic_value",
-            "style": {
+        }
+    },
+    {
+        "x": 142,
+        "y": 44,
+        "id": "value_price",
+        "type": "dynamic_value",
+        "style": {
             "fontSize": 7
-            },
-            "properties": {
+        },
+        "properties": {
             "degree": 270,
             "rotate": true,
             "dynamicKey": "unit_price"
-            }
         }
-        ]
+    }
+],
      },
     ];
 
