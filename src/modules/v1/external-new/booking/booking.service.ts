@@ -1031,9 +1031,9 @@ export class BookingService {
       return { ticket_urls: [ticketUrl] };
     }
 
-    const ticketUrls = await generateTicketPdf(orderNumber);
+    const result = await generateTicketPdf(orderNumber);
 
-    return ticketUrls;
+    return { ticket_urls: [result.mergedPdfUrl] };
   }
 
   async getReservationDetails(req: ExternalRequest, reservationId: string): Promise<any> {
