@@ -329,6 +329,9 @@ export class PaymentService {
       payment_summary: paymentSummary,
       payment_title: paymentTitle,
       payment_description: paymentDescription,
+      callback_url: payload['CallbackURL'],
+      SuccessURL: payload['SuccessURL'],
+      FailureURL: payload['FailureURL'],
     };
 
     const callbackUrl = String(payload['CallbackURL'] ?? cfg.callback_url ?? '').trim();
