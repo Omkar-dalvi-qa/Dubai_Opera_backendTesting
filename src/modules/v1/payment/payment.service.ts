@@ -278,11 +278,11 @@ export class PaymentService {
     }
 
     const body: Record<string, unknown> = {
-      order_id: 'EO-PQ6PT6EGE5676FF6',
-      payment_type: paymentType,
+      order_id: 'EO-NQ6PT6EGE5676FF7',
+      payment_type: 'PROPERTY FEES',
       total_amount: totalAmount,
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
-      upg_hash: payload['upg_hash'] != null ? String(payload['upg_hash']) : '',
+      upg_hash: '',
       payment_summary: paymentSummary,
       payment_title: paymentTitle,
       payment_description: paymentDescription,
