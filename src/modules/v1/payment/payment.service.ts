@@ -255,25 +255,50 @@ export class PaymentService {
     };
   }
 
-  private getHardcodedRedirectInitiateBody(): Record<string, unknown> {
-    return {
-      order_id: 'EO-GQ6PT6EGE5676FF5',
-      payment_type: 'PROPERTY FEES',
-      total_amount: '100.00',
-      currency: 'AED',
-      upg_hash: '',
-      payment_summary: [
+  private buildRedirectInitiateBody(
+    payload: Record<string, unknown>,
+    cfg: UpgConfig,
+  ): Record<string, unknown> {
+    const paymentType = String(payload['payment_type'] ?? cfg.payment_type ?? '').trim();
+    const totalAmount = String(payload['total_amount'] ?? '').trim();
+    const paymentTitle = String(payload['payment_title'] ?? 'Booking Payment').trim();
+    const paymentDescription = String(payload['payment_description'] ?? 'Booking').trim();
+
+    let paymentSummary = payload['payment_summary'];
+    if (!Array.isArray(paymentSummary) || paymentSummary.length === 0) {
+      paymentSummary = [
         {
-          title: 'test',
-          caption: 'PROPERTY FEES',
-          description: 'test',
-          amount: '100',
+          title: paymentTitle,
+          caption: paymentType,
+          description: paymentDescription,
+          amount: totalAmount,
           image_url: '',
         },
-      ],
-      payment_title: 'Testing fee',
-      payment_description: 'sdas',
+      ];
+    }
+
+    const body: Record<string, unknown> = {
+      order_id: 'EO-PQ6PT6EGE5676FF6',
+      payment_type: paymentType,
+      total_amount: totalAmount,
+      currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
+      upg_hash: payload['upg_hash'] != null ? String(payload['upg_hash']) : '',
+      payment_summary: paymentSummary,
+      payment_title: paymentTitle,
+      payment_description: paymentDescription,
     };
+
+    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
+    if (customerIdentifier) {
+      body['customer_identifier'] = customerIdentifier;
+    }
+
+    const customerDetails = payload['customer_details'];
+    if (customerDetails != null && String(customerDetails).trim() !== '') {
+      body['customer_details'] = customerDetails;
+    }
+
+    return body;
   }
 
   async createJwtToken(): Promise<UpgJwtTokenResponse> {
@@ -339,7 +364,7 @@ export class PaymentService {
       throw new AppError('jwt_token is required', 400);
     }
 
-    const body = this.getHardcodedRedirectInitiateBody();
+    const body = this.buildRedirectInitiateBody(payload, cfg);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
