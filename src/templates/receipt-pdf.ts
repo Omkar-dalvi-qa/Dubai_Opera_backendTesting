@@ -273,7 +273,10 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		];
 
 		const metaHeaderH = 22;
-		const metaValueH = 20;
+		const metaMinValueH = 20;
+		const metaPaddingX = 8;
+		const metaPaddingY = 6;
+
 		let x = margin;
 		for (let i = 0; i < metaCols.length; i++) {
 			const colW = metaCols[i] as number;
@@ -283,20 +286,48 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		}
 
 		y += metaHeaderH;
-		x = margin;
+
+		// Compute dynamic height for the whole value row
+		let metaValueRowH = metaMinValueH;
+
 		for (let i = 0; i < metaCols.length; i++) {
 			const colW = metaCols[i] as number;
-			const value = metaValues[i] as string;
-			doc.rect(x, y, colW, metaValueH).fillAndStroke('#ffffff', '#cfcfcf');
-			doc
-				.font('Helvetica')
-				.fontSize(8)
-				.fillColor('#1a1a1a')
-				.text(value, x + 8, y + 6, { width: colW - 16, lineBreak: true, ellipsis: true });
-			x += colW;
+			const value = String(metaValues[i] ?? '-');
+			const textWidth = Math.max(0, colW - metaPaddingX * 2);
+
+			doc.font('Helvetica').fontSize(8);
+
+			const textHeight = doc.heightOfString(value, {
+				width: textWidth,
+				align: 'left',
+				lineBreak: true,
+			});
+
+			const neededHeight = textHeight + metaPaddingY * 2;
+			metaValueRowH = Math.max(metaValueRowH, neededHeight);
 		}
 
-		y += metaValueH + 16;
+			x = margin;
+			for (let i = 0; i < metaCols.length; i++) {
+				const colW = metaCols[i] as number;
+				const value = String(metaValues[i] ?? '-');
+
+				doc.rect(x, y, colW, metaValueRowH).fillAndStroke('#ffffff', '#cfcfcf');
+
+				doc
+					.font('Helvetica')
+					.fontSize(8)
+					.fillColor('#1a1a1a')
+					.text(value, x + metaPaddingX, y + metaPaddingY, {
+						width: colW - metaPaddingX * 2,
+						align: 'left',
+						lineBreak: true,
+					});
+
+				x += colW;
+			}
+
+			y += metaValueRowH + 16;
 
 		// ── LINE ITEMS TABLE ───────────────────────────────────────────────
 		// 6 columns: Description, Quantity, Unit Price, Amount, VAT/TAX, Line Total
