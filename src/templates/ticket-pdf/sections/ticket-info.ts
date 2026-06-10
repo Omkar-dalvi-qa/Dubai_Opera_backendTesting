@@ -124,7 +124,7 @@ export async function drawTicketInfo(
     `• Schedule: ${moment(
       product.event_start_time,
       "ddd, DD MMM, YYYY hh:mm A",
-    ).format("dddd, MMM D, YYYY | h:mm A")}`,
+    ).format("dddd, MMMM D, YYYY | h:mm A")}`,
     leftInfoX,
     infoDetailY + 18,
     {

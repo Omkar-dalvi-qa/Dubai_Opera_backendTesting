@@ -565,9 +565,13 @@ export class ProductService {
       if (scheduleIdsToRemove.length > 0) {
         await tx.schedule.updateMany({
           where: { id: { in: scheduleIdsToRemove } },
-          data: { is_deleted: true },
+          data: { is_active: false, is_deleted: true },
         });
         await tx.schedule_sale_channel_override.updateMany({
+          where: { schedule_id: { in: scheduleIdsToRemove } },
+          data: { is_active: false, is_deleted: true },
+        });
+        await tx.det_event.updateMany({
           where: { schedule_id: { in: scheduleIdsToRemove } },
           data: { is_active: false, is_deleted: true },
         });
@@ -578,7 +582,7 @@ export class ProductService {
           id: { in: eventConfigIdsToRemove },
           is_deleted: false,
         },
-        data: { is_deleted: true },
+        data: { is_active: false, is_deleted: true },
       });
     }
 
@@ -4961,12 +4965,16 @@ export class ProductService {
         if (scheduleIdsFromEvents.length > 0) {
           await tx.schedule.updateMany({
             where: { id: { in: scheduleIdsFromEvents } },
-            data: { is_deleted: true },
+            data: { is_active: false, is_deleted: true },
+          });
+          await tx.det_event.updateMany({
+            where: { schedule_id: { in: scheduleIdsFromEvents } },
+            data: { is_active: false, is_deleted: true },
           });
         }
         await tx.event_config.updateMany({
           where: { product_id: productId, is_deleted: false },
-          data: { is_deleted: true },
+          data: { is_active: false, is_deleted: true },
         });
         await tx.event_cast_and_crew.updateMany({
           where: { product_id: productId, is_deleted: false },
