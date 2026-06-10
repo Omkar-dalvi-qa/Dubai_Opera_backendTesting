@@ -236,6 +236,46 @@ export class ProductService {
       return [];
     }
 
+    const eventStartByProductId = new Map<number, Date>();
+    if (product_type === 'EVENT' && saleChannelId) {
+      const scheduleStarts = await prisma.schedule.findMany({
+        where: {
+          product_id: { in: productIds },
+          ...(hasDateFilter &&
+            startOfDay &&
+            endOfDay && {
+              start_datetime: {
+                gte: startOfDay,
+                lte: endOfDay,
+              },
+            }),
+          eventConfigs: {
+            some: {
+              is_deleted: false,
+              is_active: true,
+            },
+          },
+          ...buildSchedulePosAccessWhere(saleChannelId),
+        },
+        select: {
+          product_id: true,
+          start_datetime: true,
+        },
+        orderBy: {
+          start_datetime: 'asc',
+        },
+      });
+
+      for (const schedule of scheduleStarts) {
+        if (
+          schedule.start_datetime &&
+          !eventStartByProductId.has(schedule.product_id)
+        ) {
+          eventStartByProductId.set(schedule.product_id, schedule.start_datetime);
+        }
+      }
+    }
+
     const products = await prisma.product.findMany({
       where: {
         id: { in: productIds },
@@ -533,6 +573,7 @@ export class ProductService {
       tickets: any[];
       validity_days?: number | null;
       max_cards_per_transaction?: number | null;
+      event_start_datetime?: string | null;
     }> = [];
 
     const combineTickets = (tickets: any[]) => {
@@ -715,10 +756,26 @@ export class ProductService {
           validity_days: cashCardCfg?.validity_days ?? null,
           max_cards_per_transaction: cashCardCfg?.max_cards_per_transaction ?? null,
         }),
+        ...(pt === 'EVENT' && {
+          event_start_datetime: eventStartByProductId.get(id)?.toISOString() ?? null,
+        }),
       });
     }
 
-    result.sort((a, b) => a.product_id - b.product_id);
+    if (product_type === 'EVENT') {
+      result.sort((a, b) => {
+        const aTime = a.event_start_datetime
+          ? new Date(a.event_start_datetime).getTime()
+          : Number.MAX_SAFE_INTEGER;
+        const bTime = b.event_start_datetime
+          ? new Date(b.event_start_datetime).getTime()
+          : Number.MAX_SAFE_INTEGER;
+        if (aTime !== bTime) return aTime - bTime;
+        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+      });
+    } else {
+      result.sort((a, b) => a.product_id - b.product_id);
+    }
     return result;
   }
 
