@@ -11919,8 +11919,8 @@ export class BookingService {
         )?.code ?? null)
       : null;
 
-    const { search, status, selected_tab, selectedTab } = query;
-    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
+    const { search, status, selected_tab, selectedTab, product_type: productTypeParam } = query;
+    const tab = String(selected_tab ?? selectedTab ?? productTypeParam ?? '').toUpperCase();
 
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -11957,6 +11957,7 @@ export class BookingService {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
       EVENT: [product_type.EVENT],
+      CASH_CARD: [product_type.CASH_CARD],
     };
     const selectedProductTypes = productTypeByTab[tab];
     if (selectedProductTypes?.length) {
@@ -12045,8 +12046,8 @@ export class BookingService {
 
     if (!session) throw new Error('Session not found');
 
-    const { search, status, selected_tab, selectedTab } = query;
-    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
+    const { search, status, selected_tab, selectedTab, product_type: productTypeParam } = query;
+    const tab = String(selected_tab ?? selectedTab ?? productTypeParam ?? '').toUpperCase();
 
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -12119,6 +12120,7 @@ export class BookingService {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
       EVENT: [product_type.EVENT],
+      CASH_CARD: [product_type.CASH_CARD],
     };
     const selectedProductTypes = productTypeByTab[tab];
     if (selectedProductTypes?.length) {
