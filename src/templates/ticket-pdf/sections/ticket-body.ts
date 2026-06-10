@@ -72,7 +72,7 @@ export async function drawTicketBody(
           .clip();
 
         doc.image(thumbnailBuffer, bannerX, bannerTop, {
-          fit: [bannerWidth, bannerHeight],
+          cover: [bannerWidth, bannerHeight],
           align: 'center',
           valign: 'center',
         });
