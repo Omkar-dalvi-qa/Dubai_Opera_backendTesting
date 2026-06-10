@@ -153,7 +153,18 @@ async function buildBookingConfirmedEmailHtml(args: {
 // Main export
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function sendBookingConfirmedEmail(orderNumber: string, emailSubject: string): Promise<void> {
+export type SendBookingConfirmedEmailOptions = {
+  /** Override recipient (e.g. POS manual resend). */
+  toEmail?: string;
+  /** Send even when reservation.email_sent is already true. */
+  forceResend?: boolean;
+};
+
+export async function sendBookingConfirmedEmail(
+  orderNumber: string,
+  emailSubject: string,
+  options?: SendBookingConfirmedEmailOptions,
+): Promise<void> {
   const reservation = await prisma.reservation.findFirst({
     where: { order_number: orderNumber, is_deleted: false },
     select: {
@@ -174,10 +185,15 @@ export async function sendBookingConfirmedEmail(orderNumber: string, emailSubjec
     },
   });
 
-  if (!reservation || reservation.email_sent) return;
+  if (!reservation) return;
+  if (reservation.email_sent && !options?.forceResend) return;
 
   const bookingRef = String(reservation.order_number);
-  const toEmail = reservation.customer?.email || reservation.email || '';
+  const toEmail =
+    options?.toEmail?.trim() ||
+    reservation.customer?.email ||
+    reservation.email ||
+    '';
   if (!toEmail) return;
 
   // Attachments (ticket PDFs, receipt PDFs)
