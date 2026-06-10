@@ -255,17 +255,57 @@ export class PaymentService {
     };
   }
 
-  private normalizeRedirectBody(
+  private buildUpgCallbackUrls(args: {
+    channel: string;
+    reservationId: string;
+    splitLeg: number | null;
+    cfg: UpgConfig;
+  }): { CallbackURL: string; SuccessURL: string; FailureURL: string } {
+    const callbackUrl = String(args.cfg.callback_url ?? '').trim();
+    if (!callbackUrl) {
+      throw new AppError('CallbackURL is required', 400);
+    }
+
+    const channel = args.channel.trim().toLowerCase();
+    let successUrl = '';
+    let failureUrl = '';
+
+    if (channel === 'web') {
+      const websiteBaseUrl = String(process.env['WEBSITE_URL'] ?? '').trim();
+      if (!websiteBaseUrl) {
+        throw new AppError('WEBSITE_URL is required for web channel', 400);
+      }
+      const base = websiteBaseUrl.replace(/\/+$/, '');
+      successUrl = `${base}/en/booking/confirmation?transactionId=`;
+      failureUrl = `${base}/en/booking/booking-failed`;
+    } else if (channel === 'pos') {
+      const posUrl = String(process.env['FRONTEND_URL'] ?? '').trim();
+      if (!posUrl) {
+        throw new AppError('FRONTEND_URL is required for pos channel', 400);
+      }
+      const posBase = posUrl.replace(/\/+$/, '');
+      if (args.splitLeg != null) {
+        successUrl = `${posBase}/pos?is_split_payment=true&to_open_reservation_id=${args.reservationId}`;
+        failureUrl = `${posBase}/pos/fail`;
+      } else {
+        successUrl = `${posBase}/pos/success`;
+        failureUrl = `${posBase}/pos/fail`;
+      }
+    } else {
+      throw new AppError('channel must be either pos or web', 400);
+    }
+
+    return { CallbackURL: callbackUrl, SuccessURL: successUrl, FailureURL: failureUrl };
+  }
+
+  private buildRedirectInitiateBody(
     payload: Record<string, unknown>,
     cfg: UpgConfig,
   ): Record<string, unknown> {
-    const orderId = String(payload['order_id'] ?? '').trim();
-    const totalAmount = String(payload['total_amount'] ?? '').trim();
     const paymentType = String(payload['payment_type'] ?? cfg.payment_type ?? '').trim();
+    const totalAmount = String(payload['total_amount'] ?? '').trim();
     const paymentTitle = String(payload['payment_title'] ?? 'Booking Payment').trim();
-    const paymentDescription = String(
-      payload['payment_description'] ?? (orderId ? `Order ${orderId}` : 'Booking'),
-    ).trim();
+    const paymentDescription = String(payload['payment_description'] ?? 'Booking').trim();
 
     let paymentSummary = payload['payment_summary'];
     if (!Array.isArray(paymentSummary) || paymentSummary.length === 0) {
@@ -280,18 +320,34 @@ export class PaymentService {
       ];
     }
 
-    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
-
     const body: Record<string, unknown> = {
-      order_id: orderId,
-      payment_type: paymentType,
+      order_id: payload['order_id'],
+      payment_type: 'PROPERTY FEES',
       total_amount: totalAmount,
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
+      upg_hash: '',
       payment_summary: paymentSummary,
       payment_title: paymentTitle,
       payment_description: paymentDescription,
     };
 
+    const callbackUrl = String(payload['CallbackURL'] ?? cfg.callback_url ?? '').trim();
+    if (callbackUrl) {
+      body['callback_url'] = callbackUrl;
+      body['CallbackURL'] = callbackUrl;
+    }
+
+    const successUrl = String(payload['SuccessURL'] ?? '').trim();
+    if (successUrl) {
+      body['SuccessURL'] = successUrl;
+    }
+
+    const failureUrl = String(payload['FailureURL'] ?? '').trim();
+    if (failureUrl) {
+      body['FailureURL'] = failureUrl;
+    }
+
+    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
     if (customerIdentifier) {
       body['customer_identifier'] = customerIdentifier;
     }
@@ -367,7 +423,7 @@ export class PaymentService {
       throw new AppError('jwt_token is required', 400);
     }
 
-    const body = this.normalizeRedirectBody(payload, cfg);
+    const body = this.buildRedirectInitiateBody(payload, cfg);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -584,12 +640,22 @@ export class PaymentService {
       throw new AppError('Missing email (customer_identifier)', 400);
     }
 
+    const { CallbackURL, SuccessURL, FailureURL } = this.buildUpgCallbackUrls({
+      channel,
+      reservationId,
+      splitLeg,
+      cfg,
+    });
+
     const payload: Record<string, unknown> = {
       order_id,
       payment_type,
       total_amount,
       currency: cfg.currency ?? 'AED',
       customer_identifier,
+      CallbackURL,
+      SuccessURL,
+      FailureURL,
       payment_title: customer_name || 'Booking Payment',
       payment_description: `Reservation ${reservationId}`,
       payment_summary: [

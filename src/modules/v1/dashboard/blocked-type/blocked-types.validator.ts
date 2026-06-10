@@ -1,17 +1,19 @@
 import Joi from 'joi';
 
-const stringOrNull = (max?: number) => {
+const stringOrNull = (label: string, max?: number) => {
   let schema = Joi.string()
     .allow(null, '')
     .custom(value => {
       if (value === '') return null;
       return value;
     });
+
   if (max) {
     schema = schema.max(max).messages({
-      'string.max': `Must not exceed ${max} characters`,
+      'string.max': `${label} must not exceed ${max} characters`,
     });
   }
+
   return schema;
 };
 
@@ -38,16 +40,16 @@ export const deleteBulkBlockedTypeQuerySchema = Joi.object({
 });
 
 export const createBlockedTypeBodySchema = Joi.object({
-  name: Joi.string().min(1).max(255).required(),
-  code: stringOrNull(64).optional(),
-  description: stringOrNull(1000).optional(),
+  name: stringOrNull('Name', 255).min(1).max(255).required(),
+  code: stringOrNull('Code', 64).optional(),
+  description: stringOrNull('Description', 1000).optional(),
   is_active: Joi.boolean().default(true),
 }).options({ abortEarly: false, stripUnknown: true });
 
 export const updateBlockedTypeBodySchema = Joi.object({
-  name: Joi.string().min(1).max(255).optional(),
-  code: stringOrNull(64).optional(),
-  description: stringOrNull(1000).optional(),
+  name: stringOrNull('Name', 255).min(1).max(255).optional(),
+  code: stringOrNull('Code', 64).optional(),
+  description: stringOrNull('Description', 1000).optional(),
   is_active: Joi.boolean().optional(),
 })
   .min(1)

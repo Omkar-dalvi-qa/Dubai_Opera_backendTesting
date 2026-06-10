@@ -1,4 +1,4 @@
-import { NextFunction, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from './booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
@@ -158,6 +158,15 @@ export class BookingController {
       const reservationId = reservation_id;
       const data = await bookingService.getReservationDetails(req, reservationId);
       res.success(data, 'Reservation details fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async paymentCallback(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      console.log('paymentCallback===>', req.body);
+      await paymentService.handleUpgCallback(req, res);
     } catch (error) {
       next(error);
     }
