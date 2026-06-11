@@ -41,7 +41,10 @@ import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
-import { getCourierAddonRow } from '@/modules/v1/external-new/booking/courier-addon.helper';
+import {
+  getCourierAddonRow,
+  resolveShowCourierAddonForReservationItems,
+} from '@/modules/v1/external-new/booking/courier-addon.helper';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -51,6 +54,34 @@ import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 // import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+function seatGridFallbackNumber(raw: unknown): string {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return String(n);
+}
+
+function parseSeatLabelToRowAndNumber(
+  rawLabelInput: string,
+  fallback?: { rowRaw?: unknown; colRaw?: unknown },
+): { seat_row_name: string; seat_number: string } {
+  const rawLabel = strSeat(rawLabelInput);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/i);
+  if (m?.[1] && m?.[2]) {
+    return {
+      seat_row_name: String(m[1]).toUpperCase(),
+      seat_number: String(m[2]),
+    };
+  }
+
+  const rowNumRaw = fallback?.rowRaw;
+  const colNumRaw = fallback?.colRaw;
+  return {
+    seat_row_name: strSeat(rowNumRaw) || seatGridFallbackNumber(rowNumRaw),
+    seat_number: strSeat(colNumRaw) || seatGridFallbackNumber(colNumRaw) || rawLabel,
+  };
+}
 
 const RESERVATION_ALLOWED_PRODUCT_STATUSES: product_status[] = [
   product_status.PUBLISHED,
@@ -331,17 +362,12 @@ function assertEventSeatSwapNotDowngrade(oldUnitPrice: number, newUnitPrice: num
 function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const parsed = parseSeatLabelToRowAndNumber(
+    strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label),
+    { rowRaw: rowNumRaw, colRaw: colNumRaw },
+  );
+  const seat_row = parsed.seat_row_name;
+  const seat_number = parsed.seat_number;
   const seat_chart_id = strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
   const zone_id = strSeat(seat?.zone_id ?? seat?.zoneId);
   const layout_seat_id = strSeat(
@@ -805,22 +831,14 @@ async function mapSelectedSeatToReservationFields(seat: any, chartFallback: stri
     throw new Error(`Seat not found for layout_seat_id: ${layout_seat_id}`);
   }
 
-  const rawLabel = strSeat(dbSeat.name);
-
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : dbSeat.row != null
-      ? String(dbSeat.row)
-      : '';
+  const { seat_row_name, seat_number } = parseSeatLabelToRowAndNumber(strSeat(dbSeat.name), {
+    rowRaw: dbSeat.row,
+    colRaw: dbSeat.col,
+  });
 
   const zoneType = dbSeat.is_standing_section
     ? reservation_seat_zone_type.OPEN
     : reservation_seat_zone_type.SEAT;
-  const seat_number = m?.[2] ? String(m[2]) : dbSeat.col != null ? String(dbSeat.col) : '';
 
   return {
     seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
@@ -885,17 +903,10 @@ function layoutSeatMetaLayoutId(sl: any): string {
 function layoutSeatParsedRowNumber(sl: any): { seat_row_name: string; seat_number: string } | null {
   const rowNumRaw = sl?.sl_row_num ?? sl?.row ?? sl?.seat_row;
   const colNumRaw = sl?.sl_col_num ?? sl?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const { seat_row_name, seat_number } = parseSeatLabelToRowAndNumber(
+    strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label),
+    { rowRaw: rowNumRaw, colRaw: colNumRaw },
+  );
   const rn = strSeat(seat_row_name);
   const sn = strSeat(seat_number);
   if (!rn || !sn) return null;
@@ -1210,6 +1221,10 @@ const getPrice = async (scheduleId: number, ticketClassId: number, ticketTypeId:
   };
 };
 
+type GetPriceForEventOptions = {
+  eventPricingId?: number | null;
+};
+
 const getPriceForEvent = async (
   scheduleId: number,
   ticketClassId: number,
@@ -1217,6 +1232,7 @@ const getPriceForEvent = async (
   saleChannelId: number,
   tag: EventPricingCompTicket = 'REGULAR',
   distributorId?: number | null,
+  priceOptions?: GetPriceForEventOptions,
 ) => {
   console.log('getPriceForEvent', {
     scheduleId,
@@ -1287,6 +1303,7 @@ const getPriceForEvent = async (
     }
   }
 
+  const eventPricingId = toPositiveNumberOrNull(priceOptions?.eventPricingId);
   const pricing = await prisma.event_pricing.findFirst({
     where: {
       product_id: schedule.product_id,
@@ -1294,7 +1311,7 @@ const getPriceForEvent = async (
       ticket_type_id: ticketTypeId,
       is_deleted: false,
       is_active: true,
-      // pricing_tag: tag,
+      ...(eventPricingId != null ? { id: eventPricingId } : {}),
       eventPricingSchedules: {
         some: {
           schedule_id: scheduleId,
@@ -1361,6 +1378,82 @@ const getPriceForEvent = async (
     is_tax_inclusive: schedule.product?.is_tax_inclusive,
   };
 };
+
+async function resolveEventSeatLinePrice(
+  scheduleId: number,
+  ticketClassId: number,
+  ticketTypeId: number,
+  saleChannelId: number,
+  seat: any,
+  distributorId?: number | null,
+) {
+  const eventPricingId = toPositiveNumberOrNull(
+    seat?.event_pricing_id ?? seat?.price_id ?? seat?.selectedPriceOption?.id,
+  );
+
+  if (eventPricingId == null) {
+    return getPriceForEvent(
+      scheduleId,
+      ticketClassId,
+      ticketTypeId,
+      saleChannelId,
+      EventPricingCompTicket.REGULAR,
+      distributorId,
+    );
+  }
+
+  return getPriceForEvent(
+    scheduleId,
+    ticketClassId,
+    ticketTypeId,
+    saleChannelId,
+    EventPricingCompTicket.REGULAR,
+    distributorId,
+    { eventPricingId },
+  );
+}
+
+function mapClientReservationItemsWithDbUnitPrices(
+  clientItems: any[] | undefined,
+  dbItems: Array<{
+    product_id: number;
+    schedule_id: number | null;
+    ticket_class_id: number;
+    ticket_type_id: number;
+    seat_slot_key: string;
+    unit_price: Prisma.Decimal | number;
+    quantity: number;
+  }>,
+): any[] | undefined {
+  if (!Array.isArray(clientItems)) return clientItems;
+  return clientItems
+    .filter(item => !item.is_deleted)
+    .map(clientItem => {
+      const matches = dbItems.filter(
+        row =>
+          Number(row.product_id) === Number(clientItem.product_id) &&
+          Number(row.ticket_class_id) === Number(clientItem.ticket_class?.id) &&
+          Number(row.ticket_type_id) === Number(clientItem.ticket_type?.id) &&
+          Number(row.schedule_id ?? 0) === Number(clientItem.schedule_id ?? 0),
+      );
+      if (matches.length === 0) return clientItem;
+
+      const seatLines = matches.filter(row => strSeat(row.seat_slot_key) !== '');
+      const pricedLines = seatLines.length > 0 ? seatLines : matches;
+      const lineTotal = pricedLines.reduce(
+        (sum, row) => sum + Number(row.unit_price ?? 0) * Number(row.quantity ?? 0),
+        0,
+      );
+      const lineQty = pricedLines.reduce((sum, row) => sum + Number(row.quantity ?? 0), 0);
+      const displayPrice =
+        lineQty > 0 ? lineTotal / lineQty : Number(pricedLines[0]?.unit_price ?? 0);
+
+      return {
+        ...clientItem,
+        price: displayPrice,
+      };
+    });
+}
 
 const getPriceFromPriceCard = async (
   priceCardId: number,
@@ -1767,7 +1860,7 @@ export class BookingService {
         );
 
         let final_reservation_id: string;
-        let order_number: string;
+        // let order_number: string;
         let expire_date: Date | null = null;
 
         let sub_total = 0;
@@ -1803,7 +1896,7 @@ export class BookingService {
 
           final_reservation_id = existingReservation.id;
           expire_date = existingReservation.expires_at;
-          order_number = existingReservation.order_number;
+          // order_number = existingReservation.order_number;
         } else {
           let orgRecord = null;
 
@@ -1883,7 +1976,7 @@ export class BookingService {
           }
 
           final_reservation_id = newReservation.id;
-          order_number = newReservation.order_number;
+          //order_number = newReservation.order_number;
           expire_date = newReservation.expires_at;
         }
 
@@ -2058,6 +2151,11 @@ export class BookingService {
             schedule: {
               select: {
                 start_datetime: true,
+              },
+            },
+            product: {
+              select: {
+                enable_courier: true,
               },
             },
           },
@@ -2296,33 +2394,35 @@ export class BookingService {
           isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
         }
 
-        const msPerDay = 1000 * 60 * 60 * 24;
-        const nowMs = currentDate.getTime();
-        let showCourierAddon = false;
-        for (const item of finalItems) {
-          const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
-          if (startRaw == null) {
-            continue;
-          }
-          const eventStartDate = new Date(startRaw);
-          if (Number.isNaN(eventStartDate.getTime())) {
-            continue;
-          }
-          const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
-          if (remainingDays >= 7) {
-            showCourierAddon = true;
-            break;
-          }
-        }
+        const showCourierAddon = resolveShowCourierAddonForReservationItems(
+          finalItems,
+          currentDate.getTime(),
+        );
         const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
+
+        const dbReservationLines = await tx.reservation_item.findMany({
+          where: { reservation_id: final_reservation_id, is_deleted: false },
+          select: {
+            product_id: true,
+            schedule_id: true,
+            ticket_class_id: true,
+            ticket_type_id: true,
+            seat_slot_key: true,
+            unit_price: true,
+            quantity: true,
+          },
+        });
 
         return {
           reservation_id: final_reservation_id,
-          order_number: order_number,
+          //order_number: order_number,
           partner_id: partnerSnap?.partner_id ?? null,
           is_paylater_allowed: isPayLaterAllowed,
           expiry_time: expire_date,
-          reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
+          reservation_items: mapClientReservationItemsWithDbUnitPrices(
+            data.reservation_items,
+            dbReservationLines,
+          ),
           summary: {
             sub_total,
             ticket_sub_total,
@@ -2500,11 +2600,7 @@ export class BookingService {
     is_tax_inclusive = priceResult.is_tax_inclusive ?? null;
     event_pricing_id = priceResult.event_pricing_id ?? null;
 
-    if (unit_price === null || unit_price === 0) {
-      throw new Error('Price was not found for this event');
-    }
-
-    let baseItemPrice = unit_price * item.quantity;
+    let baseItemPrice = unit_price != null ? unit_price * item.quantity : 0;
     let finalUnitPrice = unit_price;
 
     if (item.selected_addons?.length) {
@@ -2864,7 +2960,37 @@ export class BookingService {
       const plan = seatPlans[planIdx];
       if (plan == null) continue;
       const isPerUnitEventLine = !!plan.seat || !!plan.oneUnitPriceLine;
-      const lineBaseItemPrice = isPerUnitEventLine ? unit_price : baseItemPrice;
+
+      let lineUnitPrice = unit_price;
+      let lineEventPricingId = event_pricing_id;
+      if (plan.seat && isPhysicalEventSeatPayload(plan.seat) && effectiveScheduleId > 0) {
+        const seatPriceResult = await resolveEventSeatLinePrice(
+          effectiveScheduleId,
+          item.ticket_class.id,
+          item.ticket_type.id,
+          saleChannelId,
+          plan.seat,
+          distributorId,
+        );
+        if (seatPriceResult.unit_price != null) {
+          lineUnitPrice = seatPriceResult.unit_price;
+        }
+        if (seatPriceResult.event_pricing_id != null) {
+          lineEventPricingId = seatPriceResult.event_pricing_id;
+        }
+        if (seatPriceResult.venue) {
+          venue = seatPriceResult.venue;
+        }
+        if (seatPriceResult.is_tax_inclusive != null) {
+          is_tax_inclusive = seatPriceResult.is_tax_inclusive;
+        }
+      }
+
+      if (lineUnitPrice === null) {
+        throw new Error('Price was not found for this event');
+      }
+
+      const lineBaseItemPrice = isPerUnitEventLine ? lineUnitPrice : baseItemPrice;
       const lineQty = isPerUnitEventLine ? 1 : item.quantity;
       const lineAddon = plan.lineAddon;
 
@@ -2912,7 +3038,7 @@ export class BookingService {
         totalPrice = taxableAmount + totalTaxAmount;
       }
 
-      const lineFinalUnitPrice = isPerUnitEventLine ? unit_price : finalUnitPrice;
+      const lineFinalUnitPrice = isPerUnitEventLine ? lineUnitPrice : finalUnitPrice;
 
       const seatReleaseTime = plan.seat ? new Date(Date.now() + 10 * 60 * 1000) : null;
 
@@ -2972,8 +3098,8 @@ export class BookingService {
           layout_seat_id: seatFieldPayload.layout_seat_id,
           seat_status: plan.seat ? reservation_item_seat_status.HOLD : null,
           event_pricing:
-            event_pricing_id != null && event_pricing_id > 0
-              ? { connect: { id: event_pricing_id } }
+            lineEventPricingId != null && lineEventPricingId > 0
+              ? { connect: { id: lineEventPricingId } }
               : { disconnect: true },
           course_days: [],
           event_organiser_id: [],
@@ -3026,8 +3152,8 @@ export class BookingService {
             event_organiser_name: [],
           };
 
-          if (event_pricing_id != null && event_pricing_id > 0) {
-            createData.event_pricing = { connect: { id: event_pricing_id } };
+          if (lineEventPricingId != null && lineEventPricingId > 0) {
+            createData.event_pricing = { connect: { id: lineEventPricingId } };
           }
 
           if ((item as any).linked_product_id) {
@@ -8423,7 +8549,7 @@ export class BookingService {
                     include: { addon: true },
                   },
                   event_pricing: {
-                    select: { det_section_code: true },
+                    select: { det_section_code: true, det_section: true},
                   },
                 },
               },
@@ -8791,6 +8917,7 @@ export class BookingService {
             gate_name: item.gate_name ?? null,
             seat_chart_id: item.seat_chart_id ?? null,
             det_section_code: item.event_pricing?.det_section_code ?? null,
+            det_section: item.event_pricing?.det_section ?? null,
             seller_code: sellerCodeForBooking,
 
             /* ITEM PRICING */
@@ -10923,6 +11050,12 @@ export class BookingService {
                     name: true,
                   },
                 },
+                event_pricing_id: true,
+                event_pricing: {
+                  select: {
+                    det_section: true,
+                  },
+                },
                 quantity: true,
                 unit_price: true,
                 tax_amount: true,
@@ -11141,6 +11274,8 @@ export class BookingService {
         ticket_class_id: item.ticket_class_id ?? null,
         ticket_class: item.ticket_class.name,
         ticket_class_color: item.ticket_class?.color ?? null,
+        event_pricing_id: item.event_pricing_id ?? null,
+        pricing_section: item.event_pricing?.det_section ?? null,
         ticket_type_id: item.ticket_type_id ?? null,
         ticket_type: item.ticket_type.name,
         quantity: item.quantity,
@@ -11177,7 +11312,7 @@ export class BookingService {
     // so that multiple seat rows for the same ticket class collapse into one line item.
     const groupedItems = new Map<string, any>();
     for (const item of (transformedTransaction as any).reservation_items ?? []) {
-      const key = `${item.product_id ?? ''}:${item.schedule_id ?? ''}:${item.ticket_class_id ?? ''}:${item.ticket_type_id ?? ''}`;
+      const key = `${item.product_id ?? ''}:${item.schedule_id ?? ''}:${item.ticket_class_id ?? ''}:${item.ticket_type_id ?? ''}:${item.event_pricing_id ?? ''}`;
       if (groupedItems.has(key)) {
         const existing = groupedItems.get(key)!;
         existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
@@ -12051,7 +12186,7 @@ export class BookingService {
 
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const allowedStatuses = ['INITIATED', 'PAID', 'VOID'] as const;
+    const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
 
     const searchRaw =
       typeof search === 'string'
@@ -12124,21 +12259,45 @@ export class BookingService {
     };
     const selectedProductTypes = productTypeByTab[tab];
     if (selectedProductTypes?.length) {
-      whereClause.reservation = {
-        is: {
-          reservation_items: {
-            some: {
-              is_deleted: false,
-              is_active: true,
-              product: {
-                product_type: {
-                  in: selectedProductTypes,
+      const productTypeStrings = selectedProductTypes.map(type => String(type));
+      const bookingRecordTransactionIds = (
+        await prisma.booking_record.findMany({
+          where: {
+            transaction_id: { not: null },
+            is_deleted: false,
+            product_type: { in: productTypeStrings },
+          },
+          select: { transaction_id: true },
+          distinct: ['transaction_id'],
+        })
+      )
+        .map(row => row.transaction_id)
+        .filter((id): id is number => typeof id === 'number');
+
+      const tabFilter: Record<string, unknown> = {
+        OR: [
+          {
+            reservation: {
+              is: {
+                reservation_items: {
+                  some: {
+                    product: {
+                      product_type: {
+                        in: selectedProductTypes,
+                      },
+                    },
+                  },
                 },
               },
             },
           },
-        },
+          ...(bookingRecordTransactionIds.length > 0
+            ? [{ id: { in: bookingRecordTransactionIds } }]
+            : []),
+        ],
       };
+
+      whereClause.AND = [...(Array.isArray(whereClause.AND) ? whereClause.AND : []), tabFilter];
     }
 
     const [transactions, total] = await Promise.all([
@@ -12386,6 +12545,7 @@ export class BookingService {
                 sku: true,
                 description: true,
                 short_description: true,
+                enable_courier: true,
                 images: {
                   select: {
                     imageUrl: true,
@@ -12494,22 +12654,18 @@ export class BookingService {
     const msPerDay = 1000 * 60 * 60 * 24;
     const nowMs = currentDate.getTime();
     let showCourierAddon = false;
-    console.log('rawReservationItems===>', JSON.stringify(rawReservationItems, null, 2));
     for (const item of rawReservationItems) {
+      const is_event_courier_enabled = Boolean(item.product?.enable_courier);
       const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
       if (startRaw == null) {
         continue;
       }
-
-      console.log('startRaw===>', item.schedule?.start_datetime, startRaw);
       const eventStartDate = new Date(startRaw);
       if (Number.isNaN(eventStartDate.getTime())) {
         continue;
       }
-      console.log('eventStartDate===>', eventStartDate);
       const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
-      console.log('remainingDays===>', remainingDays);
-      if (remainingDays >= 7) {
+      if (remainingDays >= 7 && is_event_courier_enabled) {
         showCourierAddon = true;
         break;
       }
@@ -12857,8 +13013,7 @@ export class BookingService {
         generateReceiptPdf(order),
       ]);
 
-      const pdfFailed =
-        ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
+      const pdfFailed = ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
 
       if (pdfFailed) {
         throw new AppError('Failed to generate ticket attachments for email', 500);

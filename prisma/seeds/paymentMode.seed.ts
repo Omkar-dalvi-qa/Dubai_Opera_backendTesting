@@ -66,6 +66,13 @@ export async function seedPaymentModes(): Promise<void> {
       description: 'Payment through a generated payment link',
       is_active: true,
     },
+    {
+      id: 7,
+      name: 'External Payment',
+      code: 'External',
+      description: 'Payment through external distributor',
+      is_active: true,
+    },
   ];
 
   for (const paymentMode of paymentModes) {

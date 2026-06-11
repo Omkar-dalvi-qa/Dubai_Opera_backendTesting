@@ -1181,6 +1181,7 @@ export async function getPrintPdf(
         user_name: true,
         quantity: true,
         ticket_class_name: true,
+        det_section: true,
         seat_name: true,
         seat_number: true,
         product_name: true,
@@ -1234,6 +1235,7 @@ export async function getPrintPdf(
     const modifiedData = ticketsData.map((t) => ({
       ...t,
       seat: `${t.seat_name}:${t.seat_number}`,
+      ticket_class_name: `${t.ticket_class_name} ${t.det_section}`,
       schedule_date_time: formatScheduleDateTime(t.schedule_start),
       purchased_on: `${formatBookingDate(t.booking_date)}`
     }));
@@ -1266,6 +1268,57 @@ const MM_TO_PT = 2.83465;
 /* =========================================================
    MAIN FUNCTION
    ========================================================= */
+function getAdjustedElementsForOverflow(
+  doc: PDFKit.PDFDocument,
+  elements: any[],
+  data: Record<string, any>
+) {
+  const cloned = elements.map((el) => ({
+    ...el,
+    style: el.style ? { ...el.style } : undefined,
+    properties: el.properties ? { ...el.properties } : undefined,
+  }));
+
+  const sellerEl = cloned.find((el) => el.id === 'seller_value');
+  if (!sellerEl) return cloned;
+
+  const sellerText = resolveDynamicValue(sellerEl, data);
+  if (!sellerText) return cloned;
+
+  const fontSize = sellerEl.style?.fontSize || 10;
+  const fontWeight = sellerEl.style?.fontWeight || 'normal';
+  const width = (sellerEl.width || sellerEl.maxWidth || 50) * MM_TO_PT;
+
+  doc.save();
+  doc.font(fontWeight === 'bold' ? 'Helvetica-Bold' : 'Helvetica');
+  doc.fontSize(fontSize);
+
+  const textOptions = { width };
+  const wrappedHeight = doc.heightOfString(sellerText, textOptions);
+  const singleLineHeight = doc.currentLineHeight();
+
+  doc.restore();
+
+  const overflowPt = Math.max(0, wrappedHeight - singleLineHeight);
+  const overflowMm = overflowPt / MM_TO_PT;
+
+  if (overflowMm <= 0) return cloned;
+
+  const idsToShift = new Set([
+    'label_pax',
+    'value_pax',
+    'lable_price',
+    'value_price',
+  ]);
+
+  for (const el of cloned) {
+    if (idsToShift.has(el.id)) {
+      el.x = (el.x || 0) + overflowMm;
+    }
+  }
+
+  return cloned;
+}
 
 export async function convertElementsToPdf(
   elemResults: {
@@ -1316,7 +1369,6 @@ async function renderPage(
   elements: any[],
   data: Record<string, any>
 ) {
-  // 🔥 Background first
   for (const el of elements) {
     if (el.type === 'background_image') {
       try {
@@ -1325,20 +1377,13 @@ async function renderPage(
 
         const x = (el.x || 0) * MM_TO_PT;
         const y = (el.y || 0) * MM_TO_PT;
-
         const width = (el.width || 50) * MM_TO_PT;
         const height = (el.height || 50) * MM_TO_PT;
-
         const opacity = el.style?.opacity ?? 1;
 
-        doc.save();          
-        doc.opacity(opacity);  
-
-        doc.image(Buffer.from(buffer), x, y, {
-          width,
-          height,
-        });
-
+        doc.save();
+        doc.opacity(opacity);
+        doc.image(Buffer.from(buffer), x, y, { width, height });
         doc.restore();
       } catch (err) {
         console.log("BG ERROR:", err);
@@ -1346,8 +1391,9 @@ async function renderPage(
     }
   }
 
-  // 🔥 Render all elements
-  for (const el of elements) {
+  const adjustedElements = getAdjustedElementsForOverflow(doc, elements, data);
+
+  for (const el of adjustedElements) {
     if (el.type === 'background_image') continue;
     await renderElementAbsolute(doc, el, data);
   }
@@ -1381,8 +1427,8 @@ async function renderElementAbsolute(
   el: any,
   data: Record<string, any>
 ) {
-  const x = (el.x || 0) * MM_TO_PT;
-  const y = (el.y || 0) * MM_TO_PT;
+  const x = (Number(el.x || 0) - 12 ) * MM_TO_PT;
+  const y = (Number(el.y || 0) - 5) * MM_TO_PT;
 
   const width = (el.width || el.maxWidth || 50) * MM_TO_PT;
   const height = (el.height || 10) * MM_TO_PT;
@@ -1431,7 +1477,7 @@ async function renderElementAbsolute(
 
   /* ================= STYLE ================= */
 
-  doc.font(fontWeight === 'bold' ? 'Courier-Bold' : 'Courier');
+  doc.font(fontWeight === 'bold' ? 'Helvetica-Bold' : 'Helvetica');
   doc.fontSize(fontSize);
   doc.fillColor(color);
 
@@ -1455,9 +1501,12 @@ async function renderElementAbsolute(
 
       if (!text) break;
 
+      const characterSpacing = el.style?.characterSpacing ?? 0;
+
       doc.text(text, drawX, drawY, {
         width,
         align: mapAlign(el.style?.textAlign),
+        characterSpacing: characterSpacing,
       });
       break;
     }

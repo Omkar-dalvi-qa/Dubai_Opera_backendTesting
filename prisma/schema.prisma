@@ -1837,6 +1837,7 @@ model product {
   short_description               String?
   base_price_card_id              Int?
   is_tax_inclusive                Boolean                        @default(true)
+  enable_courier                  Boolean                        @default(false)
   status                          product_status
   is_deleted                      Boolean                        @default(false)
   business_unit_id                Int?
@@ -2911,6 +2912,7 @@ model booking_record {
   det_order_id     String?
   det_barcode      String?
   det_section_code String?
+  det_section      String?
 
   seller_code               String?
   event_organiser_id        Json?
