@@ -465,6 +465,8 @@ export class PaymentService {
     }
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
+
+    console.log('payment initiate body===>', body);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
