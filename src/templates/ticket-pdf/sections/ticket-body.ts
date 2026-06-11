@@ -24,7 +24,7 @@ export async function drawTicketBody(
   const ticketHeight = figmaTicketHeight * scale;
 
   const ticketX = (pageWidth - ticketWidth) / 2;
-  const bannerTop = 88;
+  const bannerTop = 98;
   const bannerHeight = 175;
   let currentY = bannerTop;
 
@@ -63,7 +63,7 @@ export async function drawTicketBody(
         const bannerWidth = pageWidth - 72;
         const bannerX = (pageWidth - bannerWidth) / 2;
 
-        const bannerRadius = 8;
+        const bannerRadius = 5;
 
         doc.save();
 
@@ -80,14 +80,14 @@ export async function drawTicketBody(
         doc.restore();
         
 
-        currentY = bannerTop + bannerHeight + 10;
+        currentY = bannerTop + bannerHeight;
       }
     } catch (err) {
       console.error(err);
     }
   }
 
-  const ticketY = currentY + 8;
+  const ticketY = currentY + 15;
 
   const sx = (n: number) => ticketX + n * scale;
   const sy = (n: number) => ticketY + n * scale;

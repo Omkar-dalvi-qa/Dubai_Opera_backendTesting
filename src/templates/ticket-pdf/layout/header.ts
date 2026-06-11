@@ -19,7 +19,7 @@ export async function drawHeader(
     doc.image(
       logo,
       36,
-      18,
+      30,
       { width: 65 },
     );
   }
@@ -33,7 +33,7 @@ export async function drawHeader(
     doc.image(
       season,
       pageWidth - 72,
-      18,
+      30,
       { width: 35 },
     );
   }

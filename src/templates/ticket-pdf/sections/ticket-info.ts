@@ -24,7 +24,7 @@ export async function drawTicketInfo(
   /* Positioning                                                        */
   /* ------------------------------------------------------------------ */
 
-  const infoSectionY = ticketBodyEndY + 20;
+  const infoSectionY = ticketBodyEndY + 15;
 
   const infoBoxX = 38;
 
