@@ -1170,6 +1170,9 @@ model seats {
   /** Block type master (`blocked_type` table). */
   blocked_type_id   Int?
   blocked_type      blocked_type? @relation(fields: [blocked_type_id], references: [id])
+  /** Sales channel for blocked seats (e.g. POS, THIRD_PARTY). */
+  sale_channel_id   Int?
+  sale_channel      sale_channel? @relation(fields: [sale_channel_id], references: [id])
 
   is_active  Boolean  @default(true)
   is_deleted Boolean  @default(false)
@@ -1180,6 +1183,7 @@ model seats {
   schedule    schedule? @relation(fields: [schedule_id], references: [id])
 
   @@index([seat_id])
+  @@index([sale_channel_id])
 }
 
 model layout_geometry {
@@ -1833,6 +1837,7 @@ model product {
   short_description               String?
   base_price_card_id              Int?
   is_tax_inclusive                Boolean                        @default(true)
+  enable_courier                  Boolean                        @default(false)
   status                          product_status
   is_deleted                      Boolean                        @default(false)
   business_unit_id                Int?
@@ -3420,6 +3425,7 @@ model sale_channel {
 
   scheduleSaleChannelOverrides schedule_sale_channel_override[]
   reservations           reservation[]
+  blockedSeats                 seats[]
 }
 
 model distributor {

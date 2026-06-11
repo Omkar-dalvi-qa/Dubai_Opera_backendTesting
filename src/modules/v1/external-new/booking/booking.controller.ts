@@ -223,4 +223,14 @@ export class BookingController {
       next(error);
     }
   }
+
+  async refundBooking(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { order_number } = req.body as { order_number: string };
+      const data = await bookingService.refundBooking(req, order_number);
+      res.success(data, 'Refund Successful');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

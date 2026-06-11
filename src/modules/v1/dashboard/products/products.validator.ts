@@ -617,6 +617,7 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'Base price card ID must be a number',
   }),
   is_tax_inclusive: Joi.boolean().default(true),
+  enable_courier: Joi.boolean().default(false),
   product_type: Joi.string()
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional(),
@@ -1132,6 +1133,7 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'Base price card ID must be a number',
   }),
   is_tax_inclusive: Joi.boolean().optional(),
+  enable_courier: Joi.boolean().optional(),
   product_type: Joi.string()
     .valid('SINGLE', 'BUNDLE', 'COURSE', 'PRIVATE_SESSION', 'EVENT', 'CASH_CARD')
     .optional()

@@ -36,6 +36,7 @@ export interface Product {
   short_description: string | null;
   base_price_card_id: number | null;
   is_tax_inclusive: boolean;
+  enable_courier: boolean;
   status: ProductStatus;
   is_deleted: boolean;
   created_at: Date;
@@ -111,6 +112,7 @@ export interface CreateProductPayload {
   shortDescription?: string | null;
   base_price_card_id?: number | null;
   is_tax_inclusive?: boolean;
+  enable_courier?: boolean;
   product_type: ProductType;
   status: ProductStatus;
   /** Plaintext; only allowed when status is DRAFT. Stored as a bcrypt hash (one-way). */
@@ -206,6 +208,7 @@ export interface UpdateProductPayload {
   // sku cannot be updated - it's auto-generated and immutable
   base_price_card_id?: number | null;
   is_tax_inclusive?: boolean;
+  enable_courier?: boolean;
   product_type?: ProductType;
   status?: ProductStatus;
   /** Plaintext or null to clear; only when status is DRAFT. Omitted = leave unchanged. */
