@@ -1500,7 +1500,6 @@ async function renderElementAbsolute(
           : el.content || '';
 
       if (!text) break;
-       const characterSpacing = el.style?.characterSpacing ?? 0;
 
       const characterSpacing = el.style?.characterSpacing ?? 0;
 
