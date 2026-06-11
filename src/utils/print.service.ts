@@ -1427,7 +1427,7 @@ async function renderElementAbsolute(
   el: any,
   data: Record<string, any>
 ) {
-  const x = (Number(el.x || 0) - 20 ) * MM_TO_PT;
+  const x = (Number(el.x || 0)  ) * MM_TO_PT;
   const y = (Number(el.y || 0)) * MM_TO_PT;
 
   const width = (el.width || el.maxWidth || 50) * MM_TO_PT;
@@ -1501,9 +1501,12 @@ async function renderElementAbsolute(
 
       if (!text) break;
 
+      const characterSpacing = el.style?.characterSpacing ?? 0;
+
       doc.text(text, drawX, drawY, {
         width,
         align: mapAlign(el.style?.textAlign),
+        characterSpacing: characterSpacing,
       });
       break;
     }
