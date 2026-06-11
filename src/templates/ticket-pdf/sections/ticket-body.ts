@@ -264,9 +264,9 @@ export async function drawTicketBody(
   /* ------------------------------------------------------------------ */  
 
   const qrWrapX = rightFrameX;
-  const qrWrapY = rightFrameY + ss(96);
+  const qrWrapY = rightFrameY + ss(80);
   const qrWrapW = ss(521);
-  const qrSize = ss(500);
+  const qrSize = ss(570);
 
   const badgeText = (product.product_class).trim();
 
@@ -321,7 +321,7 @@ export async function drawTicketBody(
     );
 
   const qrX = qrWrapX + (qrWrapW - qrSize) / 2;
-  const qrY = qrWrapY + ss(31);
+  const qrY = qrWrapY;
 
   doc.image(qrBuffer, qrX, qrY, {
     width: qrSize,
