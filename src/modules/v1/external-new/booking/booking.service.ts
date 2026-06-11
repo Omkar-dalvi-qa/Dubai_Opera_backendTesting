@@ -1220,6 +1220,39 @@ export class BookingService {
       throw new Error('Only paid orders can be refunded');
     }
 
+    const now = new Date();
+    const reservationItems = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservation.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        date: true,
+        schedule: {
+          select: {
+            start_datetime: true,
+          },
+        },
+      },
+    });
+
+    const hasPassedSchedule = reservationItems.some(item => {
+      const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
+      if (startRaw == null) {
+        return false;
+      }
+      const scheduleStart = new Date(startRaw);
+      if (Number.isNaN(scheduleStart.getTime())) {
+        return false;
+      }
+      return scheduleStart.getTime() <= now.getTime();
+    });
+
+    if (hasPassedSchedule) {
+      throw new Error('Refund is not allowed after the scheduled date and time has passed');
+    }
+
     const soldSeatLines = await prisma.reservation_item.findMany({
       where: {
         reservation_id: reservation.id,
