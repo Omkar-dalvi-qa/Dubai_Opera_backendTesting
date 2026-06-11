@@ -66,6 +66,36 @@ export function resolveShowCourierAddonMoreThanSevenDays(
   });
 }
 
+export function resolveShowCourierAddonForReservationItems(
+  items: Array<{
+    date?: Date | string | null;
+    schedule?: { start_datetime?: Date | string | null } | null;
+    product?: { enable_courier?: boolean | null } | null;
+  }>,
+  nowMs: number = Date.now(),
+): boolean {
+  const msPerDay = 1000 * 60 * 60 * 24;
+
+  return items.some(item => {
+    if (!item.product?.enable_courier) {
+      return false;
+    }
+
+    const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
+    if (startRaw == null) {
+      return false;
+    }
+
+    const eventStartDate = new Date(startRaw);
+    if (Number.isNaN(eventStartDate.getTime())) {
+      return false;
+    }
+
+    const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
+    return remainingDays >= 7;
+  });
+}
+
 export async function resolveShowCourierFromScheduleIds(scheduleIds: number[]): Promise<boolean> {
   const uniqueIds = [...new Set(scheduleIds.filter(id => Number.isFinite(id) && id > 0))];
   if (!uniqueIds.length) {
