@@ -418,6 +418,7 @@ export class SeatLayoutService {
         class_color: string | null;
         price: Decimal;
         price_variants: {
+          id: number;
           name: string;
           price: Decimal;
         }[];
@@ -440,6 +441,7 @@ export class SeatLayoutService {
       }
 
       classPricingMap.get(ticketClassId)?.price_variants.push({
+        id: ep.id,
         name: ep.det_section ?? '',
         price: ep.price,
       });
@@ -451,6 +453,7 @@ export class SeatLayoutService {
       class_color: entry.class_color,
       price: entry.price.toString(),
       price_variants: entry.price_variants.map(v => ({
+        id: v.id,
         name: v.name,
         price: v.price.toString(),
       })),
