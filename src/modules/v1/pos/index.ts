@@ -14,6 +14,7 @@ import AppRoute from './app/app.route';
 import uploadRoutes from './upload/upload.route';
 import CashCardRoute from '@/modules/v1/cashcard/cashcard.route';
 import SeatLayoutRoute from './seat-layout/seat-layout.route';
+import UpdateRoute from './update/update.route';
 // import { requireActivePosSession } from '@/middleware/requireActivePosSession';
 
 const router = Router();
@@ -35,6 +36,6 @@ router.use('/print-engine', PrintEngineRoute);
 router.use('/upload', uploadRoutes);
 router.use('/cashcard', CashCardRoute);
 router.use('/seat-layout', SeatLayoutRoute);
-
+router.use('/update', UpdateRoute);
 
 export default router;

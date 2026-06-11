@@ -2907,6 +2907,7 @@ model booking_record {
   det_order_id     String?
   det_barcode      String?
   det_section_code String?
+  det_section      String?
 
   seller_code               String?
   event_organiser_id        Json?

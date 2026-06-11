@@ -18,7 +18,7 @@ export async function drawHeader(
   if (logo) {
     doc.image(
       logo,
-      24,
+      36,
       18,
       { width: 65 },
     );
@@ -32,9 +32,9 @@ export async function drawHeader(
   if (season) {
     doc.image(
       season,
-      pageWidth - 58,
+      pageWidth - 72,
       18,
-      { width: 38 },
+      { width: 35 },
     );
   }
 }
