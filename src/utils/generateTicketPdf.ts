@@ -2,6 +2,8 @@ import { prisma } from '@/config/prisma';
 import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
+import { PDFDocument } from 'pdf-lib';
+import { reservation_status } from '@prisma/client';
 
 type BookingRecordRow = {
 	id: number;
@@ -143,9 +145,16 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 		},
 	});
 
+	const addonTypeLabelMap: Record<string, string> = {
+      FNB: "F&B",
+      MERCHANDISE: "Merchandise",
+      NO_CATEGORY: "No Category",
+    };
+
 	if (foundAddons.length > 0) {
 		addons = foundAddons.map(addon => ({
 			...addon.addon,
+			addon_type: addonTypeLabelMap[addon.addon.addon_type] ?? addon.addon.addon_type,
 			price: Number(addon.unit_price ?? 0),
 			total_price: Number(addon.total_price?.toFixed(2)),
 			quantity: Number(addon.quantity),
@@ -167,13 +176,37 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 	return Array.from({ length: quantity }, () => ({
 		...baseTicket,
 		seats: [],
-		ticket_count: 1,
+		ticket_count: quantity,
 		total_price: unitPrice,
 		addons,
 	}));
 }
 
-export async function generateTicketPdf(orderNumber: string): Promise<string[]> {
+export async function mergePdfBuffers(
+  pdfBuffers: Buffer[],
+): Promise<Buffer> {
+  const mergedPdf = await PDFDocument.create();
+
+  for (const buffer of pdfBuffers) {
+    const pdf = await PDFDocument.load(buffer);
+
+    const pages = await mergedPdf.copyPages(
+      pdf,
+      pdf.getPageIndices(),
+    );
+
+    pages.forEach((page) => mergedPdf.addPage(page));
+  }
+
+  const mergedBytes = await mergedPdf.save();
+
+  return Buffer.from(mergedBytes);
+}
+
+export async function generateTicketPdf(orderNumber: string): Promise<{
+  ticketUrls: string[];
+  mergedPdfUrl: string | null;
+}> {
 	const reservation = await prisma.reservation.findFirst({
 		where: { order_number: orderNumber, is_deleted: false },
 		select: {
@@ -191,7 +224,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<string[]> 
 	});
 
 	if (!reservation) {
-		return [];
+		return { ticketUrls: [], mergedPdfUrl: null };
 	}
 
 	const reservationId = reservation.id;
@@ -204,20 +237,23 @@ export async function generateTicketPdf(orderNumber: string): Promise<string[]> 
 		...new Set(productTypes)
 	];
 
+	const bookingRef = String(reservation.order_number).trim();
 	const uploadedUrls: string[] = [];
+	const generatedTicketBuffers: Buffer[] = [];
 
 	for (const type of uniqueProductTypes) {
 		const normalizedType = normalizeProductType(type);
 		if (PRODUCT_TYPES_WITHOUT_TICKET_PDF.has(normalizedType)) {
 			continue;
 		}
-		if (normalizedType === 'EVENT') {
+		if (normalizedType === 'EVENT' || normalizedType === 'SINGLE') {
 			const bookingRecords = await prisma.booking_record.findMany({
 				where: {
 					reservation_id: reservationId,
 					product_type: normalizedType,
 					is_deleted: false,
 					is_active: true,
+					booking_status: reservation_status.CONVERTED,
 				},
 				orderBy: { id: 'asc' },
 				select: {
@@ -278,6 +314,8 @@ export async function generateTicketPdf(orderNumber: string): Promise<string[]> 
 					eventProductInfo: [ticket],
 				});
 
+				generatedTicketBuffers.push(ticketPdfBuffer);
+
 				const seatSuffix = ticket.seats[0]
 					? `-${toFileSafeProductName(ticket.seats[0])}`
 					: '';
@@ -303,5 +341,34 @@ export async function generateTicketPdf(orderNumber: string): Promise<string[]> 
 		
 		continue;
 	}
-	return uploadedUrls;
+
+	let mergedPdfUrl: string | null = null;
+
+	if (generatedTicketBuffers.length > 0) {
+		const mergedPdfBuffer = await mergePdfBuffers(
+			generatedTicketBuffers,
+		);
+
+		const mergedFilename = `tickets-${bookingRef}.pdf`;
+
+		const mergedUploaded = await uploadService.processUploadedFile({
+			originalname: mergedFilename,
+			mimetype: 'application/pdf',
+			size: mergedPdfBuffer.length,
+			buffer: mergedPdfBuffer,
+		} as Express.Multer.File);
+
+		mergedPdfUrl = mergedUploaded.path;
+
+		await prisma.reservation.update({
+			where: {
+			id: reservationId,
+			},
+			data: {
+			ticket_pdf_url: mergedUploaded.path,
+			},
+		});
+	}
+
+	return { ticketUrls: uploadedUrls, mergedPdfUrl: mergedPdfUrl };
 }

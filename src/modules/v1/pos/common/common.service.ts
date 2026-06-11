@@ -2,6 +2,10 @@ import { prisma } from '@/config/prisma';
 import {  product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import moment from 'moment-timezone';
+import {
+  resolveBusinessUnitTimezone,
+  utcBoundsForCalendarDayYmd,
+} from '@/utils/business-timezone.helper';
 
 export class CommonService {
   private async getCurrencyDetails(user: AuthenticatedRequest['user']): Promise<any> {
@@ -62,20 +66,27 @@ export class CommonService {
   }
 
   async getCategories(
+    user: AuthenticatedRequest['user'],
     productType: 'PRODUCT' | 'COURSE' | 'EVENT' | 'CASH_CARD' | undefined,
     date: string | undefined,
   ): Promise<any> {
+    const buIds = user.data_scope.business_unit ?? [];
+    const businessTimezone = buIds.length
+      ? await resolveBusinessUnitTimezone(buIds[0])
+      : 'UTC';
 
-    console.log("date===>", date)
-
-    const start = moment(date).startOf('day').toDate();
-    const end = moment(date).endOf('day').toDate();
+    const start = date
+      ? utcBoundsForCalendarDayYmd(date, businessTimezone).start
+      : moment().tz(businessTimezone).startOf('day').toDate();
+    const end = date
+      ? utcBoundsForCalendarDayYmd(date, businessTimezone).end
+      : moment().tz(businessTimezone).endOf('day').toDate();
     
     const productTypeMap = {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
       EVENT: [product_type.EVENT],
-      CASH_CARD: [],
+      CASH_CARD: [product_type.CASH_CARD],
     };
 
     const categories = await prisma.category.findMany({
@@ -87,12 +98,22 @@ export class CommonService {
             in: productTypeMap[productType],
           },
         }),
-        ...(date && {
+        ...(date && productType !== 'CASH_CARD' && {
           products: {
             some: {
+              is_deleted: false,
               schedules: {
                 some: { start_datetime: { gte: start }, end_datetime: { lte: end } },
               },
+            },
+          },
+        }),
+        ...(productType === 'CASH_CARD' && {
+          products: {
+            some: {
+              is_deleted: false,
+              product_type: product_type.CASH_CARD,
+              status: { in: ['PUBLISHED', 'OPEN_TO_SALE'] },
             },
           },
         }),

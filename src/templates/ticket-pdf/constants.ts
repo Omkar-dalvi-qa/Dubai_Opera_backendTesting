@@ -1,5 +1,5 @@
 export const COLORS = {
-  maroon: '#7F1D2D',
+  maroon: '#641D21',
   dark: '#2B2B2B',
-  border: '#8A1F2F',
+  border: '#641D21',
 };

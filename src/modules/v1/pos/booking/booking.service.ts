@@ -7,6 +7,7 @@ import {
   CashCardTransactionType,
   payment_status,
   product_type,
+  product_status,
   reservation_item_seat_status,
   reservation_seat_zone_type,
   reservation_status,
@@ -16,6 +17,7 @@ import {
   VenueType,
   EventPricingCompTicket,
   email_resend_reason,
+  addon_type,
 } from '@prisma/client';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
@@ -34,17 +36,95 @@ import { getPaginationOptions } from '@/utils/pagination';
 import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
+import { assertGiftCardNotExpired } from '@/utils/gift-card.helper';
 import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
-import { getCourierAddonPrice } from '@/modules/v1/external-new/booking/courier-addon.helper';
+import { getCourierAddonRow } from '@/modules/v1/external-new/booking/courier-addon.helper';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
+import { sendBookingConfirmedEmail } from '@/utils/booking-email';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
+import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 // import crypto from 'crypto';
 
 const strSeat = (v: unknown) => (v == null ? '' : String(v).trim());
+
+function seatGridFallbackNumber(raw: unknown): string {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return String(n);
+}
+
+function parseSeatLabelToRowAndNumber(
+  rawLabelInput: string,
+  fallback?: { rowRaw?: unknown; colRaw?: unknown },
+): { seat_row_name: string; seat_number: string } {
+  const rawLabel = strSeat(rawLabelInput);
+  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2').trim();
+  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/i);
+  if (m?.[1] && m?.[2]) {
+    return {
+      seat_row_name: String(m[1]).toUpperCase(),
+      seat_number: String(m[2]),
+    };
+  }
+
+  const rowNumRaw = fallback?.rowRaw;
+  const colNumRaw = fallback?.colRaw;
+  return {
+    seat_row_name: strSeat(rowNumRaw) || seatGridFallbackNumber(rowNumRaw),
+    seat_number: strSeat(colNumRaw) || seatGridFallbackNumber(colNumRaw) || rawLabel,
+  };
+}
+
+const RESERVATION_ALLOWED_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_SALE,
+  product_status.PRIVATE,
+];
+
+function assertProductAvailableForReservation(
+  product: { status: product_status } | null,
+  productName: String,
+): void {
+  if (!product) {
+    throw new AppError(`Product ${productName} was not found`, 404);
+  }
+  if (!RESERVATION_ALLOWED_PRODUCT_STATUSES.includes(product.status)) {
+    throw new AppError(`Product ${productName} is not published or open to sale`, 400);
+  }
+}
+
+function assertReservationLineProductsSalable(
+  items: Array<{
+    linked_product_id: number | null;
+    private_session_display_name: string | null;
+    product: { status: product_status; name: string } | null;
+    linked_product: { status: product_status; name: string } | null;
+  }>,
+): void {
+  const validatedLinkedProductIds = new Set<number>();
+
+  for (const item of items) {
+    const displayName =
+      item.private_session_display_name?.trim() || item.product?.name || 'Product';
+
+    assertProductAvailableForReservation(item.product, displayName);
+
+    const linkedProductId = toPositiveNumberOrNull(item.linked_product_id);
+    if (linkedProductId == null || validatedLinkedProductIds.has(linkedProductId)) {
+      continue;
+    }
+    validatedLinkedProductIds.add(linkedProductId);
+    assertProductAvailableForReservation(
+      item.linked_product,
+      item.linked_product?.name ?? displayName,
+    );
+  }
+}
 
 /** EVENT capacity / no seat map lines use `ga:*` slot keys — not layout seats. */
 function isGaEventSeatSlotKey(slotKey: unknown): boolean {
@@ -279,17 +359,12 @@ function assertEventSeatSwapNotDowngrade(oldUnitPrice: number, newUnitPrice: num
 function buildEventSeatSlotKey(seat: any, chartFallback: string): string {
   const rowNumRaw = seat?.sl_row_num ?? seat?.row ?? seat?.seat_row;
   const colNumRaw = seat?.sl_col_num ?? seat?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const parsed = parseSeatLabelToRowAndNumber(
+    strSeat(seat?.sl_seat_name ?? seat?.seat_number ?? seat?.label),
+    { rowRaw: rowNumRaw, colRaw: colNumRaw },
+  );
+  const seat_row = parsed.seat_row_name;
+  const seat_number = parsed.seat_number;
   const seat_chart_id = strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
   const zone_id = strSeat(seat?.zone_id ?? seat?.zoneId);
   const layout_seat_id = strSeat(
@@ -729,10 +804,23 @@ async function mapSelectedSeatToReservationFields(seat: any, chartFallback: stri
     throw new Error('layout_seat_id missing');
   }
 
+  const seatChartId = strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || '';
+  const scheduleId = toPositiveNumberOrNull(seat?.pos_hold_schedule_id ?? seat?.schedule_id);
+
+  const layout = await prisma.screen_layout.findFirst({
+    where: { chart_id: seatChartId },
+    select: { id: true },
+  });
+
+  const layoutId = layout?.id;
+
   const dbSeat = await prisma.seats.findFirst({
     where: {
+      screen_layout_id: layoutId,
       seat_id: layout_seat_id,
       is_deleted: false,
+      is_active: true,
+      OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
     },
   });
 
@@ -740,22 +828,14 @@ async function mapSelectedSeatToReservationFields(seat: any, chartFallback: stri
     throw new Error(`Seat not found for layout_seat_id: ${layout_seat_id}`);
   }
 
-  const rawLabel = strSeat(dbSeat.name);
-
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : dbSeat.row != null
-      ? String(dbSeat.row)
-      : '';
+  const { seat_row_name, seat_number } = parseSeatLabelToRowAndNumber(strSeat(dbSeat.name), {
+    rowRaw: dbSeat.row,
+    colRaw: dbSeat.col,
+  });
 
   const zoneType = dbSeat.is_standing_section
     ? reservation_seat_zone_type.OPEN
     : reservation_seat_zone_type.SEAT;
-  const seat_number = m?.[2] ? String(m[2]) : dbSeat.col != null ? String(dbSeat.col) : '';
 
   return {
     seat_chart_id: strSeat(seat?.seat_chart_id ?? seat?.chart_id) || chartFallback || null,
@@ -820,17 +900,10 @@ function layoutSeatMetaLayoutId(sl: any): string {
 function layoutSeatParsedRowNumber(sl: any): { seat_row_name: string; seat_number: string } | null {
   const rowNumRaw = sl?.sl_row_num ?? sl?.row ?? sl?.seat_row;
   const colNumRaw = sl?.sl_col_num ?? sl?.col;
-  const rowNum = Number(rowNumRaw);
-  const colNum = Number(colNumRaw);
-  const rawLabel = strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label);
-  const normalizedLabel = rawLabel.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2').trim();
-  const m = normalizedLabel.match(/^([A-Za-z]+)(\d+)$/);
-  const seat_row_name = m?.[1]
-    ? String(m[1]).toUpperCase()
-    : strSeat(rowNumRaw) || (Number.isFinite(rowNum) ? String(rowNum) : '');
-  const seat_number = m?.[2]
-    ? String(m[2])
-    : rawLabel || (Number.isFinite(colNum) ? String(colNum) : '');
+  const { seat_row_name, seat_number } = parseSeatLabelToRowAndNumber(
+    strSeat(sl?.sl_seat_name ?? sl?.seat_number ?? sl?.label),
+    { rowRaw: rowNumRaw, colRaw: colNumRaw },
+  );
   const rn = strSeat(seat_row_name);
   const sn = strSeat(seat_number);
   if (!rn || !sn) return null;
@@ -1702,7 +1775,7 @@ export class BookingService {
         );
 
         let final_reservation_id: string;
-        let order_number: string;
+        // let order_number: string;
         let expire_date: Date | null = null;
 
         let sub_total = 0;
@@ -1738,7 +1811,7 @@ export class BookingService {
 
           final_reservation_id = existingReservation.id;
           expire_date = existingReservation.expires_at;
-          order_number = existingReservation.order_number;
+          // order_number = existingReservation.order_number;
         } else {
           let orgRecord = null;
 
@@ -1818,7 +1891,7 @@ export class BookingService {
           }
 
           final_reservation_id = newReservation.id;
-          order_number = newReservation.order_number;
+          //order_number = newReservation.order_number;
           expire_date = newReservation.expires_at;
         }
 
@@ -1838,8 +1911,26 @@ export class BookingService {
           for (const item of data.reservation_items) {
             const productRecord = await tx.product.findFirst({
               where: { id: item.product_id, is_deleted: false },
-              select: { product_type: true, course_type: true, base_price_card_id: true },
+              select: {
+                product_type: true,
+                course_type: true,
+                base_price_card_id: true,
+                status: true,
+              },
             });
+
+            assertProductAvailableForReservation(productRecord, String(item.name));
+
+            const linkedProductId = toPositiveNumberOrNull(
+              (item as { linked_product_id?: unknown }).linked_product_id,
+            );
+            if (linkedProductId != null) {
+              const linkedProduct = await tx.product.findFirst({
+                where: { id: linkedProductId, is_deleted: false },
+                select: { status: true },
+              });
+              assertProductAvailableForReservation(linkedProduct, String(item.name));
+            }
 
             switch (productRecord?.product_type) {
               case 'COURSE':
@@ -1971,6 +2062,12 @@ export class BookingService {
             addon_amount: true,
             tax_amount: true,
             is_tax_exclusive: true,
+            date: true,
+            schedule: {
+              select: {
+                start_datetime: true,
+              },
+            },
           },
         });
 
@@ -1980,6 +2077,15 @@ export class BookingService {
 
           return item.is_tax_exclusive ? acc + base : acc + (base - Number(item.tax_amount || 0));
         }, 0);
+
+        const ticket_sub_total = finalItems.reduce(
+          (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+          0,
+        );
+        const addon_subtotal = finalItems.reduce(
+          (sum, item) => sum + Number(item.addon_amount ?? 0),
+          0,
+        );
 
         tax_amount = finalItems.reduce((acc, item) => acc + Number(item.tax_amount || 0), 0);
 
@@ -2044,6 +2150,25 @@ export class BookingService {
           where: { id: final_reservation_id },
           select: { gift_card_applied: true, gift_card_amount: true },
         });
+        if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
+          const pendingGiftCards = await tx.cash_card_transaction.findMany({
+            where: {
+              reservation_id: final_reservation_id,
+              transaction_type: 'DEBIT' as any,
+              status: CashCardTransactionStatus.PENDING,
+            } as any,
+            include: {
+              cash_card: {
+                select: { id: true, card_number: true, expires_at: true },
+              },
+            },
+          });
+          for (const row of pendingGiftCards) {
+            if (row.cash_card) {
+              assertGiftCardNotExpired(row.cash_card);
+            }
+          }
+        }
         // if (giftSnap?.gift_card_applied) {
         if (!totalsAlreadyGiftAdjusted && giftSnap?.gift_card_applied) {
           const giftRaw = Number(giftSnap.gift_card_amount ?? 0);
@@ -2179,20 +2304,53 @@ export class BookingService {
           isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
         }
 
+        const msPerDay = 1000 * 60 * 60 * 24;
+        const nowMs = currentDate.getTime();
+        let showCourierAddon = false;
+        for (const item of finalItems) {
+          const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
+          if (startRaw == null) {
+            continue;
+          }
+          const eventStartDate = new Date(startRaw);
+          if (Number.isNaN(eventStartDate.getTime())) {
+            continue;
+          }
+          const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
+          if (remainingDays >= 7) {
+            showCourierAddon = true;
+            break;
+          }
+        }
+        const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
+
         return {
           reservation_id: final_reservation_id,
-          order_number: order_number,
+          //order_number: order_number,
           partner_id: partnerSnap?.partner_id ?? null,
           is_paylater_allowed: isPayLaterAllowed,
           expiry_time: expire_date,
           reservation_items: data.reservation_items?.filter(item => !item.is_deleted),
           summary: {
             sub_total,
+            ticket_sub_total,
+            addon_subtotal,
             taxes: taxesSummaryFinalList,
             // discounts: [],
             discounts: summaryDiscountEntries,
             grand_total,
           },
+          show_courier_addon: showCourierAddon,
+          courier_price: courierAddon != null ? Number(courierAddon.price) : null,
+          courier_addon:
+            courierAddon != null
+              ? {
+                  id: courierAddon.id,
+                  name: courierAddon.name,
+                  price: Number(courierAddon.price),
+                  quantity: 1,
+                }
+              : null,
         };
       })
       .catch(error => {
@@ -4182,6 +4340,13 @@ export class BookingService {
     final_reservation_id: string,
     productRecord: any,
   ): Promise<any> {
+    const cashCardQty = Math.max(Number(item.quantity || 0), 0);
+    if (cashCardQty > 0) {
+      await cashCardService.assertMaxCardsPerTransaction(Number(item.product_id), cashCardQty, {
+        tx,
+      });
+    }
+
     let addonAmount = 0;
     const taxesSummary: {
       reservation_item_tax_id: number;
@@ -5173,9 +5338,19 @@ export class BookingService {
         id: true,
         schedule_id: true,
         product_id: true,
+        linked_product_id: true,
+        private_session_display_name: true,
         product: {
           select: {
             product_type: true,
+            status: true,
+            name: true,
+          },
+        },
+        linked_product: {
+          select: {
+            status: true,
+            name: true,
           },
         },
         ticket_class_id: true,
@@ -5186,6 +5361,8 @@ export class BookingService {
     if (reservationItems.length === 0) {
       throw new Error('This reservation has no items');
     }
+
+    assertReservationLineProductsSalable(reservationItems);
 
     const scheduleIds = reservationItems.map(item => item.schedule_id);
     const productIds = [...new Set(reservationItems.map(item => item.product_id))];
@@ -6001,6 +6178,7 @@ export class BookingService {
       if (!card) {
         throw new Error(`Gift card ${cardId} was not found`);
       }
+      assertGiftCardNotExpired(card);
       const cardAny = card as any;
       if (String(cardAny.pin_code) !== String(item.pin_code)) {
         throw new Error(`Invalid PIN for gift card ${card.card_number}`);
@@ -6093,9 +6271,12 @@ export class BookingService {
               is_active: true,
               status: 'active',
             },
-            select: { id: true, balance: true },
+            select: { id: true, balance: true, expires_at: true, card_number: true },
           })
         : [];
+      for (const card of cards) {
+        assertGiftCardNotExpired(card);
+      }
       const { appliedAmount, grandTotal, appliedCardIds } =
         await this.applyGiftCardAdjustmentToReservation(
           tx,
@@ -6318,6 +6499,7 @@ export class BookingService {
       if (!card) {
         throw new Error(`Gift card ${row.cash_card_id} was not found`);
       }
+      assertGiftCardNotExpired(card);
 
       const balanceBefore = Number(card.balance || 0);
       const deductionAmount = Number(row.amount || 0);
@@ -6442,6 +6624,24 @@ export class BookingService {
         transaction_id: transactionId,
         reservation_id: reservationId,
       };
+
+      const newCardsToIssue = Math.max(
+        qty -
+          rechargeQueue
+            .filter(intent => Number(intent.product_id) === Number(item.product_id))
+            .reduce((sum, intent) => sum + Math.max(Number(intent.remaining || 0), 0), 0),
+        0,
+      );
+      if (newCardsToIssue > 0) {
+        await cashCardService.assertMaxCardsPerTransaction(
+          Number(item.product_id),
+          newCardsToIssue,
+          {
+            transactionId,
+            reservationId: reservationId ?? undefined,
+          },
+        );
+      }
 
       for (let i = 0; i < qty; i += 1) {
         const rechargeIntent = takeRechargeIntent(Number(item.product_id));
@@ -8231,7 +8431,7 @@ export class BookingService {
                     include: { addon: true },
                   },
                   event_pricing: {
-                    select: { det_section_code: true },
+                    select: { det_section_code: true, det_section: true},
                   },
                 },
               },
@@ -8300,14 +8500,6 @@ export class BookingService {
         String(reservation.source ?? '') === 'DIRECT'
           ? sellerCodeFromDetIntegration
           : reservation.external_distributor?.det_seller_code?.trim() || null;
-
-      console.log(
-        'sellerCodeForBooking',
-        sellerCodeFromDetIntegration,
-        sellerCodeForBooking,
-        reservation.source,
-        reservation.external_distributor,
-      );
 
       const organization = organizationId
         ? await tx.organization.findFirst({
@@ -8503,6 +8695,8 @@ export class BookingService {
           ? Number(currentOfferLog.discount_amount ?? 0)
           : 0;
 
+        const detPerformanceCode = item.schedule?.det_performance_code ?? null;
+
         /* ── GIFT CARD ALLOCATION FOR THIS ITEM ───────────────────────────
          * Uses item.total_price as the ceiling.
          * If pool is exhausted → hasAllocation=false → gift_card_applied=false,
@@ -8516,7 +8710,7 @@ export class BookingService {
         /* ---------------- CREATE BOOKING RECORD ROW ---------------------- */
         const record = await tx.booking_record.create({
           data: {
-            det_status: item.schedule?.det_performance_code ? 'DET' : 'NON_DET',
+            det_status: detPerformanceCode ? 'DET' : 'NON_DET',
             reservation_id: reservationId,
             transaction_id: transactionId,
             order_number: reservation.order_number,
@@ -8540,6 +8734,13 @@ export class BookingService {
             customer_name: transaction.customer?.name ?? reservation.customer_name ?? null,
             customer_email: transaction.customer?.email ?? reservation.email ?? null,
             customer_phone: transaction.customer?.phone ?? reservation.phone ?? null,
+            customer_nationality: transaction.customer?.nationality ?? null,
+            customer_dob: transaction.customer?.dateOfBirth ?? null,
+            customer_address: transaction.customer?.address ?? null,
+            customer_city: transaction.customer?.city ?? null,
+            customer_state: transaction.customer?.state ?? null,
+            customer_country: transaction.customer?.country ?? null,
+            customer_zip: transaction.customer?.zip ?? null,
 
             user_id: transaction.user_id,
             user_name: transaction.user
@@ -8598,6 +8799,7 @@ export class BookingService {
             gate_name: item.gate_name ?? null,
             seat_chart_id: item.seat_chart_id ?? null,
             det_section_code: item.event_pricing?.det_section_code ?? null,
+            det_section: item.event_pricing?.det_section ?? null,
             seller_code: sellerCodeForBooking,
 
             /* ITEM PRICING */
@@ -10200,6 +10402,11 @@ export class BookingService {
       ) {
         continue;
       }
+      const productRecord = await tx.product.findFirst({
+        where: { id: productId, is_deleted: false },
+        select: { product_type: true },
+      });
+      const isEventProduct = productRecord?.product_type === product_type.EVENT;
 
       const dbItems = await tx.reservation_item.findMany({
         where: {
@@ -10230,7 +10437,7 @@ export class BookingService {
         a => Number(a.quantity ?? 0) > 0 && Number.isFinite(Number(a.id)),
       );
 
-      if (requestedAddons.length > 0 && scheduleId > 0) {
+      if (requestedAddons.length > 0 && scheduleId > 0 && isEventProduct) {
         await this.validateEventAddonScheduleStock(tx, {
           productId,
           scheduleId,
@@ -10631,6 +10838,8 @@ export class BookingService {
         grand_total: true,
         meta: true,
         payment_status: true,
+        payment_date: true,
+        created_at: true,
         is_swapped: true,
         is_refunded: true,
         customer: {
@@ -10649,6 +10858,7 @@ export class BookingService {
           select: {
             id: true,
             order_number: true,
+            created_at: true,
             sub_total: true,
             tax_amount: true,
             discount_amount: true,
@@ -10658,6 +10868,7 @@ export class BookingService {
             phone: true,
             gift_card_applied: true,
             gift_card_amount: true,
+            ticket_pdf_url: true,
             reservation_items: {
               where: { is_deleted: false, is_active: true },
               select: {
@@ -10712,6 +10923,7 @@ export class BookingService {
                 ticket_class: {
                   select: {
                     name: true,
+                    color: true,
                   },
                 },
                 ticket_type_id: true,
@@ -10872,9 +11084,8 @@ export class BookingService {
       return [];
     };
 
-    const ticket_pdf_urls = bookingRecords.flatMap(record =>
-      normalizePdfUrls(record.ticket_pdf_url),
-    );
+    const ticket_pdf_urls = normalizePdfUrls(existingTransaction.reservation?.ticket_pdf_url);
+
     const receipt_pdf_url =
       bookingRecords
         .map(record => record.receipt_pdf_url)
@@ -10911,6 +11122,9 @@ export class BookingService {
       gift_card_amount: giftCardCredit > 0.001 ? roundMoney(giftCardCredit) : 0,
       is_swapped: existingTransaction.is_swapped,
       is_refunded: existingTransaction.is_refunded,
+      booking_date: existingTransaction.reservation?.created_at ?? null,
+      transaction_date: existingTransaction.payment_date ?? null,
+      created_at: existingTransaction.created_at ?? null,
       reservation_id: existingTransaction.reservation?.id ?? null,
       reservation_items: existingTransaction.reservation?.reservation_items.map((item: any) => ({
         id: item.id,
@@ -10935,6 +11149,7 @@ export class BookingService {
           : null,
         ticket_class_id: item.ticket_class_id ?? null,
         ticket_class: item.ticket_class.name,
+        ticket_class_color: item.ticket_class?.color ?? null,
         ticket_type_id: item.ticket_type_id ?? null,
         ticket_type: item.ticket_type.name,
         quantity: item.quantity,
@@ -11009,6 +11224,7 @@ export class BookingService {
           gate_name: true,
           gate_id: true,
           zone_type: true,
+          ticket_class: { select: { color: true } },
         },
         orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
       });
@@ -11016,6 +11232,7 @@ export class BookingService {
       const reservationSeats = seatLineRows.map(s => ({
         schedule_id: s.schedule_id,
         seat_class_id: s.ticket_class_id,
+        seat_class_color: s.ticket_class?.color ?? null,
         seat_row: s.seat_row_name,
         seat_number: s.seat_number,
         seat_zone: s.zone_name,
@@ -11077,7 +11294,7 @@ export class BookingService {
           seat_number: true,
           zone_name: true,
           gate_name: true,
-          ticket_class: { select: { name: true } },
+          ticket_class: { select: { name: true, color: true } },
           ticket_type: { select: { name: true } },
         },
         orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
@@ -11090,6 +11307,7 @@ export class BookingService {
         ticket_class_id: row.ticket_class_id,
         ticket_type_id: row.ticket_type_id,
         ticket_class_name: row.ticket_class?.name ?? null,
+        ticket_class_color: row.ticket_class?.color ?? null,
         ticket_type_name: row.ticket_type?.name ?? null,
         unit_price: row.unit_price,
         total_price: row.total_price,
@@ -11142,7 +11360,12 @@ export class BookingService {
       (transformedTransaction as any).swap_layout = swap_layout;
 
       // No seat layout: provide ticket classes so POS can do a class swap flow.
-      let swap_ticket_classes: Array<{ id: number; name: string; unit_price: number }> = [];
+      let swap_ticket_classes: Array<{
+        id: number;
+        name: string;
+        color: string | null;
+        unit_price: number;
+      }> = [];
       if (!swap_layout.layout_chart_id && swapLines.length > 0) {
         const head = swapLines[0];
         const prodId = head?.product_id;
@@ -11161,17 +11384,25 @@ export class BookingService {
               },
             },
             select: {
-              ticket_class: { select: { id: true, name: true } },
+              ticket_class: { select: { id: true, name: true, color: true } },
               price: true,
             },
           });
-          const byClass = new Map<number, { id: number; name: string; unit_price: number }>();
+          const byClass = new Map<
+            number,
+            { id: number; name: string; color: string | null; unit_price: number }
+          >();
           for (const r of epRows) {
             const tc = r.ticket_class;
             if (!tc) continue;
             const up = Number(r.price);
             if (!Number.isFinite(up)) continue;
-            byClass.set(tc.id, { id: tc.id, name: tc.name, unit_price: up });
+            byClass.set(tc.id, {
+              id: tc.id,
+              name: tc.name,
+              color: tc.color ?? null,
+              unit_price: up,
+            });
           }
           swap_ticket_classes = Array.from(byClass.values()).sort((a, b) =>
             a.name.localeCompare(b.name),
@@ -11472,7 +11703,11 @@ export class BookingService {
     }
   }
 
-  async getAddons(reservation_id: string): Promise<any> {
+  async getAddons(
+    reservation_id: string,
+    sort_order: 'ASC' | 'DESC' = 'ASC',
+    addon_type?: addon_type,
+  ): Promise<any> {
     const currentDate = new Date();
     const existingReservationItems = await prisma.reservation_item.findMany({
       where: {
@@ -11523,6 +11758,8 @@ export class BookingService {
                     valid_from: true,
                     valid_to: true,
                     quantity_equals_ticket_count: true,
+                    sort_order: true,
+                    addon_type: true,
                   },
                 },
               },
@@ -11581,6 +11818,11 @@ export class BookingService {
       const validAddons = item.product.product_addon
         .map(pa => pa.addon)
         .filter(addon => {
+          // filter by addon_type param if provided
+          if (addon_type && addon.addon_type !== addon_type) {
+            return false;
+          }
+
           // Check days_of_week — if array is empty, no restriction applies
           if (
             addon.days_of_week &&
@@ -11619,8 +11861,19 @@ export class BookingService {
           }
 
           return true;
+        })
+        // Sort addons by sort_order field based on specified direction
+        .sort((a, b) => {
+          const aOrder = Number(a.sort_order ?? 0);
+          const bOrder = Number(b.sort_order ?? 0);
+          return sort_order === 'DESC' ? bOrder - aOrder : aOrder - bOrder;
         });
       // ─────────────────────────────────────────────────────────────────────
+
+      const labelMap: Record<string, string> = {
+        FNB: 'Food & Beverages',
+        MERCHANDISE: 'Merchandise',
+      };
 
       return {
         schedule_id: item.schedule_id,
@@ -11637,16 +11890,24 @@ export class BookingService {
             id: addon.id,
             name: addon.name,
             image_url: addon.image_url,
+            addon_type: addon.addon_type,
             description: addon.description,
             price: addon.price,
             is_required: addon.is_required,
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
+            sort_order: addon.sort_order,
             available_quantity:
               item.product.product_type === product_type.EVENT
                 ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
                 : null,
           };
         }),
+        addon_types: [...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean))]
+          .map(type => ({
+            value: type,
+            label: labelMap[type] ?? type,
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
       };
     });
 
@@ -11667,8 +11928,8 @@ export class BookingService {
         )?.code ?? null)
       : null;
 
-    const { search, status, selected_tab, selectedTab } = query;
-    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
+    const { search, status, selected_tab, selectedTab, product_type: productTypeParam } = query;
+    const tab = String(selected_tab ?? selectedTab ?? productTypeParam ?? '').toUpperCase();
 
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -11681,13 +11942,9 @@ export class BookingService {
         { customer_name: { contains: searchTrim } },
         { email: { contains: searchTrim } },
         { phone: { contains: searchTrim } },
+        { order_number: { contains: searchTrim } },
+        { id: { contains: searchTrim } },
       );
-      if (/^\d+$/.test(searchTrim)) {
-        const idNum = Number.parseInt(searchTrim, 10);
-        if (Number.isSafeInteger(idNum) && idNum > 0) {
-          searchOr.push({ id: idNum });
-        }
-      }
     }
 
     const whereClause: any = {
@@ -11709,6 +11966,7 @@ export class BookingService {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
       EVENT: [product_type.EVENT],
+      CASH_CARD: [product_type.CASH_CARD],
     };
     const selectedProductTypes = productTypeByTab[tab];
     if (selectedProductTypes?.length) {
@@ -11797,11 +12055,8 @@ export class BookingService {
 
     if (!session) throw new Error('Session not found');
 
-    const sessionDayStart = moment(session.start_time).startOf('day').toDate();
-    const sessionDayEnd = moment(session.start_time).endOf('day').toDate();
-
-    const { search, status, selected_tab, selectedTab } = query;
-    const tab = String(selected_tab ?? selectedTab ?? '').toUpperCase();
+    const { search, status, selected_tab, selectedTab, product_type: productTypeParam } = query;
+    const tab = String(selected_tab ?? selectedTab ?? productTypeParam ?? '').toUpperCase();
 
     const { skip, take } = getPaginationOptions(query, 10);
 
@@ -11838,11 +12093,13 @@ export class BookingService {
           },
           {
             reservation: {
-              order_number: {
-                contains: searchTrimmed,
-              },
+              OR: [
+                { order_number: { contains: searchTrimmed } },
+                { id: { contains: searchTrimmed } },
+              ],
             },
           },
+          { transaction_number: { contains: searchTrimmed } },
         ]
       : [];
 
@@ -11856,15 +12113,7 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      ...(hasSearch
-        ? {}
-        : {
-            user_id: user_id,
-            payment_date: {
-              gte: sessionDayStart,
-              lte: sessionDayEnd,
-            },
-          }),
+      user_id: user_id,
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
@@ -11880,6 +12129,7 @@ export class BookingService {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
       EVENT: [product_type.EVENT],
+      CASH_CARD: [product_type.CASH_CARD],
     };
     const selectedProductTypes = productTypeByTab[tab];
     if (selectedProductTypes?.length) {
@@ -12191,6 +12441,7 @@ export class BookingService {
             ticket_class: {
               select: {
                 name: true,
+                color: true,
               },
             },
             ticket_type_id: true,
@@ -12273,7 +12524,16 @@ export class BookingService {
       }
     }
 
-    const courierPrice = showCourierAddon ? await getCourierAddonPrice() : null;
+    const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
+
+    const ticket_sub_total = rawReservationItems.reduce(
+      (sum, item) => sum + Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+      0,
+    );
+    const addon_subtotal = rawReservationItems.reduce(
+      (sum, item) => sum + Number(item.addon_amount ?? 0),
+      0,
+    );
 
     const transformedReservation = {
       reservation_id: existingReservation.id,
@@ -12329,6 +12589,7 @@ export class BookingService {
           ticket_class: {
             id: item.ticket_class_id,
             name: item.ticket_class.name,
+            color: item.ticket_class.color,
           },
           ticket_type: {
             id: item.ticket_type_id,
@@ -12343,6 +12604,16 @@ export class BookingService {
           seat_row_name: seatRow || null,
           seat_number: seatNo || null,
           seat_display_label: seatDisplayLabel,
+          ...(pt === product_type.EVENT
+            ? {
+                zone_id: item.zone_id ?? null,
+                zone_name: item.zone_name ?? null,
+                gate_id: item.gate_id ?? null,
+                gate_name: item.gate_name ?? null,
+                seat_id: item.layout_seat_id ?? null,
+                layout_seat_id: item.layout_seat_id ?? null,
+              }
+            : {}),
           schedule_date:
             (item.schedule?.date ?? item.date) != null
               ? formatDate((item.schedule?.date ?? item.date) as Date, 'yyyy-MM-dd')
@@ -12358,6 +12629,8 @@ export class BookingService {
       }),
       summary: {
         sub_total: Number(existingReservation.sub_total),
+        ticket_sub_total,
+        addon_subtotal,
         tax_amount: Number(existingReservation.tax_amount ?? 0),
         taxes: existingReservation.reservationItemTaxes.map(tax => ({
           tax_name: tax.tax_type?.name ?? '',
@@ -12370,7 +12643,16 @@ export class BookingService {
       selected_seats: buildSelectedSeatsPayloadFromReservationItems(rawReservationItems),
       tax_amount: Number((existingReservation as any).tax_amount ?? 0),
       show_courier_addon: showCourierAddon,
-      ...(showCourierAddon ? { courier_price: courierPrice ?? 0 } : {}),
+      courier_price: courierAddon != null ? Number(courierAddon.price) : null,
+      courier_addon:
+        courierAddon != null
+          ? {
+              id: courierAddon.id,
+              name: courierAddon.name,
+              price: Number(courierAddon.price),
+              quantity: 1,
+            }
+          : null,
     };
 
     return transformedReservation;
@@ -12548,5 +12830,57 @@ export class BookingService {
     ];
 
     return reasons;
+  }
+
+  async sendBookingConfirmationEmail(orderNumber: string, email: string): Promise<void> {
+    const order = String(orderNumber ?? '').trim();
+    const toEmail = String(email ?? '').trim();
+
+    if (!order) {
+      throw new AppError('Order number is required', 400);
+    }
+
+    if (!toEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+      throw new AppError('Valid email address is required', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        order_number: order,
+        is_deleted: false,
+        status: reservation_status.CONVERTED,
+      },
+      select: {
+        order_number: true,
+        pdf_generated: true,
+      },
+    });
+
+    if (!reservation) {
+      throw new AppError('Booking not found or not confirmed', 404);
+    }
+
+    if (!reservation.pdf_generated) {
+      const [ticketResult, receiptResult] = await Promise.allSettled([
+        generateTicketPdf(order),
+        generateReceiptPdf(order),
+      ]);
+
+      const pdfFailed = ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
+
+      if (pdfFailed) {
+        throw new AppError('Failed to generate ticket attachments for email', 500);
+      }
+
+      await prisma.reservation.update({
+        where: { order_number: order },
+        data: { pdf_generated: true },
+      });
+    }
+
+    await sendBookingConfirmedEmail(order, 'Booking Confirmed', {
+      toEmail,
+      forceResend: true,
+    });
   }
 }

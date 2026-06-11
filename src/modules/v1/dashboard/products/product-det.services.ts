@@ -2,11 +2,102 @@ import { prisma } from '@/config/prisma';
 // import { VoucherPromotionService } from '../voucherPromotion/voucher-promotion.service';
 import { detService } from '@/utils/det.service';
 // import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
-import {
-  ProductDetPriceMapperResponse,
-  VoucherEventProductIdsResponse,
-} from './products.types';
+import { ProductDetPriceMapperResponse, VoucherEventProductIdsResponse } from './products.types';
 import { Prisma, product_type } from '@prisma/client';
+
+type DetPriceMapperRow = ProductDetPriceMapperResponse['class_list'][number]['data'][number];
+type DetPriceMapperClassGroup = ProductDetPriceMapperResponse['class_list'][number] & {
+  det_ticket_class_id?: number | null;
+};
+
+function mergeUniqueNumbers(left: number[], right: number[]): number[] {
+  return Array.from(new Set([...left, ...right]));
+}
+
+function mergeChannelDistributors(
+  left: Record<string, number[]>,
+  right: Record<string, number[]>,
+): Record<string, number[]> {
+  const merged: Record<string, number[]> = { ...left };
+  for (const [channelId, distributorIds] of Object.entries(right)) {
+    merged[channelId] = mergeUniqueNumbers(merged[channelId] ?? [], distributorIds);
+  }
+  return merged;
+}
+
+function mergeDetPriceMapperRow(
+  keep: DetPriceMapperRow,
+  incoming: DetPriceMapperRow,
+): DetPriceMapperRow {
+  const preferIncoming =
+    (incoming.det_pricing === true && keep.det_pricing !== true) ||
+    (incoming.det_pricing === keep.det_pricing &&
+      (incoming.schedules?.length ?? 0) + (incoming.channels?.length ?? 0) >
+        (keep.schedules?.length ?? 0) + (keep.channels?.length ?? 0));
+  const base = preferIncoming ? { ...incoming } : { ...keep };
+  const other = preferIncoming ? keep : incoming;
+  return {
+    ...base,
+    schedules: mergeUniqueNumbers(base.schedules ?? [], other.schedules ?? []),
+    channels: mergeUniqueNumbers(base.channels ?? [], other.channels ?? []),
+    vouchers: mergeUniqueNumbers(base.vouchers ?? [], other.vouchers ?? []),
+    channel_distributors: mergeChannelDistributors(
+      base.channel_distributors ?? {},
+      other.channel_distributors ?? {},
+    ),
+    is_active: base.is_active ?? other.is_active ?? true,
+    pricing_tag: base.pricing_tag ?? other.pricing_tag ?? 'REGULAR',
+  };
+}
+
+function dedupeDetPriceMapperRows(rows: DetPriceMapperRow[]): DetPriceMapperRow[] {
+  const byPair = new Map<string, DetPriceMapperRow>();
+  for (const row of rows) {
+    const pairKey = `${row.name}::${row.code}`;
+    const existing = byPair.get(pairKey);
+    byPair.set(pairKey, existing ? mergeDetPriceMapperRow(existing, row) : { ...row });
+  }
+  return Array.from(byPair.values());
+}
+
+function mergeDetPriceMapperClassList(
+  classList: DetPriceMapperClassGroup[],
+): DetPriceMapperClassGroup[] {
+  const mergedByClass = new Map<string, DetPriceMapperClassGroup>();
+
+  for (const group of classList) {
+    const classId = group.ticket_class_id ?? 0;
+    const className = group.ticket_class_name?.trim() || '';
+    const mergeKey = `${classId}::${className.toLowerCase()}`;
+    const existing = mergedByClass.get(mergeKey);
+
+    if (!existing) {
+      mergedByClass.set(mergeKey, {
+        ...group,
+        data: dedupeDetPriceMapperRows(group.data),
+      });
+      continue;
+    }
+
+    const combinedRows = dedupeDetPriceMapperRows([...existing.data, ...group.data]);
+    const existingHasDet = existing.data.some(row => row.det_pricing === true);
+    const groupHasDet = group.data.some(row => row.det_pricing === true);
+
+    mergedByClass.set(mergeKey, {
+      ...existing,
+      ticket_class_id: classId || existing.ticket_class_id,
+      ticket_class_name: className || existing.ticket_class_name,
+      class_label: existing.class_label ?? group.class_label ?? null,
+      det_ticket_class_id:
+        groupHasDet && !existingHasDet
+          ? (group.det_ticket_class_id ?? existing.det_ticket_class_id)
+          : (existing.det_ticket_class_id ?? group.det_ticket_class_id),
+      data: combinedRows,
+    });
+  }
+
+  return Array.from(mergedByClass.values());
+}
 
 export class ProductService {
   /**
@@ -82,8 +173,7 @@ export class ProductService {
   async getVoucherLinkedEventProductsResponse(
     voucherId: number,
   ): Promise<VoucherEventProductIdsResponse> {
-    const voucher_event_product_ids =
-      await this.getVoucherLinkedEventProductIds(voucherId);
+    const voucher_event_product_ids = await this.getVoucherLinkedEventProductIds(voucherId);
     return {
       voucher_id: voucherId,
       voucher_event_product_ids,
@@ -409,8 +499,7 @@ export class ProductService {
       ticket_class_id: sectionItem.ticket_class_id,
       det_ticket_class_id: sectionItem.det_ticket_class_id,
       ticket_class_name: sectionItem.ticket_class_name,
-      class_label:
-        classLabelByTicketClassId.get(sectionItem.ticket_class_id) ?? null,
+      class_label: classLabelByTicketClassId.get(sectionItem.ticket_class_id) ?? null,
       data: sectionItem.data.map(dataItem => {
         const pairKey = pricingPairKey(
           sectionItem.ticket_class_id,
@@ -431,8 +520,6 @@ export class ProductService {
       }),
     }));
 
-    console.log("class_list", existingEventPricingRows)
-
     // Build a mapping from ticket class names to their respective IDs.
     const classIDList: Record<string, number> = {};
     for (const item of existingEventPricingRows) {
@@ -441,26 +528,27 @@ export class ProductService {
       }
     }
 
-   for (const item of class_list) {
-    console.log("item", item.ticket_class_id)//existingEventPricingRows
-    
-    if (item.ticket_class_name && typeof item.ticket_class_name === 'string') {
-      const classId = classIDList[item.ticket_class_name];
-      if (classId) {
-        item.ticket_class_id = classId;
+    for (const item of class_list) {
+      if (item.ticket_class_name && typeof item.ticket_class_name === 'string') {
+        const classId = classIDList[item.ticket_class_name];
+        if (classId) {
+          item.ticket_class_id = classId;
+        }
       }
     }
-   }
+
+    const mergedClassList = mergeDetPriceMapperClassList(class_list);
 
     const response: ProductDetPriceMapperResponse = {
       product_id: productId,
-      class_list,
+      class_list: mergedClassList,
       // combined_performance_json: combinedPerformanceJson,
     };
 
     if (options?.voucherId != null && options.voucherId > 0) {
-      response.voucher_event_product_ids =
-        await this.getVoucherLinkedEventProductIds(options.voucherId);
+      response.voucher_event_product_ids = await this.getVoucherLinkedEventProductIds(
+        options.voucherId,
+      );
     }
 
     return response;
@@ -479,7 +567,7 @@ export class ProductService {
     const activePricingKeys = new Set<string>();
     const allDistributorIds = new Set<number>();
 
-    console.log("payload===>", JSON.stringify(payload,null,2));
+    console.log('payload===>', JSON.stringify(payload, null, 2));
 
     //get Type
     let ticketType = await prisma.ticket_type.findFirst({
@@ -508,7 +596,7 @@ export class ProductService {
     }
 
     for (const item of payload.class_list) {
-      const isDetPricingClass = item.data.some((row) => row.det_pricing === true);
+      const isDetPricingClass = item.data.some(row => row.det_pricing === true);
       let ticketClass = null as Awaited<ReturnType<typeof prisma.ticket_class.findFirst>>;
       if (typeof item.ticket_class_id === 'number' && item.ticket_class_id > 0) {
         ticketClass = await prisma.ticket_class.findFirst({
@@ -569,8 +657,8 @@ export class ProductService {
           : ticketClass.id;
 
       const classPrices = item.data
-        .map((row) => Number(row.price))
-        .filter((price) => Number.isFinite(price));
+        .map(row => Number(row.price))
+        .filter(price => Number.isFinite(price));
       const maxClassPrice = classPrices.length > 0 ? Math.max(...classPrices) : 0;
 
       const rawClassLabel =
@@ -580,7 +668,7 @@ export class ProductService {
       const normalizedClassLabel = rawClassLabel === '' ? null : rawClassLabel;
 
       for (const data of item.data) {
-        console.log("data===>", JSON.stringify(data,null,2));
+        console.log('data===>', JSON.stringify(data, null, 2));
         activePricingKeys.add(`${ticketClass.id}::${data.code}`);
         const numericPrice = Number(data.price);
         const normalizedPrice = Number.isFinite(numericPrice) ? numericPrice : 0;
@@ -679,9 +767,7 @@ export class ProductService {
           const distributorsForChannel = (channelId: number): number[] => {
             const raw = rawChannelDistributors[String(channelId)];
             if (!Array.isArray(raw)) return [];
-            const cleaned = raw
-              .map((v) => Number(v))
-              .filter((v) => Number.isFinite(v) && v > 0);
+            const cleaned = raw.map(v => Number(v)).filter(v => Number.isFinite(v) && v > 0);
             return Array.from(new Set(cleaned));
           };
           for (const channel of data.channels) {
@@ -707,7 +793,7 @@ export class ProductService {
                 data: {
                   is_active: true,
                   is_deleted: false,
-                  distributor_ids:  distributorIds ,
+                  distributor_ids: distributorIds,
                 },
               });
             }
@@ -827,6 +913,7 @@ export class ProductService {
           id: scheduleId,
           //organization_id,
           is_deleted: false,
+          start_datetime: { gte: new Date() },
         },
         select: {
           id: true,
@@ -979,12 +1066,22 @@ export class ProductService {
 
       const groupedTicketPricesByTag: Record<string, typeof taggedFinalTicketPrices> = {};
       for (const row of taggedFinalTicketPrices) {
-        const tag = String((row as Record<string, unknown>)['tag'] ?? 'Regular');
+        const record = row as Record<string, unknown>;
+        const tag = String(record['tag'] ?? 'Regular');
         if (!groupedTicketPricesByTag[tag]) {
           groupedTicketPricesByTag[tag] = [];
         }
-        groupedTicketPricesByTag[tag].push(row);
+        // console.log('record', record);
+        const regularPrice = getNum(record['price']);
+        groupedTicketPricesByTag[tag].push({
+          ...row,
+          price: regularPrice / 100,
+          regularPrice: regularPrice / 100,
+        });
+        // console.log('groupedTicketPricesByTag', regularPrice / 100);
       }
+
+      console.log('groupedTicketPricesByTag', groupedTicketPricesByTag);
 
       const detEventName = getStr('name');
       if (!detEventName) {
@@ -1039,13 +1136,24 @@ export class ProductService {
           : await detTx.det_event.create({
               data: detEventData,
             });
-
-        await detTx.det_event_performance.create({
-          data: {
+        const existingDetEventPerformance = await detTx.det_event_performance.findFirst({
+          where: {
             event_id: detEventRecord.id,
-            performance_json: groupedTicketPricesByTag,
           },
         });
+        if (!existingDetEventPerformance) {
+          await detTx.det_event_performance.create({
+            data: {
+              event_id: detEventRecord.id,
+              performance_json: groupedTicketPricesByTag,
+            },
+          });
+        } else {
+          await detTx.det_event_performance.update({
+            where: { id: existingDetEventPerformance.id },
+            data: { performance_json: groupedTicketPricesByTag },
+          });
+        }
 
         //created DET Venue
         const checkVenue = await detTx.det_venue.findFirst({

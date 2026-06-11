@@ -4,8 +4,55 @@ import { v4 as uuidv4 } from 'uuid';
 import { CreateTerminalPayload } from './terminal.types';
 
 export class TerminalService {
-  // register new terminal
+  // register new terminal (idempotent per device)
   async createTerminal(payload: CreateTerminalPayload) {
+    // A device should map to exactly one terminal. Look up an existing,
+    // non-deleted terminal using a stable identifier so re-registrations
+    // (e.g. app re-open, retries, multiple calls) reuse the same record
+    // instead of creating a brand new terminal id every time.
+    const hardwareId = payload.hardware_id?.trim();
+    const macAddress = payload.mac_address?.trim();
+
+    let existing = null;
+    if (hardwareId) {
+      existing = await prisma.terminal.findFirst({
+        where: { hardware_id: hardwareId, is_deleted: false },
+        orderBy: { created_at: 'asc' },
+      });
+    }
+    if (!existing && macAddress && macAddress !== '20:20:20:20:20:20') {
+      existing = await prisma.terminal.findFirst({
+        where: { mac_address: macAddress, is_deleted: false },
+        orderBy: { created_at: 'asc' },
+      });
+    }
+
+    if (existing) {
+      // Refresh device metadata / network info but keep the same code & status.
+      const refreshed = await prisma.terminal.update({
+        where: { id: existing.id },
+        data: {
+          ip_address: payload.ip_address ?? existing.ip_address,
+          mac_address: macAddress ?? existing.mac_address,
+          hardware_id: hardwareId ?? existing.hardware_id,
+          device_name: payload.device_name ?? existing.device_name,
+          device_os: payload.device_os ?? existing.device_os,
+          device_os_version:
+            payload.device_os_version ?? existing.device_os_version,
+          is_alive_at: new Date(),
+        },
+      });
+
+      return {
+        id: refreshed.id,
+        code: refreshed.code,
+        dashboard_url: `${process.env['FRONTEND_URL']}`,
+        terminal_type: refreshed.terminal_type,
+        terminal_os: refreshed.device_os,
+        status: refreshed.status,
+      };
+    }
+
     const uuid = uuidv4();
 
     const terminal = await prisma.terminal.create({
@@ -16,8 +63,12 @@ export class TerminalService {
         is_active: true,
         is_deleted: false,
         status: 'PENDING',
-        mac_address: payload.mac_address,
+        mac_address: macAddress,
         ip_address: payload.ip_address,
+        hardware_id: hardwareId,
+        device_name: payload.device_name,
+        device_os: payload.device_os,
+        device_os_version: payload.device_os_version,
       },
     });
 

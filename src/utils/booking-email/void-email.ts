@@ -27,7 +27,10 @@ async function buildBookingVoidEmailHtml(args: {
     currency: args.currency,
     eventProductInfo: args.eventProductInfo ?? [],
     refundedAmount: args.refundedAmount,
-    assets: emailAssets,
+    assets: {
+      ...emailAssets,
+      emailBanner: emailAssets.emailBanner,
+    },
   };
 
   try {
@@ -39,7 +42,6 @@ async function buildBookingVoidEmailHtml(args: {
     console.error('EJS render error (void email):', err);
   }
 
-  // Fallback plain HTML
   return `
     <html><body>
       <h2>Booking Cancelled</h2>
@@ -112,15 +114,16 @@ export async function sendBookingVoidEmail(
       unit_price: true,
       order_number: true,
       event_organiser_name: true,
+      is_addon_purchased: true,
+      reservation_item_id: true,
     },
   });
 
   if (!allBookingRecords.length) return;
 
   const currency = allBookingRecords[0]?.currency_code || '';
-  const refundedAmount = Number(reservation.grand_total);
+  const refundedAmount = Number(reservation.grand_total ?? 0);
 
-  // Group by product type + product_id (same pattern as confirm-email)
   const groupedBookings = new Map<string, typeof allBookingRecords>();
 
   for (const record of allBookingRecords) {
@@ -137,12 +140,15 @@ export async function sendBookingVoidEmail(
   for (const [, records] of groupedBookings) {
     const type = normalizeProductType(records[0]?.product_type);
 
-    // Only EVENT type is supported for void email (booking-void.event.ejs)
     if (type !== 'EVENT') continue;
 
-    const customerName = String(records[0]?.customer_name ?? '').trim() || 'Customer';
-    const eventProductInfo = await groupBookingEventProductInfo(records as any);
-    
+    const customerName =
+      String(records[0]?.customer_name ?? '').trim() || 'Customer';
+
+    // only take products, ignore groupedAddons
+    const { products: eventProductInfo } =
+      await groupBookingEventProductInfo(records as any);
+
     const html = await buildBookingVoidEmailHtml({
       customerName,
       orderNumber: bookingRef,

@@ -156,13 +156,13 @@ export class TerminalService {
           width: 100,
           sortable: true,
         },
-        {
-          key: 'is_active',
-          title: 'Active',
-          type: 'boolean',
-          width: 80,
-          sortable: true,
-        },
+        // {
+        //   key: 'is_active',
+        //   title: 'Active',
+        //   type: 'boolean',
+        //   width: 80,
+        //   sortable: true,
+        // },
       ],
       data: terminals,
     };

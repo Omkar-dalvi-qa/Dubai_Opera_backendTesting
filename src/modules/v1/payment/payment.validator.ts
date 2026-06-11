@@ -40,3 +40,36 @@ export const validatePayLaterParamsSchema = Joi.object({
   reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required(),
 }).options({ abortEarly: false, stripUnknown: true });
 
+const paymentRedirectSummarySchema = Joi.object({
+  title: Joi.string().allow('').optional(),
+  caption: Joi.string().allow('').optional(),
+  description: Joi.string().allow('').optional(),
+  amount: Joi.string().allow('').optional(),
+  image_url: Joi.string().allow('').optional(),
+});
+
+export const initiateRedirectBodySchema = Joi.object({
+  order_id: Joi.string().trim().min(1).max(100).required(),
+  payment_type: Joi.string().trim().min(1).max(100).required(),
+  total_amount: Joi.string().trim().min(1).max(50).required(),
+  currency: Joi.string().trim().max(10).optional(),
+  upg_hash: Joi.string().allow('').optional(),
+  customer_identifier: Joi.string().allow('').optional(),
+  customer_details: Joi.string().allow('').optional(),
+  payment_summary: Joi.array().items(paymentRedirectSummarySchema).optional(),
+  payment_title: Joi.string().allow('').optional(),
+  payment_description: Joi.string().allow('').optional(),
+  CallbackURL: Joi.string().trim().min(1).max(500).optional(),
+  SuccessURL: Joi.string().trim().min(1).max(500).optional(),
+  FailureURL: Joi.string().trim().min(1).max(500).optional(),
+  jwt_token: Joi.string().trim().min(1).max(4000).optional(),
+  language: Joi.string().trim().max(10).optional(),
+  country: Joi.string().trim().max(10).optional(),
+  browser: Joi.string().trim().max(50).optional(),
+  client_ip: Joi.string().trim().max(64).optional(),
+  device: Joi.string().trim().max(50).optional(),
+  os: Joi.string().trim().max(50).optional(),
+  os_version: Joi.string().trim().max(20).optional(),
+  app_version: Joi.string().trim().max(20).optional(),
+}).options({ abortEarly: false, stripUnknown: true });
+

@@ -11,19 +11,19 @@ export type HoldSessionReportQuery = {
 };
 
 export type HoldSessionReportRow = {
-  id: string;
-  order_number: string;
+  source: string;
   terminal: string;
-  pos_user: string;
-  customer_name: string;
-  email: string;
-  phone: string;
+  product_name: string;
+  schedule_start_datetime: string;
+  schedule_end_datetime: string;
+  area_name: string;
+  seats: string;
   created_at: string;
   expires_at: string;
-  hold_count: number;
-  sub_total: number;
-  discount_amount: number;
-  tax_amount: number;
+  hold_type: string;
+  pos_user: string;
+  customer_name: string;
+  customer_email: string;
+  phone: string;
   grand_total: number;
-  source: string;
 };

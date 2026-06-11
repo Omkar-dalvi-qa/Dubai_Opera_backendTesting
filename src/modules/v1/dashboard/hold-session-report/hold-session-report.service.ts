@@ -8,26 +8,55 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser } from '@/utils/commonFunctions';
 
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
 const formatDateTime = (value: Date | null | undefined): string => {
   if (!value) return '—';
-
   const day = String(value.getUTCDate()).padStart(2, '0');
   const month = String(value.getUTCMonth() + 1).padStart(2, '0');
   const year = value.getUTCFullYear();
   const hour = String(value.getUTCHours()).padStart(2, '0');
   const minute = String(value.getUTCMinutes()).padStart(2, '0');
-
   return `${day}-${month}-${year} ${hour}:${minute}`;
 };
 
-const formatPosUserName = (user: {
-  first_name: string | null;
-  last_name: string | null;
-} | null): string => {
+const formatPosUserName = (
+  user: { first_name: string | null; last_name: string | null } | null | undefined,
+): string => {
   if (!user) return '—';
   const name = `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim();
   return name || '—';
 };
+
+const joinReservationSeatLabels = (
+  items: Array<{ seat_row_name?: string | null; seat_number?: string | null }>,
+): string => {
+  const seats = items
+    .map((item) => {
+      const row = String(item.seat_row_name ?? '').trim();
+      const num = String(item.seat_number ?? '').trim();
+      if (row && num) return `${row}-${num}`;
+      return row || num || '';
+    })
+    .filter(Boolean);
+  return seats.length ? seats.join(', ') : '—';
+};
+
+const joinSeatTableLabels = (
+  seats: Array<{ name?: string | null; seat_id?: string | null }>,
+): string => {
+  const labels = seats
+    .map((s) => {
+      const name = String(s.name ?? '').trim();
+      const id = String(s.seat_id ?? '').trim();
+      if (name) return `${name}`;
+      return name || id || '';
+    })
+    .filter(Boolean);
+  return labels.length ? labels.join(', ') : '—';
+};
+
+// ─── Service ────────────────────────────────────────────────────────────────
 
 export class HoldSessionReportService {
   async getHoldSessionReport(
@@ -41,6 +70,7 @@ export class HoldSessionReportService {
     }
 
     const queryForPrisma: HoldSessionReportQuery = { ...query };
+
     const minRaw = queryForPrisma.created_at_min;
     if (minRaw !== undefined && minRaw !== null && String(minRaw).trim() !== '') {
       const d = new Date(minRaw);
@@ -49,6 +79,7 @@ export class HoldSessionReportService {
         queryForPrisma.created_at_min = d;
       }
     }
+
     const maxRaw = queryForPrisma.created_at_max;
     if (maxRaw !== undefined && maxRaw !== null && String(maxRaw).trim() !== '') {
       const d = new Date(maxRaw);
@@ -58,14 +89,12 @@ export class HoldSessionReportService {
       }
     }
 
+    // ── FIX 1: NO searchFields here — search is done in-memory after combining
+    // both sources so that product_name (and all other computed fields) are
+    // searchable uniformly across reservation rows AND seat rows.
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
-      searchFields: [
-        { field: 'order_number' },
-        { field: 'customer_name' },
-        { field: 'email' },
-        { field: 'phone' },
-      ],
+      searchFields: [], // intentionally empty — all search handled in-memory below
       filterFields: [
         { key: 'user_id', field: 'user_id', type: 'number' },
         { key: 'terminal_id', field: 'terminal_id', type: 'number' },
@@ -99,41 +128,140 @@ export class HoldSessionReportService {
       });
     }
 
-    const where: Record<string, unknown> = {
+    const reservationWhere: Record<string, unknown> = {
       AND: [
-        ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
+        ...(queryWhere?.AND ?? (Object.keys(queryWhere ?? {}).length ? [queryWhere] : [])),
         ...scopeConditions,
         { is_deleted: false },
         { status: 'ON_HOLD' },
       ],
     };
 
-    const records = await prisma.reservation.findMany({
-      where: where as any,
+    // ── Query 1: Reservations ON_HOLD ──
+    const reservationRecords = await prisma.reservation.findMany({
+      where: reservationWhere as any,
       select: {
         id: true,
-        order_number: true,
+        source: true,
+        external_distributor: {
+          select: { id: true, name: true },
+        },
+        sale_channel: {
+          select: { id: true, name: true, code: true },
+        },
         customer_name: true,
         email: true,
         phone: true,
         created_at: true,
         expires_at: true,
-        hold_count: true,
-        sub_total: true,
-        discount_amount: true,
-        tax_amount: true,
         grand_total: true,
-        source: true,
         user: {
           select: { first_name: true, last_name: true },
         },
         terminal: {
           select: { name: true },
         },
+        reservation_items: {
+          where: { is_deleted: false },
+          select: {
+            product: { select: { name: true } },
+            schedule: {
+              select: { start_datetime: true, end_datetime: true },
+            },
+            zone_name: true,
+            seat_row_name: true,
+            seat_number: true,
+          },
+          orderBy: { id: 'asc' },
+        },
       },
       orderBy: { created_at: 'desc' },
     });
 
+    // ── FIX 2: Skip seat rows entirely when user_id or terminal_id filter is
+    // active — seats have no user/terminal relation so they should not appear
+    // in a POS-user-specific or terminal-specific filter result.
+    const hasUserFilter =
+      queryForPrisma.user_id !== undefined && queryForPrisma.user_id !== null &&
+      String(queryForPrisma.user_id).trim() !== '';
+    const hasTerminalFilter =
+      queryForPrisma.terminal_id !== undefined && queryForPrisma.terminal_id !== null &&
+      String(queryForPrisma.terminal_id).trim() !== '';
+    const skipSeatRows = hasUserFilter || hasTerminalFilter;
+
+    // ── Query 2: Seats BLOCKED/HOLD — skipped when user/terminal filter active ──
+    let heldSeats: Array<{
+      id: number;
+      name: string | null;
+      seat_id: string;
+      zone_name: string | null;
+      created_at: Date;
+      blocked_type: { name: string } | null;
+      schedule: {
+        start_datetime: Date | null;
+        end_datetime: Date | null;
+        product: { name: string } | null;
+      } | null;
+    }> = [];
+
+    if (!skipSeatRows) {
+      const seatScopeConditions: Record<string, unknown> = {
+        status: { in: ['BLOCKED', 'HOLD'] },
+        is_deleted: false,
+        schedule_id: { not: null },
+        ...(isBusinessUnitUser(user.data_scope) && business_unit.length > 0
+          ? {
+              schedule: {
+                product: {
+                  organization_id: organization,
+                  business_unit_id: { in: business_unit },
+                },
+              },
+            }
+          : {
+              schedule: {
+                product: { organization_id: organization },
+              },
+            }),
+      };
+
+      const seatDateFilters: Record<string, unknown>[] = [];
+      if (queryForPrisma.created_at_min) {
+        seatDateFilters.push({ created_at: { gte: queryForPrisma.created_at_min } });
+      }
+      if (queryForPrisma.created_at_max) {
+        seatDateFilters.push({ created_at: { lte: queryForPrisma.created_at_max } });
+      }
+
+      const seatWhere: Record<string, unknown> =
+        seatDateFilters.length > 0
+          ? { AND: [seatScopeConditions, ...seatDateFilters] }
+          : seatScopeConditions;
+
+      heldSeats = await prisma.seats.findMany({
+        where: seatWhere as any,
+        select: {
+          id: true,
+          name: true,
+          seat_id: true,
+          zone_name: true,
+          created_at: true,
+          blocked_type: {
+            select: { name: true },
+          },
+          schedule: {
+            select: {
+              start_datetime: true,
+              end_datetime: true,
+              product: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { created_at: 'desc' },
+      });
+    }
+
+    // ── Fetch filter dropdowns (POS users + terminals) ──
     const terminalWhere: {
       is_deleted: boolean;
       is_active: boolean;
@@ -144,6 +272,7 @@ export class HoldSessionReportService {
       is_active: true,
       business_unit: { organization_id: organization },
     };
+
     if (isBusinessUnitUser(user.data_scope) && business_unit.length > 0) {
       terminalWhere.business_unit_id = { in: business_unit };
     }
@@ -169,24 +298,85 @@ export class HoldSessionReportService {
       }),
     ]);
 
-    let rows: HoldSessionReportRow[] = records.map((record) => ({
-      id: record.id,
-      order_number: record.order_number,
-      terminal: record.terminal?.name ?? '—',
-      pos_user: formatPosUserName(record.user),
-      customer_name: record.customer_name ?? '—',
-      email: record.email ?? '—',
-      phone: record.phone ?? '—',
-      created_at: formatDateTime(record.created_at),
-      expires_at: formatDateTime(record.expires_at),
-      hold_count: record.hold_count,
-      sub_total: Number(record.sub_total),
-      discount_amount: Number(record.discount_amount),
-      tax_amount: Number(record.tax_amount),
-      grand_total: Number(record.grand_total),
-      source: record.source,
-    }));
+    // ── Map reservation records → rows ──
+    const reservationRows: HoldSessionReportRow[] = reservationRecords.map((record) => {
+      const items = record.reservation_items ?? [];
+      const firstItem = items[0];
 
+      return {
+        source:
+          record.sale_channel?.code === 'POS'
+            ? record.sale_channel?.name ?? '—'
+            : record.sale_channel?.code === 'THIRD_PARTY'
+              ? record.external_distributor?.name ?? '—'
+              : '—',
+        terminal: record.terminal?.name ?? '—',
+        product_name: firstItem?.product?.name ?? '—',
+        schedule_start_datetime: formatDateTime(firstItem?.schedule?.start_datetime),
+        schedule_end_datetime: formatDateTime(firstItem?.schedule?.end_datetime),
+        area_name: firstItem?.zone_name?.trim() || '—',
+        seats: joinReservationSeatLabels(items),
+        created_at: formatDateTime(record.created_at),
+        expires_at: formatDateTime(record.expires_at),
+        hold_type: 'Payment',
+        pos_user: formatPosUserName(record.user),
+        customer_name: record.customer_name ?? '—',
+        customer_email: record.email ?? '—',
+        phone: record.phone ?? '—',
+        grand_total: Number(record.grand_total ?? 0),
+      };
+    });
+
+    // ── Map held seats → rows (one row per seat) ──
+    const seatRows: HoldSessionReportRow[] = heldSeats.map((seat) => {
+      const schedule = seat.schedule!;
+      const holdTypeName = seat.blocked_type?.name?.trim() || '—';
+
+      return {
+        source: '—',
+        terminal: '—',
+        product_name: schedule?.product?.name ?? '—',
+        schedule_start_datetime: formatDateTime(schedule?.start_datetime),
+        schedule_end_datetime: formatDateTime(schedule?.end_datetime),
+        area_name: seat.zone_name?.trim() || '—',
+        seats: joinSeatTableLabels([seat]),
+        created_at: formatDateTime(seat.created_at),
+        expires_at: '—',
+        hold_type: holdTypeName,
+        pos_user: '—',
+        customer_name: '—',
+        customer_email: '—',
+        phone: '—',
+        grand_total: 0,
+      };
+    });
+
+    // ── Combine both sources ──
+    let rows: HoldSessionReportRow[] = [...reservationRows, ...seatRows];
+
+    // ── FIX 1 (continued): All search is in-memory here, covering computed
+    // fields like product_name, hold_type, seats uniformly across both sources.
+    if (query.search) {
+      const search = query.search.trim().toLowerCase();
+      rows = rows.filter((row) =>
+        [
+          row.source,
+          row.terminal,
+          row.product_name,
+          row.area_name,
+          row.seats,
+          row.hold_type,
+          row.pos_user,
+          row.customer_name,
+          row.customer_email,
+          row.phone,
+        ]
+          .map((value) => String(value ?? '').toLowerCase())
+          .some((value) => value.includes(search)),
+      );
+    }
+
+    // ── Sort ──
     if (query.sort) {
       const [sortKey, sortOrder] = query.sort.split(':');
       const isDesc = sortOrder === 'desc';
@@ -211,6 +401,7 @@ export class HoldSessionReportService {
       }
     }
 
+    // ── Pagination ──
     const total = rows.length;
     const limit = query.limit ? Number(query.limit) : 10;
     const isAll = String(query.is_all).toLowerCase() === 'true';
@@ -252,27 +443,29 @@ export class HoldSessionReportService {
           ],
         },
         tableHeader: [
-          { key: 'id', title: 'ID', sortable: true },
-          { key: 'order_number', title: 'Order Number', sortable: true },
+          { key: 'source', title: 'Source', sortable: true },
           { key: 'terminal', title: 'Terminal', sortable: true },
-          { key: 'pos_user', title: 'POS User', sortable: true },
-          { key: 'customer_name', title: 'Customer Name', sortable: true },
-          { key: 'email', title: 'Email', sortable: true },
-          { key: 'phone', title: 'Phone', sortable: true },
+          { key: 'product_name', title: 'Event Name', sortable: true },
+          { key: 'schedule_start_datetime', title: 'Show Start Date', sortable: true },
+          { key: 'schedule_end_datetime', title: 'Show End Date', sortable: true },
+          { key: 'area_name', title: 'Area', sortable: true },
+          { key: 'seats', title: 'Seats', sortable: false },
           { key: 'created_at', title: 'Created At', type: 'datetime', sortable: true },
           { key: 'expires_at', title: 'Expires At', type: 'datetime', sortable: true },
-          { key: 'hold_count', title: 'Hold Count', type: 'number', sortable: true },
-          { key: 'sub_total', title: 'Sub Total', type: 'number', sortable: true },
-          { key: 'discount_amount', title: 'Discount Amount', type: 'number', sortable: true },
-          { key: 'tax_amount', title: 'Tax Amount', type: 'number', sortable: true },
+          { key: 'hold_type', title: 'Hold Type', sortable: true },
+          { key: 'pos_user', title: 'POS User', sortable: true },
+          { key: 'customer_name', title: 'Customer Name', sortable: true },
+          { key: 'customer_email', title: 'Email', sortable: true },
+          { key: 'phone', title: 'Phone', sortable: true },
           { key: 'grand_total', title: 'Grand Total', type: 'number', sortable: true },
-          { key: 'source', title: 'Source', sortable: true },
         ],
         data: paginatedRows,
       },
       total,
     };
   }
+
+  // ── Excel Export ──────────────────────────────────────────────────────────
 
   async generateHoldSessionReportExcel(
     stream: unknown,
@@ -296,7 +489,8 @@ export class HoldSessionReportService {
     const sheet = workbook.addWorksheet(sheetTitle);
 
     let currentRow = 1;
-    sheet.mergeCells(`A${currentRow}:O${currentRow}`);
+
+    sheet.mergeCells(`A${currentRow}:P${currentRow}`);
     sheet.getCell(`A${currentRow}`).value = sheetTitle;
     sheet.getCell(`A${currentRow}`).font = { size: 16, bold: true };
     currentRow += 2;
@@ -322,21 +516,21 @@ export class HoldSessionReportService {
     sheet.addRow([]);
 
     const headers = [
-      'ID',
-      'Order Number',
+      'Source',
       'Terminal',
+      'Event Name',
+      'Show Start Date',
+      'Show End Date',
+      'Area',
+      'Seats',
+      'Created At',
+      'Expires At',
+      'Hold Type',
       'POS User',
       'Customer Name',
       'Email',
       'Phone',
-      'Created At',
-      'Expires At',
-      'Hold Count',
-      'Sub Total',
-      'Discount Amount',
-      'Tax Amount',
       'Grand Total',
-      'Source',
     ];
 
     sheet.addRow(headers);
@@ -353,24 +547,42 @@ export class HoldSessionReportService {
 
     for (const row of rows) {
       const dataRow = sheet.addRow([
-        row.id,
-        row.order_number,
+        row.source,
         row.terminal,
-        row.pos_user,
-        row.customer_name,
-        row.email,
-        row.phone,
+        row.product_name,
+        row.schedule_start_datetime,
+        row.schedule_end_datetime,
+        row.area_name,
+        row.seats,
         row.created_at,
         row.expires_at,
-        row.hold_count,
-        row.sub_total,
-        row.discount_amount,
-        row.tax_amount,
+        row.hold_type,
+        row.pos_user,
+        row.customer_name,
+        row.customer_email,
+        row.phone,
         row.grand_total,
-        row.source,
       ]);
       dataRow.commit?.();
     }
+
+    sheet.columns = [
+      { width: 16 }, // Source
+      { width: 18 }, // Terminal
+      { width: 28 }, // Event Name
+      { width: 20 }, // Show Start Date
+      { width: 20 }, // Show End Date
+      { width: 18 }, // Area
+      { width: 28 }, // Seats
+      { width: 20 }, // Created At
+      { width: 20 }, // Expires At
+      { width: 16 }, // Hold Type
+      { width: 22 }, // POS User
+      { width: 24 }, // Customer Name
+      { width: 30 }, // Email
+      { width: 18 }, // Phone
+      { width: 16 }, // Grand Total
+    ];
 
     sheet.commit();
     await workbook.commit();

@@ -14,9 +14,16 @@ export const updateSettingsBodySchema = Joi.object({
     phone_primary: Joi.string().optional().allow(""),
     phone_country_code: Joi.string().optional().allow(""),
     email_primary: Joi.string().email().optional().allow(""),
-    currency_id: numberSchema.optional().messages({
-        'number.base': 'Currency ID must be a number',
-    }),
+    currency_id: Joi.number()
+        .integer()
+        .positive()
+        .required()
+        .messages({
+            'any.required': 'Currency ID is required',
+            'number.base': 'Currency ID must be a number',
+            'number.integer': 'Currency ID must be an integer',
+            'number.positive': 'Currency ID must be a positive number',
+        }),
     timezone_id: numberSchema.optional().messages({
         'number.base': 'Timezone ID must be a number',
     }),

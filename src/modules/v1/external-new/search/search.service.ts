@@ -1,8 +1,17 @@
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { resolveTranslationLanguageId } from '../utils/common';
-import { buildScheduleDistributorAccessWhere } from '../utils/schedule-sale-channel-access';
+import {
+  buildScheduleDistributorAccessWhere,
+  eventPricingWithoutVoucherWhere,
+} from '../utils/schedule-sale-channel-access';
 import { prisma } from '@/config/prisma';
-import { Prisma, product_type } from '@prisma/client';
+import { Prisma, product_status, product_type } from '@prisma/client';
+
+const SEARCHABLE_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_REGISTER,
+  product_status.OPEN_TO_SALE,
+];
 
 export class SearchService {
   async search(req: ExternalRequest) {
@@ -53,6 +62,11 @@ export class SearchService {
       is_active: true,
     };
 
+    const scheduleOccurrenceWhere: Prisma.scheduleWhereInput = {
+      is_deleted: false,
+      is_active: true,
+    };
+
     const applyYmdOccurrenceFilter = (dateYmd: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
         throw new Error('date must be in YYYY-MM-DD format');
@@ -60,6 +74,7 @@ export class SearchService {
       const dayStart = new Date(`${dateYmd}T00:00:00.000Z`);
       const dayEnd = new Date(`${dateYmd}T23:59:59.999Z`);
       eventConfigWhere.start_datetime = { gte: dayStart, lte: dayEnd };
+      scheduleOccurrenceWhere.start_datetime = { gte: dayStart, lte: dayEnd };
     };
 
     // Optional explicit date filter: YYYY-MM-DD
@@ -126,56 +141,54 @@ export class SearchService {
     ];
 
     if (query) {
-      andClauses.push({
-        OR: [
-          { name: { contains: query } },
-          { short_description: { contains: query } },
-          { event_seo_title: { contains: query } },
-          { event_seo_description: { contains: query } },
-          { event_seo_keywords: { array_contains: [query] } },
-          {
-            eventCastAndCrews: {
-              some: {
-                is_deleted: false,
-                cast_and_crew: {
-                  is_deleted: false,
-                  name: { contains: query },
-                },
-              },
-            },
-          },
-          {
-            category: {
-              is_deleted: false,
+      const nameMatchClauses: Prisma.productWhereInput[] = [{ name: { contains: query } }];
+      if (translationLanguageId != null) {
+        nameMatchClauses.push({
+          productTranslations: {
+            some: {
+              language_id: translationLanguageId,
               name: { contains: query },
             },
           },
-          {
-            event_series: {
-              is_deleted: false,
-              name: { contains: query },
-            },
-          },
-          {
-            event_season: {
-              is_deleted: false,
-              name: { contains: query },
-            },
-          },
-        ],
-      });
+        });
+      }
+      andClauses.push({ OR: nameMatchClauses });
     }
 
     const where: Prisma.productWhereInput = {
       is_deleted: false,
-      status: 'PUBLISHED',
+      status: { in: SEARCHABLE_PRODUCT_STATUSES },
       product_type: {
         in: [product_type.EVENT, product_type.COURSE, product_type.SINGLE, product_type.CASH_CARD],
       },
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
-      eventConfigs: { some: eventConfigWhere },
-      AND: andClauses,
+      AND: [
+        {
+          OR: [
+            {
+              product_type: product_type.EVENT,
+              eventConfigs: { some: eventConfigWhere },
+            },
+            {
+              product_type: product_type.SINGLE,
+              schedules: {
+                some: {
+                  ...scheduleOccurrenceWhere,
+                  schedulePriceCards: {
+                    some: {
+                      sale_channel_id: saleChannelId,
+                      is_deleted: false,
+                      is_active: true,
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+        ...andClauses,
+      ],
     };
 
     // const includeEventPricings = !product_type || product_type === 'EVENT';
@@ -239,6 +252,7 @@ export class SearchService {
         where: {
           is_deleted: false,
           is_active: true,
+          ...eventPricingWithoutVoucherWhere,
           eventPricingSchedules: {
             some: {
               is_deleted: false,
@@ -252,8 +266,7 @@ export class SearchService {
       },
       schedules: {
         where: {
-          is_deleted: false,
-          is_active: true,
+          ...scheduleOccurrenceWhere,
           schedulePriceCards: {
             some: {
               sale_channel_id: saleChannelId,

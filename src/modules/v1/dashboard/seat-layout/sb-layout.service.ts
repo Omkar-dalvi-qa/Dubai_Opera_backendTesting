@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
-import { seat_status, seat_type } from '@prisma/client';
+import { seat_status, seat_type, Prisma } from '@prisma/client';
 import type {
   SaveSbLayoutBody,
   SbLayoutDataPayload,
@@ -30,6 +30,7 @@ const API_STATUS_TO_SEAT: Record<number, seat_status> = {
   2: seat_status.BOOKED,
   3: seat_status.RESERVED,
   4: seat_status.BLOCKED,
+  5: seat_status.HIDDEN,
 };
 
 const SEAT_TO_API_STATUS: Record<seat_status, number> = {
@@ -38,6 +39,7 @@ const SEAT_TO_API_STATUS: Record<seat_status, number> = {
   [seat_status.BOOKED]: 2,
   [seat_status.RESERVED]: 3,
   [seat_status.BLOCKED]: 4,
+  [seat_status.HIDDEN]: 5,
 };
 
 function apiStatusToSeatStatus(value: number | string | null | undefined): seat_status {
@@ -84,6 +86,7 @@ function seatRowToApi(row: {
   is_standing_section: boolean | null;
   standing_id: string | null;
   standing_name: string | null;
+  seat_group_id: string | null;
 }): SbLayoutSeatPayload {
   return {
     id: row.id,
@@ -108,6 +111,7 @@ function seatRowToApi(row: {
     is_standing_section: Boolean(row.is_standing_section),
     standing_id: row.standing_id,
     standing_name: row.standing_name,
+    seat_group_id: row.seat_group_id,
   };
 }
 
@@ -149,9 +153,66 @@ function apiSeatToCreateData(
     is_standing_section: Boolean(seat.is_standing_section),
     standing_id: seat.standing_id ?? null,
     standing_name: seat.standing_name ?? null,
+    seat_group_id: seat.seat_group_id?.trim() || null,
     is_deleted: false,
     is_active: true,
   };
+}
+
+/** Large layouts exceed Prisma's default 5s interactive transaction timeout. */
+const SB_LAYOUT_SAVE_TX_OPTIONS = {
+  maxWait: 15_000,
+  timeout: 120_000,
+} as const;
+
+const SB_LAYOUT_CREATE_BATCH_SIZE = 500;
+
+function bulkCreateSeatsInTx(
+  tx: Prisma.TransactionClient,
+  seatsIn: SbLayoutSeatPayload[],
+  layoutId: number,
+  scheduleId: number | null,
+): Promise<void> {
+  if (seatsIn.length === 0) return Promise.resolve();
+  const rows = seatsIn.map(seat => apiSeatToCreateData(seat, layoutId, scheduleId));
+  return (async () => {
+    for (let i = 0; i < rows.length; i += SB_LAYOUT_CREATE_BATCH_SIZE) {
+      await tx.seats.createMany({
+        data: rows.slice(i, i + SB_LAYOUT_CREATE_BATCH_SIZE),
+      });
+    }
+  })();
+}
+
+function bulkCreateGeometryInTx(
+  tx: Prisma.TransactionClient,
+  geometryIn: SbLayoutGeometryPayload[],
+  layoutId: number,
+  scheduleId: number | null,
+): Promise<void> {
+  const rows: Prisma.layout_geometryCreateManyInput[] = [];
+  for (const item of geometryIn) {
+    const geo = item?.geometry;
+    const geometryId = geo?.id != null ? String(geo.id).trim() : '';
+    if (!geometryId || !item?.type) continue;
+    rows.push({
+      screen_layout_id: layoutId,
+      schedule_id: scheduleId,
+      geometry_id: geometryId,
+      type: String(item.type),
+      geometry: geo as object,
+      is_deleted: false,
+      is_active: true,
+    });
+  }
+  if (rows.length === 0) return Promise.resolve();
+  return (async () => {
+    for (let i = 0; i < rows.length; i += SB_LAYOUT_CREATE_BATCH_SIZE) {
+      await tx.layout_geometry.createMany({
+        data: rows.slice(i, i + SB_LAYOUT_CREATE_BATCH_SIZE),
+      });
+    }
+  })();
 }
 
 function geometryRowToApi(row: {
@@ -275,6 +336,7 @@ export class SbLayoutService {
       is_standing_section: true,
       standing_id: true,
       standing_name: true,
+      seat_group_id: true,
     } as const;
 
     const masterSeats = await prisma.seats.findMany({
@@ -362,58 +424,188 @@ export class SbLayoutService {
     };
   }
 
+  private async syncScreenLayoutCapacities(
+    tx: Prisma.TransactionClient,
+    layoutId: number,
+    scheduleId: number | null,
+    seatsIn: any[],
+  ): Promise<void> {
+    const classCapacityMap = new Map<number, number>();
+
+    for (const seat of seatsIn) {
+      const ticketClassId = Number(seat?.ticket_class_id ?? seat?.ticketClassId);
+      if (!ticketClassId || Number.isNaN(ticketClassId)) continue;
+
+      classCapacityMap.set(
+        ticketClassId,
+        (classCapacityMap.get(ticketClassId) ?? 0) + 1,
+      );
+    }
+
+    const incomingClassIds = new Set(classCapacityMap.keys());
+
+    // BASE LAYOUT CAPACITY (only when saving base layout)
+    if (scheduleId == null) {
+      const existingBaseCapacities = await tx.screen_layout_capacity.findMany({
+        where: {
+          screen_layout_id: layoutId,
+          schedule_id: null,
+          is_deleted: false,
+        },
+        select: {
+          id: true,
+          ticket_class_id: true,
+        },
+      });
+
+      for (const existing of existingBaseCapacities) {
+        if (!incomingClassIds.has(existing.ticket_class_id)) {
+          await tx.screen_layout_capacity.update({
+            where: { id: existing.id },
+            data: {
+              capacity: 0,
+              is_active: false,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
+      for (const [ticketClassId, capacity] of classCapacityMap.entries()) {
+        const existingBase = await tx.screen_layout_capacity.findFirst({
+          where: {
+            screen_layout_id: layoutId,
+            ticket_class_id: ticketClassId,
+            schedule_id: null,
+          },
+          select: { id: true },
+        });
+
+        if (existingBase) {
+          await tx.screen_layout_capacity.update({
+            where: { id: existingBase.id },
+            data: {
+              capacity,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        } else {
+          await tx.screen_layout_capacity.create({
+            data: {
+              screen_layout_id: layoutId,
+              ticket_class_id: ticketClassId,
+              schedule_id: null,
+              capacity,
+              is_active: true,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+    }
+
+    // SCHEDULE-SPECIFIC CAPACITY (only when scheduleId exists)
+    if (scheduleId != null) {
+      const existingScheduleCapacities =
+        await tx.screen_layout_capacity.findMany({
+          where: {
+            screen_layout_id: layoutId,
+            schedule_id: scheduleId,
+            is_deleted: false,
+          },
+          select: {
+            id: true,
+            ticket_class_id: true,
+          },
+        });
+
+      for (const existing of existingScheduleCapacities) {
+        if (!incomingClassIds.has(existing.ticket_class_id)) {
+          await tx.screen_layout_capacity.update({
+            where: { id: existing.id },
+            data: {
+              capacity: 0,
+              is_active: false,
+              is_deleted: false,
+            },
+          });
+        }
+      }
+
+      for (const [ticketClassId, capacity] of classCapacityMap.entries()) {
+        await tx.screen_layout_capacity.upsert({
+          where: {
+            screen_layout_id_ticket_class_id_schedule_id: {
+              screen_layout_id: layoutId,
+              ticket_class_id: ticketClassId,
+              schedule_id: scheduleId,
+            },
+          },
+          update: {
+            capacity,
+            is_active: true,
+            is_deleted: false,
+          },
+          create: {
+            screen_layout_id: layoutId,
+            ticket_class_id: ticketClassId,
+            schedule_id: scheduleId,
+            capacity,
+            is_active: true,
+            is_deleted: false,
+          },
+        });
+      }
+    }
+  }
+
   async saveSbLayoutByLayoutId(
     layoutId: number,
     body: SaveSbLayoutBody,
     scheduleIdRaw?: number | null,
   ) {
-    // const layout = await this.assertLayout(layoutId);
+    await this.assertLayout(layoutId);
     const scheduleId = await this.resolveScheduleId(layoutId, scheduleIdRaw);
 
     const seatsIn = Array.isArray(body.seats) ? body.seats : [];
     const geometryIn = Array.isArray(body.geometry) ? body.geometry : [];
 
-    await prisma.$transaction(async tx => {
-      await tx.seats.updateMany({
-        where: {
-          screen_layout_id: layoutId,
-          schedule_id: scheduleId,
-        },
-        data: { is_deleted: true, is_active: false },
-      });
+    // Validate before opening a transaction (avoids P2028 after partial work).
+    for (const seat of seatsIn) {
+      apiSeatToCreateData(seat, layoutId, scheduleId);
+    }
 
-      await tx.layout_geometry.updateMany({
-        where: {
-          screen_layout_id: layoutId,
-          schedule_id: scheduleId,
-        },
-        data: { is_deleted: true, is_active: false },
-      });
-
-      for (const seat of seatsIn) {
-        await tx.seats.create({
-          data: apiSeatToCreateData(seat, layoutId, scheduleId),
-        });
-      }
-
-      for (const item of geometryIn) {
-        const geo = item?.geometry;
-        const geometryId =
-          geo?.id != null ? String(geo.id).trim() : '';
-        if (!geometryId || !item?.type) continue;
-        await tx.layout_geometry.create({
-          data: {
+    await prisma.$transaction(
+      async tx => {
+        await tx.seats.updateMany({
+          where: {
             screen_layout_id: layoutId,
             schedule_id: scheduleId,
-            geometry_id: geometryId,
-            type: String(item.type),
-            geometry: geo as object,
-            is_deleted: false,
-            is_active: true,
           },
+          data: { is_deleted: true, is_active: false },
         });
-      }
-    });
+
+        await tx.layout_geometry.updateMany({
+          where: {
+            screen_layout_id: layoutId,
+            schedule_id: scheduleId,
+          },
+          data: { is_deleted: true, is_active: false },
+        });
+
+        await bulkCreateSeatsInTx(tx, seatsIn, layoutId, scheduleId);
+        await bulkCreateGeometryInTx(tx, geometryIn, layoutId, scheduleId);
+
+        await this.syncScreenLayoutCapacities(
+          tx,
+          layoutId,
+          scheduleId,
+          seatsIn,
+        );
+      },
+      SB_LAYOUT_SAVE_TX_OPTIONS,
+    );
 
     return this.getSbLayoutByLayoutId(layoutId, scheduleId);
   }

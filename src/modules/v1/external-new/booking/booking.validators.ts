@@ -283,3 +283,10 @@ export const ticketPdfParamsSchema = Joi.object({
 export const reservationIdParamsSchema = Joi.object({
   reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({ 'string.guid': 'reservation_id must be a valid UUID', 'any.required': 'reservation_id is required' }),
 });
+
+export const releaseReservationBodySchema = Joi.object({
+  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).required().messages({
+    'string.guid': 'reservation_id must be a valid UUID',
+    'any.required': 'reservation_id is required',
+  }),
+});

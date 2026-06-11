@@ -47,35 +47,41 @@ function money(value: number): string {
  * Border color matches the actual receipt: light grey (#cfcfcf).
  */
 function drawCell(
-	doc: PDFKit.PDFDocument,
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	text: string,
-	align: 'left' | 'center' | 'right' = 'left',
-	bold = false,
-	fontSize = 8,
-	fillColor = '#1a1a1a',
-	backgroundColor?: string,
+    doc: PDFKit.PDFDocument,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    text: string,
+    align: 'left' | 'center' | 'right' = 'left',
+    bold = false,
+    fontSize = 8,
+    fillColor = '#1a1a1a',
+    backgroundColor?: string,
+    multiline = false,
 ): void {
-	if (backgroundColor) {
-		doc.save();
-		doc.rect(x, y, w, h).fillAndStroke(backgroundColor, '#cfcfcf');
-		doc.restore();
-	} else {
-		doc.rect(x, y, w, h).stroke('#cfcfcf');
-	}
-	doc
-		.font(bold ? 'Helvetica-Bold' : 'Helvetica')
-		.fontSize(fontSize)
-		.fillColor(fillColor)
-		.text(text, x + 8, y + (h - fontSize) / 2 - 1, {
-			width: w - 16,
-			align,
-			ellipsis: true,
-			lineBreak: false,
-		});
+    if (backgroundColor) {
+        doc.save();
+        doc.rect(x, y, w, h).fillAndStroke(backgroundColor, '#cfcfcf');
+        doc.restore();
+    } else {
+        doc.rect(x, y, w, h).stroke('#cfcfcf');
+    }
+
+    const paddingX = 8;
+    const paddingY = 6;
+    const textWidth = w - paddingX * 2;
+
+    doc
+        .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(fontSize)
+        .fillColor(fillColor)
+        .text(text, x + paddingX, y + paddingY, {
+            width: textWidth,
+            align,
+            lineBreak: multiline,
+            ellipsis: !multiline,
+        });
 }
 
 function drawHeaderCell(
@@ -267,7 +273,10 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		];
 
 		const metaHeaderH = 22;
-		const metaValueH = 20;
+		const metaMinValueH = 20;
+		const metaPaddingX = 8;
+		const metaPaddingY = 6;
+
 		let x = margin;
 		for (let i = 0; i < metaCols.length; i++) {
 			const colW = metaCols[i] as number;
@@ -277,20 +286,48 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		}
 
 		y += metaHeaderH;
-		x = margin;
+
+		// Compute dynamic height for the whole value row
+		let metaValueRowH = metaMinValueH;
+
 		for (let i = 0; i < metaCols.length; i++) {
 			const colW = metaCols[i] as number;
-			const value = metaValues[i] as string;
-			doc.rect(x, y, colW, metaValueH).fillAndStroke('#ffffff', '#cfcfcf');
-			doc
-				.font('Helvetica')
-				.fontSize(8)
-				.fillColor('#1a1a1a')
-				.text(value, x + 8, y + 6, { width: colW - 16, lineBreak: true, ellipsis: true });
-			x += colW;
+			const value = String(metaValues[i] ?? '-');
+			const textWidth = Math.max(0, colW - metaPaddingX * 2);
+
+			doc.font('Helvetica').fontSize(8);
+
+			const textHeight = doc.heightOfString(value, {
+				width: textWidth,
+				align: 'left',
+				lineBreak: true,
+			});
+
+			const neededHeight = textHeight + metaPaddingY * 2;
+			metaValueRowH = Math.max(metaValueRowH, neededHeight);
 		}
 
-		y += metaValueH + 16;
+			x = margin;
+			for (let i = 0; i < metaCols.length; i++) {
+				const colW = metaCols[i] as number;
+				const value = String(metaValues[i] ?? '-');
+
+				doc.rect(x, y, colW, metaValueRowH).fillAndStroke('#ffffff', '#cfcfcf');
+
+				doc
+					.font('Helvetica')
+					.fontSize(8)
+					.fillColor('#1a1a1a')
+					.text(value, x + metaPaddingX, y + metaPaddingY, {
+						width: colW - metaPaddingX * 2,
+						align: 'left',
+						lineBreak: true,
+					});
+
+				x += colW;
+			}
+
+			y += metaValueRowH + 16;
 
 		// ── LINE ITEMS TABLE ───────────────────────────────────────────────
 		// 6 columns: Description, Quantity, Unit Price, Amount, VAT/TAX, Line Total
@@ -327,10 +364,15 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 		}
 		y += rowH;
 
+		const minRowH = 26;
+		const cellPaddingY = 6;
+		const cellPaddingX = 8;
+
 		// Data rows
 		const lines = Array.isArray(input.lines) && input.lines.length > 0 ? input.lines : [];
 		for (const line of lines) {
 			x = margin;
+
 			const values = [
 				line.description || '-',
 				String(line.quantity || 0),
@@ -339,13 +381,51 @@ export async function generateReceiptPDF(input: ReceiptPdfInput): Promise<Buffer
 				money(line.vatAmount),
 				money(line.lineTotal),
 			];
+
+			// Measure row height from tallest cell
+			let computedRowH = minRowH;
+
 			for (let i = 0; i < tableCols.length; i++) {
 				const colW = tableCols[i] as number;
-				const val  = values[i]    as string;
-				drawCell(doc, x, y, colW, rowH, val, i === 0 ? 'left' : 'right', false, 8);
+				const val = values[i] as string;
+				const textWidth = colW - cellPaddingX * 2;
+
+				doc.font('Helvetica').fontSize(8);
+
+				const textHeight = doc.heightOfString(val, {
+					width: textWidth,
+					align: i === 0 ? 'left' : 'right',
+					lineBreak: i === 0,
+				});
+
+				const neededHeight = textHeight + cellPaddingY * 2;
+				computedRowH = Math.max(computedRowH, neededHeight);
+			}
+
+			// Draw cells
+			for (let i = 0; i < tableCols.length; i++) {
+				const colW = tableCols[i] as number;
+				const val = values[i] as string;
+
+				drawCell(
+					doc,
+					x,
+					y,
+					colW,
+					computedRowH,
+					val,
+					i === 0 ? 'left' : 'right',
+					false,
+					8,
+					'#1a1a1a',
+					undefined,
+					i === 0 // only description wraps
+				);
+
 				x += colW;
 			}
-			y += rowH;
+
+			y += computedRowH;
 		}
 
 		// "Total (AED)" subtotal row inside table (matches actual receipt)

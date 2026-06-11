@@ -1,240 +1,180 @@
-<%
-const assetsData=assets||{};
-const items=Array.isArray(eventProductInfo)?eventProductInfo:[];
-const firstItem=items[0]||{};
-
-const headerTitle=firstItem.product_name||'Booking Cancelled';
-const detailsEventStartTime=firstItem.event_start_time||'-';
-const detailsScreenName=firstItem.screen_name||'-';
-const heroImageSrc=firstItem.event_thumbnail_url||'';
-
-const bookingRef=orderNumber||'';
-const cancellationReason='Your booking has been cancelled.';
-
-const refundAmount=
-    typeof refundedAmount!=='undefined'
-    ? Number(refundedAmount).toFixed(2)
-    : null;
-
-const currencyCode=currency||'';
-%>
-
 <!DOCTYPE html>
 <html>
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Booking Cancelled</title>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Booking Cancelled</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      font-family: Verdana, Arial, sans-serif;
+      color: #333333;
+    "
+  >
+    <table
+      role="presentation"
+      border="0"
+      cellpadding="0"
+      cellspacing="0"
+      width="100%"
+      style="background: #ffffff"
+    >
+      <tr>
+        <td align="center" style="padding: 16px">
+          <table
+            role="presentation"
+            border="0"
+            cellpadding="0"
+            cellspacing="0"
+            width="700"
+            style="width: 100%; max-width: 700px; background: #ffffff"
+          >
+            <tr>
+              <td style="padding: 0">
+                <img
+                  src="<%= assets?.emailBanner || '' %>"
+                  alt="Header"
+                  style="display: block; width: 100%; height: auto; border: 0"
+                />
+              </td>
+            </tr>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+            <tr>
+              <td style="padding: 24px 28px 12px 28px">
+                <p style="margin: 0 0 14px 0; font-size: 16px">
+                  Dear <%= customerName %>
+                </p>
 
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+                <p style="margin: 0 0 14px 0; font-size: 14px">
+                  Your booking for the below show has been cancelled.
+                </p>
 
-<style>
-body{margin:0;padding:0;background:#fff;font-family:'Montserrat',Arial,sans-serif}
-table{border-collapse:collapse}
-img{display:block;border:0}
-@media screen and (max-width:600px){
-.email-container{width:100%!important}
-.mobile-pad{padding-left:16px!important;padding-right:16px!important}
-}
-</style>
-</head>
+                <p style="margin: 0 0 6px 0; font-size: 14px">
+                  Booking Reference #
+                </p>
 
-<body>
+                <p
+                  style="
+                    margin: 0 0 12px 0;
+                    font-size: 32px;
+                    color: #767070;
+                    font-weight: 700;
+                  "
+                >
+                  <%= orderNumber %>
+                </p>
 
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">
-Your booking for <%= headerTitle %> has been cancelled.
-</div>
+                <% if (typeof refundedAmount !== 'undefined' && refundedAmount !== null) { %>
+                  <p style="margin: 0 0 14px 0; font-size: 14px; color: #7f7f7f">
+                    <strong>Refund Amount</strong>: <%= currency %> <%= Number(refundedAmount).toFixed(2) %>
+                  </p>
+                <% } %>
 
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#fff">
-<tr>
-<td align="center">
+                <p style="margin: 18px 0 8px 0; font-size: 14px">
+                  Cancellation Details:
+                </p>
 
-<table class="email-container" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#fff">
+                <%
+                  const items = Array.isArray(eventProductInfo) ? eventProductInfo : [];
+                %>
 
-<!-- HEADER -->
-<tr>
-<td class="mobile-pad" style="padding:24px 20px">
+                <% if (items.length > 0) { %>
+                  <% items.forEach(function(info) { %>
+                    <div
+                      style="
+                        margin: 0 0 16px 0;
+                        padding-bottom: 14px;
+                        border-bottom: 1px solid #ececec;
+                      "
+                    >
+                      <p
+                        style="
+                          margin: 0 0 10px 0;
+                          font-size: 24px;
+                          color: #767070;
+                          font-weight: 700;
+                        "
+                      >
+                        <%= info.product_name %>
+                      </p>
 
-<table width="100%">
-<tr>
+                      <p
+                        style="
+                          margin: 0 0 8px 0;
+                          font-size: 13px;
+                          color: #767070;
+                          font-weight: 600;
+                        "
+                      >
+                        Date : <%= info.event_start_time %>
+                      </p>
+                    </div>
+                  <% }); %>
+                <% } else { %>
+                  <p
+                    style="
+                      margin: 0 0 10px 0;
+                      font-size: 24px;
+                      color: #767070;
+                      font-weight: 700;
+                    "
+                  >
+                    Booking Cancelled
+                  </p>
 
-<td align="left">
-<% if(assetsData.operaLogo){ %>
-<img src="<%= assetsData.operaLogo %>" width="90" alt="Logo">
-<% } %>
-</td>
+                  <p
+                    style="
+                      margin: 0 0 8px 0;
+                      font-size: 14px;
+                      color: #7f7f7f;
+                    "
+                  >
+                    Your booking has been cancelled.
+                  </p>
+                <% } %>
+              </td>
+            </tr>
 
-<td align="right">
-<% if(assetsData.seasonImage){ %>
-<img src="<%= assetsData.seasonImage %>" width="50" alt="Season">
-<% } %>
-</td>
+            <tr>
+              <td style="background: #f5f5f5; padding: 28px">
+                <p style="margin: 0 0 12px 0; font-size: 14px">
+                  <strong>Important Information</strong>
+                </p>
+                <ol
+                  style="
+                    margin: 0;
+                    padding-left: 18px;
+                    color: #717171;
+                    font-size: 11px;
+                    line-height: 1.5;
+                  "
+                >
+                  <li>Any add-ons linked to this booking are also cancelled unless otherwise specified.</li>
+                  <li>If a refund is applicable, it will be processed as per your payment method and platform policy.</li>
+                  <li>If you did not request this cancellation, please contact support immediately.</li>
+                </ol>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
 
-</tr>
-</table>
+    <hr />
 
-</td>
-</tr>
-
-<!-- HERO -->
-<% if(heroImageSrc){ %>
-<tr>
-<td class="mobile-pad" style="padding:0 12px">
-<img src="<%= heroImageSrc %>" width="576" style="width:100%;border-radius:16px">
-</td>
-</tr>
-<% } %>
-
-<tr><td height="24"></td></tr>
-
-<!-- ALERT -->
-<tr>
-<td class="mobile-pad" style="padding:0 12px">
-
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#641D21;border-radius:14px">
-
-<tr>
-<td align="center" style="padding:36px 24px;color:#fff">
-
-<div style="font-size:12px;font-weight:600;letter-spacing:2px;text-transform:uppercase;opacity:.8;padding-bottom:10px">
-Booking Status
-</div>
-
-<div style="font-size:34px;font-weight:700;line-height:1.2">
-Booking Cancelled
-</div>
-
-<div style="font-size:14px;line-height:1.7;padding-top:14px;color:#f3dede">
-<%= cancellationReason %>
-</div>
-
-</td>
-</tr>
-
-</table>
-
-</td>
-</tr>
-
-<tr><td height="20"></td></tr>
-
-<!-- DETAILS -->
-<tr>
-<td class="mobile-pad" style="padding:0 12px">
-
-<table width="100%" cellpadding="0" cellspacing="0">
-<tr>
-<td
-  style="
-    border:1px solid #641D21;
-    border-radius:12px;
-    overflow:hidden;
-    background:#fff;
-  "
->
-
-<table width="100%" cellpadding="0" cellspacing="0">
-
-<tr>
-<td style="padding:28px 24px">
-
-<div style="font-size:24px;font-weight:700;color:#641D21;padding-bottom:20px">
-Cancellation Details
-</div>
-
-<table width="100%">
-
-<tr>
-<td style="font-size:12px;color:#7a6e67;padding-bottom:8px">Event</td>
-<td align="right" style="font-size:13px;font-weight:600;color:#222;padding-bottom:8px">
-<%= headerTitle %>
-</td>
-</tr>
-
-<tr>
-<td style="font-size:12px;color:#7a6e67;padding-bottom:8px">Venue</td>
-<td align="right" style="font-size:13px;font-weight:600;color:#222;padding-bottom:8px">
-<%= detailsScreenName %>
-</td>
-</tr>
-
-<tr>
-<td style="font-size:12px;color:#7a6e67;padding-bottom:8px">Schedule</td>
-<td align="right" style="font-size:13px;font-weight:600;color:#222;padding-bottom:8px">
-<%= detailsEventStartTime %>
-</td>
-</tr>
-
-<tr>
-<td style="font-size:12px;color:#7a6e67;padding-bottom:8px">Booking Ref</td>
-<td align="right" style="font-size:13px;font-weight:600;color:#222;padding-bottom:8px">
-<%= bookingRef %>
-</td>
-</tr>
-
-<% if(refundAmount){ %>
-<tr>
-<td style="font-size:12px;color:#7a6e67;padding-top:12px;border-top:1px solid #eee">
-Refund Amount
-</td>
-
-<td align="right" style="font-size:18px;font-weight:700;color:#641D21;padding-top:12px;border-top:1px solid #eee">
-<%= currencyCode %> <%= refundAmount %>
-</td>
-</tr>
-<% } %>
-
-</table>
-
-</td>
-</tr>
-
-</table>
-
-</td>
-</tr>
-
-<tr><td height="24"></td></tr>
-
-<!-- IMPORTANT -->
-<tr>
-<td class="mobile-pad" style="padding:0 12px">
-
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#F8F5F5;border-radius:12px">
-
-<tr>
-<td style="padding:24px">
-
-<div style="font-size:20px;font-weight:700;color:#641D21;padding-bottom:16px">
-Important Information
-</div>
-
-<div style="font-size:12px;line-height:1.8;color:#444">
-
-• Any add-ons linked to this booking are also cancelled unless otherwise specified.<br><br>
-
-• If you did not request this cancellation, please contact support immediately.
-
-</div>
-
-</td>
-</tr>
-
-</table>
-
-</td>
-</tr>
-
-<tr><td height="40"></td></tr>
-
-</table>
-
-</td>
-</tr>
-</table>
-
-</body>
+    <div
+      style="
+        max-width: 700px;
+        margin: 10px auto 0 auto;
+        padding: 0 16px 24px 16px;
+        font-size: 15px;
+        line-height: 1.5;
+      "
+    >
+      The content of this electronic communication is intended solely for the use of the individual or entity to whom it is addressed and any others who are specifically authorized to receive it. It may contain confidential or legally privileged information. If you are not the intended recipient you are hereby notified that any disclosure, copying, distribution or otherwise placing reliance on the contents of this information is prohibited and may be unlawful in certain legal jurisdictions. If you have received this communication in error please notify the sender immediately by responding to this email and then delete it from your system.
+    </div>
+  </body>
 </html>

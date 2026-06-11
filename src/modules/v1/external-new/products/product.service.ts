@@ -3,10 +3,12 @@ import type { GetProductsQuery } from './product.types';
 import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
+  eventPricingWithoutVoucherWhere,
   loadEventPricingsByScheduleId,
   mapEventPricingsToTickets,
   resolveScheduleAccess,
 } from '../utils/schedule-sale-channel-access';
+import { getSchedulesSoldOutMap } from '../utils/schedule-sold-out';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
@@ -29,7 +31,8 @@ export class ProductService {
       screen,
       start_date,
       end_date,
-      product_type,
+      type,
+      product_type = 'EVENT',
       locale,
     } = req.query as unknown as GetProductsQuery;
 
@@ -69,10 +72,27 @@ export class ProductService {
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
+    const todayStart = moment().startOf('day').toDate();
+    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
+      req.distributor.sale_channel.id,
+      req.distributor.id,
+    );
+    const activeFutureOccurrenceWhere: Prisma.event_configWhereInput = {
+      is_deleted: false,
+      is_active: true,
+      OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
+    };
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: 'PUBLISHED',
+      status: {
+        in: [
+          product_status.PUBLISHED,
+          product_status.OPEN_TO_REGISTER,
+          product_status.OPEN_TO_SALE,
+          product_status.SALE_OPENING_SOON,
+        ],
+      },
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       id: { in: allowedProductIds },
@@ -99,61 +119,116 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(startDate
+      ...(type === 'past'
         ? {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: startDate,
-                },
-                ...(endDate && {
-                  end_datetime: {
-                    lte: endDate,
-                  },
-                }),
-              },
-            },
-          }
-        : {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: now,
-                },
-                ...(endDate && {
-                  end_datetime: {
-                    lte: endDate,
-                  },
-                }),
-              },
-            },
-          }),
-      ...(product_type === 'EVENT'
-        ? {
-            schedules: {
-              some: buildScheduleDistributorAccessWhere(
-                req.distributor.sale_channel.id,
-                req.distributor.id,
-              ),
-            },
-          }
-        : {
-            schedules: {
-              some: {
-                schedulePriceCards: {
+            AND: [
+              {
+                eventConfigs: {
                   some: {
-                    sale_channel_id: req.distributor.sale_channel.id,
                     is_deleted: false,
                     is_active: true,
+                    end_datetime: {
+                      lt: todayStart,
+                      ...(endDate && {
+                        lte: endDate,
+                      }),
+                    },
                   },
                 },
               },
+              {
+                NOT: {
+                  eventConfigs: {
+                    some: activeFutureOccurrenceWhere,
+                  },
+                },
+              },
+              ...(product_type === 'EVENT'
+                ? [
+                    {
+                      schedules: {
+                        some: {
+                          ...scheduleAccessWhere,
+                          end_datetime: {
+                            lt: todayStart,
+                            ...(endDate && {
+                              lte: endDate,
+                            }),
+                          },
+                        },
+                      },
+                    },
+                    {
+                      NOT: {
+                        schedules: {
+                          some: {
+                            ...scheduleAccessWhere,
+                            OR: [
+                              { end_datetime: { gte: todayStart } },
+                              { start_datetime: { gte: now } },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          }
+        : startDate
+          ? {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: startDate,
+                  },
+                  ...(endDate && {
+                    end_datetime: {
+                      lte: endDate,
+                    },
+                  }),
+                },
+              },
+            }
+          : {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: now,
+                  },
+                  ...(endDate && {
+                    end_datetime: {
+                      lte: endDate,
+                    },
+                  }),
+                },
+              },
+            }),
+      ...(product_type === 'EVENT' && type !== 'past'
+        ? {
+            schedules: {
+              some: scheduleAccessWhere,
             },
-          }),
+          }
+        : product_type !== 'EVENT'
+          ? {
+              schedules: {
+                some: {
+                  schedulePriceCards: {
+                    some: {
+                      sale_channel_id: req.distributor.sale_channel.id,
+                      is_deleted: false,
+                      is_active: true,
+                    },
+                  },
+                },
+              },
+            }
+          : {}),
     };
 
     const [rows, total] = await Promise.all([
@@ -192,22 +267,31 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
-              ...(startDate
+              ...(type === 'past'
                 ? {
-                    start_datetime: {
-                      gte: startDate,
-                    },
-                    ...(endDate && {
-                      end_datetime: {
+                    end_datetime: {
+                      lt: todayStart,
+                      ...(endDate && {
                         lte: endDate,
+                      }),
+                    },
+                  }
+                : startDate
+                  ? {
+                      start_datetime: {
+                        gte: startDate,
+                      },
+                      ...(endDate && {
+                        end_datetime: {
+                          lte: endDate,
+                        },
+                      }),
+                    }
+                  : {
+                      start_datetime: {
+                        gte: now,
                       },
                     }),
-                  }
-                : {
-                    start_datetime: {
-                      gte: now,
-                    },
-                  }),
             },
             select: {
               id: true,
@@ -235,6 +319,7 @@ export class ProductService {
                   where: {
                     is_deleted: false,
                     is_active: true,
+                    ...eventPricingWithoutVoucherWhere,
                     eventPricingSchedules: {
                       some: {
                         is_deleted: false,
@@ -486,8 +571,15 @@ export class ProductService {
         };
       });
 
+    const sortedRows = transformedRows.sort((a, b) => {
+      if (!a.start_date) return 1;
+      if (!b.start_date) return -1;
+
+      return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
+    });
+
     return {
-      data: transformedRows,
+      data: sortedRows,
       total,
       page: pageNum,
       limit: limitNum,
@@ -516,7 +608,14 @@ export class ProductService {
         : '';
     const hasDraftPassword = passwordFromQuery.length > 0;
 
-    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT];
+    const statusFilter = [
+      product_status.PUBLISHED,
+      product_status.PRIVATE,
+      product_status.DRAFT,
+      product_status.OPEN_TO_SALE,
+      product_status.SALE_OPENING_SOON,
+      product_status.OPEN_TO_REGISTER,
+    ];
 
     const product = await prisma.product.findFirst({
       where: {
@@ -575,6 +674,8 @@ export class ProductService {
           },
         },
         eventCastAndCrews: {
+          where: { is_deleted: false, cast_and_crew: { is_deleted: false } },
+          orderBy: { sort_order: 'asc' },
           select: {
             id: true,
             cast_and_crew_id: true,
@@ -592,6 +693,8 @@ export class ProductService {
           },
         },
         eventTimelines: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
           select: {
             // id: true,
             title: true,
@@ -601,6 +704,8 @@ export class ProductService {
           },
         },
         eventGalleries: {
+          where: { is_deleted: false },
+          orderBy: { sort_order: 'asc' },
           select: {
             // id: true,
             image_url: true,
@@ -1085,9 +1190,9 @@ export class ProductService {
       // business_unit: product.business_unit,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
+        event_default_duration: product.event_default_duration ?? null,
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
-        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             // id: timeline.id,
@@ -1124,6 +1229,7 @@ export class ProductService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
+      programme: timelineProgramme,
       terms_and_conditions,
       seo: {
         title: seoTitle,
@@ -1160,7 +1266,14 @@ export class ProductService {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
 
-    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE];
+    const statusFilter = [
+      product_status.PUBLISHED,
+      product_status.PRIVATE,
+      product_status.DRAFT,
+      product_status.OPEN_TO_SALE,
+      product_status.SALE_OPENING_SOON,
+      product_status.OPEN_TO_REGISTER,
+    ];
 
     const now = moment().toDate();
 
@@ -1176,6 +1289,7 @@ export class ProductService {
         id: true,
         product_type: true,
         slug: true,
+        status: true,
         schedules: {
           where: {
             // schedulePriceCards: {
@@ -1472,10 +1586,22 @@ export class ProductService {
       }
     }
 
+    const seatAvailabilityByScheduleId = await getSchedulesSoldOutMap(
+      finalSchedules.map(schedule => schedule.schedule_id),
+    );
+
     return {
       product_id: product.id,
       slug: product.slug,
-      schedules: finalSchedules,
+      status: product.status,
+      schedules: finalSchedules.map(schedule => {
+        const availability = seatAvailabilityByScheduleId.get(schedule.schedule_id);
+        return {
+          ...schedule,
+          is_sold_out: availability?.is_sold_out ?? false,
+          available_seats: availability?.available_seats ?? null,
+        };
+      }),
       min_price: minPrice,
       max_price: maxPrice,
       min_duration: minDuration,
@@ -1497,8 +1623,20 @@ export class ProductService {
         id: { in: allowedProductIds },
         is_deleted: false,
         product_type: product_type.EVENT,
-        status: product_status.PUBLISHED,
+        status: {
+          in: [
+            product_status.PUBLISHED,
+            product_status.PRIVATE,
+            product_status.DRAFT,
+            product_status.OPEN_TO_SALE,
+            product_status.SALE_OPENING_SOON,
+            product_status.OPEN_TO_REGISTER,
+          ],
+        },
         business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      orderBy: {
+        created_at: 'desc',
       },
       select: {
         id: true,

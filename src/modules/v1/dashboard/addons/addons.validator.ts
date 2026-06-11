@@ -51,6 +51,10 @@ export const getAllAddonsQuerySchema = Joi.object({
   search: Joi.string().allow('').default('').messages({
     'string.base': 'Search must be a string',
   }),
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE', 'NO_CATEGORY').optional().messages({
+    'string.base': 'Addon type must be a string',
+    'any.only': 'Addon type must be either FNB, MERCHANDISE, or NO_CATEGORY',
+  }),
   is_all: Joi.boolean().default(false).messages({
     'boolean.base': 'Is all must be a boolean',
   }),
@@ -98,9 +102,9 @@ export const createAddonBodySchema = Joi.object({
     'string.base': 'Product type must be a string',
     'any.only': 'Product type must be either SINGLE or EVENT',
   }),
-  addon_type: Joi.string().valid('FNB', 'MERCHANDISE').default('FNB').messages({
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE', 'NO_CATEGORY').default('NO_CATEGORY').messages({
     'string.base': 'Addon type must be a string',
-    'any.only': 'Addon type must be either FNB or MERCHANDISE',
+    'any.only': 'Addon type must be either FNB, MERCHANDISE, or NO_CATEGORY',
   }),
   is_required: Joi.boolean().default(false).messages({
     'boolean.base': 'Is required must be a boolean',
@@ -235,9 +239,9 @@ export const updateAddonBodySchema = Joi.object({
     'string.base': 'Product type must be a string',
     'any.only': 'Product type must be either SINGLE or EVENT',
   }),
-  addon_type: Joi.string().valid('FNB', 'MERCHANDISE').optional().messages({
+  addon_type: Joi.string().valid('FNB', 'MERCHANDISE', 'NO_CATEGORY').default('NO_CATEGORY').messages({
     'string.base': 'Addon type must be a string',
-    'any.only': 'Addon type must be either FNB or MERCHANDISE',
+    'any.only': 'Addon type must be either FNB, MERCHANDISE, or NO_CATEGORY',
   }),
   is_required: Joi.boolean().optional().messages({
     'boolean.base': 'Is required must be a boolean',

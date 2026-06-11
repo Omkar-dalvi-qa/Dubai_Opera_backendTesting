@@ -99,6 +99,11 @@ router.post(
 
   bookingController.voidTransaction,
 );
+router.post(
+  '/transaction/:order_number/send-email',
+  verifyUserToken,
+  bookingController.sendBookingConfirmationEmail,
+);
 router.get('/void-reason', bookingController.getVoidReason);
 
 export default router;

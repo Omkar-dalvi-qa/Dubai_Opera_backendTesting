@@ -17,6 +17,12 @@ type UpgInitiateResponse = {
   [k: string]: unknown;
 };
 
+type UpgRedirectInitiateResponse = {
+  status: string;
+  error: string;
+  paymentUrl: string;
+};
+
 type UpgPaymentStatusResponse = Record<string, unknown>;
 
 type UpgConfig = {
@@ -170,7 +176,7 @@ export class PaymentService {
     if (!baseUrl) throw new AppError('UPG_BASE_URL is required', 500);
     if (!apiKey) throw new AppError('UPG_API_KEY is required', 500);
     if (!appKey) throw new AppError('UPG_APP_KEY is required', 500);
-
+    console.log('baseUrl===>', baseUrl);
     return {
       baseUrl,
       apiKey,
@@ -228,6 +234,173 @@ export class PaymentService {
     return h;
   }
 
+  private buildRedirectHeaders(
+    cfg: UpgConfig,
+    jwtToken: string,
+    meta: Record<string, unknown>,
+  ): Record<string, string> {
+    return {
+      'Content-Type': 'application/json',
+      'x-api-key': cfg.apiKey,
+      AppKey: cfg.appKey,
+      'jwt-token': jwtToken,
+      Language: String(meta['language'] ?? cfg.language ?? 'EN').trim(),
+      Country: String(meta['country'] ?? cfg.country ?? 'AE').trim(),
+      Browser: String(meta['browser'] ?? process.env['UPG_BROWSER'] ?? 'Chrome').trim(),
+      ClientIP: String(meta['client_ip'] ?? process.env['UPG_CLIENT_IP'] ?? '127.0.0.1').trim(),
+      Device: String(meta['device'] ?? process.env['UPG_DEVICE'] ?? 'Apple').trim(),
+      OS: String(meta['os'] ?? process.env['UPG_OS'] ?? 'iOS').trim(),
+      OSVersion: String(meta['os_version'] ?? process.env['UPG_OS_VERSION'] ?? '15').trim(),
+      AppVersion: String(meta['app_version'] ?? cfg.appVersion ?? '6.1.1').trim(),
+    };
+  }
+
+  private buildUpgCallbackUrls(args: {
+    channel: string;
+    reservationId: string;
+    splitLeg: number | null;
+    cfg: UpgConfig;
+  }): { CallbackURL: string; SuccessURL: string; FailureURL: string } {
+    const callbackUrl = String(args.cfg.callback_url ?? '').trim();
+    if (!callbackUrl) {
+      throw new AppError('CallbackURL is required', 400);
+    }
+
+    const channel = args.channel.trim().toLowerCase();
+    let successUrl = '';
+    let failureUrl = '';
+
+    if (channel === 'web') {
+      const websiteBaseUrl = String(process.env['WEBSITE_URL'] ?? '').trim();
+      if (!websiteBaseUrl) {
+        throw new AppError('WEBSITE_URL is required for web channel', 400);
+      }
+      const base = websiteBaseUrl.replace(/\/+$/, '');
+      successUrl = `${base}/en/booking/confirmation?transactionId=`;
+      failureUrl = `${base}/en/booking/booking-failed`;
+    } else if (channel === 'pos') {
+      const posUrl = String(process.env['FRONTEND_URL'] ?? '').trim();
+      if (!posUrl) {
+        throw new AppError('FRONTEND_URL is required for pos channel', 400);
+      }
+      const posBase = posUrl.replace(/\/+$/, '');
+      if (args.splitLeg != null) {
+        successUrl = `${posBase}/pos?is_split_payment=true&to_open_reservation_id=${args.reservationId}`;
+        failureUrl = `${posBase}/pos/fail`;
+      } else {
+        successUrl = `${posBase}/pos/success`;
+        failureUrl = `${posBase}/pos/fail`;
+      }
+    } else {
+      throw new AppError('channel must be either pos or web', 400);
+    }
+
+    return { CallbackURL: callbackUrl, SuccessURL: successUrl, FailureURL: failureUrl };
+  }
+
+  private buildRedirectInitiateBody(
+    payload: Record<string, unknown>,
+    cfg: UpgConfig,
+  ): Record<string, unknown> {
+    const paymentType = String(payload['payment_type'] ?? cfg.payment_type ?? '').trim();
+    const totalAmount = String(payload['total_amount'] ?? '').trim();
+    const paymentTitle = String(payload['payment_title'] ?? 'Booking Payment').trim();
+    const paymentDescription = String(payload['payment_description'] ?? 'Booking').trim();
+
+    let paymentSummary = payload['payment_summary'];
+    if (!Array.isArray(paymentSummary) || paymentSummary.length === 0) {
+      paymentSummary = [
+        {
+          title: paymentTitle,
+          caption: paymentType,
+          description: paymentDescription,
+          amount: totalAmount,
+          image_url: '',
+        },
+      ];
+    }
+
+    const body: Record<string, unknown> = {
+      order_id: payload['order_id'],
+      payment_type: 'PROPERTY FEES',
+      total_amount: totalAmount,
+      currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
+      upg_hash: '',
+      payment_summary: paymentSummary,
+      payment_title: paymentTitle,
+      payment_description: paymentDescription,
+      callback_url: payload['CallbackURL'],
+      SuccessURL: payload['SuccessURL'],
+      FailureURL: payload['FailureURL'],
+    };
+
+    const callbackUrl = String(payload['CallbackURL'] ?? cfg.callback_url ?? '').trim();
+    if (callbackUrl) {
+      body['callback_url'] = callbackUrl;
+      body['CallbackURL'] = callbackUrl;
+    }
+
+    const successUrl = String(payload['SuccessURL'] ?? '').trim();
+    if (successUrl) {
+      body['SuccessURL'] = successUrl;
+    }
+
+    const failureUrl = String(payload['FailureURL'] ?? '').trim();
+    if (failureUrl) {
+      body['FailureURL'] = failureUrl;
+    }
+
+    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
+    if (customerIdentifier) {
+      body['customer_identifier'] = customerIdentifier;
+    }
+
+    const customerDetails = payload['customer_details'];
+    if (customerDetails != null && String(customerDetails).trim() !== '') {
+      body['customer_details'] = customerDetails;
+    }
+
+    return body;
+  }
+
+  private buildPciInitiatePayload(args: {
+    order_id: string;
+    total_amount: string;
+    payment_type: string;
+    customer_identifier: string;
+    encrypted_card: string;
+    CallbackURL: string;
+    SuccessURL: string;
+    FailureURL: string;
+    channel: string;
+  }): Record<string, unknown> {
+    return {
+      order_id: args.order_id,
+      total_amount: args.total_amount,
+      UUId: null,
+      payment_type: args.payment_type,
+      payment_data: [
+        {
+          type: 'CARD',
+          data: args.encrypted_card,
+        },
+      ],
+      otp: null,
+      otp_reference: null,
+      Header: null,
+      PreviousOrder_id: null,
+      TokenId: null,
+      customer_identifier: args.customer_identifier,
+      other_parameters: null,
+      CallbackURL: args.CallbackURL,
+      ApprovalCode: '',
+      PaymentDetails: null,
+      SuccessURL: args.SuccessURL,
+      FailureURL: args.FailureURL,
+      channel: args.channel,
+    };
+  }
+
   async createJwtToken(): Promise<UpgJwtTokenResponse> {
     const cfg = this.getUpgConfigFromEnv();
 
@@ -277,6 +450,43 @@ export class PaymentService {
     }
 
     return json as UpgInitiateResponse;
+  }
+
+  async initiateRedirectPayment(
+    payload: Record<string, unknown>,
+  ): Promise<UpgRedirectInitiateResponse & { auth_url?: string }> {
+    const cfg = this.getUpgConfigFromEnv();
+
+    const url = `${cfg.baseUrl.replace(/\/+$/, '')}/payment/initiate`;
+
+    const jwtToken = String(payload['jwt_token'] ?? '').trim();
+    if (!jwtToken) {
+      throw new AppError('jwt_token is required', 400);
+    }
+
+    const body = this.buildRedirectInitiateBody(payload, cfg);
+    const { status, json } = await fetchJsonWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: this.buildRedirectHeaders(cfg, jwtToken, payload),
+        body: JSON.stringify(body),
+      },
+      20_000,
+    );
+    const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
+    if (status < 200 || status >= 300 || String(parsed.status ?? '').toUpperCase() !== 'SUCCESS') {
+      throw new AppError(
+        String(parsed.error ?? '').trim() || 'Payment redirect initiation failed',
+        502,
+      );
+    }
+
+    if (!parsed.paymentUrl?.trim()) {
+      throw new AppError('Payment gateway did not return paymentUrl', 502);
+    }
+
+    return { ...parsed, auth_url: parsed.paymentUrl };
   }
 
   async getPaymentStatus(payload: Record<string, unknown>): Promise<UpgPaymentStatusResponse> {
@@ -471,66 +681,59 @@ export class PaymentService {
       throw new AppError('Missing email (customer_identifier)', 400);
     }
 
-    const CallbackURL = cfg.callback_url;
-    if (!CallbackURL) {
-      throw new AppError('CallbackURL is required', 400);
-    }
+    const { CallbackURL, SuccessURL, FailureURL } = this.buildUpgCallbackUrls({
+      channel,
+      reservationId,
+      splitLeg,
+      cfg,
+    });
 
-    const encryptedCard = String(body?.encrypted_card ?? '').trim();
-    if (!encryptedCard) {
-      throw new AppError('encrypted_card is required', 400);
-    }
-    const payload: Record<string, unknown> = {
+    const redirectPayload: Record<string, unknown> = {
       order_id,
-      total_amount,
-      UUId: null,
       payment_type,
-      payment_data: [
+      total_amount,
+      currency: cfg.currency ?? 'AED',
+      customer_identifier,
+      CallbackURL,
+      SuccessURL,
+      FailureURL,
+      payment_title: customer_name || 'Booking Payment',
+      payment_description: `Reservation ${reservationId}`,
+      payment_summary: [
         {
-          type: 'CARD',
-          data: encryptedCard,
+          title: customer_name || 'Booking Payment',
+          caption: payment_type,
+          description: `Reservation ${reservationId}`,
+          amount: total_amount,
+          image_url: '',
         },
       ],
-      otp: null,
-      otp_reference: null,
-      Header: null,
-      PreviousOrder_id: null,
-      TokenId: null,
-      customer_identifier,
-      other_parameters: null,
-      CallbackURL,
-      ApprovalCode: '',
-      PaymentDetails: null,
       channel,
     };
-    if (channel === 'web') {
-      const websiteBaseUrl = process.env['WEBSITE_URL'] ?? '';
-      if (!websiteBaseUrl) {
-        throw new AppError('WEBSITE_URL is required for web channel', 400);
-      }
-      payload['SuccessURL'] = `${websiteBaseUrl}/en/booking/confirmation?transactionId=`;
-      payload['FailureURL'] = `${websiteBaseUrl}/en/booking/booking-failed`;
-    } else if (channel === 'pos') {
-      const posUrl = process.env['FRONTEND_URL'] ?? '';
-      if (!posUrl) {
-        throw new AppError('FRONTEND_URL is required for pos channel', 400);
-      }
-      const posBase = posUrl.replace(/\/+$/, '');
-      if (splitLeg != null) {
-        payload['SuccessURL'] =
-          `${posBase}/pos?is_split_payment=true&to_open_reservation_id=${reservationId}`;
-        payload['FailureURL'] = `${posBase}/pos/fail`;
-      } else {
-        payload['SuccessURL'] = `${posBase}/pos/success`;
-        payload['FailureURL'] = `${posBase}/pos/fail`;
-      }
-    }
 
-    payload['channel'] = channel;
-
+    const encryptedCard = String(body?.encrypted_card ?? '').trim();
     const { jwt_token } = await this.createJwtToken();
-    const resp = await this.initiatePayment({ ...payload, jwt_token });
-    console.log('resp', resp);
+
+    let payload: Record<string, unknown>;
+    let resp: UpgInitiateResponse | (UpgRedirectInitiateResponse & { auth_url?: string });
+
+    if (encryptedCard) {
+      payload = this.buildPciInitiatePayload({
+        order_id,
+        total_amount,
+        payment_type,
+        customer_identifier,
+        encrypted_card: encryptedCard,
+        CallbackURL,
+        SuccessURL,
+        FailureURL,
+        channel,
+      });
+      resp = await this.initiatePayment({ ...payload, jwt_token });
+    } else {
+      payload = redirectPayload;
+      resp = await this.initiateRedirectPayment({ ...payload, jwt_token });
+    }
 
     let customerId: string | null = null;
     const customerWhere =

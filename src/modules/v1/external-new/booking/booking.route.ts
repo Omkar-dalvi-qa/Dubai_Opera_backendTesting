@@ -6,6 +6,7 @@ import {
   checkoutBodySchema,
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
+  releaseReservationBodySchema,
   // reserveBodySchema,
   reserveNewBodySchema,
   ticketPdfParamsSchema,
@@ -49,7 +50,6 @@ router.post(
   bookingController.checkout.bind(bookingController),
 );
 
-// Booking details by transaction id
 router.get(
   '/transaction/:transaction_id',
   validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),
@@ -70,6 +70,15 @@ router.get(
 );
 
 // payment
+router.get('/callback', bookingController.paymentCallback.bind(bookingController));
 router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
+
+router.post(
+  '/reservations/release',
+  validateRequest({
+    body: releaseReservationBodySchema,
+  }),
+  bookingController.releaseReservationSeats.bind(bookingController),
+);
 
 export default router;

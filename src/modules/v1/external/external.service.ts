@@ -1069,6 +1069,29 @@ function externalMergeCustomerForVoucherValidate(params: {
   return { customerEmail, customerPhone };
 }
 
+export async function mergePdfUrls(pdfUrls: string[]): Promise<Buffer> {
+  const mergedPdf = await PDFDocument.create();
+
+  for (const url of pdfUrls) {
+    const response = await axios.get(url, {
+      responseType: 'arraybuffer',
+    });
+
+    const pdf = await PDFDocument.load(response.data);
+
+    const pages = await mergedPdf.copyPages(
+      pdf,
+      pdf.getPageIndices(),
+    );
+
+    pages.forEach((page) => mergedPdf.addPage(page));
+  }
+
+  const bytes = await mergedPdf.save();
+
+  return Buffer.from(bytes);
+}
+
 // const REDEEMTION_TIME = 60;
 
 export class ExternalService {
@@ -2288,11 +2311,12 @@ export class ExternalService {
     }
 
     // Map external payload to UpsertReservationPayload expected by BookingService
+    const upsertReservationIdRaw = (payload as { reservation_id?: unknown }).reservation_id;
+    const upsertReservationId =
+      typeof upsertReservationIdRaw === 'string' ? upsertReservationIdRaw.trim() : '';
+
     const upsertPayload: UpsertReservationPayload = {
-      reservation_id:
-        (payload as any)?.reservation_id != null && (payload as any).reservation_id > 0
-          ? (payload as any).reservation_id
-          : undefined,
+      reservation_id: upsertReservationId || undefined,
       customer_id: null,
       customer_name: String(payload.customer_name ?? '').trim(),
       email: String(payload.email ?? '').trim(),
@@ -2758,9 +2782,11 @@ export class ExternalService {
       throw new Error('Transaction was not found');
     }
 
-    const ticketUrls = await generateTicketPdf(tx.reservation?.order_number ?? '');
+    const result = await generateTicketPdf(
+      tx.reservation?.order_number ?? '',
+    );
 
-    return ticketUrls;
+    return [result.mergedPdfUrl];
   }
 
   /**
@@ -4197,6 +4223,7 @@ export class ExternalService {
       short_description: true,
       status: true,
       draft_password: true,
+      event_default_duration: true,
       event_cast_and_crew_description: true,
       event_dress_code_description: true,
       event_dress_code_image_url: true,
@@ -4236,6 +4263,8 @@ export class ExternalService {
         },
       },
       eventCastAndCrews: {
+        where: { is_deleted: false, cast_and_crew: { is_deleted: false } },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           cast_and_crew_id: true,
@@ -4253,6 +4282,8 @@ export class ExternalService {
         },
       },
       eventTimelines: {
+        where: { is_deleted: false },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           title: true,
@@ -4262,6 +4293,8 @@ export class ExternalService {
         },
       },
       eventGalleries: {
+        where: { is_deleted: false },
+        orderBy: { sort_order: 'asc' },
         select: {
           id: true,
           image_url: true,
@@ -4485,9 +4518,9 @@ export class ExternalService {
       is_grouping: product.is_grouping,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
+        event_default_duration: product.event_default_duration ?? null,
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
-        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             id: timeline.id,
@@ -4524,6 +4557,7 @@ export class ExternalService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
+      programme: timelineProgramme,
       terms_and_conditions,
       seo: {
         title: seoTitle,
@@ -4857,10 +4891,12 @@ export class ExternalService {
       selected_seats?: unknown[];
     };
 
-    if (data.reservation_id != null && data.reservation_id > 0) {
+    const existingReservationId =
+      typeof data.reservation_id === 'string' ? data.reservation_id.trim() : '';
+    if (existingReservationId) {
       const owned = await prisma.reservation.findFirst({
         where: {
-          id: data.reservation_id,
+          id: existingReservationId,
           is_deleted: false,
           is_active: true,
           external_distributor_id: distributorId,
@@ -5001,8 +5037,8 @@ export class ExternalService {
       selected_seats: data.selected_seats,
     };
 
-    if (data.reservation_id != null && data.reservation_id > 0) {
-      reservation_payload.reservation_id = data.reservation_id;
+    if (existingReservationId) {
+      reservation_payload.reservation_id = existingReservationId;
     }
 
     const reservation = await bookingService.upsertReservation(null, reservation_payload);
@@ -7729,9 +7765,14 @@ export class ExternalService {
     if (!distributor) {
       throw new Error('The distributor is not authenticated');
     }
-    const { settings } = distributor;
-    const allowedBusinessUnitIds = [...new Set(settings.map(s => s.business_unit_id))];
-    const allowedProductIds = [...new Set(settings.map(s => s.product_id))];
+
+    const allowedBusinessUnitIds = [...new Set(distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(distributor.product_ids.map(Number))];
+    const saleChannelId = distributor.sale_channel.id;
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
 
     const slug = (req.params as { slug: string }).slug;
     if (!slug) {
@@ -7741,21 +7782,30 @@ export class ExternalService {
     const start = moment().startOf('day').toDate();
     const end = moment().endOf('day').toDate();
 
+    const scheduleSaleChannelWhere = {
+      sale_channel_id: saleChannelId,
+      is_deleted: false,
+      is_active: true,
+    };
+
     const product = await prisma.product.findFirst({
       where: {
         slug,
         is_deleted: false,
         id: { in: allowedProductIds },
-        status: { in: [product_status.PUBLISHED] },
+        status: { in: [product_status.PUBLISHED, product_status.DRAFT,product_status.OPEN_TO_SALE,product_status.SALE_OPENING_SOON,product_status.OPEN_TO_REGISTER] },
         product_type: product_type.SINGLE,
         business_unit_id: { in: allowedBusinessUnitIds },
         schedules: {
           some: {
             is_deleted: false,
             is_active: true,
-            date: {
+            start_datetime: {
               gte: start,
               lte: end,
+            },
+            schedulePriceCards: {
+              some: scheduleSaleChannelWhere,
             },
           },
         },
@@ -7808,22 +7858,45 @@ export class ExternalService {
             },
           },
         },
-        schedules: {
+      },
+    });
+
+    if (!product) {
+      throw new AppError('Product not found', 404);
+    }
+
+    const schedulesRaw = await prisma.schedule.findMany({
+      where: {
+        product_id: product.id,
+        is_deleted: false,
+        is_active: true,
+        start_datetime: {
+          gte: start,
+          lte: end,
+        },
+        schedulePriceCards: {
+          some: scheduleSaleChannelWhere,
+        },
+      },
+      select: {
+        id: true,
+        start_datetime: true,
+        end_datetime: true,
+        product_time_slot: {
           select: {
             id: true,
-            date: true,
-            product_time_slot: {
+            time_slot_range: {
               select: {
                 id: true,
-                time_slot_range: {
-                  select: {
-                    id: true,
-                    start_time: true,
-                    end_time: true,
-                  },
-                },
+                start_time: true,
+                end_time: true,
               },
             },
+          },
+        },
+        schedulePriceCards: {
+          where: scheduleSaleChannelWhere,
+          select: {
             price_card: {
               select: {
                 priceCardClasses: {
@@ -7856,38 +7929,35 @@ export class ExternalService {
       },
     });
 
-    if (!product) {
-      throw new AppError('Product not found', 404);
-    }
-
-    const schedules =
-      product?.schedules?.map(schedule => {
+    const schedules = schedulesRaw
+      .map(schedule => {
         const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
         const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
         return {
           schedule_id: schedule.id,
-          date: moment(schedule.date).format('YYYY-MM-DD'),
+          date: schedule.start_datetime
+            ? moment(schedule.start_datetime).format('YYYY-MM-DD')
+            : '',
           time_slot: {
             time_slot_id: schedule.product_time_slot?.time_slot_range?.id,
             start_time: startTime ? moment(startTime).format('HH:mm') : null,
             end_time: endTime ? moment(endTime).format('HH:mm') : null,
           },
           tickets:
-            schedule.price_card?.priceCardClasses?.map(pc => {
-              return {
+            (schedule.schedulePriceCards ?? []).flatMap(spc =>
+              spc.price_card?.priceCardClasses?.map(pc => ({
                 class_id: pc.ticket_class_id,
                 class_name: pc.ticket_class?.name,
-                types: pc.priceCardTicketTypes?.map(ptt => {
-                  return {
-                    type_id: ptt.ticket_type_id,
-                    type_name: ptt.ticket_type?.name,
-                    price: Number(ptt.price ?? 0),
-                  };
-                }),
-              };
-            }) ?? [],
+                types: pc.priceCardTicketTypes?.map(ptt => ({
+                  type_id: ptt.ticket_type_id,
+                  type_name: ptt.ticket_type?.name,
+                  price: Number(ptt.price ?? 0),
+                })),
+              })) ?? [],
+            ) ?? [],
         };
-      }) ?? [];
+      })
+      .filter(schedule => (schedule.tickets?.length ?? 0) > 0);
 
     const min_price = schedules.reduce<number | null>((min, schedule) => {
       schedule.tickets?.forEach(ticket => {

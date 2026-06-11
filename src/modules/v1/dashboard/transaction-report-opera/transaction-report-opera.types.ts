@@ -51,25 +51,21 @@ export type TransactionReportRow = {
   booking_id: string;
 
   // Ticket Holder Info
-  first_name: string;
-  last_name: string;
   full_name: string | null;
   nationality: string;
   dob: string;
   email: string | null;
+  phone: string | null;
 
   // Address
-  address_1: string;
-  address_2?: string;
+  address: string;
   city: string;
   country: string;
-  county: string;
   postal_code: string;
 
   // Product / Ticket Info
   product_name: string;
   product_variant: string | null;
-  visitor_category: string;
 
   // Pricing (stored on booking_record)
   sub_total: number;
@@ -84,7 +80,6 @@ export type TransactionReportRow = {
 
   // Status & Tracking
   status_reason: string;
-  payment_status: string;
   booking_status: string;
   last_printed_on?: string;
   last_valid_scan?: string;
@@ -93,7 +88,7 @@ export type TransactionReportRow = {
   created_on: string;
   ticket_generation_method: string;
   partner?: string;
-  sales_channel: string;
+  sales_channel: string | null;
   external_ticket_no?: string;
 
   // Payment / Venue
@@ -103,6 +98,5 @@ export type TransactionReportRow = {
   offer_name: string;
   screen_type: string;
   zone_name: string;
-  gate_number: string;
   seats: string;
 };

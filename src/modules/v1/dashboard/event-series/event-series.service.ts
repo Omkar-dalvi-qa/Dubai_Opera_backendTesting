@@ -93,11 +93,12 @@ export class EventSeriesService {
       sortFields: [
         { key: 'id', field: 'id' },
         { key: 'name', field: 'name' },
+        { key: 'sort_order', field: 'sort_order' },
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
         { key: 'is_active', field: 'is_active' },
       ],
-      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      defaultSort: { key: 'sort_order', sortOrder: 'asc' },
       modelWhereType: prisma.event_series,
     });
 
@@ -118,6 +119,7 @@ export class EventSeriesService {
           id: true,
           name: true,
           slug: true,
+          sort_order: true,
           business_unit_id: true,
         }
       : {
@@ -126,6 +128,7 @@ export class EventSeriesService {
           short_description: true,
           description: true,
           slug: true,
+          sort_order: true,
           thumbnail_url: true,
           business_unit_id: true,
           is_active: true,
@@ -154,6 +157,7 @@ export class EventSeriesService {
       id: row.id,
       name: row.name,
       slug: row.slug,
+      sort_order: row.sort_order,
       thumbnail_url: row.thumbnail_url,
       business_unit: row.business_unit?.name,
       is_active: row.is_active,
@@ -248,6 +252,7 @@ export class EventSeriesService {
         short_description: payload.short_description ?? null,
         description: payload.description ?? null,
         slug,
+        sort_order: payload.sort_order ?? 0,
         thumbnail_url: payload.thumbnail_url ?? null,
         business_unit_id: payload.business_unit_id,
         is_active: payload.is_active ?? true,
@@ -300,6 +305,7 @@ export class EventSeriesService {
           : {}),
         ...(payload.description !== undefined ? { description: payload.description } : {}),
         // ...(payload.slug !== undefined || payload.name !== undefined ? { slug: nextSlug } : {}),
+        ...(payload.sort_order !== undefined ? { sort_order: payload.sort_order } : {}),
         ...(payload.thumbnail_url !== undefined ? { thumbnail_url: payload.thumbnail_url } : {}),
         ...(payload.business_unit_id !== undefined ? { business_unit_id: nextBusinessUnitId } : {}),
         ...(payload.is_active !== undefined ? { is_active: payload.is_active } : {}),

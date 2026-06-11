@@ -13,10 +13,12 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import {
+  Prisma,
   CashCardTransactionType,
   CashCardTransactionStatus,
   // PlaySessionStatus,
 } from '@prisma/client';
+import { assertGiftCardNotExpired } from '@/utils/gift-card.helper';
 
 export class CashCardService {
   private stripPinCode<T extends Record<string, any>>(card: T): Omit<T, 'pin_code'> {
@@ -143,19 +145,28 @@ export class CashCardService {
   async getCashCardsByUser(query: any) {
     const mobile = String(query?.mobile ?? '').trim();
     const email = String(query?.email ?? '').trim();
+    const identifier = String(query?.identifier ?? '').trim()
 
-    if (!mobile && !email) {
-      throw new Error('mobile or email is required');
+    if (!mobile && !email && !identifier) {
+      throw new Error('mobile, email, or identifier is required');
     }
 
-    const identityFilter =
-      mobile && email
-        ? {
-            OR: [{ holder_phone: mobile }, { holder_email: email }],
-          }
-        : mobile
-          ? { holder_phone: mobile }
-          : { holder_email: email };
+    let identityFilter: any = {};
+
+    if (identifier) {
+      // Identifier can match against mobile or card_number
+      identityFilter = {
+        OR: [{ holder_phone: identifier }, { card_number: identifier }],
+      };
+    } else if (mobile && email) {
+      identityFilter = {
+        OR: [{ holder_phone: mobile }, { holder_email: email }],
+      };
+    } else if (mobile) {
+      identityFilter = { holder_phone: mobile };
+    } else {
+      identityFilter = { holder_email: email };
+    }
 
     const where: any = {
       is_deleted: false,
@@ -251,6 +262,58 @@ export class CashCardService {
     return total;
   }
 
+  async assertMaxCardsPerTransaction(
+    productId: number,
+    quantity: number,
+    options?: {
+      transactionId?: number;
+      reservationId?: string;
+      tx?: Prisma.TransactionClient;
+      maxCards?: number | null;
+    },
+  ): Promise<void> {
+    if (!Number.isFinite(productId) || productId <= 0 || quantity <= 0) {
+      return;
+    }
+
+    const db = options?.tx ?? prisma;
+    let maxCards = options?.maxCards;
+    if (maxCards === undefined) {
+      const config = await db.cash_card_config.findFirst({
+        where: {
+          product_id: productId,
+          is_active: true,
+          is_deleted: false,
+        },
+        select: { max_cards_per_transaction: true },
+      });
+      maxCards = config?.max_cards_per_transaction ?? null;
+    }
+
+    if (maxCards == null || maxCards <= 0) {
+      return;
+    }
+
+    if (quantity > maxCards) {
+      throw new Error(`Max cards per transaction is ${maxCards}`);
+    }
+
+    if (options?.transactionId) {
+      const existingIssuedCount = await db.cash_card_transaction.count({
+        where: {
+          transaction_id: options.transactionId,
+          ...(options.reservationId ? { reservation_id: options.reservationId } : {}),
+          transaction_type: CashCardTransactionType.ISSUE,
+          is_deleted: false,
+        },
+      });
+
+      if (existingIssuedCount + quantity > maxCards) {
+        throw new Error(`Max cards per transaction is ${maxCards}`);
+      }
+    }
+  }
+
   async createCashCard(payload: CreateCashCardPayload, user?: any) {
     const generatedPinCode = this.generatePinCode();
 
@@ -317,19 +380,12 @@ export class CashCardService {
         })
       : null;
 
-    if (cashCardConfig?.max_cards_per_transaction && payload.transaction_id) {
-      const existingIssuedCount = await prisma.cash_card_transaction.count({
-        where: {
-          transaction_id: payload.transaction_id,
-          ...(payload.reservation_id ? { reservation_id: payload.reservation_id } : {}),
-          transaction_type: CashCardTransactionType.ISSUE,
-          is_deleted: false,
-        },
+    if (configProductId && cashCardConfig?.max_cards_per_transaction && payload.transaction_id) {
+      await this.assertMaxCardsPerTransaction(configProductId, 1, {
+        transactionId: payload.transaction_id,
+        reservationId: payload.reservation_id ?? undefined,
+        maxCards: cashCardConfig.max_cards_per_transaction,
       });
-
-      if (existingIssuedCount >= cashCardConfig.max_cards_per_transaction) {
-        throw new Error(`Max cards per transaction is ${cashCardConfig.max_cards_per_transaction}`);
-      }
     }
 
     const expiresAt =
@@ -426,6 +482,7 @@ export class CashCardService {
     if (card.status !== 'active') {
       throw new Error('Gift card is not active');
     }
+    assertGiftCardNotExpired(card);
     if (String(card.pin_code) !== String(payload.pin_code)) {
       throw new Error('Invalid PIN');
     }

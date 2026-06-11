@@ -40,14 +40,20 @@ export const getProductsQuerySchema = Joi.object({
   end_date: dateStringSchema.optional().messages({
     'string.pattern.base': 'End date must be in YYYY-MM-DD format',
   }),
+  type: Joi.string().valid('past').optional().messages({
+    'any.only': 'Type must be past',
+  }),
   locale: Joi.string().allow('').optional().messages({
     'string.base': 'Locale must be a string',
   }),
-  product_type: Joi.string().required().valid('PRODUCT', 'EVENT', 'CASH_CARD').messages({
-    'string.base': 'Product type must be a string',
-    'any.only': 'Product type must be either PRODUCT or EVENT or CASH_CARD',
-    'any.required': 'Product type is required',
-  }),
+  product_type: Joi.string()
+    .valid('PRODUCT', 'EVENT', 'CASH_CARD')
+    .optional()
+    .default('EVENT')
+    .messages({
+      'string.base': 'Product type must be a string',
+      'any.only': 'Product type must be either PRODUCT or EVENT or CASH_CARD',
+    }),
 }).options({ abortEarly: false });
 
 export const productSlugParamsSchema = Joi.object({

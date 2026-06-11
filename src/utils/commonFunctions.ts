@@ -246,6 +246,26 @@ export const parseBoolean = (value: any): boolean | undefined => {
   return undefined;
 };
 
+export async function resolveUniqueSlug(
+  baseSlug: string,
+  isTaken: (slug: string) => Promise<boolean>,
+): Promise<string> {
+  if (!baseSlug) return '';
+
+  if (!(await isTaken(baseSlug))) {
+    return baseSlug;
+  }
+
+  for (let suffix = 1; suffix < Number.MAX_SAFE_INTEGER; suffix++) {
+    const candidate = `${baseSlug}-${suffix}`;
+    if (!(await isTaken(candidate))) {
+      return candidate;
+    }
+  }
+
+  throw new Error('Unable to generate a unique slug');
+}
+
 export function slugify(input: string): string {
   if (!input) return '';
 

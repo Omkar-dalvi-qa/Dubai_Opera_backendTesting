@@ -584,6 +584,7 @@ model users {
   gender                            genders?                     @relation(fields: [gender_id], references: [id])
   organization                      organization                 @relation(fields: [organization_id], references: [id])
   role                              roles                        @relation(fields: [role_id], references: [id])
+  redeemedReservationItemAddons     reservation_item_addons[]    @relation("ReservationItemAddonRedeemedBy")
 
   @@index([email])
   @@index([organization_id, is_deleted])
@@ -1035,6 +1036,8 @@ model screen_layout {
   screen_id              Int
   /// Draft name / version label (e.g. "v2", "Published 2026-04-01").
   label                  String?
+  product_id             Int?
+  product                product?                 @relation(fields: [product_id], references: [id])
   sort_order             Int                      @default(0)
   is_draft               Boolean                  @default(true)
   published_at           DateTime?
@@ -1049,6 +1052,7 @@ model screen_layout {
   /// Public, shareable identifier for embedding (like Seats.io chart key). Nullable for legacy rows.
   chart_id               String?                  @unique
   eventConfigs           event_config[]
+  productsDefaultLayout  product[]                @relation("ProductDefaultLayout")
   screen_using_as_active screen?                  @relation("ScreenActiveLayout")
   screen                 screen                   @relation("ScreenLayouts", fields: [screen_id], references: [id], onDelete: Cascade)
   screenLayoutCapacities screen_layout_capacity[]
@@ -1085,6 +1089,7 @@ model screen_layout_override {
 model screen_layout_capacity {
   id               Int           @id @default(autoincrement())
   screen_layout_id Int
+  schedule_id      Int?
   ticket_class_id  Int
   capacity         Int
   is_active        Boolean       @default(true)
@@ -1094,9 +1099,10 @@ model screen_layout_capacity {
   screen_layout    screen_layout @relation(fields: [screen_layout_id], references: [id], onDelete: Cascade)
   ticket_class     ticket_class  @relation(fields: [ticket_class_id], references: [id])
 
-  @@unique([screen_layout_id, ticket_class_id])
+  @@unique([screen_layout_id, ticket_class_id, schedule_id])
   @@index([screen_layout_id])
   @@index([ticket_class_id])
+  @@index([schedule_id])
 }
 
 
@@ -1120,6 +1126,7 @@ enum seat_status {
   RESERVED
   AVAILABLE
   BLOCKED
+  HIDDEN
 }
 
 enum seat_type {
@@ -1142,6 +1149,7 @@ model seats {
   status          seat_status? //sl_seat_status
   group_id        Int? //sl_group_id
   reserve_type_id Int? //seat_reserve_type_id
+  seat_group_id String? //group_booking_id
   seat_id         String //sl_meta_data.id
   Xposition       Float? //sl_meta_data.Xposition
   Yposition       Float? //sl_meta_data.Yposition
@@ -1882,9 +1890,11 @@ model product {
   draft_password                  String?
   voucher_id                      Int?
   screen_id                       Int?
-
+  /// Default screen layout for EVENT products (auto-selected on new schedules).
+  default_layout_id               Int?
 
   screen                          screen?                        @relation(fields: [screen_id], references: [id])
+  default_layout                  screen_layout?                 @relation("ProductDefaultLayout", fields: [default_layout_id], references: [id])
   accessRuleProducts              access_rule_product[]
   bundles                         bundle[]                       @relation("ChildProduct")
   pbundles                        bundle[]                       @relation("ParentProduct")
@@ -1945,6 +1955,7 @@ model product {
   @@index([organization_id, is_deleted])
   @@index([product_type, is_deleted])
   @@index([status, is_deleted])
+  screenLayouts screen_layout[]
 }
 
 model product_translation {
@@ -2108,7 +2119,7 @@ model addon {
   name                         String
   description                  String?                   @db.LongText()
   product_type                 product_type              @default(SINGLE)
-  addon_type                   addon_type                @default(FNB)
+  addon_type                   addon_type                @default(NO_CATEGORY)
   is_required                  Boolean                   @default(false)  
   quantity_equals_ticket_count Boolean                   @default(false)
   default_stock_quantity       Int                       @default(0)
@@ -2598,6 +2609,7 @@ model reservation {
   email_sent              Boolean            @default(false)
   email_resend_reason     email_resend_reason?
   pdf_generated           Boolean            @default(false)
+  ticket_pdf_url          String?
 
   cash_card_transactions cash_card_transaction[]
   offers_logs            offers_log[]
@@ -2730,7 +2742,11 @@ model reservation_item_addons {
   addon_id            Int
   unit_price          Decimal?         @db.Decimal(10, 2)
   quantity            Int
+  redeemed_quantity   Int              @default(0)
   total_price         Decimal?         @db.Decimal(10, 2)
+  is_redeemed         Boolean          @default(false)
+  redeemed_at         DateTime?
+  redeemed_by         Int?
   is_active           Boolean          @default(true)
   is_deleted          Boolean          @default(false)
   created_at          DateTime         @default(now())
@@ -2739,10 +2755,12 @@ model reservation_item_addons {
   product             product          @relation(fields: [product_id], references: [id])
   reservation         reservation      @relation(fields: [reservation_id], references: [id])
   reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
+  redeemedBy          users?           @relation("ReservationItemAddonRedeemedBy", fields: [redeemed_by], references: [id])
 
   @@unique([reservation_item_id, addon_id], name: "reservation_item_addons_unique")
   @@index([reservation_id])
   @@index([reservation_item_id])
+  @@index([addon_id, is_redeemed])
 }
 
 enum bookingEventType {
@@ -2770,6 +2788,13 @@ model booking_record {
   customer_name                   String?
   customer_email                  String?
   customer_phone                  String?
+  customer_nationality            String?
+  customer_dob                    String? 
+  customer_address                String?
+  customer_city                   String?
+  customer_state                  String?
+  customer_country                String?
+  customer_zip                    String?
   user_id                         Int?
   user_name                       String?
   user_email                      String?
@@ -2853,7 +2878,7 @@ model booking_record {
   schedule_id                     Int?
   schedule_start                  DateTime?
   seat_id                         String?
-  seat_name                       String?
+  seat_name                       String?             @db.LongText()
   seat_number                     String?
   ticket_class_id                 Int?
   ticket_class_name               String?
@@ -2882,6 +2907,7 @@ model booking_record {
   det_order_id     String?
   det_barcode      String?
   det_section_code String?
+  det_section      String?
 
   seller_code               String?
   event_organiser_id        Json?
@@ -3921,6 +3947,7 @@ model event_series {
   short_description String?
   description       String?       @db.LongText()
   slug              String
+  sort_order        Int           @default(0)
   thumbnail_url     String?
   business_unit_id  Int
   is_active         Boolean       @default(true)
@@ -4339,7 +4366,9 @@ model event_season {
   name        String    @db.VarChar(128)
   slug        String    @db.VarChar(128)
   description String?   @db.LongText()
+  image_url   String?
   is_active   Boolean   @default(true)
+  is_current  Boolean   @default(false)
   is_deleted  Boolean   @default(false)
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
@@ -4465,6 +4494,7 @@ enum product_type {
 enum addon_type {
   FNB
   MERCHANDISE
+  NO_CATEGORY
 }
 
 enum product_status {
@@ -4474,6 +4504,7 @@ enum product_status {
   PRIVATE
   OPEN_TO_SALE
   SALE_OPENING_SOON
+  OPEN_TO_REGISTER
 }
 
 enum discount_type {

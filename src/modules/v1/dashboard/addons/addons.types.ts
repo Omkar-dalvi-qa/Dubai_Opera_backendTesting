@@ -30,6 +30,7 @@ export interface GetAllAddonsParams {
   product_type?: 'SINGLE' | 'EVENT';
   created_at_min?: string;
   created_at_max?: string;
+  addon_type?: 'FNB' | 'MERCHANDISE' | 'NO_CATEGORY';
 }
 
 export interface CreateAddonPayload {

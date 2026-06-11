@@ -52,22 +52,33 @@ export class SettingsService {
     async getSettings() {
         const settings = await prisma.organization.findFirst({
             include: {
-                organizationTaxTypes: {
-                    where: {
-                        is_deleted: false,
-                    },
+            currency: {
+                select: {
+                code: true,
                 },
-                integrations: {
-                    where: {
-                        is_deleted: false,
-                    },
-                    orderBy: {
-                        title: "asc",
-                    },
+            },
+            organizationTaxTypes: {
+                where: {
+                is_deleted: false,
                 },
-            }
+            },
+            integrations: {
+                where: {
+                is_deleted: false,
+                },
+                orderBy: {
+                title: "asc",
+                },
+            },
+            },
         });
-        return settings;
+
+        if (!settings) return settings;
+
+        return {
+            ...settings,
+            currency_code: settings.currency?.code ?? null,
+        };
     }
 
     async updateSettings(req: AuthenticatedRequest) {
@@ -216,25 +227,35 @@ export class SettingsService {
                 }
             }
 
-            return tx.organization.update({
+            const updatedOrganization = await tx.organization.update({
                 where: { id },
                 data,
                 include: {
+                    currency: {
+                    select: {
+                        code: true,
+                    },
+                    },
                     organizationTaxTypes: {
-                        where: {
-                            is_deleted: false,
-                        },
+                    where: {
+                        is_deleted: false,
+                    },
                     },
                     integrations: {
-                        where: {
-                            is_deleted: false,
-                        },
-                        orderBy: {
-                            title: "asc",
-                        },
+                    where: {
+                        is_deleted: false,
+                    },
+                    orderBy: {
+                        title: "asc",
+                    },
                     },
                 },
             });
+
+            return {
+                ...updatedOrganization,
+                currency_code: updatedOrganization.currency?.code ?? null,
+            };
         });
     }
 

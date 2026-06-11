@@ -1,4 +1,4 @@
-import { NextFunction, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from './booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
@@ -43,7 +43,7 @@ export class BookingController {
       const transformedData = {
         order_number: data.reservation.order_number,
         reservation_id: data.reservation_id,
-      }
+      };
       res.success(transformedData, 'Checkout completed');
     } catch (error) {
       next(error);
@@ -163,6 +163,15 @@ export class BookingController {
     }
   }
 
+  async paymentCallback(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      console.log('paymentCallback===>', req.body);
+      await paymentService.handleUpgCallback(req, res);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async payment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const reservationId = String(req.params['reservation_id'] ?? '').trim();
@@ -196,6 +205,20 @@ export class BookingController {
         channel: 'web',
       });
       res.success(data, 'Payment initiated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async releaseReservationSeats(
+    req: ExternalRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { reservation_id } = req.body as { reservation_id: string };
+      const data = await bookingService.releaseReservationSeats(req, reservation_id);
+      res.success(data, 'Reservation seats released successfully');
     } catch (error) {
       next(error);
     }
