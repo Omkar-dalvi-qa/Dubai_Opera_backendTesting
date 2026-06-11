@@ -41,7 +41,10 @@ import {
   resolveScheduleAccess,
   scheduleUsesSaleChannelOverrides,
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
-import { getCourierAddonRow } from '@/modules/v1/external-new/booking/courier-addon.helper';
+import {
+  getCourierAddonRow,
+  resolveShowCourierAddonForReservationItems,
+} from '@/modules/v1/external-new/booking/courier-addon.helper';
 import bcrypt from 'bcryptjs';
 import { UserDataScope } from '@/types';
 import moment from 'moment';
@@ -2150,6 +2153,11 @@ export class BookingService {
                 start_datetime: true,
               },
             },
+            product: {
+              select: {
+                enable_courier: true,
+              },
+            },
           },
         });
 
@@ -2386,24 +2394,10 @@ export class BookingService {
           isPayLaterAllowed = businessUnitSnap?.is_paylater_allowed;
         }
 
-        const msPerDay = 1000 * 60 * 60 * 24;
-        const nowMs = currentDate.getTime();
-        let showCourierAddon = false;
-        for (const item of finalItems) {
-          const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
-          if (startRaw == null) {
-            continue;
-          }
-          const eventStartDate = new Date(startRaw);
-          if (Number.isNaN(eventStartDate.getTime())) {
-            continue;
-          }
-          const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
-          if (remainingDays >= 7) {
-            showCourierAddon = true;
-            break;
-          }
-        }
+        const showCourierAddon = resolveShowCourierAddonForReservationItems(
+          finalItems,
+          currentDate.getTime(),
+        );
         const courierAddon = showCourierAddon ? await getCourierAddonRow() : null;
 
         const dbReservationLines = await tx.reservation_item.findMany({
@@ -12527,6 +12521,7 @@ export class BookingService {
                 sku: true,
                 description: true,
                 short_description: true,
+                enable_courier: true,
                 images: {
                   select: {
                     imageUrl: true,
@@ -12635,22 +12630,18 @@ export class BookingService {
     const msPerDay = 1000 * 60 * 60 * 24;
     const nowMs = currentDate.getTime();
     let showCourierAddon = false;
-    console.log('rawReservationItems===>', JSON.stringify(rawReservationItems, null, 2));
     for (const item of rawReservationItems) {
+      const is_event_courier_enabled = Boolean(item.product?.enable_courier);
       const startRaw = item.schedule?.start_datetime ?? item.date ?? null;
       if (startRaw == null) {
         continue;
       }
-
-      console.log('startRaw===>', item.schedule?.start_datetime, startRaw);
       const eventStartDate = new Date(startRaw);
       if (Number.isNaN(eventStartDate.getTime())) {
         continue;
       }
-      console.log('eventStartDate===>', eventStartDate);
       const remainingDays = Math.ceil((eventStartDate.getTime() - nowMs) / msPerDay);
-      console.log('remainingDays===>', remainingDays);
-      if (remainingDays >= 7) {
+      if (remainingDays >= 7 && is_event_courier_enabled) {
         showCourierAddon = true;
         break;
       }
