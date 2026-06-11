@@ -1,4 +1,6 @@
 import { COLORS } from '../constants';
+import { fetchImageBuffer } from '../utils/fetch-image';
+import { addonInfoBorder } from '../assets/urls';
 
 const {
   maroon,
@@ -28,17 +30,31 @@ export async function drawAddonInfo(
   /* Box                                                            */
   /* -------------------------------------------------------------- */
 
-  doc
-    .lineWidth(0.5)
-    .strokeColor(border)
-    .roundedRect(
-      boxX,
-      boxY,
-      boxWidth,
-      boxHeight,
-      6,
-    )
-    .stroke();
+  try {
+    const addonInfoBorderBuffer = await fetchImageBuffer(addonInfoBorder);
+
+    if (addonInfoBorderBuffer) {
+      doc.image(addonInfoBorderBuffer, boxX, boxY, {
+        width: boxWidth,
+        height: boxHeight,
+      });
+    }
+  } catch (err) {
+    console.error('Failed to load addon info border image:', err);
+
+    // Optional fallback
+    doc
+      .lineWidth(0.5)
+      .strokeColor(border)
+      .roundedRect(
+        boxX,
+        boxY,
+        boxWidth,
+        boxHeight,
+        5,
+      )
+      .stroke();
+  }
 
   /* -------------------------------------------------------------- */
   /* Title                                                          */

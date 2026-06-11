@@ -48,9 +48,10 @@ export async function drawFooter(doc: any) {
     index: number,
     label: string,
     logoUrls: string[],
+    widthOverride?: number,
   ) {
     const colLeft = SIDE_MARGIN + index * colW;
-    const innerW = colW - 5;
+    const innerW = widthOverride || colW - 5;
     const contentLeft = colLeft + 5;
 
     doc
@@ -140,7 +141,7 @@ export async function drawFooter(doc: any) {
 
   await drawPartnerCol(1, 'Fragrance Partner', [
     amouageLogo,
-  ]);
+  ], 130);
 
   await drawPartnerCol(2, 'Community Partner', [
     americanHospitalLogo,
