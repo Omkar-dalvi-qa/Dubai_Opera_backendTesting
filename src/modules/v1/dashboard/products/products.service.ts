@@ -34,8 +34,153 @@ import { detService } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import moment from 'moment';
 import { getEventAddonSoldQuantitiesByKey } from '@/utils/event-addon-sold-quantity.helper';
+import {
+  assertScheduleLayoutChangeAllowed,
+  eventHasBookings,
+  getEventScheduleIdsWithBookings,
+  getEventScheduleIdsWithSeatLayoutBookings,
+  layoutHasBookingsOnProduct,
+  productHasAnyBookings,
+  scheduleHasBookings,
+  scheduleHasSeatLayoutBookings,
+} from '@/utils/event-booking-done.helper';
+import { SbLayoutService } from '../seat-layout/sb-layout.service';
 
 export class ProductService {
+  private readonly sbLayoutService = new SbLayoutService();
+
+  /**
+   * When an unassigned screen layout (`product_id` null) is linked to an event, clone
+   * seats + geometry with `product_id` and label `{layout} + {event name}`.
+   * Layouts that already have any `product_id` are never duplicated.
+   */
+  private async ensureLayoutOwnedByEventProduct(
+    productId: number,
+    layoutId: number,
+    eventName: string,
+    defaultLayoutIdForBooking?: number | null,
+  ): Promise<{
+    layoutId: number;
+    duplicatedFrom: number | null;
+    screenId: number | null;
+  }> {
+    const row = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      select: { product_id: true, screen_id: true },
+    });
+    if (!row) {
+      throw new Error('Screen layout was not found');
+    }
+    if (row.product_id != null) {
+      return { layoutId, duplicatedFrom: null, screenId: row.screen_id };
+    }
+    const layoutBooked = await layoutHasBookingsOnProduct(
+      prisma,
+      productId,
+      layoutId,
+      defaultLayoutIdForBooking ?? layoutId,
+    );
+    if (layoutBooked) {
+      return { layoutId, duplicatedFrom: null, screenId: row.screen_id };
+    }
+    const newId = await this.sbLayoutService.duplicateLayoutForEventProduct(
+      layoutId,
+      productId,
+      eventName,
+    );
+    const newRow = await prisma.screen_layout.findFirst({
+      where: { id: newId, is_deleted: false },
+      select: { screen_id: true },
+    });
+    return {
+      layoutId: newId,
+      duplicatedFrom: layoutId,
+      screenId: newRow?.screen_id ?? row.screen_id,
+    };
+  }
+
+  /** Clone every shared layout referenced by the event default or seat-booking schedules. */
+  private async ensureEventLayoutsOwnedOnSave(
+    productId: number,
+    eventName: string,
+    options: {
+      defaultLayoutId?: number | null;
+      eventConfigs?: EventConfigPayload[];
+      existingEventConfigs?: Array<{
+        layout_id: number | null;
+        is_seat_booking_enabled?: boolean | null;
+      }>;
+    },
+  ): Promise<{
+    defaultLayoutId: number | null;
+    eventConfigs?: EventConfigPayload[];
+    primaryDuplicatedFrom: number | null;
+    primaryDuplicatedTo: number | null;
+    screenId: number | null;
+  }> {
+    const defaultLayoutId = options.defaultLayoutId ?? null;
+    const layoutIds = new Set<number>();
+    if (defaultLayoutId != null && defaultLayoutId > 0) {
+      layoutIds.add(defaultLayoutId);
+    }
+
+    const collectLayout = (layoutId: number | null | undefined, seatBooking: boolean) => {
+      if (!seatBooking || layoutId == null || layoutId <= 0) return;
+      layoutIds.add(Number(layoutId));
+    };
+
+    for (const ec of options.eventConfigs ?? []) {
+      collectLayout(ec.layout_id ?? null, Boolean(ec.is_seat_booking_enabled));
+    }
+    for (const ec of options.existingEventConfigs ?? []) {
+      collectLayout(ec.layout_id ?? null, Boolean(ec.is_seat_booking_enabled));
+    }
+
+    const layoutMap = new Map<number, number>();
+    let primaryDuplicatedFrom: number | null = null;
+    let primaryDuplicatedTo: number | null = null;
+    let screenId: number | null = null;
+
+    for (const sourceId of layoutIds) {
+      if (layoutMap.has(sourceId)) continue;
+      const owned = await this.ensureLayoutOwnedByEventProduct(
+        productId,
+        sourceId,
+        eventName,
+        defaultLayoutId,
+      );
+      layoutMap.set(sourceId, owned.layoutId);
+      if (owned.duplicatedFrom != null) {
+        layoutMap.set(owned.duplicatedFrom, owned.layoutId);
+        if (primaryDuplicatedFrom == null) {
+          primaryDuplicatedFrom = owned.duplicatedFrom;
+          primaryDuplicatedTo = owned.layoutId;
+          screenId = owned.screenId;
+        }
+      }
+    }
+
+    const remapLayoutId = (layoutId: number | null | undefined): number | null => {
+      if (layoutId == null || layoutId <= 0) return layoutId ?? null;
+      return layoutMap.get(Number(layoutId)) ?? Number(layoutId);
+    };
+
+    const remappedDefault =
+      defaultLayoutId != null ? remapLayoutId(defaultLayoutId) : null;
+    const remappedConfigs = options.eventConfigs?.map(ec => {
+      if (!ec.is_seat_booking_enabled || ec.layout_id == null) return ec;
+      return { ...ec, layout_id: remapLayoutId(ec.layout_id) };
+    });
+
+    return {
+      defaultLayoutId: remappedDefault,
+      eventConfigs: remappedConfigs,
+      primaryDuplicatedFrom,
+      primaryDuplicatedTo,
+      screenId,
+    };
+  }
+
   /** Validates default screen layout belongs to BU (and default screen when set). */
   private async resolveDefaultLayoutIdForEvent(
     businessUnitId: number | null | undefined,
@@ -521,6 +666,7 @@ export class ProductService {
     const productForLayout = await tx.product.findFirst({
       where: { id: productId },
       select: {
+        name: true,
         business_unit_id: true,
         status: true,
         organization_id: true,
@@ -529,13 +675,61 @@ export class ProductService {
       },
     });
     const productBusinessUnitId = productForLayout?.business_unit_id ?? null;
+    const eventName =
+      productForLayout?.name?.trim() || `Event ${productId}`;
+
+    const layoutOwnershipMap = new Map<number, number>();
+    const layoutIdsToOwn = new Set<number>();
+    for (const ec of payloadEventConfigs) {
+      if (ec.is_seat_booking_enabled && ec.layout_id != null && ec.layout_id > 0) {
+        layoutIdsToOwn.add(Number(ec.layout_id));
+      }
+    }
+    if (productForLayout?.default_layout_id != null && productForLayout.default_layout_id > 0) {
+      layoutIdsToOwn.add(productForLayout.default_layout_id);
+    }
+    for (const sourceId of layoutIdsToOwn) {
+      if (layoutOwnershipMap.has(sourceId)) continue;
+      const owned = await this.ensureLayoutOwnedByEventProduct(
+        productId,
+        sourceId,
+        eventName,
+        productForLayout?.default_layout_id ?? null,
+      );
+      layoutOwnershipMap.set(sourceId, owned.layoutId);
+      if (owned.duplicatedFrom != null) {
+        layoutOwnershipMap.set(owned.duplicatedFrom, owned.layoutId);
+      }
+      if (
+        owned.duplicatedFrom != null &&
+        productForLayout?.default_layout_id === owned.duplicatedFrom
+      ) {
+        await tx.product.update({
+          where: { id: productId },
+          data: {
+            default_layout_id: owned.layoutId,
+            ...(owned.screenId != null ? { screen_id: owned.screenId } : {}),
+          },
+        });
+        productForLayout.default_layout_id = owned.layoutId;
+        if (owned.screenId != null) {
+          productForLayout.screen_id = owned.screenId;
+        }
+      }
+    }
     // const isPublished = productForLayout?.status === 'PUBLISHED';
     const organizationId = productForLayout?.organization_id ?? null;
 
     const existingRecords = await tx.event_config.findMany({
       where: { product_id: productId, is_deleted: false },
-      select: { id: true },
+      select: { id: true, layout_id: true },
     });
+    const existingLayoutByConfigId = new Map<number, number | null>(
+      existingRecords.map((row: { id: number; layout_id: number | null }) => [
+        row.id,
+        row.layout_id ?? null,
+      ]),
+    );
 
     const existingIds = payloadEventConfigs
       .map(ec => ec.id)
@@ -603,6 +797,10 @@ export class ProductService {
 
       const isSeatBookingEnabled = ec.is_seat_booking_enabled ?? false;
 
+      if (layout_id != null && layoutOwnershipMap.has(Number(layout_id))) {
+        layout_id = layoutOwnershipMap.get(Number(layout_id)) ?? layout_id;
+      }
+
       if (isSeatBookingEnabled && layout_id == null && productForLayout?.default_layout_id != null) {
         layout_id = await this.resolveDefaultLayoutIdForEvent(
           productBusinessUnitId,
@@ -621,6 +819,19 @@ export class ProductService {
 
       if (endDateTime <= startDateTime) {
         throw new Error('End datetime must be after start datetime');
+      }
+
+      if (ec.id) {
+        const previousLayoutId = existingLayoutByConfigId.get(ec.id) ?? null;
+        const nextLayoutId = layout_id ?? null;
+        if (previousLayoutId !== nextLayoutId) {
+          await assertScheduleLayoutChangeAllowed(
+            tx,
+            productId,
+            previousLayoutId,
+            productForLayout?.default_layout_id,
+          );
+        }
       }
 
       if (layout_id != null) {
@@ -3407,6 +3618,57 @@ export class ProductService {
           sort_order: row.sort_order,
         }),
       );
+
+      const scheduleIdsWithBookings = await getEventScheduleIdsWithBookings(
+        prisma,
+        productDataAny.id,
+        eventScheduleIds,
+        soldByKey,
+      );
+      const scheduleIdsWithSeatLayoutBookings =
+        await getEventScheduleIdsWithSeatLayoutBookings(
+          prisma,
+          productDataAny.id,
+          eventScheduleIds,
+        );
+      const productLevelBooking = await productHasAnyBookings(
+        prisma,
+        productDataAny.id,
+      );
+      const eventBookingDone = eventHasBookings(
+        scheduleIdsWithBookings,
+        productLevelBooking,
+      );
+      product.booking_done = eventBookingDone;
+      product.bookingDone = eventBookingDone;
+      if (Array.isArray(product.event_configs)) {
+        product.event_configs = (
+          product.event_configs as Array<{
+            schedule_id?: number | null;
+            booking_done?: boolean;
+            bookingDone?: boolean;
+            seat_layout_booking_done?: boolean;
+            seatLayoutBookingDone?: boolean;
+            [key: string]: unknown;
+          }>
+        ).map((ec) => {
+          const scheduleBookingDone = scheduleHasBookings(
+            scheduleIdsWithBookings,
+            ec.schedule_id,
+          );
+          const seatLayoutBookingDone = scheduleHasSeatLayoutBookings(
+            scheduleIdsWithSeatLayoutBookings,
+            ec.schedule_id,
+          );
+          return {
+            ...ec,
+            booking_done: scheduleBookingDone,
+            bookingDone: scheduleBookingDone,
+            seat_layout_booking_done: seatLayoutBookingDone,
+            seatLayoutBookingDone: seatLayoutBookingDone,
+          };
+        });
+      }
     }
 
     return product;
@@ -3695,7 +3957,6 @@ export class ProductService {
         baseProductData.screen_id = payload.screen_id;
       } else {
         baseProductData.screen_id = null;
-        baseProductData.default_layout_id = null;
       }
       baseProductData.default_layout_id = await this.resolveDefaultLayoutIdForEvent(
         business_unit_id,
@@ -3762,6 +4023,37 @@ export class ProductService {
               sku,
             },
           });
+
+          if (product_type === 'EVENT') {
+            const ensured = await this.ensureEventLayoutsOwnedOnSave(
+              newProduct.id,
+              newProduct.name ?? '',
+              {
+                defaultLayoutId: newProduct.default_layout_id,
+                eventConfigs: payload.event_configs,
+              },
+            );
+            if (
+              ensured.defaultLayoutId != null &&
+              ensured.defaultLayoutId !== newProduct.default_layout_id
+            ) {
+              await tx.product.update({
+                where: { id: newProduct.id },
+                data: {
+                  default_layout_id: ensured.defaultLayoutId,
+                  ...(ensured.screenId != null ? { screen_id: ensured.screenId } : {}),
+                },
+              });
+              (newProduct as { default_layout_id: number | null }).default_layout_id =
+                ensured.defaultLayoutId;
+              if (ensured.screenId != null) {
+                (newProduct as { screen_id: number | null }).screen_id = ensured.screenId;
+              }
+            }
+            if (ensured.eventConfigs) {
+              payload.event_configs = ensured.eventConfigs;
+            }
+          }
 
           // Create images
           if (images && images.length > 0) {
@@ -4235,6 +4527,10 @@ export class ProductService {
       updateData.screen_id = null;
     }
 
+    let eventLayoutDuplicatedFrom: number | null = null;
+    let eventLayoutDuplicatedTo: number | null = null;
+    let eventLayoutDuplicatedScreenId: number | null = null;
+
     if (targetProductType === 'EVENT') {
       const finalBusinessUnitId =
         updateData.business_unit_id !== undefined
@@ -4287,11 +4583,77 @@ export class ProductService {
           payload.screen_id !== undefined
             ? payload.screen_id
             : existingProduct.screen_id;
-        updateData.default_layout_id = await this.resolveDefaultLayoutIdForEvent(
+        const resolvedDefaultLayoutId = await this.resolveDefaultLayoutIdForEvent(
           finalBusinessUnitId,
           screenForLayout,
           payload.default_layout_id,
         );
+        if (
+          resolvedDefaultLayoutId !== existingProduct.default_layout_id &&
+          existingProduct.default_layout_id != null
+        ) {
+          const oldLayoutBooked = await layoutHasBookingsOnProduct(
+            prisma,
+            productId,
+            existingProduct.default_layout_id,
+            existingProduct.default_layout_id,
+          );
+          if (oldLayoutBooked) {
+            throw new Error(
+              'Cannot change seat layout while bookings exist for this event',
+            );
+          }
+        }
+        updateData.default_layout_id = resolvedDefaultLayoutId;
+      }
+
+      const eventName =
+        (payload.name ?? existingProduct.name) || `Event ${productId}`;
+      const tentativeDefaultLayoutId =
+        updateData.default_layout_id !== undefined
+          ? updateData.default_layout_id
+          : existingProduct.default_layout_id;
+      const existingConfigsForLayout =
+        payload.event_configs === undefined
+          ? await prisma.event_config.findMany({
+              where: { product_id: productId, is_deleted: false },
+              select: { layout_id: true, is_seat_booking_enabled: true },
+            })
+          : [];
+
+      const ensuredLayouts = await this.ensureEventLayoutsOwnedOnSave(
+        productId,
+        eventName,
+        {
+          defaultLayoutId: tentativeDefaultLayoutId,
+          eventConfigs: payload.event_configs,
+          existingEventConfigs: existingConfigsForLayout,
+        },
+      );
+
+      if (
+        ensuredLayouts.defaultLayoutId != null &&
+        ensuredLayouts.defaultLayoutId !== tentativeDefaultLayoutId
+      ) {
+        updateData.default_layout_id = ensuredLayouts.defaultLayoutId;
+      } else if (
+        ensuredLayouts.defaultLayoutId != null &&
+        updateData.default_layout_id === undefined &&
+        ensuredLayouts.defaultLayoutId !== existingProduct.default_layout_id
+      ) {
+        updateData.default_layout_id = ensuredLayouts.defaultLayoutId;
+      }
+
+      if (ensuredLayouts.screenId != null) {
+        updateData.screen_id = ensuredLayouts.screenId;
+      }
+      if (ensuredLayouts.eventConfigs) {
+        payload.event_configs = ensuredLayouts.eventConfigs;
+      }
+      if (ensuredLayouts.primaryDuplicatedFrom != null) {
+        eventLayoutDuplicatedFrom = ensuredLayouts.primaryDuplicatedFrom;
+        eventLayoutDuplicatedTo = ensuredLayouts.primaryDuplicatedTo;
+        eventLayoutDuplicatedScreenId = ensuredLayouts.screenId;
       }
     }
 
@@ -4991,6 +5353,28 @@ export class ProductService {
         await tx.event_organiser.updateMany({
           where: { product_id: productId, is_deleted: false },
           data: { is_deleted: true },
+        });
+      }
+
+      if (
+        eventLayoutDuplicatedFrom != null &&
+        eventLayoutDuplicatedTo != null
+      ) {
+        await tx.event_config.updateMany({
+          where: {
+            product_id: productId,
+            is_deleted: false,
+            OR: [
+              { layout_id: eventLayoutDuplicatedFrom },
+              { layout_id: null },
+            ],
+          },
+          data: {
+            layout_id: eventLayoutDuplicatedTo,
+            ...(eventLayoutDuplicatedScreenId != null
+              ? { screen_id: eventLayoutDuplicatedScreenId }
+              : {}),
+          },
         });
       }
 

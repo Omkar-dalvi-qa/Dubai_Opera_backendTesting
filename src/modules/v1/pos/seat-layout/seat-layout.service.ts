@@ -46,6 +46,8 @@ type LayoutSeatRow = {
   standing_id: string | null;
   standing_name: string | null;
   seat_group_id: string | null;
+  sale_channel_id: number | null;
+  sale_channel: { code: string; name: string } | null;
 };
 
 function formatSeatForApi(row: LayoutSeatRow) {
@@ -71,6 +73,9 @@ function formatSeatForApi(row: LayoutSeatRow) {
     standing_id: row.standing_id,
     standing_name: row.standing_name,
     seat_group_id: row.seat_group_id?.trim() || null,
+    sale_channel_id: row.sale_channel_id ?? null,
+    sale_channel_code: row.sale_channel?.code ?? null,
+    sale_channel_name: row.sale_channel?.name ?? null,
     is_active: true,
     is_deleted: false,
   };
@@ -82,7 +87,30 @@ type BlockedSeatEntry = {
   blocked_by: 'system' | 'user';
   blocked_reason: string;
   blocked_type_code: string | null;
+  sale_channel_id?: number | null;
+  sale_channel_code?: string | null;
+  sale_channel_name?: string | null;
 };
+
+function isPointOfSaleSaleChannel(
+  code?: string | null,
+  name?: string | null,
+): boolean {
+  const normalizedCode = String(code ?? '').trim().toUpperCase();
+  if (normalizedCode === 'POS') return true;
+  const normalizedName = String(name ?? '').trim().toLowerCase();
+  return normalizedName === 'point of sale' || normalizedName === 'pos';
+}
+
+function layoutBlockedEligibleForPos(seat: {
+  sale_channel_id?: number | null;
+  sale_channel?: { code?: string | null; name?: string | null } | null;
+}): boolean {
+  return isPointOfSaleSaleChannel(
+    seat.sale_channel?.code ?? null,
+    seat.sale_channel?.name ?? null,
+  );
+}
 
 function buildSeatSlotKeyFromSeat(
   seat: {
@@ -298,6 +326,13 @@ export class SeatLayoutService {
             blocked_type: {
               select: {
                 code: true,
+              },
+            },
+            sale_channel_id: true,
+            sale_channel: {
+              select: {
+                code: true,
+                name: true,
               },
             },
           },
@@ -529,6 +564,7 @@ export class SeatLayoutService {
 
     for (const seat of seatByKey.values()) {
       if (seat.status !== seat_status.BLOCKED) continue;
+      if (layoutBlockedEligibleForPos(seat)) continue;
       const seatId = String(seat.seat_id ?? '').trim();
       if (!seatId || blockedSeatById.has(seatId)) continue;
       blockedSeatById.set(seatId, {
@@ -537,6 +573,9 @@ export class SeatLayoutService {
         blocked_by: 'system',
         blocked_reason: 'blocked',
         blocked_type_code: blockedTypeCodeBySeatId.get(seatId) ?? null,
+        sale_channel_id: seat.sale_channel_id ?? null,
+        sale_channel_code: seat.sale_channel?.code ?? null,
+        sale_channel_name: seat.sale_channel?.name ?? null,
       });
     }
 

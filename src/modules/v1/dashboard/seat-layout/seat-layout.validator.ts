@@ -128,6 +128,15 @@ export const sbLayoutScheduleQuerySchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
+export const sbLayoutScheduleRequiredQuerySchema = Joi.object({
+  schedule_id: Joi.number().integer().positive().required().messages({
+    'number.base': 'schedule_id must be a number',
+    'number.integer': 'schedule_id must be an integer',
+    'number.positive': 'schedule_id must be positive',
+    'any.required': 'schedule_id is required',
+  }),
+}).options({ abortEarly: false });
+
 const sbLayoutSeatSchema = Joi.object({
   id: Joi.number().integer().optional(),
   row: Joi.number().integer().min(0).required(),
@@ -148,6 +157,9 @@ const sbLayoutSeatSchema = Joi.object({
   seat_type: Joi.string().optional(),
   blocked_type_id: Joi.number().integer().positive().allow(null).optional(),
   blocked_type_name: Joi.string().allow(null, '').optional(),
+  sale_channel_id: Joi.number().integer().positive().allow(null).optional(),
+  sale_channel_code: Joi.string().allow(null, '').optional(),
+  sale_channel_name: Joi.string().allow(null, '').optional(),
   is_standing_section: Joi.boolean().optional(),
   standing_id: Joi.string().allow(null, '').optional(),
   standing_name: Joi.string().allow(null, '').optional(),
