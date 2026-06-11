@@ -1427,8 +1427,8 @@ async function renderElementAbsolute(
   el: any,
   data: Record<string, any>
 ) {
-  const x = (el.x || 0) * MM_TO_PT;
-  const y = (el.y || 0) * MM_TO_PT;
+  const x = (Number(el.x || 0) - 20 ) * MM_TO_PT;
+  const y = (Number(el.y || 0)) * MM_TO_PT;
 
   const width = (el.width || el.maxWidth || 50) * MM_TO_PT;
   const height = (el.height || 10) * MM_TO_PT;
