@@ -1290,7 +1290,7 @@ function getAdjustedElementsForOverflow(
   const width = (sellerEl.width || sellerEl.maxWidth || 50) * MM_TO_PT;
 
   doc.save();
-  doc.font(fontWeight === 'bold' ? 'Courier-Bold' : 'Courier');
+  doc.font(fontWeight === 'bold' ? 'Helvetica-Bold' : 'Helvetica');
   doc.fontSize(fontSize);
 
   const textOptions = { width };
@@ -1427,8 +1427,8 @@ async function renderElementAbsolute(
   el: any,
   data: Record<string, any>
 ) {
-  const x = (el.x || 0) * MM_TO_PT;
-  const y = (el.y || 0) * MM_TO_PT;
+  const x = (Number(el.x || 0) - 12 ) * MM_TO_PT;
+  const y = (Number(el.y || 0) - 5) * MM_TO_PT;
 
   const width = (el.width || el.maxWidth || 50) * MM_TO_PT;
   const height = (el.height || 10) * MM_TO_PT;
@@ -1477,7 +1477,7 @@ async function renderElementAbsolute(
 
   /* ================= STYLE ================= */
 
-  doc.font(fontWeight === 'bold' ? 'Courier-Bold' : 'Courier');
+  doc.font(fontWeight === 'bold' ? 'Helvetica-Bold' : 'Helvetica');
   doc.fontSize(fontSize);
   doc.fillColor(color);
 

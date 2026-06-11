@@ -12186,7 +12186,7 @@ export class BookingService {
 
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const allowedStatuses = ['INITIATED', 'PAID', 'VOID'] as const;
+    const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
 
     const searchRaw =
       typeof search === 'string'
@@ -12259,21 +12259,45 @@ export class BookingService {
     };
     const selectedProductTypes = productTypeByTab[tab];
     if (selectedProductTypes?.length) {
-      whereClause.reservation = {
-        is: {
-          reservation_items: {
-            some: {
-              is_deleted: false,
-              is_active: true,
-              product: {
-                product_type: {
-                  in: selectedProductTypes,
+      const productTypeStrings = selectedProductTypes.map(type => String(type));
+      const bookingRecordTransactionIds = (
+        await prisma.booking_record.findMany({
+          where: {
+            transaction_id: { not: null },
+            is_deleted: false,
+            product_type: { in: productTypeStrings },
+          },
+          select: { transaction_id: true },
+          distinct: ['transaction_id'],
+        })
+      )
+        .map(row => row.transaction_id)
+        .filter((id): id is number => typeof id === 'number');
+
+      const tabFilter: Record<string, unknown> = {
+        OR: [
+          {
+            reservation: {
+              is: {
+                reservation_items: {
+                  some: {
+                    product: {
+                      product_type: {
+                        in: selectedProductTypes,
+                      },
+                    },
+                  },
                 },
               },
             },
           },
-        },
+          ...(bookingRecordTransactionIds.length > 0
+            ? [{ id: { in: bookingRecordTransactionIds } }]
+            : []),
+        ],
       };
+
+      whereClause.AND = [...(Array.isArray(whereClause.AND) ? whereClause.AND : []), tabFilter];
     }
 
     const [transactions, total] = await Promise.all([

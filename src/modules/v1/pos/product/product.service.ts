@@ -10,6 +10,7 @@ import {
 } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
 import {
   formatScheduleDateYmd,
+  isScheduleSlotAfterNow,
   resolveBusinessUnitTimezone,
   todayYmdInBusinessTimezone,
 } from '@/utils/business-timezone.helper';
@@ -19,21 +20,94 @@ const POS_LISTABLE_PRODUCT_STATUSES: product_status[] = [
   product_status.OPEN_TO_SALE,
 ];
 
-async function getBasePriceCardObjForEvent(
-  eventId: number,
+/** Exclude zero-priced tickets when the product also has positive prices. */
+function filterZeroPriceTicketsWhenAlternativesExist(tickets: any[]): any[] {
+  if (!Array.isArray(tickets) || tickets.length <= 1) {
+    return tickets;
+  }
+  const hasPositivePrice = tickets.some(t => Number(t?.price) > 0);
+  if (!hasPositivePrice) {
+    return tickets;
+  }
+  return tickets.filter(t => Number(t?.price) > 0);
+}
+
+type EventScheduleRow = {
+  id: number;
+  product_id: number;
+  start_datetime: Date | null;
+  business_unit_id: number;
+  product_time_slot: {
+    time_slot_range: {
+      start_time: Date | null;
+      end_time: Date | null;
+    } | null;
+  } | null;
+};
+
+async function filterUpcomingBookableEventSchedules(
+  schedules: EventScheduleRow[],
+  timezoneByBusinessUnit: Map<number, string>,
+): Promise<EventScheduleRow[]> {
+  const now = new Date();
+  const upcoming: EventScheduleRow[] = [];
+
+  for (const schedule of schedules) {
+    if (!schedule.start_datetime) {
+      continue;
+    }
+
+    let timezone = timezoneByBusinessUnit.get(schedule.business_unit_id);
+    if (!timezone) {
+      timezone = await resolveBusinessUnitTimezone(schedule.business_unit_id);
+      timezoneByBusinessUnit.set(schedule.business_unit_id, timezone);
+    }
+
+    if (schedule.start_datetime.getTime() > now.getTime()) {
+      upcoming.push(schedule);
+      continue;
+    }
+
+    const slotStart = schedule.product_time_slot?.time_slot_range?.start_time;
+    if (!slotStart) {
+      continue;
+    }
+
+    if (isScheduleSlotAfterNow(schedule.start_datetime, slotStart, timezone)) {
+      upcoming.push(schedule);
+    }
+  }
+
+  return upcoming;
+}
+
+async function getBookableEventProductContext(
+  productIds: number[],
   saleChannelId: number,
   dateFilter?: { startOfDay?: Date; endOfDay?: Date },
-) {
+): Promise<{
+  bookableProductIds: Set<number>;
+  eventStartByProductId: Map<number, Date>;
+}> {
+  const empty = { bookableProductIds: new Set<number>(), eventStartByProductId: new Map<number, Date>() };
+  if (!productIds.length) {
+    return empty;
+  }
+
+  const now = new Date();
   const schedules = await prisma.schedule.findMany({
     where: {
-      product_id: eventId,
-      ...(dateFilter?.startOfDay &&
-        dateFilter?.endOfDay && {
-          start_datetime: {
-            gte: dateFilter.startOfDay,
-            lte: dateFilter.endOfDay,
-          },
-        }),
+      product_id: { in: productIds },
+      ...(dateFilter?.startOfDay && dateFilter?.endOfDay
+        ? {
+            start_datetime: {
+              gte: dateFilter.startOfDay,
+              lte: dateFilter.endOfDay,
+            },
+          }
+        : {
+            start_datetime: { gte: now },
+          }),
       eventConfigs: {
         some: {
           is_deleted: false,
@@ -42,10 +116,161 @@ async function getBasePriceCardObjForEvent(
       },
       ...buildSchedulePosAccessWhere(saleChannelId),
     },
-    select: { id: true },
+    select: {
+      id: true,
+      product_id: true,
+      start_datetime: true,
+      business_unit_id: true,
+      product_time_slot: {
+        select: {
+          time_slot_range: {
+            select: { start_time: true, end_time: true },
+          },
+        },
+      },
+    },
+    orderBy: {
+      start_datetime: 'asc',
+    },
   });
 
-  const scheduleIds = schedules.map(s => s.id);
+  const timezoneByBusinessUnit = new Map<number, string>();
+  const upcomingSchedules = await filterUpcomingBookableEventSchedules(
+    schedules,
+    timezoneByBusinessUnit,
+  );
+
+  const scheduleIdsByProduct = new Map<number, number[]>();
+  for (const schedule of upcomingSchedules) {
+    const list = scheduleIdsByProduct.get(schedule.product_id) ?? [];
+    list.push(schedule.id);
+    scheduleIdsByProduct.set(schedule.product_id, list);
+  }
+
+  const allScheduleIds = upcomingSchedules.map(s => s.id);
+  if (!allScheduleIds.length) {
+    return empty;
+  }
+
+  const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveSchedulePosAccess(
+    allScheduleIds,
+    saleChannelId,
+  );
+
+  const bookableProductIds = new Set<number>();
+  const eventStartByProductId = new Map<number, Date>();
+  for (const [productId, scheduleIds] of scheduleIdsByProduct) {
+    const accessible = scheduleIds.filter(id => allowedScheduleIds.has(id));
+    if (!accessible.length) {
+      continue;
+    }
+
+    const pricingBySchedule = await loadEventPricingsByScheduleIdForPos(
+      productId,
+      accessible,
+      saleChannelId,
+      scheduleIdsUsingOverrides,
+    );
+
+    const pricedScheduleIds = accessible.filter(
+      id => (pricingBySchedule.get(id) ?? []).length > 0,
+    );
+    if (!pricedScheduleIds.length) {
+      continue;
+    }
+
+    bookableProductIds.add(productId);
+
+    const earliestPricedSchedule = upcomingSchedules
+      .filter(
+        schedule =>
+          schedule.product_id === productId &&
+          pricedScheduleIds.includes(schedule.id) &&
+          schedule.start_datetime,
+      )
+      .sort(
+        (a, b) => a.start_datetime!.getTime() - b.start_datetime!.getTime(),
+      )[0];
+
+    if (earliestPricedSchedule?.start_datetime) {
+      eventStartByProductId.set(productId, earliestPricedSchedule.start_datetime);
+    }
+  }
+
+  return { bookableProductIds, eventStartByProductId };
+}
+
+function sortTicketsByPriceAsc(tickets: any[]): any[] {
+  return [...tickets].sort((a, b) => {
+    const aPrice = Number(a?.price);
+    const bPrice = Number(b?.price);
+    const aNum = Number.isFinite(aPrice) ? aPrice : Number.MAX_SAFE_INTEGER;
+    const bNum = Number.isFinite(bPrice) ? bPrice : Number.MAX_SAFE_INTEGER;
+    if (aNum !== bNum) {
+      return aNum - bNum;
+    }
+
+    const aOrder = a.ticket_class?.sort_order ?? 0;
+    const bOrder = b.ticket_class?.sort_order ?? 0;
+    if (aOrder !== bOrder) {
+      return aOrder - bOrder;
+    }
+    if (a.ticket_class?.id !== b.ticket_class?.id) {
+      return (a.ticket_class?.id ?? 0) - (b.ticket_class?.id ?? 0);
+    }
+    return (a.ticket_type?.id ?? 0) - (b.ticket_type?.id ?? 0);
+  });
+}
+
+async function getBasePriceCardObjForEvent(
+  eventId: number,
+  saleChannelId: number,
+  dateFilter?: { startOfDay?: Date; endOfDay?: Date },
+) {
+  const schedules = await prisma.schedule.findMany({
+    where: {
+      product_id: eventId,
+      ...(dateFilter?.startOfDay && dateFilter?.endOfDay
+        ? {
+            start_datetime: {
+              gte: dateFilter.startOfDay,
+              lte: dateFilter.endOfDay,
+            },
+          }
+        : {
+            start_datetime: {
+              gte: new Date(),
+            },
+          }),
+      eventConfigs: {
+        some: {
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+      ...buildSchedulePosAccessWhere(saleChannelId),
+    },
+    select: {
+      id: true,
+      product_id: true,
+      start_datetime: true,
+      business_unit_id: true,
+      product_time_slot: {
+        select: {
+          time_slot_range: {
+            select: { start_time: true, end_time: true },
+          },
+        },
+      },
+    },
+  });
+
+  const timezoneByBusinessUnit = new Map<number, string>();
+  const upcomingSchedules = await filterUpcomingBookableEventSchedules(
+    schedules,
+    timezoneByBusinessUnit,
+  );
+  const scheduleIds = upcomingSchedules.map(s => s.id);
   if (!scheduleIds.length) {
     return null;
   }
@@ -145,6 +370,7 @@ export class ProductService {
     const formattedDate = hasDateFilter ? moment(date).format('YYYY-MM-DD') : null;
     const startOfDay = hasDateFilter ? moment(date).startOf('day').toDate() : undefined;
     const endOfDay = hasDateFilter ? moment(date).endOf('day').toDate() : undefined;
+    const now = new Date();
 
     const schedules =
       product_type === 'CASH_CARD'
@@ -165,12 +391,18 @@ export class ProductService {
           ? saleChannelId
             ? ((await prisma.schedule.findMany({
                 where: {
-                  ...(hasDateFilter && {
-                    start_datetime: {
-                      gte: startOfDay,
-                      lte: endOfDay,
-                    },
-                  }),
+                  ...(hasDateFilter
+                    ? {
+                        start_datetime: {
+                          gte: startOfDay,
+                          lte: endOfDay,
+                        },
+                      }
+                    : {
+                        start_datetime: {
+                          gte: now,
+                        },
+                      }),
                   product: {
                     is_deleted: false,
                     product_type: 'EVENT',
@@ -201,6 +433,7 @@ export class ProductService {
                   ON s.product_id = p.id
                   AND s.is_active = true
                   AND s.is_deleted = false
+                  AND s.start_datetime >= ${now}
                 WHERE
                   p.is_deleted = false
                   AND p.status IN ('PUBLISHED', 'OPEN_TO_SALE')
@@ -221,6 +454,7 @@ export class ProductService {
                   ON s.product_id = p.id
                   AND s.is_active = true
                   AND s.is_deleted = false
+                  AND s.start_datetime >= ${now}
                 WHERE
                   p.is_deleted = false
                   AND p.status IN ('PUBLISHED', 'OPEN_TO_SALE')
@@ -231,48 +465,22 @@ export class ProductService {
               `;
 
 
-    const productIds = schedules.map(s => Number(s.product_id));
+    let productIds = schedules.map(s => Number(s.product_id));
     if (!productIds.length) {
       return [];
     }
 
-    const eventStartByProductId = new Map<number, Date>();
+    let eventStartByProductId = new Map<number, Date>();
     if (product_type === 'EVENT' && saleChannelId) {
-      const scheduleStarts = await prisma.schedule.findMany({
-        where: {
-          product_id: { in: productIds },
-          ...(hasDateFilter &&
-            startOfDay &&
-            endOfDay && {
-              start_datetime: {
-                gte: startOfDay,
-                lte: endOfDay,
-              },
-            }),
-          eventConfigs: {
-            some: {
-              is_deleted: false,
-              is_active: true,
-            },
-          },
-          ...buildSchedulePosAccessWhere(saleChannelId),
-        },
-        select: {
-          product_id: true,
-          start_datetime: true,
-        },
-        orderBy: {
-          start_datetime: 'asc',
-        },
-      });
-
-      for (const schedule of scheduleStarts) {
-        if (
-          schedule.start_datetime &&
-          !eventStartByProductId.has(schedule.product_id)
-        ) {
-          eventStartByProductId.set(schedule.product_id, schedule.start_datetime);
-        }
+      const bookableContext = await getBookableEventProductContext(
+        productIds,
+        saleChannelId,
+        hasDateFilter && startOfDay && endOfDay ? { startOfDay, endOfDay } : undefined,
+      );
+      productIds = productIds.filter(id => bookableContext.bookableProductIds.has(id));
+      eventStartByProductId = bookableContext.eventStartByProductId;
+      if (!productIds.length) {
+        return [];
       }
     }
 
@@ -577,14 +785,17 @@ export class ProductService {
     }> = [];
 
     const combineTickets = (tickets: any[]) => {
-      if (!Array.isArray(tickets) || tickets.length <= 1) return tickets;
-      const minTicket = tickets.reduce((min, t) => {
+      const eligible = filterZeroPriceTicketsWhenAlternativesExist(tickets);
+      if (!Array.isArray(eligible) || eligible.length <= 1) {
+        return eligible;
+      }
+      const minTicket = eligible.reduce((min, t) => {
         const tp = Number(t?.price);
         const mp = Number(min?.price);
         if (Number.isNaN(tp)) return min;
         if (Number.isNaN(mp)) return t;
         return tp < mp ? t : min;
-      }, tickets[0]);
+      }, eligible[0]);
       return [minTicket];
     };
 
@@ -704,22 +915,34 @@ export class ProductService {
 
       if (!tickets.length) continue;
 
-      tickets.sort((a, b) => {
-        const aOrder = a.ticket_class.sort_order ?? 0;
-        const bOrder = b.ticket_class.sort_order ?? 0;
-        if (aOrder !== bOrder) return aOrder - bOrder;
-        if (a.ticket_class.id !== b.ticket_class.id) {
-          return a.ticket_class.id - b.ticket_class.id;
-        }
-        const aTicketTypeId = a.ticket_type?.id ?? 0;
-        const bTicketTypeId = b.ticket_type?.id ?? 0;
-        return aTicketTypeId - bTicketTypeId;
-      });
+      const pricedTickets = filterZeroPriceTicketsWhenAlternativesExist(tickets);
+      if (!pricedTickets.length) continue;
+
+      const sortedTickets = sortTicketsByPriceAsc(pricedTickets);
 
       const baseView = options?.tickets_view ?? 'separate';
       const eventView = options?.event_tickets_view ?? 'combined';
       const effectiveView = pt === 'EVENT' ? eventView : baseView;
-      const finalTickets = effectiveView === 'combined' ? combineTickets(tickets) : tickets;
+      const shouldSortByPriceForGrouping =
+        product.business_unit?.allow_product_grouping === true && effectiveView === 'separate';
+      const ticketsForView = shouldSortByPriceForGrouping ? sortedTickets : pricedTickets;
+
+      if (!shouldSortByPriceForGrouping) {
+        ticketsForView.sort((a, b) => {
+          const aOrder = a.ticket_class.sort_order ?? 0;
+          const bOrder = b.ticket_class.sort_order ?? 0;
+          if (aOrder !== bOrder) return aOrder - bOrder;
+          if (a.ticket_class.id !== b.ticket_class.id) {
+            return a.ticket_class.id - b.ticket_class.id;
+          }
+          const aTicketTypeId = a.ticket_type?.id ?? 0;
+          const bTicketTypeId = b.ticket_type?.id ?? 0;
+          return aTicketTypeId - bTicketTypeId;
+        });
+      }
+
+      const finalTickets =
+        effectiveView === 'combined' ? combineTickets(sortedTickets) : ticketsForView;
 
       const cashCardCfg =
         pt === 'CASH_CARD' ? product.cashCardConfig : null;
