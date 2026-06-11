@@ -1,23 +1,22 @@
 import Joi from 'joi';
 
-const stringOrNull = (max?: number) => {
+const stringOrNull = (label: string, max?: number) => {
   let schema = Joi.string()
     .allow(null, '')
     .custom(value => {
-      if (value === '') {
-        return null;
-      }
+      if (value === '') return null;
       return value;
     });
 
   if (max) {
     schema = schema.max(max).messages({
-      'string.max': `Must not exceed ${max} characters`,
+      'string.max': `${label} must not exceed ${max} characters`,
     });
   }
 
   return schema;
 };
+
 
 export const productIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
@@ -417,7 +416,7 @@ const cashCardConfigSchema = Joi.object({
   id: Joi.number().integer().positive().optional(),
   cash_card_id: Joi.number().integer().positive().allow(null).optional(),
   validity_days: Joi.number().integer().min(1).allow(null).optional(),
-  terms_and_conditions: stringOrNull(50000).optional(),
+  terms_and_conditions: stringOrNull("Terms and Conditions", 50000).optional(),
   max_cards_per_transaction: Joi.number().integer().min(1).allow(null).optional(),
 }).options({ allowUnknown: false });
 
@@ -427,8 +426,8 @@ const eventConfigSchema = Joi.object({
     'number.integer': 'Event config ID must be an integer',
     'number.positive': 'Event config ID must be a positive number',
   }),
-  name: stringOrNull(500).optional(),
-  description: stringOrNull(5000).optional(),
+  name: stringOrNull("Name", 500).optional(),
+  description: stringOrNull("Description", 5000).optional(),
   start_datetime: Joi.alternatives()
     .try(Joi.date(), Joi.string().isoDate(), Joi.string())
     .required()
@@ -443,7 +442,7 @@ const eventConfigSchema = Joi.object({
       'any.required': 'End datetime is required',
       'date.base': 'End datetime must be a valid datetime',
     }),
-  det_performance_code: stringOrNull(255).optional(),
+  det_performance_code: stringOrNull("DET Performance Code", 255).optional(),
   det_datetime_verification_status: Joi.boolean().optional().messages({
     'boolean.base': 'DET datetime verification status must be true or false',
   }),
@@ -517,7 +516,7 @@ const eventCastAndCrewItemSchema = Joi.object({
     'number.base': 'Cast and crew ID must be a number',
     'any.required': 'Cast and crew ID is required',
   }),
-  stage_name: stringOrNull(500).optional(),
+  stage_name: stringOrNull("Stage Name", 500).optional(),
   sort_order: Joi.number().integer().min(0).optional(),
   is_active: Joi.boolean().optional(),
 }).options({ allowUnknown: false });
@@ -528,7 +527,7 @@ const eventTimelineItemSchema = Joi.object({
     'string.min': 'Timeline title is required',
     'any.required': 'Timeline title is required',
   }),
-  description: stringOrNull(2000).optional(),
+  description: stringOrNull("Description", 2000).optional(),
   duration: Joi.number().integer().min(0).optional(),
   sort_order: Joi.number().integer().min(0).optional(),
   is_active: Joi.boolean().optional(),
@@ -551,24 +550,24 @@ const productTranslationItemSchema = Joi.object({
     'any.required': 'language_id is required for each product translation',
   }),
   name: Joi.string().max(255).allow('', null).optional(),
-  description: stringOrNull().optional(),
-  short_description: stringOrNull(500).optional(),
-  event_terms_and_conditions: stringOrNull(50000).optional(),
-  event_dress_code_description: stringOrNull(50000).optional(),
-  event_timeline_heading: stringOrNull(500).optional(),
-  event_timeline_subheading: stringOrNull(500).optional(),
-  event_timeline_programme: stringOrNull(50000).optional(),
-  event_cast_and_crew_description: stringOrNull(50000).optional(),
-  event_thumbnail_url: stringOrNull(2000).optional(),
-  event_media_url: stringOrNull(2000).optional(),
-  event_seo_title: stringOrNull(500).optional(),
-  event_seo_description: stringOrNull(50000).optional(),
+  description: stringOrNull("Description", 5000).optional(),
+  short_description: stringOrNull("Short Description", 500).optional(),
+  event_terms_and_conditions: stringOrNull("Event Terms and Conditions", 50000).optional(),
+  event_dress_code_description: stringOrNull("Event Dress Code Description", 50000).optional(),
+  event_timeline_heading: stringOrNull("Event Timeline Heading", 500).optional(),
+  event_timeline_subheading: stringOrNull("Event Timeline Subheading", 500).optional(),
+  event_timeline_programme: stringOrNull("Event Timeline Programme", 50000).optional(),
+  event_cast_and_crew_description: stringOrNull("Event Cast and Crew Description", 50000).optional(),
+  event_thumbnail_url: stringOrNull("Event Thumbnail URL", 2000).optional(),
+  event_media_url: stringOrNull("Event Media URL", 2000).optional(),
+  event_seo_title: stringOrNull("Event SEO Title", 500).optional(),
+  event_seo_description: stringOrNull("Event SEO Description", 50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
     'array.base': 'Translation SEO keywords must be an array',
     'string.base': 'Each translation SEO keyword must be a string',
   }),
-  event_seo_image_url: stringOrNull(2000).optional(),
-  event_seo_image_alt_text: stringOrNull(500).optional(),
+  event_seo_image_url: stringOrNull("Event SEO Image URL", 2000).optional(),
+  event_seo_image_alt_text: stringOrNull("Event SEO Image Alt Text", 500).optional(),
 }).options({ allowUnknown: false });
 
 // const accessRuleSchema = Joi.object({
@@ -610,8 +609,8 @@ export const createProductBodySchema = Joi.object({
     'any.required': 'Product name is required',
     'string.min': 'Product name must be at least 1 character',
   }),
-  description: stringOrNull().optional(),
-  shortDescription: stringOrNull(500).optional(),
+  description: stringOrNull("Description", 5000).optional(),
+  shortDescription: stringOrNull("Short Description", 500).optional(),
 
   base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Base price card ID must be a number',
@@ -707,7 +706,7 @@ export const createProductBodySchema = Joi.object({
     'number.base': 'Sub location ID must be a number',
   }),
   // COURSE-specific fields (only when product_type is COURSE)
-  thumbnail_url: stringOrNull().optional().messages({
+  thumbnail_url: stringOrNull("Thumbnail URL", 2000).optional().messages({
     'string.uri': 'Thumbnail URL must be a valid URL',
   }),
   min_age: Joi.number().integer().min(0).allow(null).optional().messages({
@@ -750,22 +749,22 @@ export const createProductBodySchema = Joi.object({
   is_featured: Joi.boolean().default(false).optional().messages({
     'boolean.base': 'Featured must be true or false',
   }),
-  accessibility_notes: stringOrNull().optional(),
+  accessibility_notes: stringOrNull("Accessibility Notes").optional(),
   // Course session fields (only when product_type is COURSE)
   is_virtual: Joi.boolean().default(false).optional().messages({
     'boolean.base': 'Virtual must be true or false',
   }),
-  meeting_link: stringOrNull().uri().optional().messages({
+  meeting_link: stringOrNull("Meeting Link", 2000).uri().optional().messages({
     'string.uri': 'Meeting link must be a valid URL',
   }),
-  meeting_platform: stringOrNull().optional(),
+  meeting_platform: stringOrNull("Meeting Platform").optional(),
   max_capacity: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'Maximum capacity must be a number',
     'number.integer': 'Maximum capacity must be an integer',
     'number.min': 'Maximum capacity must be at least 1',
   }),
-  instructor_notes: stringOrNull().optional(),
-  participant_notes: stringOrNull().optional(),
+  instructor_notes: stringOrNull("Instructor Notes").optional(),
+  participant_notes: stringOrNull("Participant Notes").optional(),
   start_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Start date must be a valid date',
   }),
@@ -806,8 +805,8 @@ export const createProductBodySchema = Joi.object({
           'string.base': 'Module title must be a string',
           'any.required': 'Module title is required',
         }),
-        description: stringOrNull().optional(),
-        content: stringOrNull().optional(),
+        description: stringOrNull("Description", 5000).optional(),
+        content: stringOrNull("Content").optional(),
         module_number: Joi.number().integer().min(1).required().messages({
           'number.base': 'Module number must be a number',
           'number.integer': 'Module number must be an integer',
@@ -982,24 +981,24 @@ export const createProductBodySchema = Joi.object({
   event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event season ID must be a number',
   }),
-  event_terms_and_conditions: stringOrNull(50000).optional(),
-  event_dress_code_description: stringOrNull(50000).optional(),
-  event_dress_code_image_url: stringOrNull(2000).optional(),
-  event_timeline_heading: stringOrNull(500).optional(),
-  event_timeline_subheading: stringOrNull(500).optional(),
-  event_timeline_programme: stringOrNull(50000).optional(),
-  event_cast_and_crew_description: stringOrNull(50000).optional(),
-  event_thumbnail_url: stringOrNull(2000).optional(),
-  event_media_url: stringOrNull(2000).optional(),
-  event_tags: stringOrNull(2000).optional(),
-  event_seo_title: stringOrNull(500).optional(),
-  event_seo_description: stringOrNull(50000).optional(),
+  event_terms_and_conditions: stringOrNull("Event Terms and Conditions", 50000).optional(),
+  event_dress_code_description: stringOrNull("Event Dress Code Description", 50000).optional(),
+  event_dress_code_image_url: stringOrNull("Event Dress Code Image URL", 2000).optional(),
+  event_timeline_heading: stringOrNull("Event Timeline Heading", 500).optional(),
+  event_timeline_subheading: stringOrNull("Event Timeline Subheading", 500).optional(),
+  event_timeline_programme: stringOrNull("Event Timeline Programme", 50000).optional(),
+  event_cast_and_crew_description: stringOrNull("Event Cast and Crew Description", 50000).optional(),
+  event_thumbnail_url: stringOrNull("Event Thumbnail URL", 2000).optional(),
+  event_media_url: stringOrNull("Event Media URL", 2000).optional(),
+  event_tags: stringOrNull("Event Tags", 2000).optional(),
+  event_seo_title: stringOrNull("Event SEO Title", 500).optional(),
+  event_seo_description: stringOrNull("Event SEO Description", 50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
     'array.base': 'Event SEO keywords must be an array',
     'string.base': 'Each event SEO keyword must be a string',
   }),
-  event_seo_image_url: stringOrNull(2000).optional(),
-  event_seo_image_alt_text: stringOrNull(500).optional(),
+  event_seo_image_url: stringOrNull("Event SEO Image URL", 2000).optional(),
+  event_seo_image_alt_text: stringOrNull("Event SEO Image Alt Text", 500).optional(),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
@@ -1127,8 +1126,8 @@ export const createProductBodySchema = Joi.object({
 
 export const updateProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).optional(),
-  description: stringOrNull().optional(),
-  shortDescription: stringOrNull(500).optional(),
+  description: stringOrNull("Description").optional(),
+  shortDescription: stringOrNull("Short Description", 500).optional(),
   base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Base price card ID must be a number',
   }),
@@ -1229,7 +1228,7 @@ export const updateProductBodySchema = Joi.object({
     'number.base': 'Sub location ID must be a number',
   }),
   // COURSE-specific fields (only when product_type is COURSE)
-  thumbnail_url: stringOrNull().optional().messages({
+  thumbnail_url: stringOrNull("Thumbnail URL").optional().messages({
     'string.uri': 'Thumbnail URL must be a valid URL',
   }),
   min_age: Joi.number().integer().min(0).allow(null).optional().messages({
@@ -1272,22 +1271,22 @@ export const updateProductBodySchema = Joi.object({
   is_featured: Joi.boolean().optional().messages({
     'boolean.base': 'Featured must be true or false',
   }),
-  accessibility_notes: stringOrNull().optional(),
+  accessibility_notes: stringOrNull("Accessibility Notes").optional(),
   // Course session fields (only when product_type is COURSE)
   is_virtual: Joi.boolean().optional().messages({
     'boolean.base': 'Virtual must be true or false',
   }),
-  meeting_link: stringOrNull().uri().optional().messages({
+  meeting_link: stringOrNull("Meeting Link").uri().optional().messages({
     'string.uri': 'Meeting link must be a valid URL',
   }),
-  meeting_platform: stringOrNull().optional(),
+  meeting_platform: stringOrNull("Meeting Platform").optional(),
   max_capacity: Joi.number().integer().min(1).allow(null).optional().messages({
     'number.base': 'Maximum capacity must be a number',
     'number.integer': 'Maximum capacity must be an integer',
     'number.min': 'Maximum capacity must be at least 1',
   }),
-  instructor_notes: stringOrNull().optional(),
-  participant_notes: stringOrNull().optional(),
+  instructor_notes: stringOrNull("Instructor Notes").optional(),
+  participant_notes: stringOrNull("Participant Notes").optional(),
   start_date: Joi.date().allow(null).optional().messages({
     'date.base': 'Start date must be a valid date',
   }),
@@ -1332,8 +1331,8 @@ export const updateProductBodySchema = Joi.object({
         title: Joi.string().optional().messages({
           'string.base': 'Module title must be a string',
         }),
-        description: stringOrNull().optional(),
-        content: stringOrNull().optional(),
+        description: stringOrNull("Description").optional(),
+        content: stringOrNull("Content").optional(),
         module_number: Joi.number().integer().min(1).optional().messages({
           'number.base': 'Module number must be a number',
           'number.integer': 'Module number must be an integer',
@@ -1503,24 +1502,24 @@ export const updateProductBodySchema = Joi.object({
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',
   }),
-  event_terms_and_conditions: stringOrNull(50000).optional(),
-  event_dress_code_description: stringOrNull(50000).optional(),
-  event_dress_code_image_url: stringOrNull(2000).optional(),
-  event_timeline_heading: stringOrNull(500).optional(),
-  event_timeline_subheading: stringOrNull(500).optional(),
-  event_timeline_programme: stringOrNull(50000).optional(),
-  event_cast_and_crew_description: stringOrNull(50000).optional(),
-  event_thumbnail_url: stringOrNull(2000).optional(),
-  event_media_url: stringOrNull(2000).optional(),
-  event_tags: stringOrNull(2000).optional(),
-  event_seo_title: stringOrNull(500).optional(),
-  event_seo_description: stringOrNull(50000).optional(),
+  event_terms_and_conditions: stringOrNull("Event Terms and Conditions", 50000).optional(),
+  event_dress_code_description: stringOrNull("Event Dress Code Description", 50000).optional(),
+  event_dress_code_image_url: stringOrNull("Event Dress Code Image URL", 2000).optional(),
+  event_timeline_heading: stringOrNull("Event Timeline Heading", 500).optional(),
+  event_timeline_subheading: stringOrNull("Event Timeline Subheading", 500).optional(),
+  event_timeline_programme: stringOrNull("Event Timeline Programme", 50000).optional(),
+  event_cast_and_crew_description: stringOrNull("Event Cast and Crew Description", 50000).optional(),
+  event_thumbnail_url: stringOrNull("Event Thumbnail URL", 2000).optional(),
+  event_media_url: stringOrNull("Event Media URL", 2000).optional(),
+  event_tags: stringOrNull("Event Tags", 2000).optional(),
+  event_seo_title: stringOrNull("Event SEO Title", 500).optional(),
+  event_seo_description: stringOrNull("Event SEO Description", 50000).optional(),
   event_seo_keywords: Joi.array().items(Joi.string()).min(0).optional().messages({
     'array.base': 'Event SEO keywords must be an array',
     'string.base': 'Each event SEO keyword must be a string',
   }),
-  event_seo_image_url: stringOrNull(2000).optional(),
-  event_seo_image_alt_text: stringOrNull(500).optional(),
+  event_seo_image_url: stringOrNull("Event SEO Image URL", 2000).optional(),
+  event_seo_image_alt_text: stringOrNull("Event SEO Image Alt Text", 500).optional(),
   event_cast_and_crew: Joi.array()
     .items(eventCastAndCrewItemSchema)
     .min(0)
