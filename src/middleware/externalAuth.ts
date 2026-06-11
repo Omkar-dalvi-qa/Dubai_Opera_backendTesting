@@ -1,8 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '@/config/prisma';
 import jwt from 'jsonwebtoken';
-import { SalesChannelSettings } from '@/modules/v1/dashboard/sale-channel/sale-channel.types';
+import crypto from 'crypto';
+import {
+  ApiAccessMode,
+  SalesChannelSettings,
+} from '@/modules/v1/dashboard/sale-channel/sale-channel.types';
 import moment from 'moment';
+import {
+  isExternalApiRequestAllowedForReq,
+  resolveApiAccessMode,
+} from '@/middleware/external-api-scope';
 
 export interface ExternalRequest extends Request {
   distributor?: {
@@ -15,6 +23,7 @@ export interface ExternalRequest extends Request {
     end_date: string | null;
     settings: SalesChannelSettings | undefined;
     allowed_days_of_week: NonNullable<SalesChannelSettings['allowed_days_of_week']>;
+    api_access_mode: ApiAccessMode;
     sale_channel: { id: number; code: string; name: string };
     // settings: {
     //   business_unit_id: number;
@@ -34,6 +43,15 @@ export interface ExternalRequest extends Request {
     first_name: string | null;
     last_name: string | null;
   };
+}
+
+function tokensMatchSecurely(presented: string, stored: string): boolean {
+  const a = Buffer.from(presented);
+  const b = Buffer.from(stored);
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
 }
 
 /**
@@ -103,6 +121,18 @@ export const verifyExternalAccessKey = async (
     });
 
     if (!distributor) {
+      res.unauthorized('Invalid access key credentials');
+      return;
+    }
+
+    const storedSecret = distributor.api_secret?.trim();
+    if (!storedSecret) {
+      res.unauthorized('Invalid access key credentials');
+      return;
+    }
+
+    const presentedSecret = accessKeySecret.trim();
+    if (!tokensMatchSecurely(presentedSecret, storedSecret)) {
       res.unauthorized('Invalid access key credentials');
       return;
     }
@@ -211,6 +241,8 @@ export const verifyExternalAccessKey = async (
       return;
     }
 
+    const api_access_mode = resolveApiAccessMode(distributorSettings?.api_access_mode);
+
     req.distributor = {
       id: distributor.id,
       name: distributor.name,
@@ -227,8 +259,14 @@ export const verifyExternalAccessKey = async (
       allowed_days_of_week: (allowedDaysOfWeek.map(d => d.toUpperCase()) ?? []) as NonNullable<
         SalesChannelSettings['allowed_days_of_week']
       >,
+      api_access_mode,
       sale_channel: saleChannel,
     };
+
+    if (!isExternalApiRequestAllowedForReq(api_access_mode, req)) {
+      res.fail('Endpoint not permitted for external API access mode', 403);
+      return;
+    }
 
     next();
   } catch (error) {
