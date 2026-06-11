@@ -48,10 +48,13 @@ export async function drawFooter(doc: any) {
     index: number,
     label: string,
     logoUrls: string[],
+    widthOverride?: number,
   ) {
     const colLeft = SIDE_MARGIN + index * colW;
     const innerW = colW - 5;
     const contentLeft = colLeft + 5;
+    const effectiveW = widthOverride ?? innerW;
+    const centeredLeft = contentLeft + (innerW - effectiveW) / 2;
 
     doc
       .font('Montserrat-Medium')
@@ -65,14 +68,14 @@ export async function drawFooter(doc: any) {
 
     if (logoUrls.length === 2) {
       const boxGap = 12;
-      const halfW = (innerW - boxGap) / 2;
+      const halfW = (effectiveW - boxGap) / 2;
 
-      const leftBoxX = contentLeft;
-      const rightBoxX = contentLeft + halfW + boxGap;
+      const leftBoxX = centeredLeft;
+      const rightBoxX = centeredLeft + halfW + boxGap;
       const boxY = logoRowY;
       const boxH = maxLogoH;
 
-      const dividerX = contentLeft + innerW / 2;
+      const dividerX = centeredLeft + effectiveW / 2;
       const dividerTop = boxY + 2;
       const dividerBottom = boxY + boxH - 2;
 
@@ -110,7 +113,7 @@ export async function drawFooter(doc: any) {
       return;
     }
 
-    const slotW = Math.floor(innerW / logoUrls.length);
+    const slotW = Math.floor(effectiveW / logoUrls.length);
 
     for (let i = 0; i < logoUrls.length; i++) {
       try {
@@ -120,7 +123,7 @@ export async function drawFooter(doc: any) {
         const buf = await fetchImageBuffer(logoUrl);
         if (!buf) continue;
 
-        const slotLeft = contentLeft + i * slotW;
+        const slotLeft = centeredLeft + i * slotW;
 
         doc.image(buf, slotLeft, logoRowY, {
           fit: [slotW - 4, maxLogoH],
@@ -140,7 +143,7 @@ export async function drawFooter(doc: any) {
 
   await drawPartnerCol(1, 'Fragrance Partner', [
     amouageLogo,
-  ]);
+  ], 80);
 
   await drawPartnerCol(2, 'Community Partner', [
     americanHospitalLogo,

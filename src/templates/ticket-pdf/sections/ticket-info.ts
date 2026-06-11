@@ -1,6 +1,8 @@
 import moment from 'moment';
 import { COLORS } from '../constants';
 import { TicketProductInfo } from '../types';
+import { fetchImageBuffer } from '../utils/fetch-image';
+import { ticketInfoBorder } from '../assets/urls';
 
 const {
   maroon,
@@ -35,17 +37,31 @@ export async function drawTicketInfo(
   /* Main Container                                                     */
   /* ------------------------------------------------------------------ */
 
-  doc
-    .lineWidth(0.5)
-    .strokeColor(border)
-    .roundedRect(
-      infoBoxX,
-      infoSectionY,
-      infoBoxWidth,
-      infoBoxHeight,
-      6,
-    )
-    .stroke();
+  try {
+    const infoBorderBuffer = await fetchImageBuffer(ticketInfoBorder);
+
+    if (infoBorderBuffer) {
+      doc.image(infoBorderBuffer, infoBoxX, infoSectionY, {
+        width: infoBoxWidth,
+        height: infoBoxHeight,
+      });
+    }
+  } catch (err) {
+    console.error('Failed to load ticket info border image:', err);
+
+    // Optional fallback
+    doc
+      .lineWidth(0.5)
+      .strokeColor(border)
+      .roundedRect(
+        infoBoxX,
+        infoSectionY,
+        infoBoxWidth,
+        infoBoxHeight,
+        5,
+      )
+      .stroke();
+  }
 
   /* ------------------------------------------------------------------ */
   /* Left Section                                                       */
