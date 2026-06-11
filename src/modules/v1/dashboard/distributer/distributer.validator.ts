@@ -1,5 +1,14 @@
 import Joi from 'joi';
 
+const distributerSettingsSchema = Joi.object({
+  api_access_mode: Joi.string().valid('ALL', 'EXTERNAL').optional().allow(null),
+  allowed_days_of_week: Joi.array()
+    .items(Joi.string().valid('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'))
+    .optional()
+    .allow(null),
+  allow_voucher_promotions: Joi.boolean().optional(),
+}).unknown(true);
+
 // Params schema for routes like /distributers/:id
 export const distributerIdParamsSchema = Joi.object({
   id: Joi.string().required().messages({
@@ -57,7 +66,7 @@ export const createDistributerBodySchema = Joi.object({
   refresh_token: Joi.boolean().optional(),
   start_date: Joi.string().optional().allow(null, ''),
   end_date: Joi.string().optional().allow(null, ''),
-  settings: Joi.any().optional(),
+  settings: distributerSettingsSchema.optional(),
 });
 
 // For now, update uses the same shape as create
@@ -99,7 +108,7 @@ export const updateDistributerBodySchema = Joi.object({
   refresh_token: Joi.boolean().optional(),
   start_date: Joi.string().optional().allow(null, ''),
   end_date: Joi.string().optional().allow(null, ''),
-  settings: Joi.any().optional(),
+  settings: distributerSettingsSchema.optional(),
 });
 
 

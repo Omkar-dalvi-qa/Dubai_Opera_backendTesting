@@ -290,3 +290,11 @@ export const releaseReservationBodySchema = Joi.object({
     'any.required': 'reservation_id is required',
   }),
 });
+
+export const refundBookingBodySchema = Joi.object({
+  order_number: Joi.string().trim().min(1).required().messages({
+    'any.required': 'Order number is required',
+    'string.base': 'Order number must be a string',
+    'string.empty': 'Order number is required',
+  }),
+}).options({ abortEarly: false });

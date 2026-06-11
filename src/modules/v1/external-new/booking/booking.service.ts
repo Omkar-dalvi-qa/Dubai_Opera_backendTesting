@@ -8,7 +8,12 @@ import {
   ReservePayload,
   ReserveSeat,
 } from './booking.types';
-import { product_type, reservation_status } from '@prisma/client';
+import {
+  payment_status,
+  product_type,
+  reservation_item_seat_status,
+  reservation_status,
+} from '@prisma/client';
 import type {
   CreateTransactionPayload,
   // CreateTransactionPayload,
@@ -1096,5 +1101,220 @@ export class BookingService {
     }
 
     return await bookingService.releaseReservationEventSeats(rid);
+  }
+
+  private async resolveSyntheticPosUser(req: ExternalRequest) {
+    const allowedBusinessUnitIds = [...new Set(req.distributor!.business_unit_ids.map(Number))];
+
+    const businessUnit = await prisma.business_unit.findFirst({
+      where: {
+        id: { in: allowedBusinessUnitIds },
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        organization_id: true,
+        country: {
+          select: {
+            currency_id: true,
+          },
+        },
+      },
+    });
+
+    const currency_id = businessUnit?.country?.currency_id;
+    if (!currency_id) {
+      throw new Error('Currency was not found');
+    }
+
+    const terminal = await prisma.terminal.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        business_unit_id: { in: allowedBusinessUnitIds },
+      },
+      select: { id: true },
+    });
+
+    if (!terminal) {
+      throw new Error('Terminal was not found');
+    }
+
+    const posUser = await prisma.users.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        is_pos_user: true,
+      },
+      select: { id: true },
+    });
+
+    if (!posUser) {
+      throw new Error('No active user was found for this distributor');
+    }
+
+    return {
+      id: posUser.id,
+      data_scope: { organization: businessUnit?.organization_id },
+      token_record: {
+        currency_id,
+        terminal_id: terminal.id,
+      },
+    };
+  }
+
+  async refundBooking(req: ExternalRequest, orderNumberInput: string) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const order_number = String(orderNumberInput ?? '').trim();
+    if (!order_number) {
+      throw new Error('Order number is required');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        order_number,
+        is_deleted: false,
+        is_active: true,
+        external_distributor_id: distributorId,
+      },
+      select: { id: true },
+    });
+
+    if (!reservation?.id) {
+      throw new Error('Reservation was not found or does not belong to this distributor');
+    }
+
+    const transaction = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation.id,
+        is_deleted: false,
+        is_active: true,
+      },
+      orderBy: { created_at: 'desc' },
+      select: {
+        id: true,
+        payment_status: true,
+        is_refunded: true,
+        grand_total: true,
+      },
+    });
+
+    if (!transaction) {
+      throw new Error('Transaction was not found for the given order number');
+    }
+
+    if (
+      transaction.is_refunded ||
+      transaction.payment_status === payment_status.REFUNDED ||
+      transaction.payment_status === payment_status.VOID
+    ) {
+      throw new Error('This order has already been refunded');
+    }
+
+    if (transaction.payment_status !== payment_status.PAID) {
+      throw new Error('Only paid orders can be refunded');
+    }
+
+    const soldSeatLines = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservation.id,
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+        product_type: product_type.EVENT,
+        seat_status: reservation_item_seat_status.SOLD,
+      },
+      select: { id: true },
+    });
+
+    const syntheticUser = await this.resolveSyntheticPosUser(req);
+
+    if (soldSeatLines.length > 0) {
+      await bookingService.partialCancelEventSeats(syntheticUser as any, order_number, {
+        reservation_item_ids: soldSeatLines.map(line => line.id),
+      });
+    } else {
+      await prisma.$transaction(async tx => {
+        const activeItems = await tx.reservation_item.findMany({
+          where: {
+            reservation_id: reservation.id,
+            is_deleted: false,
+            is_active: true,
+          },
+          select: { id: true },
+        });
+
+        if (!activeItems.length) {
+          throw new Error('No refundable items were found for this order');
+        }
+
+        const itemIds = activeItems.map(item => item.id);
+
+        for (const lineId of itemIds) {
+          await tx.reservation_item_tax.updateMany({
+            where: { reservation_item_id: lineId, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item_addons.updateMany({
+            where: { reservation_item_id: lineId, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item.update({
+            where: { id: lineId },
+            data: {
+              seat_status: reservation_item_seat_status.REFUND,
+              is_deleted: true,
+              is_active: false,
+            },
+          });
+        }
+
+        await tx.booking_record.updateMany({
+          where: {
+            transaction_id: transaction.id,
+            is_deleted: false,
+          },
+          data: {
+            payment_status: payment_status.REFUNDED,
+            booking_status: reservation_status.CANCELLED,
+          },
+        });
+
+        const refundAmount = Number(transaction.grand_total ?? 0);
+
+        await tx.transaction_master.update({
+          where: { id: transaction.id },
+          data: {
+            payment_status: payment_status.REFUNDED,
+            is_refunded: true,
+            refunded_amount: refundAmount,
+          },
+        });
+
+        await tx.reservation.update({
+          where: { id: reservation.id },
+          data: { status: reservation_status.CANCELLED },
+        });
+
+        for (const lineId of itemIds) {
+          await tx.refund_transaction.create({
+            data: {
+              reservation_id: reservation.id,
+              transaction_id: transaction.id,
+              reservation_item_id: lineId,
+              user_id: syntheticUser.id,
+              refund_amount: refundAmount / itemIds.length,
+            },
+          });
+        }
+      });
+    }
+
+    return { order_number };
   }
 }

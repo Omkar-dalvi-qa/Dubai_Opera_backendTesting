@@ -101,3 +101,7 @@ export interface RedeemBookingsPayload {
   product_id: number;
   booking_ids: number[];
 }
+
+export interface RefundBookingPayload {
+  order_number: string;
+}
