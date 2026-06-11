@@ -1833,6 +1833,7 @@ model product {
   short_description               String?
   base_price_card_id              Int?
   is_tax_inclusive                Boolean                        @default(true)
+  enable_courier                  Boolean                        @default(false)
   status                          product_status
   is_deleted                      Boolean                        @default(false)
   business_unit_id                Int?

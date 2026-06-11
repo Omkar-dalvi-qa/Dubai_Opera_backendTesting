@@ -2995,6 +2995,7 @@ export class ProductService {
       sku: productDataAny.sku,
       base_price_card_id: productDataAny.base_price_card_id,
       is_tax_inclusive: productDataAny.is_tax_inclusive,
+      enable_courier: productDataAny.enable_courier ?? false,
       product_type: productDataAny.product_type,
       status: productDataAny.status,
       has_draft_password: Boolean(productDataAny.draft_password),
@@ -3429,6 +3430,7 @@ export class ProductService {
       shortDescription,
       base_price_card_id,
       is_tax_inclusive = true,
+      enable_courier = false,
       product_type,
       status = 'DRAFT',
       business_unit_id,
@@ -3609,6 +3611,7 @@ export class ProductService {
       short_description: shortDescription ?? null,
       base_price_card_id,
       is_tax_inclusive,
+      enable_courier,
       product_type,
       status,
       is_deleted: false,
@@ -4048,6 +4051,9 @@ export class ProductService {
     // combined update payload.
     if (payload.is_tax_inclusive !== undefined) {
       updateData.is_tax_inclusive = payload.is_tax_inclusive;
+    }
+    if (payload.enable_courier !== undefined) {
+      updateData.enable_courier = payload.enable_courier;
     }
     if (payload.product_type !== undefined) {
       updateData.product_type = payload.product_type;
