@@ -1,13 +1,25 @@
+import crypto from 'crypto';
 import { prisma } from '@/config/prisma';
 import { AppError } from '@/middleware/errorHandler';
-import { seat_status, seat_type, Prisma } from '@prisma/client';
+import {
+  reservation_item_seat_status,
+  seat_status,
+  seat_type,
+  Prisma,
+} from '@prisma/client';
+import type { SbLayoutSeatAvailabilityEntry } from './sb-layout.types';
 import type {
   SaveSbLayoutBody,
   SbLayoutDataPayload,
   SbLayoutGeometryPayload,
+  SbLayoutScheduleBlockedSeat,
   SbLayoutSeatClassPayload,
   SbLayoutSeatPayload,
 } from './sb-layout.types';
+import {
+  assertEventLayoutChangeAllowed,
+  resolveEventBookingDone,
+} from '@/utils/event-booking-done.helper';
 
 function parseSeatType(value: string | undefined | null): seat_type {
   const upper = String(value ?? 'NORMAL')
@@ -83,6 +95,8 @@ function seatRowToApi(row: {
   seat_type: seat_type | null;
   blocked_type_id: number | null;
   blocked_type: { name: string } | null;
+  sale_channel_id: number | null;
+  sale_channel: { name: string; code: string } | null;
   is_standing_section: boolean | null;
   standing_id: string | null;
   standing_name: string | null;
@@ -108,11 +122,45 @@ function seatRowToApi(row: {
     seat_type: seatTypeToApi(row.seat_type),
     blocked_type_id: row.blocked_type_id,
     blocked_type_name: row.blocked_type?.name ?? null,
+    sale_channel_id: row.sale_channel_id,
+    sale_channel_code: row.sale_channel?.code ?? null,
+    sale_channel_name: row.sale_channel?.name ?? null,
     is_standing_section: Boolean(row.is_standing_section),
     standing_id: row.standing_id,
     standing_name: row.standing_name,
     seat_group_id: row.seat_group_id,
   };
+}
+
+/** Each canvas `seat_id` may appear only once per layout save (screen_layout_id + seat_id). */
+function assertUniqueLayoutSeatIds(seatsIn: SbLayoutSeatPayload[]): void {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const seat of seatsIn) {
+    const seatId = String(seat.seat_id ?? '').trim();
+    if (!seatId) continue;
+    if (seen.has(seatId)) {
+      duplicates.add(seatId);
+    } else {
+      seen.add(seatId);
+    }
+  }
+  if (duplicates.size > 0) {
+    throw new AppError(
+      `Duplicate seat_id for this layout: ${[...duplicates].join(', ')}. Each seat must have a unique seat_id per screen_layout.`,
+      400,
+    );
+  }
+}
+
+function resolveBlockedSeatSaleChannelId(
+  seat: SbLayoutSeatPayload,
+): number | null {
+  if (apiStatusToSeatStatus(seat.status) !== seat_status.BLOCKED) {
+    return null;
+  }
+  const id = seat.sale_channel_id;
+  return id != null && Number(id) > 0 ? Number(id) : null;
 }
 
 function apiSeatToCreateData(
@@ -124,6 +172,7 @@ function apiSeatToCreateData(
   if (!seatId) {
     throw new AppError('Each seat must have a seat_id', 400);
   }
+  const seatStatus = apiStatusToSeatStatus(seat.status);
   return {
     screen_layout_id: layoutId,
     schedule_id: scheduleId,
@@ -134,7 +183,7 @@ function apiSeatToCreateData(
       seat.ticket_class_id != null && Number(seat.ticket_class_id) > 0
         ? Number(seat.ticket_class_id)
         : null,
-    status: apiStatusToSeatStatus(seat.status),
+    status: seatStatus,
     seat_id: seatId,
     Xposition: Number(seat.Xposition) || 0,
     Yposition: Number(seat.Yposition) || 0,
@@ -147,9 +196,12 @@ function apiSeatToCreateData(
     gate_name: seat.gate_name ?? null,
     seat_type: parseSeatType(seat.seat_type),
     blocked_type_id:
-      seat.blocked_type_id != null && Number(seat.blocked_type_id) > 0
+      seatStatus === seat_status.BLOCKED &&
+      seat.blocked_type_id != null &&
+      Number(seat.blocked_type_id) > 0
         ? Number(seat.blocked_type_id)
         : null,
+    sale_channel_id: resolveBlockedSeatSaleChannelId(seat),
     is_standing_section: Boolean(seat.is_standing_section),
     standing_id: seat.standing_id ?? null,
     standing_name: seat.standing_name ?? null,
@@ -174,6 +226,7 @@ function bulkCreateSeatsInTx(
   scheduleId: number | null,
 ): Promise<void> {
   if (seatsIn.length === 0) return Promise.resolve();
+  assertUniqueLayoutSeatIds(seatsIn);
   const rows = seatsIn.map(seat => apiSeatToCreateData(seat, layoutId, scheduleId));
   return (async () => {
     for (let i = 0; i < rows.length; i += SB_LAYOUT_CREATE_BATCH_SIZE) {
@@ -279,6 +332,492 @@ export class SbLayoutService {
     return sid;
   }
 
+  /** Event products that use this layout (default layout, occurrence layout, or layout owner). */
+  private async resolveProductIdsForLayout(layoutId: number): Promise<number[]> {
+    const ids = new Set<number>();
+
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      select: { product_id: true },
+    });
+    if (layout?.product_id != null && layout.product_id > 0) {
+      ids.add(layout.product_id);
+    }
+
+    const fromConfigs = await prisma.event_config.findMany({
+      where: { layout_id: layoutId, is_deleted: false },
+      select: { product_id: true },
+    });
+    for (const row of fromConfigs) {
+      if (row.product_id > 0) ids.add(row.product_id);
+    }
+
+    const fromDefault = await prisma.product.findMany({
+      where: {
+        default_layout_id: layoutId,
+        is_deleted: false,
+        product_type: 'EVENT',
+      },
+      select: { id: true },
+    });
+    for (const row of fromDefault) {
+      ids.add(row.id);
+    }
+
+    return [...ids];
+  }
+
+  private async resolveLayoutBookingFlags(
+    layoutId: number,
+    scheduleId: number | null,
+  ): Promise<{
+    booking_done: boolean;
+    layout_edit_locked: boolean;
+  }> {
+    const productIds = await this.resolveProductIdsForLayout(layoutId);
+    let booking_done = false;
+    for (const productId of productIds) {
+      const { eventBookingDone } = await resolveEventBookingDone(
+        prisma,
+        productId,
+      );
+      if (eventBookingDone) {
+        booking_done = true;
+        break;
+      }
+    }
+    return {
+      booking_done,
+      layout_edit_locked: booking_done && scheduleId == null,
+    };
+  }
+
+  /** Sold / held seats for a schedule (canvas `seat_id` keys). */
+  private async buildScheduleSeatAvailability(
+    scheduleId: number,
+    seatCanvasIds: string[],
+    productId?: number | null,
+  ): Promise<Record<string, SbLayoutSeatAvailabilityEntry>> {
+    const uniqueIds = [
+      ...new Set(seatCanvasIds.filter((id) => typeof id === 'string' && id.trim())),
+    ];
+    if (uniqueIds.length === 0) return {};
+
+    const result: Record<string, SbLayoutSeatAvailabilityEntry> = {};
+    const merge = (
+      seatId: string,
+      entry: SbLayoutSeatAvailabilityEntry,
+    ): void => {
+      const prev = result[seatId];
+      if (!prev) {
+        result[seatId] = entry;
+        return;
+      }
+      if (entry.is_booked || prev.is_booked) {
+        result[seatId] = {
+          seat_status: 'SOLD',
+          is_booked: true,
+          is_reserved: false,
+        };
+        return;
+      }
+      if (entry.is_reserved || prev.is_reserved) {
+        result[seatId] = {
+          seat_status: entry.seat_status ?? prev.seat_status,
+          is_booked: false,
+          is_reserved: true,
+        };
+      }
+    };
+
+    const layoutSeatRows = await prisma.seats.findMany({
+      where: {
+        schedule_id: scheduleId,
+        is_deleted: false,
+        seat_id: { in: uniqueIds },
+        status: {
+          in: [seat_status.BOOKED, seat_status.RESERVED, seat_status.HOLD],
+        },
+      },
+      select: { seat_id: true, status: true },
+    });
+    for (const row of layoutSeatRows) {
+      const seatId = String(row.seat_id ?? '').trim();
+      if (!seatId) continue;
+      const is_booked = row.status === seat_status.BOOKED;
+      const is_reserved =
+        row.status === seat_status.RESERVED || row.status === seat_status.HOLD;
+      merge(seatId, {
+        seat_status: is_booked
+          ? 'SOLD'
+          : row.status === seat_status.HOLD
+            ? 'HOLD'
+            : 'RESERVED',
+        is_booked,
+        is_reserved,
+      });
+    }
+
+    const now = new Date();
+    const reservationLines = await prisma.reservation_item.findMany({
+      where: {
+        schedule_id: scheduleId,
+        is_deleted: false,
+        ...(productId != null && productId > 0 ? { product_id: productId } : {}),
+        layout_seat_id: { in: uniqueIds },
+        OR: [
+          { seat_status: reservation_item_seat_status.SOLD },
+          { seat_status: reservation_item_seat_status.RESERVED },
+          {
+            seat_status: reservation_item_seat_status.HOLD,
+            seat_release_time: { gt: now },
+          },
+        ],
+      },
+      select: { layout_seat_id: true, seat_status: true },
+    });
+    for (const line of reservationLines) {
+      const seatId = String(line.layout_seat_id ?? '').trim();
+      if (!seatId) continue;
+      const st = line.seat_status;
+      const is_booked = st === reservation_item_seat_status.SOLD;
+      const is_reserved =
+        st === reservation_item_seat_status.RESERVED ||
+        st === reservation_item_seat_status.HOLD;
+      merge(seatId, {
+        seat_status: is_booked
+          ? 'SOLD'
+          : st === reservation_item_seat_status.HOLD
+            ? 'HOLD'
+            : 'RESERVED',
+        is_booked,
+        is_reserved,
+      });
+    }
+
+    return result;
+  }
+
+  /** Booked / held seats for an event product (one schedule or all occurrences). */
+  private async buildEventSeatAvailability(
+    productId: number,
+    seatCanvasIds: string[],
+    scheduleId: number | null,
+  ): Promise<Record<string, SbLayoutSeatAvailabilityEntry>> {
+    if (scheduleId != null) {
+      return this.buildScheduleSeatAvailability(
+        scheduleId,
+        seatCanvasIds,
+        productId,
+      );
+    }
+
+    const eventConfigs = await prisma.event_config.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { schedule_id: true },
+    });
+    const scheduleIds = [
+      ...new Set(
+        eventConfigs
+          .map(row => row.schedule_id)
+          .filter((id): id is number => typeof id === 'number' && id > 0),
+      ),
+    ];
+
+    const result: Record<string, SbLayoutSeatAvailabilityEntry> = {};
+    const merge = (
+      seatId: string,
+      entry: SbLayoutSeatAvailabilityEntry,
+    ): void => {
+      const prev = result[seatId];
+      if (!prev) {
+        result[seatId] = entry;
+        return;
+      }
+      if (entry.is_booked || prev.is_booked) {
+        result[seatId] = {
+          seat_status: 'SOLD',
+          is_booked: true,
+          is_reserved: false,
+        };
+        return;
+      }
+      if (entry.is_reserved || prev.is_reserved) {
+        result[seatId] = {
+          seat_status: entry.seat_status ?? prev.seat_status,
+          is_booked: false,
+          is_reserved: true,
+        };
+      }
+    };
+
+    for (const sid of scheduleIds) {
+      const partial = await this.buildScheduleSeatAvailability(
+        sid,
+        seatCanvasIds,
+        productId,
+      );
+      for (const [seatId, entry] of Object.entries(partial)) {
+        merge(seatId, entry);
+      }
+    }
+
+    return result;
+  }
+
+  /** Event product for booking overlay: query param, layout owner, or sole linked event. */
+  private async resolveEventProductId(
+    layoutId: number,
+    productIdRaw?: number | null,
+  ): Promise<number | null> {
+    const linked = await this.resolveProductIdsForLayout(layoutId);
+    const requested =
+      productIdRaw != null && Number.isFinite(productIdRaw) && productIdRaw > 0
+        ? Number(productIdRaw)
+        : null;
+
+    if (requested != null) {
+      const usesLayout = await prisma.product.findFirst({
+        where: {
+          id: requested,
+          is_deleted: false,
+          product_type: 'EVENT',
+          OR: [
+            { default_layout_id: layoutId },
+            {
+              eventConfigs: {
+                some: { layout_id: layoutId, is_deleted: false },
+              },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      if (usesLayout) return requested;
+    }
+
+    const layout = await prisma.screen_layout.findFirst({
+      where: { id: layoutId, is_deleted: false },
+      select: { product_id: true },
+    });
+    if (layout?.product_id != null && layout.product_id > 0) {
+      return layout.product_id;
+    }
+
+    const defaultOwners = await prisma.product.findMany({
+      where: {
+        default_layout_id: layoutId,
+        is_deleted: false,
+        product_type: 'EVENT',
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    if (defaultOwners.length === 1) {
+      return defaultOwners[0]?.id ?? null;
+    }
+
+    if (linked.length === 1) {
+      return linked[0] ?? null;
+    }
+
+    for (const productId of linked) {
+      const { eventBookingDone } = await resolveEventBookingDone(
+        prisma,
+        productId,
+      );
+      if (eventBookingDone) return productId;
+    }
+
+    return linked[0] ?? null;
+  }
+
+  /**
+   * Clone an unassigned screen layout (`product_id` null) for an event product.
+   * Returns the source id when the layout already has any `product_id`.
+   */
+  async duplicateLayoutForEventProduct(
+    sourceLayoutId: number,
+    productId: number,
+    eventName: string,
+  ): Promise<number> {
+    const source = await prisma.screen_layout.findFirst({
+      where: { id: sourceLayoutId, is_deleted: false },
+      select: {
+        id: true,
+        product_id: true,
+        screen_id: true,
+        label: true,
+        sl_row_num_tot: true,
+        sl_col_num_tot: true,
+      },
+    });
+    if (!source) {
+      throw new AppError('Seat layout not found', 404);
+    }
+    if (source.product_id != null) {
+      return sourceLayoutId;
+    }
+
+    const baseName = source.label?.trim() || `Layout #${sourceLayoutId}`;
+    const eventLabel = eventName.trim() || `Event ${productId}`;
+    const copyLabel = `${baseName} + ${eventLabel}`;
+
+    const created = await prisma.screen_layout.create({
+      data: {
+        screen_id: source.screen_id,
+        product_id: productId,
+        chart_id: crypto.randomUUID(),
+        label: copyLabel,
+        is_draft: true,
+        layout_seats: [],
+        screen_meta_data: {},
+        sl_row_num_tot: source.sl_row_num_tot,
+        sl_col_num_tot: source.sl_col_num_tot,
+      },
+    });
+
+    const sourceData = await this.getSbLayoutByLayoutId(
+      sourceLayoutId,
+      null,
+      productId,
+    );
+    await this.saveSbLayoutByLayoutId(
+      created.id,
+      {
+        label: copyLabel,
+        seats: sourceData.seats,
+        geometry: sourceData.geometry,
+        seat_classes: sourceData.seat_classes,
+        blocked_seats: [],
+      },
+      null,
+      productId,
+    );
+
+    return created.id;
+  }
+
+  /** Update class / type / status on master seats only (no geometry replace). */
+  private async saveMasterSeatOverlayOnly(
+    layoutId: number,
+    productId: number,
+    seatsIn: SbLayoutSeatPayload[],
+  ): Promise<void> {
+    assertUniqueLayoutSeatIds(seatsIn);
+    const seatIds = seatsIn.map(s => String(s.seat_id ?? '').trim()).filter(Boolean);
+    const availability = await this.buildEventSeatAvailability(
+      productId,
+      seatIds,
+      null,
+    );
+
+    await prisma.$transaction(async tx => {
+      for (const seat of seatsIn) {
+        const seatId = String(seat.seat_id ?? '').trim();
+        if (!seatId || availability[seatId]?.is_booked) continue;
+
+        const seatStatus = apiStatusToSeatStatus(seat.status);
+        const data = {
+          ticket_class_id:
+            seat.ticket_class_id != null && Number(seat.ticket_class_id) > 0
+              ? Number(seat.ticket_class_id)
+              : null,
+          seat_type: parseSeatType(seat.seat_type),
+          status: seatStatus,
+          blocked_type_id:
+            seatStatus === seat_status.BLOCKED &&
+            seat.blocked_type_id != null &&
+            Number(seat.blocked_type_id) > 0
+              ? Number(seat.blocked_type_id)
+              : null,
+          sale_channel_id: resolveBlockedSeatSaleChannelId(seat),
+        };
+
+        await tx.seats.updateMany({
+          where: {
+            screen_layout_id: layoutId,
+            seat_id: seatId,
+            schedule_id: null,
+            is_deleted: false,
+          },
+          data,
+        });
+      }
+    });
+  }
+
+  private stripBlockedFromSeatRow(
+    row: Parameters<typeof seatRowToApi>[0],
+  ): Parameters<typeof seatRowToApi>[0] {
+    if (row.status !== seat_status.BLOCKED) return row;
+    return {
+      ...row,
+      status: seat_status.AVAILABLE,
+      blocked_type_id: null,
+      blocked_type: null,
+      sale_channel_id: null,
+      sale_channel: null,
+    };
+  }
+
+  /** Schedule overlay: class/type changes only — blocked seats are schedule-specific. */
+  private mergeScheduleOverlaySeat(
+    master: Parameters<typeof seatRowToApi>[0],
+    schedule: Parameters<typeof seatRowToApi>[0],
+  ): Parameters<typeof seatRowToApi>[0] {
+    const scheduleStatus = schedule.status ?? seat_status.AVAILABLE;
+    if (scheduleStatus === seat_status.BLOCKED) {
+      return { ...master, ...schedule };
+    }
+    return {
+      ...master,
+      ...schedule,
+      status:
+        master.status === seat_status.HIDDEN ? master.status : scheduleStatus,
+      blocked_type_id: null,
+      blocked_type: null,
+      sale_channel_id: null,
+      sale_channel: null,
+    };
+  }
+
+  async getScheduleBlockedSeatsByLayoutId(
+    layoutId: number,
+    scheduleIdRaw: number,
+  ): Promise<SbLayoutScheduleBlockedSeat[]> {
+    await this.assertLayout(layoutId);
+    const scheduleId = await this.resolveScheduleId(layoutId, scheduleIdRaw);
+    if (scheduleId == null) return [];
+
+    const rows = await prisma.seats.findMany({
+      where: {
+        screen_layout_id: layoutId,
+        schedule_id: scheduleId,
+        status: seat_status.BLOCKED,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        seat_id: true,
+        blocked_type_id: true,
+        blocked_type: { select: { name: true } },
+        sale_channel_id: true,
+        sale_channel: { select: { name: true, code: true } },
+      },
+      orderBy: [{ seat_id: 'asc' }],
+    });
+
+    return rows.map(row => ({
+      seat_id: row.seat_id,
+      blocked_type_id: row.blocked_type_id,
+      blocked_type_name: row.blocked_type?.name ?? null,
+      sale_channel_id: row.sale_channel_id,
+      sale_channel_code: row.sale_channel?.code ?? null,
+      sale_channel_name: row.sale_channel?.name ?? null,
+    }));
+  }
+
   /** All active ticket classes for the layout screen's organization (for editor seat creation). */
   private async buildSeatClasses(
     _layoutId: number,
@@ -309,6 +848,7 @@ export class SbLayoutService {
   async getSbLayoutByLayoutId(
     layoutId: number,
     scheduleIdRaw?: number | null,
+    productIdRaw?: number | null,
   ): Promise<SbLayoutDataPayload> {
     const layout = await this.assertLayout(layoutId);
     const scheduleId = await this.resolveScheduleId(layoutId, scheduleIdRaw);
@@ -333,6 +873,8 @@ export class SbLayoutService {
       seat_type: true,
       blocked_type_id: true,
       blocked_type: { select: { name: true } },
+      sale_channel_id: true,
+      sale_channel: { select: { name: true, code: true } },
       is_standing_section: true,
       standing_id: true,
       standing_name: true,
@@ -361,8 +903,9 @@ export class SbLayoutService {
       orderBy: [{ id: 'asc' }],
     });
 
-    let seatRows = masterSeats;
+    let seatRows = masterSeats.map(row => this.stripBlockedFromSeatRow(row));
     let geometryRows = masterGeometry;
+    let scheduleBlockedSeats: SbLayoutScheduleBlockedSeat[] = [];
 
     if (scheduleId != null) {
       const scheduleSeats = await prisma.seats.findMany({
@@ -384,11 +927,20 @@ export class SbLayoutService {
         select: { type: true, geometry: true, geometry_id: true },
       });
 
-      const seatByKey = new Map(masterSeats.map(s => [s.seat_id, s]));
+      const seatByKey = new Map(
+        masterSeats.map(s => [s.seat_id, this.stripBlockedFromSeatRow(s)]),
+      );
       for (const s of scheduleSeats) {
-        seatByKey.set(s.seat_id, s);
+        const master = seatByKey.get(s.seat_id);
+        if (!master) continue;
+        seatByKey.set(s.seat_id, this.mergeScheduleOverlaySeat(master, s));
       }
       seatRows = Array.from(seatByKey.values());
+
+      scheduleBlockedSeats = await this.getScheduleBlockedSeatsByLayoutId(
+        layoutId,
+        scheduleId,
+      );
 
       const geoByKey = new Map(
         masterGeometry.map(g => [String(g.geometry_id), g]),
@@ -413,6 +965,31 @@ export class SbLayoutService {
       seats,
     );
 
+    const bookingFlags = await this.resolveLayoutBookingFlags(
+      layoutId,
+      scheduleId,
+    );
+
+    const eventProductId = await this.resolveEventProductId(
+      layoutId,
+      productIdRaw,
+    );
+
+    const seat_availability =
+      scheduleId != null &&
+      eventProductId != null &&
+      bookingFlags.booking_done
+        ? await this.buildEventSeatAvailability(
+            eventProductId,
+            seats.map(s => s.seat_id),
+            scheduleId,
+          )
+        : undefined;
+
+    const event_seat_overlay_enabled = Boolean(
+      bookingFlags.booking_done && eventProductId != null && scheduleId == null,
+    );
+
     return {
       schedule_id: scheduleId,
       label: layout.label ?? undefined,
@@ -421,6 +998,14 @@ export class SbLayoutService {
       geometry,
       seat_classes,
       blocked_seats: [],
+      schedule_blocked_seats:
+        scheduleId != null ? scheduleBlockedSeats : undefined,
+      seat_availability,
+      event_product_id: eventProductId,
+      event_seat_overlay_enabled,
+      booking_done: bookingFlags.booking_done,
+      bookingDone: bookingFlags.booking_done,
+      layout_edit_locked: bookingFlags.layout_edit_locked,
     };
   }
 
@@ -564,14 +1149,45 @@ export class SbLayoutService {
     layoutId: number,
     body: SaveSbLayoutBody,
     scheduleIdRaw?: number | null,
+    productIdRaw?: number | null,
   ) {
     await this.assertLayout(layoutId);
     const scheduleId = await this.resolveScheduleId(layoutId, scheduleIdRaw);
 
+    const bookingFlags = await this.resolveLayoutBookingFlags(
+      layoutId,
+      scheduleId,
+    );
+    const eventProductId = await this.resolveEventProductId(
+      layoutId,
+      productIdRaw,
+    );
+
     const seatsIn = Array.isArray(body.seats) ? body.seats : [];
+
+    if (bookingFlags.layout_edit_locked) {
+      if (scheduleId == null && eventProductId != null) {
+        await this.saveMasterSeatOverlayOnly(
+          layoutId,
+          eventProductId,
+          seatsIn,
+        );
+        return this.getSbLayoutByLayoutId(
+          layoutId,
+          null,
+          eventProductId,
+        );
+      }
+      const productIds = await this.resolveProductIdsForLayout(layoutId);
+      for (const productId of productIds) {
+        await assertEventLayoutChangeAllowed(prisma, productId);
+      }
+    }
+
     const geometryIn = Array.isArray(body.geometry) ? body.geometry : [];
 
     // Validate before opening a transaction (avoids P2028 after partial work).
+    assertUniqueLayoutSeatIds(seatsIn);
     for (const seat of seatsIn) {
       apiSeatToCreateData(seat, layoutId, scheduleId);
     }
@@ -607,6 +1223,6 @@ export class SbLayoutService {
       SB_LAYOUT_SAVE_TX_OPTIONS,
     );
 
-    return this.getSbLayoutByLayoutId(layoutId, scheduleId);
+    return this.getSbLayoutByLayoutId(layoutId, scheduleId, eventProductId);
   }
 }

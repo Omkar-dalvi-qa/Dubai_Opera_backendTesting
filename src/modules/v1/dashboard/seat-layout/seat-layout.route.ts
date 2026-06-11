@@ -16,6 +16,7 @@ import {
   patchLayoutSeatTicketClassesBodySchema,
   seatLayoutSeatTypesQuerySchema,
   sbLayoutScheduleQuerySchema,
+  sbLayoutScheduleRequiredQuerySchema,
   saveSbLayoutBodySchema,
 } from './seat-layout.validator';
 import { validateRequest } from '@/middleware/validateRequest';
@@ -96,6 +97,15 @@ router.get(
 );
 
 // --- sbseat-layout editor (seats + layout_geometry tables) ---
+router.get(
+  '/sblayout/:layoutId/blocked-seats',
+  validateRequest({
+    params: seatLayoutLayoutIdParamsSchema,
+    query: sbLayoutScheduleRequiredQuerySchema,
+  }),
+  controller.getScheduleBlockedSeats.bind(controller),
+);
+
 router.get(
   '/sblayout/:layoutId',
   validateRequest({
