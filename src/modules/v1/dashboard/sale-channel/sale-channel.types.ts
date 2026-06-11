@@ -1,4 +1,9 @@
+export type ApiAccessMode = 'ALL' | 'EXTERNAL';
+
 export interface SalesChannelSettings {
+  /** ALL = full external API; EXTERNAL = sellable product + booking whitelist only. */
+  api_access_mode?: ApiAccessMode | null;
+
   // 1. Allowed days of week
   allowed_days_of_week?: ('MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN')[] | null;
 

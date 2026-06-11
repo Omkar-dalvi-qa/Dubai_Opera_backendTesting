@@ -7,6 +7,7 @@ import {
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
   releaseReservationBodySchema,
+  refundBookingBodySchema,
   // reserveBodySchema,
   reserveNewBodySchema,
   ticketPdfParamsSchema,
@@ -79,6 +80,12 @@ router.post(
     body: releaseReservationBodySchema,
   }),
   bookingController.releaseReservationSeats.bind(bookingController),
+);
+
+router.post(
+  '/refund',
+  validateRequest({ body: refundBookingBodySchema }),
+  bookingController.refundBooking.bind(bookingController),
 );
 
 export default router;

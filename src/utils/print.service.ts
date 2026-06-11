@@ -1502,6 +1502,8 @@ async function renderElementAbsolute(
       if (!text) break;
        const characterSpacing = el.style?.characterSpacing ?? 0;
 
+      const characterSpacing = el.style?.characterSpacing ?? 0;
+
       doc.text(text, drawX, drawY, {
         width,
         align: mapAlign(el.style?.textAlign),

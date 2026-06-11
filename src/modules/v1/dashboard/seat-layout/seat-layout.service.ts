@@ -16,6 +16,7 @@ import {
 import crypto from 'crypto';
 
 import _ from 'lodash';
+import { assertEventLayoutChangeAllowed } from '@/utils/event-booking-done.helper';
 
 /** Mirrors booking `buildEventSeatSlotKey` so overlay matches stored `reservation_item.seat_slot_key`. */
 function strSeat(val: unknown): string {
@@ -1272,6 +1273,8 @@ export class SeatLayoutService {
    * (e.g. after duplicating from the product default-layout editor).
    */
   async applyLayoutToEventProduct(productId: number, layoutId: number) {
+    await assertEventLayoutChangeAllowed(prisma, productId);
+
     const product = await prisma.product.findFirst({
       where: { id: productId, is_deleted: false, product_type: 'EVENT' },
       select: { id: true, business_unit_id: true, screen_id: true },
