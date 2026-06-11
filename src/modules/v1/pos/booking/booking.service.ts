@@ -12192,7 +12192,7 @@ export class BookingService {
 
     const { skip, take } = getPaginationOptions(query, 10);
 
-    const allowedStatuses = ['INITIATED', 'PAID', 'VOID'] as const;
+    const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
 
     const searchRaw =
       typeof search === 'string'
