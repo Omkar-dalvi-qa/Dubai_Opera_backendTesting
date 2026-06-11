@@ -1500,10 +1500,12 @@ async function renderElementAbsolute(
           : el.content || '';
 
       if (!text) break;
+       const characterSpacing = el.style?.characterSpacing ?? 0;
 
       doc.text(text, drawX, drawY, {
         width,
         align: mapAlign(el.style?.textAlign),
+        characterSpacing: characterSpacing,
       });
       break;
     }
