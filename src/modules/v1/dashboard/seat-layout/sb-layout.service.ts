@@ -75,7 +75,7 @@ function seatStatusToApi(value: seat_status | null | undefined): number {
   return SEAT_TO_API_STATUS[value] ?? 0;
 }
 
-function seatRowToApi(row: {
+export type SeatRowDbResult = {
   id: number;
   row: number | null;
   name: string | null;
@@ -101,7 +101,10 @@ function seatRowToApi(row: {
   standing_id: string | null;
   standing_name: string | null;
   seat_group_id: string | null;
-}): SbLayoutSeatPayload {
+  blocked_until?: Date | string | null;
+};
+
+function seatRowToApi(row: SeatRowDbResult): SbLayoutSeatPayload {
   return {
     id: row.id,
     row: row.row ?? 0,
@@ -129,6 +132,7 @@ function seatRowToApi(row: {
     standing_id: row.standing_id,
     standing_name: row.standing_name,
     seat_group_id: row.seat_group_id,
+    blocked_until: row.blocked_until ? new Date(row.blocked_until).toISOString() : null,
   };
 }
 
@@ -168,6 +172,7 @@ function masterSeatPayloadForEventLayoutSave(
     sale_channel_id: null,
     sale_channel_code: null,
     sale_channel_name: null,
+    blocked_until: null,
   };
 }
 
@@ -218,6 +223,10 @@ function apiSeatToCreateData(
       seat.blocked_type_id != null &&
       Number(seat.blocked_type_id) > 0
         ? Number(seat.blocked_type_id)
+        : null,
+    blocked_until:
+      seatStatus === seat_status.BLOCKED && seat.blocked_until
+        ? new Date(seat.blocked_until)
         : null,
     sale_channel_id: resolveBlockedSeatSaleChannelId(seat),
     is_standing_section: Boolean(seat.is_standing_section),
@@ -426,6 +435,7 @@ export class SbLayoutService {
         blocked_type: { select: { name: true } },
         sale_channel_id: true,
         sale_channel: { select: { name: true, code: true } },
+        blocked_until: true,
       },
       orderBy: [{ id: 'asc' }],
     });
@@ -441,6 +451,7 @@ export class SbLayoutService {
         sale_channel_id: row.sale_channel_id,
         sale_channel_code: row.sale_channel?.code ?? null,
         sale_channel_name: row.sale_channel?.name ?? null,
+        blocked_until: row.blocked_until ? row.blocked_until.toISOString() : null,
       });
     }
     if (bySeatId.size > 0) {
@@ -461,6 +472,7 @@ export class SbLayoutService {
         blocked_type: { select: { name: true } },
         sale_channel_id: true,
         sale_channel: { select: { name: true, code: true } },
+        blocked_until: true,
       },
       orderBy: [{ id: 'asc' }],
     });
@@ -474,6 +486,7 @@ export class SbLayoutService {
         sale_channel_id: row.sale_channel_id,
         sale_channel_code: row.sale_channel?.code ?? null,
         sale_channel_name: row.sale_channel?.name ?? null,
+        blocked_until: row.blocked_until ? row.blocked_until.toISOString() : null,
       });
     }
     return [...bySeatId.values()];
@@ -839,6 +852,7 @@ export class SbLayoutService {
       status: seat_status;
       blocked_type_id: number | null;
       sale_channel_id: number | null;
+      blocked_until?: string | null;
     },
   ): Promise<void> {
     const existing = await tx.seats.findFirst({
@@ -856,6 +870,7 @@ export class SbLayoutService {
         where: { id: existing.id },
         data: {
           ...overlay,
+          blocked_until: overlay.blocked_until ? new Date(overlay.blocked_until) : null,
           is_active: true,
           is_deleted: false,
         },
@@ -889,6 +904,7 @@ export class SbLayoutService {
         status: overlay.status,
         blocked_type_id: overlay.blocked_type_id,
         sale_channel_id: overlay.sale_channel_id,
+        blocked_until: overlay.blocked_until ? new Date(overlay.blocked_until) : null,
         is_deleted: false,
         is_active: true,
       },
@@ -932,6 +948,7 @@ export class SbLayoutService {
             ? Number(seat.blocked_type_id)
             : null;
         const saleChannelId = resolveBlockedSeatSaleChannelId(seat);
+        const blockedUntil = seat.blocked_until || null;
         if (scheduleIds.length === 0) {
           await tx.seats.updateMany({
             where: {
@@ -946,6 +963,7 @@ export class SbLayoutService {
               status: seat_status.BLOCKED,
               blocked_type_id: blockedTypeId,
               sale_channel_id: saleChannelId,
+              blocked_until: blockedUntil ? new Date(blockedUntil) : null,
             },
           });
         } else {
@@ -961,6 +979,7 @@ export class SbLayoutService {
                 status: seat_status.BLOCKED,
                 blocked_type_id: blockedTypeId,
                 sale_channel_id: saleChannelId,
+                blocked_until: blockedUntil,
               },
             );
           }
@@ -982,6 +1001,7 @@ export class SbLayoutService {
               status: seat_status.AVAILABLE,
               blocked_type_id: null,
               sale_channel_id: null,
+              blocked_until: null,
             },
           });
           continue;
@@ -999,6 +1019,7 @@ export class SbLayoutService {
               status: seat_status.AVAILABLE,
               blocked_type_id: null,
               sale_channel_id: null,
+              blocked_until: null,
             },
           });
         }
@@ -1053,6 +1074,10 @@ export class SbLayoutService {
           seatStatus === seat_status.BLOCKED
             ? resolveBlockedSeatSaleChannelId(seat)
             : null;
+        const blockedUntil =
+          seatStatus === seat_status.BLOCKED
+            ? (seat.blocked_until || null)
+            : null;
 
         // Master row: HIDDEN stays here; blocked is schedule-only when schedules exist.
         const blockedOnMasterOnly =
@@ -1076,6 +1101,7 @@ export class SbLayoutService {
             status: masterStatus,
             blocked_type_id: blockedOnMasterOnly ? blockedTypeId : null,
             sale_channel_id: blockedOnMasterOnly ? saleChannelId : null,
+            blocked_until: blockedOnMasterOnly && blockedUntil ? new Date(blockedUntil) : null,
           },
         });
 
@@ -1095,6 +1121,7 @@ export class SbLayoutService {
                   status: seat_status.BLOCKED,
                   blocked_type_id: blockedTypeId,
                   sale_channel_id: saleChannelId,
+                  blocked_until: blockedUntil,
                 },
               );
             }
@@ -1113,6 +1140,7 @@ export class SbLayoutService {
                 status: seat_status.AVAILABLE,
                 blocked_type_id: null,
                 sale_channel_id: null,
+                blocked_until: null,
               },
             });
           }
@@ -1169,6 +1197,10 @@ export class SbLayoutService {
               ? Number(seat.blocked_type_id)
               : null,
           sale_channel_id: resolveBlockedSeatSaleChannelId(seat),
+          blocked_until:
+            seatStatus === seat_status.BLOCKED && seat.blocked_until
+              ? new Date(seat.blocked_until)
+              : null,
         };
 
         await tx.seats.updateMany({
@@ -1185,8 +1217,8 @@ export class SbLayoutService {
   }
 
   private stripBlockedFromSeatRow(
-    row: Parameters<typeof seatRowToApi>[0],
-  ): Parameters<typeof seatRowToApi>[0] {
+    row: SeatRowDbResult,
+  ): SeatRowDbResult {
     if (row.status !== seat_status.BLOCKED) return row;
     return {
       ...row,
@@ -1195,14 +1227,15 @@ export class SbLayoutService {
       blocked_type: null,
       sale_channel_id: null,
       sale_channel: null,
+      blocked_until: null,
     };
   }
 
   /** Schedule overlay: class/type changes only — blocked seats are schedule-specific. */
   private mergeScheduleOverlaySeat(
-    master: Parameters<typeof seatRowToApi>[0],
-    schedule: Parameters<typeof seatRowToApi>[0],
-  ): Parameters<typeof seatRowToApi>[0] {
+    master: SeatRowDbResult,
+    schedule: SeatRowDbResult,
+  ): SeatRowDbResult {
     const scheduleStatus = schedule.status ?? seat_status.AVAILABLE;
     if (scheduleStatus === seat_status.BLOCKED) {
       return { ...master, ...schedule };
@@ -1216,6 +1249,7 @@ export class SbLayoutService {
       blocked_type: null,
       sale_channel_id: null,
       sale_channel: null,
+      blocked_until: null,
     };
   }
 
@@ -1241,18 +1275,28 @@ export class SbLayoutService {
         blocked_type: { select: { name: true } },
         sale_channel_id: true,
         sale_channel: { select: { name: true, code: true } },
+        blocked_until: true,
       },
       orderBy: [{ seat_id: 'asc' }],
     });
 
-    return rows.map(row => ({
-      seat_id: row.seat_id,
-      blocked_type_id: row.blocked_type_id,
-      blocked_type_name: row.blocked_type?.name ?? null,
-      sale_channel_id: row.sale_channel_id,
-      sale_channel_code: row.sale_channel?.code ?? null,
-      sale_channel_name: row.sale_channel?.name ?? null,
-    }));
+    const seatIds = rows.map(row => row.seat_id);
+    const availability = await this.buildScheduleSeatAvailability(scheduleId, seatIds);
+
+    return rows
+      .filter(row => {
+        const av = availability[row.seat_id];
+        return !(av?.is_booked || av?.is_reserved);
+      })
+      .map(row => ({
+        seat_id: row.seat_id,
+        blocked_type_id: row.blocked_type_id,
+        blocked_type_name: row.blocked_type?.name ?? null,
+        sale_channel_id: row.sale_channel_id,
+        sale_channel_code: row.sale_channel?.code ?? null,
+        sale_channel_name: row.sale_channel?.name ?? null,
+        blocked_until: row.blocked_until ? row.blocked_until.toISOString() : null,
+      }));
   }
 
   /** All active ticket classes for the layout screen's organization (for editor seat creation). */
@@ -1316,6 +1360,7 @@ export class SbLayoutService {
       standing_id: true,
       standing_name: true,
       seat_group_id: true,
+      blocked_until: true,
     } as const;
 
     const masterSeats = await prisma.seats.findMany({
@@ -1436,6 +1481,23 @@ export class SbLayoutService {
     const event_seat_overlay_enabled = Boolean(
       bookingFlags.booking_done && scheduleId == null,
     );
+
+    if (seat_availability) {
+      for (const seat of seats) {
+        const av = seat_availability[seat.seat_id];
+        if (av && (av.is_booked || av.is_reserved)) {
+          if (seat.status === 4) { // BLOCKED
+            if (av.seat_status === 'SOLD') {
+              seat.status = 2; // BOOKED
+            } else if (av.seat_status === 'RESERVED') {
+              seat.status = 3; // RESERVED
+            } else if (av.seat_status === 'HOLD') {
+              seat.status = 1; // HOLD
+            }
+          }
+        }
+      }
+    }
 
     return {
       schedule_id: scheduleId,
