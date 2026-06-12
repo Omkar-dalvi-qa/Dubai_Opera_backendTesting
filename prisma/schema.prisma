@@ -1902,6 +1902,10 @@ model product {
   screen_id                       Int?
   /// Default screen layout for EVENT products (auto-selected on new schedules).
   default_layout_id               Int?
+  forecast_amount                 Decimal? 
+  breakeven_amount                Decimal? 
+  forecast_capacity               Int?     
+  breakeven_capacity              Int?     
 
   screen                          screen?                        @relation(fields: [screen_id], references: [id])
   default_layout                  screen_layout?                 @relation("ProductDefaultLayout", fields: [default_layout_id], references: [id])

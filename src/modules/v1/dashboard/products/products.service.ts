@@ -3413,6 +3413,14 @@ export class ProductService {
 
     if ((productDataAny.product_type as string) === 'EVENT') {
       product.event_season_id = productDataAny.event_season_id ?? null;
+      product.forecast_capacity = productDataAny.forecast_capacity ?? 0;
+      product.breakeven_capacity = productDataAny.breakeven_capacity ?? 0;
+      product.forecast_amount = productDataAny.forecast_amount != null
+        ? Number(productDataAny.forecast_amount)
+        : 0;
+      product.breakeven_amount = productDataAny.breakeven_amount != null
+        ? Number(productDataAny.breakeven_amount)
+        : 0;
       product.screen_id = productDataAny.screen_id ?? null;
       product.is_grouping = productDataAny.is_grouping ?? false;
       product.event_series_id = productDataAny.event_series_id ?? null;
@@ -3983,6 +3991,10 @@ export class ProductService {
       baseProductData.event_seo_image_url = payload.event_seo_image_url ?? null;
       baseProductData.event_seo_image_alt_text = payload.event_seo_image_alt_text ?? null;
       baseProductData.event_season_id = payload.event_season_id ?? null;
+      baseProductData.forecast_capacity = payload.forecast_capacity ?? 0;
+      baseProductData.breakeven_capacity = payload.breakeven_capacity ?? 0;
+      baseProductData.forecast_amount = payload.forecast_amount ?? 0;
+      baseProductData.breakeven_amount = payload.breakeven_amount ?? 0;
     }
 
     const draftPwdRaw =
@@ -4509,6 +4521,18 @@ export class ProductService {
       if (payload.event_season_id !== undefined) {
         updateData.event_season_id = payload.event_season_id;
       }
+      if (payload.forecast_capacity !== undefined) {
+        updateData.forecast_capacity = payload.forecast_capacity ?? 0;
+      }
+      if (payload.breakeven_capacity !== undefined) {
+        updateData.breakeven_capacity = payload.breakeven_capacity ?? 0;
+      }
+      if (payload.forecast_amount !== undefined) {
+        updateData.forecast_amount = payload.forecast_amount ?? 0;
+      }
+      if (payload.breakeven_amount !== undefined) {
+        updateData.breakeven_amount = payload.breakeven_amount ?? 0;
+      }
     }
 
     if (existingProduct.product_type === 'EVENT' && targetProductType !== 'EVENT') {
@@ -4531,6 +4555,10 @@ export class ProductService {
       updateData.event_seo_image_url = null;
       updateData.event_seo_image_alt_text = null;
       updateData.screen_id = null;
+      updateData.forecast_capacity = 0;
+      updateData.breakeven_capacity = 0;
+      updateData.forecast_amount = 0;
+      updateData.breakeven_amount = 0;
     }
 
     let eventLayoutDuplicatedFrom: number | null = null;
