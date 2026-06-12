@@ -28,6 +28,7 @@ export type SbLayoutSeatPayload = {
   standing_name?: string | null;
   /** Shared booking group id for multi-seat group selection in the editor. */
   seat_group_id?: string | null;
+  blocked_until?: string | null;
 };
 
 export type SbLayoutGeometryPayload = {
@@ -61,6 +62,7 @@ export type SbLayoutScheduleBlockedSeat = {
   sale_channel_id?: number | null;
   sale_channel_code?: string | null;
   sale_channel_name?: string | null;
+  blocked_until?: string | null;
 };
 
 export type SbLayoutDataPayload = {
