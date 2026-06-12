@@ -10774,7 +10774,7 @@ export class BookingService {
   }
 
   async checkoutPostCheckoutAddons(
-    user: AuthenticatedRequest['user'],
+    user: AuthenticatedRequest['user'] | null,
     order_number: string,
     body: CreateTransactionPayload & {
       items: Array<{
@@ -10785,6 +10785,7 @@ export class BookingService {
         selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
       }>;
     },
+    options?: { isExternalApi?: boolean },
   ): Promise<{
     transaction_id: number;
     order_number: string;
@@ -10794,11 +10795,20 @@ export class BookingService {
   }> {
     const orderNumber = String(order_number ?? '').trim();
     if (!orderNumber) throw new AppError('order_number is required', 400);
-    if (!user?.id) throw new AppError('Unauthorized', 401);
+    const isExternalApi = options?.isExternalApi === true;
 
-    const { currency_id, terminal_id } = user.token_record ?? {};
-    if (!terminal_id) throw new AppError('No terminal is assigned to the user', 400);
-    if (!currency_id) throw new AppError('No currency is assigned to the user', 400);
+    let currency_id: number | null | undefined;
+    let terminal_id: number | null | undefined;
+
+    if (isExternalApi) {
+      currency_id = null;
+      terminal_id = null;
+    } else {
+      if (!user?.id) throw new AppError('Unauthorized', 401);
+      ({ currency_id, terminal_id } = user.token_record ?? {});
+      if (!terminal_id) throw new AppError('No terminal is assigned to the user', 400);
+      if (!currency_id) throw new AppError('No currency is assigned to the user', 400);
+    }
 
     const preview = await this.reservePostCheckoutAddons(order_number, { items: body.items });
     if (preview.delta_grand_total <= 0 && preview.amount_due <= 0) {
@@ -10874,14 +10884,34 @@ export class BookingService {
       const deltaSub = roundMoney(Math.max(totals.sub_total - paidBefore.paid_sub_total, 0));
       const deltaTax = roundMoney(Math.max(totals.tax_amount - paidBefore.paid_tax_amount, 0));
 
+      const txnUserId = isExternalApi ? ctx.user_id : user?.id;
+      if (!txnUserId) {
+        throw new AppError(
+          isExternalApi ? 'Paid transaction user context is missing' : 'Unauthorized',
+          isExternalApi ? 400 : 401,
+        );
+      }
+
       const supplemental = await tx.transaction_master.create({
         data: {
           reservation_id: ctx.reservationId,
-          user_id: user.id,
+          user_id: txnUserId,
           customer_id: customerId,
           payment_mode_id: body.payment_mode_id,
-          terminal_id: Number(terminal_id),
-          currency_id: Number(currency_id),
+          terminal_id: isExternalApi
+            ? null
+            : terminal_id != null &&
+                Number.isFinite(Number(terminal_id)) &&
+                Number(terminal_id) > 0
+              ? Number(terminal_id)
+              : null,
+          currency_id: isExternalApi
+            ? null
+            : currency_id != null &&
+                Number.isFinite(Number(currency_id)) &&
+                Number(currency_id) > 0
+              ? Number(currency_id)
+              : null,
           partner_id: ctx.partner_id,
           sub_total: deltaSub,
           tax_amount: deltaTax,
