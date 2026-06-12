@@ -7,10 +7,7 @@ import QRCode from 'qrcode';
    BACKEND PRINT HTML GENERATOR
    ========================================================= */
 
-export async function generatePrintHTML(options: {
-  order_number: string;
-  format_type: string;
-}) {
+export async function generatePrintHTML(options: { order_number: string; format_type: string }) {
   const { order_number, format_type } = options;
 
   if (!order_number || !format_type) {
@@ -36,7 +33,7 @@ export async function generatePrintHTML(options: {
 
   const parseElements = (raw: any) => {
     try {
-      return typeof raw === 'string' ? JSON.parse(raw) : raw ?? [];
+      return typeof raw === 'string' ? JSON.parse(raw) : (raw ?? []);
     } catch {
       return [];
     }
@@ -114,9 +111,7 @@ export async function generatePrintHTML(options: {
         });
 
         if (!layout) {
-          throw new Error(
-            `Ticket layout not found for business_unit_id=${businessUnitId}`,
-          );
+          throw new Error(`Ticket layout not found for business_unit_id=${businessUnitId}`);
         }
 
         const htmlTemplate = await getOrCreateTemplate(layout);
@@ -299,7 +294,6 @@ export async function generatePrintElementsJSON(options: {
     return elements.map((el: any) => {
       const filled = JSON.parse(JSON.stringify(el)); // deep clone
 
-
       if (filled.type === 'dynamic_value') {
         const key = filled.properties?.dynamicKey || filled.content;
         filled.content = replacer(key);
@@ -353,9 +347,7 @@ export async function generatePrintElementsJSON(options: {
     });
 
     if (!layout) {
-      throw new Error(
-        'Receipt layout was not found for this business unit',
-      );
+      throw new Error('Receipt layout was not found for this business unit');
     }
 
     const elements =
@@ -906,7 +898,6 @@ export async function fillHTMLTemplate({
   template: string;
   reservationData: any;
 }): Promise<string> {
-
   /* ================= FORMATTERS ================= */
 
   const formatISODate = (value?: string | Date | null): string => {
@@ -940,9 +931,10 @@ export async function fillHTMLTemplate({
     const ampm = hours >= 12 ? 'PM' : 'AM';
     hours = hours % 12 || 12;
 
-    return `${String(date.getDate()).padStart(2, '0')}/${
-      String(date.getMonth() + 1).padStart(2, '0')
-    }/${date.getFullYear()} ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
+    return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(
+      2,
+      '0',
+    )}/${date.getFullYear()} ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
   };
 
   /* ================= PLACEHOLDER ENGINE ================= */
@@ -1067,9 +1059,7 @@ export async function fillHTMLTemplate({
       height: 6,
     });
 
-    return `data-barcode-value="${value}" src="data:image/png;base64,${png.toString(
-      'base64',
-    )}"`;
+    return `data-barcode-value="${value}" src="data:image/png;base64,${png.toString('base64')}"`;
   });
 
   /* ================= QR ================= */
@@ -1086,9 +1076,7 @@ export async function fillHTMLTemplate({
 
   /* ================= FINAL PLACEHOLDER PASS ================= */
 
-  filledHTML = filledHTML.replace(/\{\{(\w+)\}\}/g, match =>
-    replacePlaceholders(match),
-  );
+  filledHTML = filledHTML.replace(/\{\{(\w+)\}\}/g, match => replacePlaceholders(match));
 
   /* ================= CLEANUP ================= */
 
@@ -1106,9 +1094,7 @@ async function replaceAsync(
   asyncFn: (...args: any[]) => Promise<string>,
 ) {
   const matches = Array.from(str.matchAll(regex));
-  const replacements = await Promise.all(
-    matches.map(match => asyncFn(...match)),
-  );
+  const replacements = await Promise.all(matches.map(match => asyncFn(...match)));
 
   return str.replace(regex, () => replacements.shift() || '');
 }
@@ -1139,10 +1125,7 @@ function groupItemsByBusinessUnitAndProduct(items: any[]) {
   return map;
 }
 
-export async function getPrintPdf(
-  format_type: string,
-  order_number: string,
-) {
+export async function getPrintPdf(format_type: string, order_number: string) {
   const printLayout = await prisma.print_format_builder.findFirst({
     where: { format_type },
     select: {
@@ -1158,9 +1141,7 @@ export async function getPrintPdf(
     throw new Error('No Layouts found for format type ' + format_type);
   }
 
-  const elements = Array.isArray(printLayout.elements)
-    ? printLayout.elements
-    : [];
+  const elements = Array.isArray(printLayout.elements) ? printLayout.elements : [];
   const paperWidth = printLayout.paper_width ?? 80;
   const paperHeight = printLayout.paper_height ?? 160;
   const orientation = printLayout.orientation ?? 'portrait';
@@ -1169,7 +1150,7 @@ export async function getPrintPdf(
     data?: Record<string, any>;
   }[] = [];
 
-  if (format_type === "ticket") {
+  if (format_type === 'ticket') {
     const ticketsData = await prisma.booking_record.findMany({
       where: { order_number },
       select: {
@@ -1202,19 +1183,17 @@ export async function getPrintPdf(
     function formatScheduleDateTime(scheduleStart: Date | string | null) {
       if (!scheduleStart) return '';
 
-      const dt = scheduleStart instanceof Date
-        ? scheduleStart
-        : new Date(scheduleStart);
+      const dt = scheduleStart instanceof Date ? scheduleStart : new Date(scheduleStart);
 
       return dt
         .toLocaleString('en-GB', {
-          weekday: 'short',   // Fri
-          day: '2-digit',     // 30
-          month: 'short',     // Jan
-          year: 'numeric',    // 2026
-          hour: 'numeric',    // 8
-          minute: '2-digit',  // 00
-          hour12: true
+          weekday: 'short', // Fri
+          day: '2-digit', // 30
+          month: 'short', // Jan
+          year: 'numeric', // 2026
+          hour: 'numeric', // 8
+          minute: '2-digit', // 00
+          hour12: true,
         })
         .replace(',', '');
     }
@@ -1232,15 +1211,15 @@ export async function getPrintPdf(
     }
 
     // Normalize data
-    const modifiedData = ticketsData.map((t) => ({
+    const modifiedData = ticketsData.map(t => ({
       ...t,
       seat: `${t.seat_name}:${t.seat_number}`,
       ticket_class_name: `${t.ticket_class_name} ${t.det_section}`,
       schedule_date_time: formatScheduleDateTime(t.schedule_start),
-      purchased_on: `${formatBookingDate(t.booking_date)}`
+      purchased_on: `${formatBookingDate(t.booking_date)}`,
     }));
 
-    pdfPayload = modifiedData.map((ticket) => {
+    pdfPayload = modifiedData.map(ticket => {
       return {
         elements: elements,
         data: ticket,
@@ -1271,15 +1250,15 @@ const MM_TO_PT = 2.83465;
 function getAdjustedElementsForOverflow(
   doc: PDFKit.PDFDocument,
   elements: any[],
-  data: Record<string, any>
+  data: Record<string, any>,
 ) {
-  const cloned = elements.map((el) => ({
+  const cloned = elements.map(el => ({
     ...el,
     style: el.style ? { ...el.style } : undefined,
     properties: el.properties ? { ...el.properties } : undefined,
   }));
 
-  const sellerEl = cloned.find((el) => el.id === 'seller_value');
+  const sellerEl = cloned.find(el => el.id === 'seller_value');
   if (!sellerEl) return cloned;
 
   const sellerText = resolveDynamicValue(sellerEl, data);
@@ -1304,12 +1283,7 @@ function getAdjustedElementsForOverflow(
 
   if (overflowMm <= 0) return cloned;
 
-  const idsToShift = new Set([
-    'label_pax',
-    'value_pax',
-    'lable_price',
-    'value_price',
-  ]);
+  const idsToShift = new Set(['label_pax', 'value_pax', 'lable_price', 'value_price']);
 
   for (const el of cloned) {
     if (idsToShift.has(el.id)) {
@@ -1326,9 +1300,8 @@ export async function convertElementsToPdf(
     data?: Record<string, any>;
   }[],
   paperWidth?: number,
-  paperHeight?: number
+  paperHeight?: number,
 ): Promise<Buffer> {
-
   const width = paperWidth ? paperWidth * MM_TO_PT : 160 * MM_TO_PT;
   const height = paperHeight ? paperHeight * MM_TO_PT : 80 * MM_TO_PT;
 
@@ -1338,7 +1311,7 @@ export async function convertElementsToPdf(
   });
 
   const chunks: Buffer[] = [];
-  doc.on('data', (c) => chunks.push(c));
+  doc.on('data', c => chunks.push(c));
 
   const finished = new Promise<Buffer>((resolve, reject) => {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -1364,11 +1337,7 @@ export async function convertElementsToPdf(
    PAGE RENDER
    ========================================================= */
 
-async function renderPage(
-  doc: PDFKit.PDFDocument,
-  elements: any[],
-  data: Record<string, any>
-) {
+async function renderPage(doc: PDFKit.PDFDocument, elements: any[], data: Record<string, any>) {
   for (const el of elements) {
     if (el.type === 'background_image') {
       try {
@@ -1386,7 +1355,7 @@ async function renderPage(
         doc.image(Buffer.from(buffer), x, y, { width, height });
         doc.restore();
       } catch (err) {
-        console.log("BG ERROR:", err);
+        console.log('BG ERROR:', err);
       }
     }
   }
@@ -1403,10 +1372,7 @@ async function renderPage(
    DYNAMIC VALUE RESOLVER
    ========================================================= */
 
-function resolveDynamicValue(
-  el: any,
-  data: Record<string, any>
-): string {
+function resolveDynamicValue(el: any, data: Record<string, any>): string {
   const key = el.properties?.dynamicKey;
 
   if (!key) return '';
@@ -1422,12 +1388,8 @@ function resolveDynamicValue(
    ELEMENT RENDERER (ABSOLUTE)
    ========================================================= */
 
-async function renderElementAbsolute(
-  doc: PDFKit.PDFDocument,
-  el: any,
-  data: Record<string, any>
-) {
-  const x = (Number(el.x || 0) - 12 ) * MM_TO_PT;
+async function renderElementAbsolute(doc: PDFKit.PDFDocument, el: any, data: Record<string, any>) {
+  const x = (Number(el.x || 0) - 12) * MM_TO_PT;
   const y = (Number(el.y || 0) - 5) * MM_TO_PT;
 
   const width = (el.width || el.maxWidth || 50) * MM_TO_PT;
@@ -1490,18 +1452,14 @@ async function renderElementAbsolute(
   /* ================= TYPES ================= */
 
   switch (el.type) {
-
     /* ---------- TEXT ---------- */
     case 'text':
     case 'dynamic_value': {
-      const text =
-        el.type === 'dynamic_value'
-          ? resolveDynamicValue(el, data)
-          : el.content || '';
+      const text = el.type === 'dynamic_value' ? resolveDynamicValue(el, data) : el.content || '';
 
       if (!text) break;
 
-      const characterSpacing = el.style?.characterSpacing ?? 0;
+      let characterSpacing = el.style?.characterSpacing ?? 0;
 
       doc.text(text, drawX, drawY, {
         width,
