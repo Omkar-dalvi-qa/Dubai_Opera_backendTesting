@@ -12,6 +12,8 @@ import type {
   ExternalScheduleDetailNoPrice,
   ExternalBookPayload,
   ExternalReservePayload,
+  ExternalPostCheckoutAddonsCheckoutPayload,
+  ExternalPostCheckoutAddonsReservePayload,
   ExternalCreateEventTransactionPayload,
   ExternalLoginOrganiserPayload,
   ExternalValidateApplyOfferResponse,
@@ -2747,6 +2749,124 @@ export class ExternalService {
       is_giftcard: Boolean(tx.reservation?.gift_card_applied),
       gift_card_amount: giftCardAmount,
     };
+  }
+
+  private async resolveExternalPaidTransaction(
+    req: ExternalRequest,
+    transactionId: number,
+  ): Promise<{
+    transaction_id: number;
+    reservation_id: string;
+    order_number: string;
+  }> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+
+    const tx = await prisma.transaction_master.findFirst({
+      where: {
+        id: transactionId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: 'PAID',
+        reservation: {
+          is_deleted: false,
+          OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+        },
+      },
+      select: {
+        id: true,
+        reservation: {
+          select: {
+            id: true,
+            order_number: true,
+          },
+        },
+      },
+    });
+
+    const orderNumber = String(tx?.reservation?.order_number ?? '').trim();
+    if (!tx?.reservation?.id || !orderNumber) {
+      throw new AppError(
+        'Paid transaction was not found or does not belong to this distributor',
+        404,
+      );
+    }
+
+    return {
+      transaction_id: tx.id,
+      reservation_id: tx.reservation.id,
+      order_number: orderNumber,
+    };
+  }
+
+  /**
+   * Applicable add-ons for a paid booking (post-checkout).
+   * Wraps POS BookingService.getAddonsByOrderNumber.
+   */
+  async getAddonsByTransactionId(req: ExternalRequest, transactionId: number): Promise<any> {
+    const ctx = await this.resolveExternalPaidTransaction(req, transactionId);
+    const result = await bookingService.getAddonsByOrderNumber(ctx.order_number);
+    return {
+      ...result,
+      transaction_id: ctx.transaction_id,
+      order_number: ctx.order_number,
+    };
+  }
+
+  /**
+   * Preview add-on totals for a paid booking (no new reservation).
+   * Wraps POS BookingService.reservePostCheckoutAddons.
+   */
+  async reservePostCheckoutAddons(
+    req: ExternalRequest,
+    transactionId: number,
+    payload: ExternalPostCheckoutAddonsReservePayload,
+  ): Promise<any> {
+    const ctx = await this.resolveExternalPaidTransaction(req, transactionId);
+    const preview = await bookingService.reservePostCheckoutAddons(ctx.order_number, payload);
+    return {
+      ...preview,
+      transaction_id: ctx.transaction_id,
+      reservation_id: ctx.reservation_id,
+      order_number: ctx.order_number,
+    };
+  }
+
+  /**
+   * Pay for post-checkout add-ons on an existing reservation.
+   * Creates a supplemental transaction (no new reservation).
+   * Wraps POS BookingService.checkoutPostCheckoutAddons.
+   */
+  async checkoutPostCheckoutAddons(
+    req: ExternalRequest,
+    transactionId: number,
+    payload: ExternalPostCheckoutAddonsCheckoutPayload,
+  ): Promise<any> {
+    const ctx = await this.resolveExternalPaidTransaction(req, transactionId);
+
+    const checkoutBody = {
+      items: payload.items,
+      customer_name: payload.customer_name ?? '',
+      email: payload.email ?? '',
+      phone: payload.phone ?? '',
+      payment_mode_id: payload.payment_mode_id,
+      terminal_id: 0,
+      transaction_number: payload.transaction_number,
+      payment_notes: payload.payment_notes ?? '',
+      receiver_notes: payload.receiver_notes ?? '',
+      sale_notes: payload.sale_notes ?? '',
+      staff_notes: payload.staff_notes ?? '',
+    };
+
+    return await bookingService.checkoutPostCheckoutAddons(
+      null,
+      ctx.order_number,
+      checkoutBody,
+      { isExternalApi: true },
+    );
   }
 
   async getTicketPdf(req: ExternalRequest, transactionId: number): Promise<any> {
