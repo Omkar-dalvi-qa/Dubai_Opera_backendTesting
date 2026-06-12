@@ -35,13 +35,13 @@ export async function drawFooter(doc: any) {
       align: 'center',
     });
 
-  const ruleY = adjustedPartnerY + 24;
+  const ruleY = adjustedPartnerY + 30;
 
   const colCount = 4;
   const colW = CONTENT_WIDTH / colCount;
 
-  const labelRowY = ruleY + 6;
-  const logoRowY = ruleY + 18;
+  const labelRowY = ruleY + 8;
+  const logoRowY = ruleY + 22;
   const maxLogoH = PARTNER_H - 60;
 
   async function drawPartnerCol(
