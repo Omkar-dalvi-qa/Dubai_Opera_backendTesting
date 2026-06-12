@@ -10903,6 +10903,16 @@ export class BookingService {
         },
       });
 
+      // resend email with new add-on details
+      await tx.reservation.update({
+        where: { id: ctx.reservationId },
+        data: {
+          email_sent: false,
+          pdf_generated: false,
+          email_resend_reason: email_resend_reason.ADDON_ADDED,
+        },
+      });
+
       return {
         transaction_id: supplemental.id,
         order_number: orderNumber,
