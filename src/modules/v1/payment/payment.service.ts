@@ -345,13 +345,13 @@ export class PaymentService {
 
     const body: Record<string, unknown> = {
       order_id: payload['order_id'],
-      payment_type: 'PROPERTY FEES',
+      payment_type: payload['payment_type'] || 'DUBAI OPERA',
       total_amount: totalAmount,
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
-      upg_hash: '',
-      payment_summary: paymentSummary,
       payment_title: paymentTitle,
       payment_description: paymentDescription,
+      upg_hash: '',
+      payment_summary: paymentSummary,
     };
 
     const callbackUrl = String(payload['CallbackURL'] ?? cfg.callback_url ?? '').trim();

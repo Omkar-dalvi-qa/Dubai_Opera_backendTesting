@@ -251,49 +251,68 @@ export class InternalDataService {
   }
 
   async getCustomers(query: Record<string, unknown>) {
-    const { page, limit, skip } = parsePagination(query);
+    const pageRaw = Number(query['page'] ?? 1);
+    const limitRaw = Number(query['limit'] ?? 500);
+    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+    const limit =
+      Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 500) : 500;
 
-    const where = {
-      is_deleted: false,
-      is_active: true,
-    };
+    const baseUrl = String(process.env['OPERA_CMS_BASE_URL'] ?? '')
+      .trim()
+      .replace(/\/$/, '');
+    const apiKey = String(process.env['OPERA_CMS_API_KEY'] ?? '').trim();
 
-    const [total, rows] = await Promise.all([
-      prisma.customer.count({ where }),
-      prisma.customer.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { created_at: 'desc' },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
-          address: true,
-          city: true,
-          state: true,
-          zip: true,
-          country: true,
-          nationality: true,
-          dateOfBirth: true,
-          countryCode: true,
-          areaCode: true,
-          det_customer_id: true,
-          is_active: true,
-          created_at: true,
-          updated_at: true,
-        },
-      }),
-    ]);
+    if (!baseUrl || !apiKey) {
+      throw new AppError('Opera CMS integration is not configured', 500);
+    }
+
+    const url = new URL('/api/customers', `${baseUrl}/`);
+    url.searchParams.set('limit', String(limit));
+    url.searchParams.set('page', String(page));
+
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+      },
+    });
+
+    const text = await response.text();
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        throw new AppError('Invalid response from Opera CMS customers API', 502);
+      }
+    }
+
+    if (!response.ok) {
+      const message =
+        payload != null &&
+        typeof payload === 'object' &&
+        'message' in payload &&
+        typeof (payload as { message?: unknown }).message === 'string'
+          ? (payload as { message: string }).message
+          : `Opera CMS customers request failed (${response.status})`;
+      throw new AppError(
+        message,
+        response.status >= 400 && response.status < 600 ? response.status : 502,
+      );
+    }
+
+    if (payload != null && typeof payload === 'object' && 'data' in payload) {
+      return payload;
+    }
 
     return {
-      data: rows,
+      data: Array.isArray(payload) ? payload : payload,
       pagination: {
         page,
         limit,
-        total,
-        total_pages: Math.ceil(total / limit) || 0,
+        total: Array.isArray(payload) ? payload.length : null,
+        total_pages: null,
       },
     };
   }
