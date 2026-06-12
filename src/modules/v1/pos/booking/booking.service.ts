@@ -10933,6 +10933,16 @@ export class BookingService {
         },
       });
 
+      // resend email with new add-on details
+      await tx.reservation.update({
+        where: { id: ctx.reservationId },
+        data: {
+          email_sent: false,
+          pdf_generated: false,
+          email_resend_reason: email_resend_reason.ADDON_ADDED,
+        },
+      });
+
       return {
         transaction_id: supplemental.id,
         order_number: orderNumber,
@@ -12072,7 +12082,7 @@ export class BookingService {
 
   // to get hold reservations or any other status
   async getAllReservationDetails(user: AuthenticatedRequest['user'], query: any): Promise<any> {
-    const user_id = user.id;
+    // const user_id = user.id;
     const currencyId = user.token_record?.currency_id;
 
     const currencyCode = currencyId
@@ -12104,7 +12114,7 @@ export class BookingService {
     }
 
     const whereClause: any = {
-      user_id: user_id,
+      // user_id: user_id,
       is_deleted: false,
       is_active: true,
       ...(searchOr.length > 0 ? { OR: searchOr } : {}),
@@ -12155,6 +12165,7 @@ export class BookingService {
               last_name: true,
             },
           },
+          order_number: true,
           customer_name: true,
           email: true,
           phone: true,
@@ -12174,6 +12185,7 @@ export class BookingService {
       user_name: reservation.user
         ? reservation.user.first_name + ' ' + reservation.user.last_name
         : '',
+      order_number: reservation.order_number,
       customer_name: reservation.customer_name,
       customer_email: reservation.email,
       customer_phone: reservation.phone,
@@ -12269,7 +12281,7 @@ export class BookingService {
     const whereClause: any = {
       is_deleted: false,
       is_active: true,
-      user_id: user_id,
+      // user_id: user_id,
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 

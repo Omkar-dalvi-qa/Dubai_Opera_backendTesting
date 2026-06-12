@@ -164,6 +164,7 @@ const sbLayoutSeatSchema = Joi.object({
   standing_id: Joi.string().allow(null, '').optional(),
   standing_name: Joi.string().allow(null, '').optional(),
   seat_group_id: Joi.string().trim().max(200).allow(null, '').optional(),
+  blocked_until: Joi.string().isoDate().allow(null).optional(),
 });
 
 const sbLayoutGeometrySchema = Joi.object({
