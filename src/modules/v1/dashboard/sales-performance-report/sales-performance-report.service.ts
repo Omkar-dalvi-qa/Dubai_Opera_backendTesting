@@ -567,6 +567,9 @@ export class SalesPerformanceReportService {
     query: SalesPerformanceReportQuery,
     user: AuthenticatedRequest['user'],
     reportType: SalesPerformanceReportType,
+    options?: {
+      includePerformanceWiseTotalRows?: boolean;
+    },
   ) {
     const dataScope = user.data_scope;
 
@@ -589,7 +592,13 @@ export class SalesPerformanceReportService {
     const { data, total } = report.rowLayout === 'category_wise'
       ? await fetchCategoryWiseReportRows(query, dataScope, today)
       : report.rowLayout === 'performance_wise'
-        ? await fetchPerformanceWiseReportRows(query, dataScope, report, today)
+        ? await fetchPerformanceWiseReportRows(
+          query,
+          dataScope,
+          report,
+          today,
+          options?.includePerformanceWiseTotalRows ?? false,
+        )
         : await fetchSalesPerformanceReportRows(
           query,
           dataScope,
@@ -656,6 +665,9 @@ export class SalesPerformanceReportService {
         exportQuery,
         user,
         option.id as SalesPerformanceReportType,
+        {
+          includePerformanceWiseTotalRows: report.rowLayout === 'performance_wise',
+        },
       );
 
       const preparedData = report.rowLayout === 'category_wise'

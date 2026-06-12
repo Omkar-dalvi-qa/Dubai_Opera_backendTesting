@@ -541,6 +541,7 @@ function mapProductPerformancesToRows(
   }[],
   seatsSoldMap: Map<number, number>,
   layoutCapacity: number,
+  includeProductTotalRow = false,
 ): SalesPerformancePerformanceWiseRow[] {
   if (!schedules.length) {
     return [];
@@ -572,14 +573,16 @@ function mapProductPerformancesToRows(
   const totalCapacity = layoutCapacity * schedules.length;
   const groupOccupancy = calcPercent(totalSeats, totalCapacity);
 
-  detailRows.push({
-    product: `${productName} Total`,
-    show_time: '',
-    seats: formatCount(totalSeats),
-    occupancy: formatPercent(groupOccupancy),
-    cumulative_occupancy: formatPercent(calcPercent(cumulativeSeats, cumulativeCapacity)),
-    row_type: 'total' as const,
-  });
+  if (includeProductTotalRow) {
+    detailRows.push({
+      product: `${productName} Total`,
+      show_time: '',
+      seats: formatCount(totalSeats),
+      occupancy: formatPercent(groupOccupancy),
+      cumulative_occupancy: formatPercent(calcPercent(cumulativeSeats, cumulativeCapacity)),
+      row_type: 'total' as const,
+    });
+  }
 
   return detailRows;
 }
@@ -589,6 +592,7 @@ export async function fetchPerformanceWiseReportRows(
   dataScope: UserDataScope,
   report: SalesPerformanceReportDefinition,
   today: Date,
+  includeProductTotalRows = false,
 ): Promise<{ data: SalesPerformancePerformanceWiseRow[]; total: number }> {
   const search = query.search ?? '';
   const page = Number(query.page ?? 1);
@@ -658,6 +662,7 @@ export async function fetchPerformanceWiseReportRows(
       productSchedules,
       seatsSoldMap,
       layoutCapacity,
+      includeProductTotalRows,
     );
   });
 
