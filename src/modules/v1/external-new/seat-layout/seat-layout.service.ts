@@ -11,9 +11,15 @@ const scheduleService = new ScheduleService();
 
 type BlockedSeatEntry = {
   seat_id: string;
+  layout_seat_id?: string | null;
   blocked_at: Date;
   blocked_by: 'system' | 'user';
   blocked_reason: string;
+  blocked_until?: string | null;
+  blocked_type_code?: string | null;
+  sale_channel_id?: number | null;
+  sale_channel_code?: string | null;
+  sale_channel_name?: string | null;
 };
 
 function buildSeatSlotKeyFromSeat(
@@ -69,17 +75,56 @@ function resolveLayoutSeatId(
 }
 
 type LayoutSeatWithZone = {
+  id?: number;
+  row?: number | null;
+  name?: string | null;
+  col?: number | null;
+  ticket_class_id: number | null;
+  status?: seat_status | null;
+  group_id?: number | null;
+  reserve_type_id?: number | null;
   seat_id: string;
-  schedule_id?: number | null;
-  zone_id: string | null;
-  zone_name: string | null;
   Xposition: number | null;
   Yposition: number | null;
-  ticket_class_id: number | null;
+  rotation?: number | null;
+  is_table_seat?: boolean | null;
+  is_round?: boolean | null;
+  zone_id: string | null;
+  zone_name: string | null;
+  gate_id?: string | null;
+  gate_name?: string | null;
+  seat_type?: seat_type | null;
   is_standing_section: boolean | null;
   standing_id: string | null;
   standing_name: string | null;
+  seat_group_id?: string | null;
+  schedule_id?: number | null;
+  blocked_until?: Date | null;
+  blocked_type_id?: number | null;
+  blocked_type?: { code: string | null; name: string | null } | null;
+  sale_channel_id?: number | null;
+  sale_channel?: { code: string | null; name: string | null } | null;
 };
+
+function isBlockedSeatEligibleForChannel(
+  seat: {
+    sale_channel_id?: number | null;
+    sale_channel?: { code?: string | null; name?: string | null } | null;
+  },
+  saleChannelId: number | null,
+  saleChannelCode: string | null,
+): boolean {
+  if (saleChannelId == null) return false;
+  if (seat.sale_channel_id === saleChannelId) return true;
+  if (
+    saleChannelCode != null &&
+    seat.sale_channel?.code &&
+    String(seat.sale_channel.code).trim().toUpperCase() === String(saleChannelCode).trim().toUpperCase()
+  ) {
+    return true;
+  }
+  return false;
+}
 
 type ZoneArea = {
   id: string;
@@ -312,6 +357,11 @@ const layoutSeatSelect = {
   standing_name: true,
   seat_group_id: true,
   schedule_id: true,
+  blocked_until: true,
+  blocked_type_id: true,
+  blocked_type: { select: { code: true, name: true } },
+  sale_channel_id: true,
+  sale_channel: { select: { code: true, name: true } },
 } as const;
 
 export class SeatLayoutService {
@@ -586,6 +636,34 @@ export class SeatLayoutService {
             : 'system',
         blocked_reason: blockedReasonFromStatus(status),
       });
+    }
+
+    const clientSaleChannelCode = req.distributor.sale_channel.code;
+    for (const seat of seatsForResponse) {
+      if (seat.status === seat_status.BLOCKED) {
+        const isExpired = seat.blocked_until && new Date(seat.blocked_until) < new Date();
+        const isEligible = isBlockedSeatEligibleForChannel(seat, accessCtx.saleChannelId, clientSaleChannelCode);
+
+        if (isExpired || isEligible) {
+          seat.status = seat_status.AVAILABLE;
+        } else {
+          const seatId = String(seat.seat_id ?? '').trim();
+          if (seatId && !blockedSeatById.has(seatId)) {
+            blockedSeatById.set(seatId, {
+              seat_id: seatId,
+              layout_seat_id: seatId,
+              blocked_at: new Date(),
+              blocked_by: 'system',
+              blocked_reason: 'blocked',
+              blocked_until: seat.blocked_until ? seat.blocked_until.toISOString() : null,
+              blocked_type_code: seat.blocked_type?.code ?? null,
+              sale_channel_id: seat.sale_channel_id ?? null,
+              sale_channel_code: seat.sale_channel?.code ?? null,
+              sale_channel_name: seat.sale_channel?.name ?? null,
+            });
+          }
+        }
+      }
     }
 
     const blocked_seats = Array.from(blockedSeatById.values());
@@ -878,6 +956,34 @@ export class SeatLayoutService {
             : 'system',
         blocked_reason: blockedReasonFromStatus(status),
       });
+    }
+
+    const clientSaleChannelCode = req.distributor.sale_channel.code;
+    for (const seat of seatsForResponse) {
+      if (seat.status === seat_status.BLOCKED) {
+        const isExpired = seat.blocked_until && new Date(seat.blocked_until) < new Date();
+        const isEligible = isBlockedSeatEligibleForChannel(seat, accessCtx.saleChannelId, clientSaleChannelCode);
+
+        if (isExpired || isEligible) {
+          seat.status = seat_status.AVAILABLE;
+        } else {
+          const seatId = String(seat.seat_id ?? '').trim();
+          if (seatId && !blockedSeatById.has(seatId)) {
+            blockedSeatById.set(seatId, {
+              seat_id: seatId,
+              layout_seat_id: seatId,
+              blocked_at: new Date(),
+              blocked_by: 'system',
+              blocked_reason: 'blocked',
+              blocked_until: seat.blocked_until ? seat.blocked_until.toISOString() : null,
+              blocked_type_code: seat.blocked_type?.code ?? null,
+              sale_channel_id: seat.sale_channel_id ?? null,
+              sale_channel_code: seat.sale_channel?.code ?? null,
+              sale_channel_name: seat.sale_channel?.name ?? null,
+            });
+          }
+        }
+      }
     }
 
     const blocked_seats = Array.from(blockedSeatById.values());

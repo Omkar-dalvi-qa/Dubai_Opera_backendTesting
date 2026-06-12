@@ -20,11 +20,15 @@ export type SbLayoutSeatPayload = {
   seat_type?: string;
   blocked_type_id?: number | null;
   blocked_type_name?: string | null;
+  sale_channel_id?: number | null;
+  sale_channel_code?: string | null;
+  sale_channel_name?: string | null;
   is_standing_section?: boolean;
   standing_id?: string | null;
   standing_name?: string | null;
   /** Shared booking group id for multi-seat group selection in the editor. */
   seat_group_id?: string | null;
+  blocked_until?: string | null;
 };
 
 export type SbLayoutGeometryPayload = {
@@ -44,6 +48,23 @@ export type SbLayoutSeatClassPayload = {
   price_variants?: { name: string; price: string }[];
 };
 
+export type SbLayoutSeatAvailabilityEntry = {
+  seat_status: 'RESERVED' | 'HOLD' | 'SOLD' | null;
+  is_booked: boolean;
+  is_reserved: boolean;
+};
+
+/** Blocked seat for a specific schedule (`seats.schedule_id` + `status = BLOCKED`). */
+export type SbLayoutScheduleBlockedSeat = {
+  seat_id: string;
+  blocked_type_id?: number | null;
+  blocked_type_name?: string | null;
+  sale_channel_id?: number | null;
+  sale_channel_code?: string | null;
+  sale_channel_name?: string | null;
+  blocked_until?: string | null;
+};
+
 export type SbLayoutDataPayload = {
   schedule_id?: number | null;
   label?: string;
@@ -52,6 +73,19 @@ export type SbLayoutDataPayload = {
   geometry: SbLayoutGeometryPayload[];
   seat_classes?: SbLayoutSeatClassPayload[];
   blocked_seats?: { seat_id: string; blocked_reason?: string }[];
+  /** Populated when `schedule_id` is set — blocked seats for that schedule only. */
+  schedule_blocked_seats?: SbLayoutScheduleBlockedSeat[];
+  /** Per-seat booking overlay when `schedule_id` is set (keys = canvas `seat_id`). */
+  seat_availability?: Record<string, SbLayoutSeatAvailabilityEntry>;
+  /** Event product used for booking overlay (from layout or `event_id` query). */
+  event_product_id?: number | null;
+  /** Master geometry locked but seat class/type may be edited for unbooked seats. */
+  event_seat_overlay_enabled?: boolean;
+  /** Event product has bookings — layout assignment / master edits blocked. */
+  booking_done?: boolean;
+  bookingDone?: boolean;
+  /** Master layout geometry cannot be edited when true (schedule overlay may still be editable). */
+  layout_edit_locked?: boolean;
 };
 
 export type SaveSbLayoutBody = SbLayoutDataPayload;

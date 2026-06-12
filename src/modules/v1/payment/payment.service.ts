@@ -37,6 +37,30 @@ type UpgConfig = {
   currency?: string;
 };
 
+const EVENT_BOOKING_PAYMENT_CAPTION = 'Event Booking Payment';
+
+function resolveReservationEventPaymentTitle(
+  items: Array<{
+    private_session_display_name?: string | null;
+    product?: { name: string | null; product_type?: string | null } | null;
+  }>,
+): string {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const display = String(item.private_session_display_name ?? '').trim();
+    const productName = String(item.product?.name ?? '').trim();
+    const productType = String(item.product?.product_type ?? '').toUpperCase();
+    const name = display || (productType === 'EVENT' ? productName : '') || productName;
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names.length > 0 ? names.join(', ') : 'Booking Payment';
+}
+
 async function fetchJsonWithTimeout(
   url: string,
   init: RequestInit,
@@ -302,7 +326,6 @@ export class PaymentService {
     payload: Record<string, unknown>,
     cfg: UpgConfig,
   ): Record<string, unknown> {
-    const paymentType = String(payload['payment_type'] ?? cfg.payment_type ?? '').trim();
     const totalAmount = String(payload['total_amount'] ?? '').trim();
     const paymentTitle = String(payload['payment_title'] ?? 'Booking Payment').trim();
     const paymentDescription = String(payload['payment_description'] ?? 'Booking').trim();
@@ -312,7 +335,7 @@ export class PaymentService {
       paymentSummary = [
         {
           title: paymentTitle,
-          caption: paymentType,
+          caption: EVENT_BOOKING_PAYMENT_CAPTION,
           description: paymentDescription,
           amount: totalAmount,
           image_url: '',
@@ -322,16 +345,13 @@ export class PaymentService {
 
     const body: Record<string, unknown> = {
       order_id: payload['order_id'],
-      payment_type: 'PROPERTY FEES',
+      payment_type: payload['payment_type'] || 'DUBAI OPERA',
       total_amount: totalAmount,
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
-      upg_hash: '',
-      payment_summary: paymentSummary,
       payment_title: paymentTitle,
       payment_description: paymentDescription,
-      callback_url: payload['CallbackURL'],
-      SuccessURL: payload['SuccessURL'],
-      FailureURL: payload['FailureURL'],
+      upg_hash: '',
+      payment_summary: paymentSummary,
     };
 
     const callbackUrl = String(payload['CallbackURL'] ?? cfg.callback_url ?? '').trim();
@@ -465,6 +485,8 @@ export class PaymentService {
     }
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
+
+    console.log('payment initiate body===>', body);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -586,6 +608,18 @@ export class PaymentService {
         grand_total: true,
         is_pay_later: true,
         expires_at: true,
+        reservation_items: {
+          where: { is_deleted: false, is_active: true },
+          select: {
+            private_session_display_name: true,
+            product: {
+              select: {
+                name: true,
+                product_type: true,
+              },
+            },
+          },
+        },
       },
     });
     if (!reservation) {
@@ -688,6 +722,10 @@ export class PaymentService {
       cfg,
     });
 
+    const eventPaymentTitle = resolveReservationEventPaymentTitle(
+      reservation.reservation_items ?? [],
+    );
+
     const redirectPayload: Record<string, unknown> = {
       order_id,
       payment_type,
@@ -697,12 +735,12 @@ export class PaymentService {
       CallbackURL,
       SuccessURL,
       FailureURL,
-      payment_title: customer_name || 'Booking Payment',
+      payment_title: eventPaymentTitle,
       payment_description: `Reservation ${reservationId}`,
       payment_summary: [
         {
-          title: customer_name || 'Booking Payment',
-          caption: payment_type,
+          title: eventPaymentTitle,
+          caption: EVENT_BOOKING_PAYMENT_CAPTION,
           description: `Reservation ${reservationId}`,
           amount: total_amount,
           image_url: '',

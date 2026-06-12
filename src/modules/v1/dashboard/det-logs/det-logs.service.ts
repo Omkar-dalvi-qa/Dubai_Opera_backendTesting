@@ -85,11 +85,16 @@ export class DetLogsService {
               payment_date: true,
               grand_total: true,
               payment_status: true,
+              reservation: {
+                select: {
+                  order_number: true,
+                },
+              },
             },
           },
         };
 
-    const [rows, total] = await Promise.all([
+    const [rowsData, total] = await Promise.all([
       prisma.det_logs.findMany({
         skip,
         take,
@@ -99,6 +104,11 @@ export class DetLogsService {
       }),
       prisma.det_logs.count({ where: where as any }),
     ]);
+
+    const rows = rowsData.map((row: any) => ({
+      ...row,
+      order_number: row.transaction?.reservation?.order_number ?? null,
+    }));
 
     const dataToSend = {
       pageHeader: {
@@ -123,14 +133,14 @@ export class DetLogsService {
       },
       tableHeader: [
         { key: 'id', title: 'ID', type: 'number', width: 80, sortable: true },
-        { key: 'transaction_id', title: 'Transaction', type: 'number', width: 120, sortable: true },
+        { key: 'order_number', title: 'Order Number', type: 'text', width: 120, sortable: true },
         { key: 'det_performance_code', title: 'Performance code', type: 'text', width: 160, sortable: false },
         { key: 'create_token', title: 'Create token', type: 'boolean', width: 110, sortable: false },
         { key: 'create_customer', title: 'Create customer', type: 'boolean', width: 130, sortable: false },
         { key: 'create_cart', title: 'Create cart', type: 'boolean', width: 110, sortable: false },
         { key: 'cart_id', title: 'Cart ID', type: 'text', width: 160, sortable: false },
         { key: 'purchase_cart', title: 'Purchase cart', type: 'boolean', width: 120, sortable: false },
-        { key: 'order_id', title: 'Order ID', type: 'text', width: 160, sortable: false },
+        { key: 'order_id', title: 'DET Order ID', type: 'text', width: 160, sortable: false },
         { key: 'error_message', title: 'Error', type: 'text', width: 280, sortable: false },
         { key: 'is_active', title: 'Active', type: 'boolean', width: 90, sortable: false },
       ],

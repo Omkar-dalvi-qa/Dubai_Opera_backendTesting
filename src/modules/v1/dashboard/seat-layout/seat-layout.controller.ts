@@ -14,6 +14,14 @@ function parseScheduleIdQuery(req: Request): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
+function parseEventProductIdQuery(req: Request): number | undefined {
+  const q = req.query as { event_id?: string; product_id?: string };
+  const raw = q.event_id ?? q.product_id;
+  if (raw == null || String(raw).trim() === '') return undefined;
+  const n = Number(String(raw).trim());
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 export class SeatLayoutController {
   async getSeatLayoutPublic(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -253,12 +261,40 @@ export class SeatLayoutController {
     }
   }
 
+  /** Blocked seats for one schedule (`seats.schedule_id` + `status = BLOCKED`). */
+  async getScheduleBlockedSeats(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const scheduleId = parseScheduleIdQuery(req);
+      if (scheduleId == null) {
+        res.success([], 'Schedule blocked seats fetched successfully');
+        return;
+      }
+      const data = await sbLayoutService.getScheduleBlockedSeatsByLayoutId(
+        layoutId,
+        scheduleId,
+      );
+      res.success(data, 'Schedule blocked seats fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /** sbseat-layout editor — load seats + geometry from `seats` / `layout_geometry` tables. */
   async getSbLayout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const layoutId = Number(req.params['layoutId']);
       const scheduleId = parseScheduleIdQuery(req);
-      const data = await sbLayoutService.getSbLayoutByLayoutId(layoutId, scheduleId);
+      const eventProductId = parseEventProductIdQuery(req);
+      const data = await sbLayoutService.getSbLayoutByLayoutId(
+        layoutId,
+        scheduleId,
+        eventProductId,
+      );
       res.success(data, 'Seat layout fetched successfully');
     } catch (error) {
       next(error);
@@ -270,11 +306,13 @@ export class SeatLayoutController {
     try {
       const layoutId = Number(req.params['layoutId']);
       const scheduleId = parseScheduleIdQuery(req);
+      const eventProductId = parseEventProductIdQuery(req);
       const body = req.body as SaveSbLayoutBody;
       const data = await sbLayoutService.saveSbLayoutByLayoutId(
         layoutId,
         body,
         scheduleId ?? body.schedule_id ?? null,
+        eventProductId,
       );
       res.success(data, 'Seat layout saved successfully');
     } catch (error) {

@@ -674,8 +674,29 @@ export class ScheduleService {
       return isScheduleSlotAfterNow(scheduleDate, schedule.start_time, businessTimezone);
     });
 
+    const seenSlotKeys = new Set<string>();
+    const dedupedSchedules = activeSchedules.filter(schedule => {
+      const scheduleDateYmd = schedule.schedule_date
+        ? formatScheduleDateYmd(schedule.schedule_date, businessTimezone)
+        : hasDateFilter
+          ? formatted
+          : '';
+      const slotKey = [
+        scheduleDateYmd ?? '',
+        String(schedule.start_time),
+        String(schedule.end_time),
+        Number(schedule.ticket_class_id),
+        Number(schedule.ticket_type_id),
+      ].join('|');
+      if (seenSlotKeys.has(slotKey)) {
+        return false;
+      }
+      seenSlotKeys.add(slotKey);
+      return true;
+    });
+
     // Extract schedule IDs and fetch capacity records
-    const scheduleIds = activeSchedules.map(s => Number(s.schedule_id));
+    const scheduleIds = dedupedSchedules.map(s => Number(s.schedule_id));
 
     const capacityRecords = await prisma.schedule_capacity_record.findMany({
       where: {
@@ -697,7 +718,7 @@ export class ScheduleService {
     // Create a map for quick lookup: key = schedule_id
     const capacityMap = new Map(capacityRecords.map(r => [r.schedule_id, r]));
 
-    const productTimeSlots = activeSchedules.map(schedule => {
+    const productTimeSlots = dedupedSchedules.map(schedule => {
       const capacityRecord = capacityMap.get(schedule.schedule_id);
 
       // Calculate percentage filled and determine label

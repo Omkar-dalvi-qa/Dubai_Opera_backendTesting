@@ -105,6 +105,10 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
             case email_resend_reason.PARTIAL_CANCELLATION:
               emailSubject = 'Booking Updated (Partial Cancellation)';
               break;
+
+            case email_resend_reason.ADDON_ADDED:
+              emailSubject = 'Booking Updated (Addon Purchased)';
+              break;
           }
         }
 

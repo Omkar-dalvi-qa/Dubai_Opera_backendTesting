@@ -16,6 +16,7 @@ import {
 import crypto from 'crypto';
 
 import _ from 'lodash';
+import { assertEventLayoutChangeAllowed } from '@/utils/event-booking-done.helper';
 
 /** Mirrors booking `buildEventSeatSlotKey` so overlay matches stored `reservation_item.seat_slot_key`. */
 function strSeat(val: unknown): string {
@@ -368,6 +369,26 @@ function resolveGateNameForSeat(
   return (zoneId && gateLookup.get(zoneId)) || (gateId && gateLookup.get(gateId)) || stored || null;
 }
 
+function isBlockedSeatEligibleForChannel(
+  seat: {
+    sale_channel_id?: number | null;
+    sale_channel?: { code?: string | null; name?: string | null } | null;
+  },
+  saleChannelId: number | null,
+  saleChannelCode: string | null,
+): boolean {
+  if (saleChannelId == null) return false;
+  if (seat.sale_channel_id === saleChannelId) return true;
+  if (
+    saleChannelCode != null &&
+    seat.sale_channel?.code &&
+    String(seat.sale_channel.code).trim().toUpperCase() === String(saleChannelCode).trim().toUpperCase()
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * View hook expects each seat's `sl_meta_data` as a JSON string (legacy POS shape).
  */
@@ -626,6 +647,52 @@ export class SeatLayoutService {
             },
           })
         : [];
+
+    let clientSaleChannelCode: string | null = null;
+    if (saleChannelId != null) {
+      const channel = await prisma.sale_channel.findFirst({
+        where: { id: saleChannelId, is_deleted: false },
+        select: { code: true },
+      });
+      clientSaleChannelCode = channel?.code ?? null;
+    }
+
+    const dbBlockedSeats = await prisma.seats.findMany({
+      where: {
+        screen_layout_id: layoutId,
+        status: seat_status.BLOCKED,
+        is_deleted: false,
+        is_active: true,
+        OR: [
+          { schedule_id: scheduleIdForEventConfig ? Number(scheduleIdForEventConfig) : null },
+          { schedule_id: null },
+        ],
+      },
+      include: {
+        blocked_type: { select: { name: true, code: true } },
+        sale_channel: { select: { name: true, code: true } },
+      },
+    });
+
+    const blockedSeatBySeatId = new Map<string, typeof dbBlockedSeats[0]>();
+    for (const seat of dbBlockedSeats.filter(s => s.schedule_id == null)) {
+      blockedSeatBySeatId.set(seat.seat_id, seat);
+    }
+    for (const seat of dbBlockedSeats.filter(s => s.schedule_id != null)) {
+      blockedSeatBySeatId.set(seat.seat_id, seat);
+    }
+
+    const activeBlockedSeatBySeatId = new Map<string, typeof dbBlockedSeats[0]>();
+    for (const [seatId, seat] of blockedSeatBySeatId) {
+      if (seat.blocked_until && new Date(seat.blocked_until) < new Date()) {
+        continue;
+      }
+      activeBlockedSeatBySeatId.set(seatId, seat);
+    }
+
+    const hasSeatsInDb = await prisma.seats.count({
+      where: { screen_layout_id: layoutId, is_deleted: false },
+    });
 
     const mergeReservationSeatStatus = (
       a: reservation_item_seat_status | null | undefined,
@@ -1051,13 +1118,27 @@ export class SeatLayoutService {
           ? seatPriceTiersForSeat.reduce((acc, t) => (t.price > acc ? t.price : acc), 0)
           : 0;
 
+      const id = String(
+        (metaObj as any)?.id ?? (metaObj as any)?.seatId ?? (metaObj as any)?.seat_id ?? '',
+      ).trim();
+      const activeDbBlock = id ? activeBlockedSeatBySeatId.get(id) : null;
+      const isEligible = activeDbBlock
+        ? isBlockedSeatEligibleForChannel(activeDbBlock, saleChannelId, clientSaleChannelCode)
+        : false;
+      const isBlocked = activeDbBlock && !isEligible;
+
+      let initialStatus = seat?.sl_seat_status ?? '0';
+      if (hasSeatsInDb > 0 && initialStatus === '4' && !activeDbBlock) {
+        initialStatus = '0';
+      }
+
       return {
         ...seat,
         screen_seat_type_id: effectiveScreenSeatTypeId ?? seat?.screen_seat_type_id ?? null,
         sst_seat_type: effectiveSeatTypeName ?? sstSeatType,
         seat_price: maxSeatPrice,
         sl_meta_data: metaObj,
-        sl_seat_status: isSold || isHeldOrReserved ? '1' : (seat?.sl_seat_status ?? '0'),
+        sl_seat_status: isSold || isHeldOrReserved ? '1' : isBlocked ? '4' : initialStatus,
         zone_name: zoneName ?? null,
         gate_name: gateName ?? null,
         zone_id: zoneIdResolved ?? zoneId ?? null,
@@ -1107,6 +1188,38 @@ export class SeatLayoutService {
           (seat as any).entry_gate_name = resolved;
         }
       }
+    }
+
+    for (const seat of activeBlockedSeatBySeatId.values()) {
+      if (compositeToStatus.has(`${chartId}|${seat.zone_id}|${seat.row}|${seat.col}|${seat.seat_id}`) ||
+          slotKeyToStatus.has(seat.seat_id)) {
+        continue;
+      }
+
+      const isEligible = isBlockedSeatEligibleForChannel(seat, saleChannelId, clientSaleChannelCode);
+
+      const parsed = seat.name ? normalizeRowNumberFromLabel(seat.name) : null;
+      const seatRowName = parsed ? parsed.seat_row : String(seat.row ?? '');
+      const seatNumber = parsed ? parsed.seat_number : String(seat.name ?? '');
+
+      blocked_seats.push({
+        seat_chart_id: chartId,
+        zone_id: seat.zone_id || null,
+        seat_row_name: seatRowName || null,
+        seat_number: seatNumber || null,
+        layout_seat_id: seat.seat_id,
+        seat_status: 'BLOCKED' as any,
+        is_reserved: !isEligible,
+        is_booked: !isEligible,
+        seat_release_time: null,
+        blocked_by: 'system',
+        blocked_reason: 'blocked',
+        blocked_type_code: seat.blocked_type?.code || null,
+        sale_channel_id: seat.sale_channel_id || null,
+        sale_channel_code: seat.sale_channel?.code || null,
+        sale_channel_name: seat.sale_channel?.name || null,
+        blocked_until: seat.blocked_until ? seat.blocked_until.toISOString() : null,
+      } as any);
     }
 
     const screenDetails = [
@@ -1272,6 +1385,8 @@ export class SeatLayoutService {
    * (e.g. after duplicating from the product default-layout editor).
    */
   async applyLayoutToEventProduct(productId: number, layoutId: number) {
+    await assertEventLayoutChangeAllowed(prisma, productId);
+
     const product = await prisma.product.findFirst({
       where: { id: productId, is_deleted: false, product_type: 'EVENT' },
       select: { id: true, business_unit_id: true, screen_id: true },
