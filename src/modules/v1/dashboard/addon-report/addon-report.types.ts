@@ -11,7 +11,7 @@ export type AddonReportQuery = {
 };
 
 export type AddonReportRow = {
-  transaction_id: number;
+  order_number: string;
   addon_name: string;
   addon_quantity: number;
   addon_amount: number;

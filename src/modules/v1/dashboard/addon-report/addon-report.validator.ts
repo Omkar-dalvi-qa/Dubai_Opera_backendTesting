@@ -20,8 +20,8 @@ export const getAddonReportQuerySchema = Joi.object({
   }),
   sort: Joi.string()
     .valid(
-      'transaction_id:asc',
-      'transaction_id:desc',
+      'order_number:asc',
+      'order_number:desc',
       'transaction_date:asc',
       'transaction_date:desc',
       'product_name:asc',
