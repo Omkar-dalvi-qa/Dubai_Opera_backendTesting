@@ -2,6 +2,7 @@ import { AddonItem } from '../types';
 import { COLORS } from '../constants';
 import { loadQrBuffer } from '../utils/qr';
 
+
 const { maroon, border, dark } = COLORS;
 
 export async function drawAddonBody(
