@@ -28,7 +28,7 @@ export async function generateTicketPDFOpera(
         );
 
     const qrBufferTnC = await loadQrBuffer(
-        'https://uat-opera.enpointe.io/en/terms-of-service'
+        `${process.env['WEBSITE_URL']}/en/terms-of-service`
     );
 
     return new Promise<Buffer>(
