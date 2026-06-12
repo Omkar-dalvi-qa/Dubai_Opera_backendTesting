@@ -1,5 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 
 type HttpMethod = 'GET' | 'POST' | 'DELETE';
 type DetJson = Record<string, unknown>;
@@ -27,6 +28,26 @@ interface DetCredentials {
   scope: string;
   grantType: string;
   resource: string;
+}
+
+function maskDetHeaders(headers: Record<string, string>): Record<string, string> {
+  const masked = { ...headers };
+  if (masked['Authorization']) {
+    masked['Authorization'] = '[MASKED]';
+  }
+  return masked;
+}
+
+function maskDetUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.searchParams.has('api_key')) {
+      parsed.searchParams.set('api_key', '[MASKED]');
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
 }
 
 export class DetService {
@@ -83,7 +104,10 @@ export class DetService {
     return credentials;
   }
 
-  private async loadCredentials(organizationId?: number, forceRefresh = false): Promise<DetCredentials> {
+  private async loadCredentials(
+    organizationId?: number,
+    forceRefresh = false,
+  ): Promise<DetCredentials> {
     const isCacheFresh =
       !forceRefresh &&
       this.cachedCredentials &&
@@ -105,32 +129,50 @@ export class DetService {
       },
     });
 
-    if (!integration) {
-      throw new Error('DET integration is not enabled in organization settings.');
+    try {
+      if (!integration) {
+        throw new Error('DET integration is not enabled in organization settings.');
+      }
+
+      const settings =
+        integration.settings && typeof integration.settings === 'object'
+          ? (integration.settings as Record<string, unknown>)
+          : null;
+
+      if (!settings) {
+        throw new Error('DET integration settings are missing.');
+      }
+
+      const credentials = this.validateCredentials(settings);
+
+      const credentialsChanged =
+        !this.cachedCredentials ||
+        JSON.stringify(this.cachedCredentials) !== JSON.stringify(credentials);
+
+      if (credentialsChanged) {
+        this.resetTokenCache();
+      }
+
+      this.cachedCredentials = credentials;
+      this.credentialsLoadedAt = Date.now();
+      return credentials;
+    } catch (error) {
+      logger.error(
+        {
+          integration: 'DET',
+          organizationId: organizationId ?? null,
+          err: error,
+        },
+        'DET credentials load failed',
+      );
+      void capturePosthogException(error, {
+        integration: 'DET',
+        source: 'det.service',
+        operation: 'loadCredentials',
+        organizationId: organizationId ?? null,
+      });
+      throw error;
     }
-
-    const settings =
-      integration.settings && typeof integration.settings === 'object'
-        ? (integration.settings as Record<string, unknown>)
-        : null;
-
-    if (!settings) {
-      throw new Error('DET integration settings are missing.');
-    }
-
-    const credentials = this.validateCredentials(settings);
-
-    const credentialsChanged =
-      !this.cachedCredentials ||
-      JSON.stringify(this.cachedCredentials) !== JSON.stringify(credentials);
-
-    if (credentialsChanged) {
-      this.resetTokenCache();
-    }
-
-    this.cachedCredentials = credentials;
-    this.credentialsLoadedAt = Date.now();
-    return credentials;
   }
 
   async createToken(forceRefresh = false, organizationId?: number): Promise<CreateTokenResponse> {
@@ -181,11 +223,18 @@ export class DetService {
   }
 
   async getPerformancePrices(performanceCode: string, organizationId?: number): Promise<DetJson> {
-    return this.request<DetJson>('GET', `/performances/${performanceCode}/prices`, { organizationId });
+    return this.request<DetJson>('GET', `/performances/${performanceCode}/prices`, {
+      organizationId,
+    });
   }
 
-  async getPerformanceAvailabilities(performanceCode: string, organizationId?: number): Promise<DetJson> {
-    return this.request<DetJson>('GET', `/performances/${performanceCode}/availabilities`, { organizationId });
+  async getPerformanceAvailabilities(
+    performanceCode: string,
+    organizationId?: number,
+  ): Promise<DetJson> {
+    return this.request<DetJson>('GET', `/performances/${performanceCode}/availabilities`, {
+      organizationId,
+    });
   }
 
   async createBasket(payload: DetJson): Promise<DetJson> {
@@ -197,7 +246,10 @@ export class DetService {
     payload: DetJson,
     organizationId?: number,
   ): Promise<DetJson> {
-    return this.request<DetJson>('POST', `/baskets/${basketId}/offers`, { body: payload, organizationId });
+    return this.request<DetJson>('POST', `/baskets/${basketId}/offers`, {
+      body: payload,
+      organizationId,
+    });
   }
 
   async createCustomer(payload: DetJson): Promise<DetJson> {
@@ -212,10 +264,7 @@ export class DetService {
     return this.request<DetJson>('DELETE', `/baskets/${basketId}`, { organizationId });
   }
 
-  async purchaseBasket(
-    basketId: string | number,
-    payload: DetJson,
-  ): Promise<DetJson> {
+  async purchaseBasket(basketId: string | number, payload: DetJson): Promise<DetJson> {
     return this.request<DetJson>('POST', `/baskets/${basketId}/purchase`, { body: payload });
   }
 
@@ -223,10 +272,7 @@ export class DetService {
     return this.request<DetJson>('GET', `/orders/${orderId}`, { organizationId });
   }
 
-  async refundOrder(
-    orderId: string | number,
-    payload: DetJson
-  ): Promise<DetJson> {
+  async refundOrder(orderId: string | number, payload: DetJson): Promise<DetJson> {
     return this.request<DetJson>('POST', `/orders/${orderId}/reverse`, { body: payload });
   }
 
@@ -236,17 +282,24 @@ export class DetService {
     payload: DetJson,
     organizationId?: number,
   ): Promise<DetJson> {
-    return this.request<DetJson>('POST', `/orders/${orderId}/${refundId}`, { body: payload, organizationId });
+    return this.request<DetJson>('POST', `/orders/${orderId}/${refundId}`, {
+      body: payload,
+      organizationId,
+    });
   }
 
-  private async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
+  private async request<T>(
+    method: HttpMethod,
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<T> {
     const { body, auth = true, apiKey, organizationId } = options;
+
     const credentials = await this.loadCredentials(organizationId);
     const resolvedApiKey = apiKey || credentials.apiKey;
-
-
     const url = new URL(path, credentials.baseUrl);
     url.searchParams.set('api_key', resolvedApiKey);
+    const maskedUrl = maskDetUrl(url.toString());
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -257,7 +310,6 @@ export class DetService {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-
     const requestInit: RequestInit = {
       method,
       headers,
@@ -266,62 +318,85 @@ export class DetService {
       requestInit.body = JSON.stringify(body);
     }
 
-    // logger.info(
-    //   {
-    //     integration: 'DET',
-    //     detRequest: {
-    //       method,
-    //       path,
-    //       url: url.toString(),
-    //       organizationId: organizationId ?? null,
-    //       headers,
-    //       body: body ?? null,
-    //     },
-    //   },
-    //   'DET API request',
-    // );
+    const requestLog = {
+      integration: 'DET',
+      method,
+      path,
+      url: maskedUrl,
+      organizationId: organizationId ?? null,
+      detRequest: {
+        headers: maskDetHeaders(headers),
+        body: body ?? null,
+      },
+    };
 
-    const response = await fetch(url.toString(), requestInit);
+    logger.info(requestLog, 'DET API request');
 
-    const text = await response.text();
-    const parsedBody = this.tryParseResponseBody<T>(text);
+    try {
+      const response = await fetch(url.toString(), requestInit);
+      const text = await response.text();
+      const parsedBody = this.tryParseResponseBody<T>(text);
 
-    if (!response.ok) {
-      logger.error(
+      if (!response.ok) {
+        const errorPayload = {
+          ...requestLog,
+          status: response.status,
+          detResponse: parsedBody as unknown as Record<string, unknown>,
+        };
+        logger.error(errorPayload, 'DET API request failed');
+        void capturePosthogException(
+          new Error(`DET API request failed: ${method} ${path} (${response.status})`),
+          {
+            integration: 'DET',
+            source: 'det.service',
+            operation: 'request',
+            method,
+            path,
+            url: maskedUrl,
+            organizationId: organizationId ?? null,
+            status: response.status,
+          },
+        );
+        throw new Error(`DET API request failed: ${method} ${path} (${response.status})`);
+      }
+
+      logger.info(
         {
           integration: 'DET',
           method,
           path,
-          url: url.toString(),
+          url: maskedUrl,
           organizationId: organizationId ?? null,
           status: response.status,
-          detRequest: {
-            headers,
-            body: body ?? null,
-          },
           detResponse: parsedBody as unknown as Record<string, unknown>,
         },
-        'DET API request failed',
+        'DET API response',
       );
-      throw new Error(`DET API request failed: ${method} ${path} (${response.status})`);
+
+      return parsedBody;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('DET API request failed:')) {
+        throw error;
+      }
+
+      logger.error(
+        {
+          ...requestLog,
+          err: error,
+        },
+        'DET API request error',
+      );
+      void capturePosthogException(error, {
+        integration: 'DET',
+        source: 'det.service',
+        operation: 'request',
+        method,
+        path,
+        url: maskedUrl,
+        organizationId: organizationId ?? null,
+      });
+      throw error;
     }
-
-    // logger.info(
-    //   {
-    //     integration: 'DET',
-    //     detResponse: {
-    //       method,
-    //       path,
-    //       url: url.toString(),
-    //       organizationId: organizationId ?? null,
-    //       status: response.status,
-    //       body: parsedBody as unknown as Record<string, unknown>,
-    //     },
-    //   },
-    //   'DET API response',
-    // );
-
-    return parsedBody;
   }
 
   private tryParseResponseBody<T>(text: string): T {
@@ -332,7 +407,7 @@ export class DetService {
     try {
       return JSON.parse(text) as T;
     } catch {
-      return ({ raw: text } as unknown) as T;
+      return { raw: text } as unknown as T;
     }
   }
 }
