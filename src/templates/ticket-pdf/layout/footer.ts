@@ -28,20 +28,20 @@ export async function drawFooter(doc: any) {
 
   doc
     .font('Optima-Regular')
-    .fontSize(20)
+    .fontSize(18)
     .fillColor(maroon)
     .text('Our Partners', SIDE_MARGIN, adjustedPartnerY, {
       width: CONTENT_WIDTH,
       align: 'center',
     });
 
-  const ruleY = adjustedPartnerY + 34;
+  const ruleY = adjustedPartnerY + 24;
 
   const colCount = 4;
   const colW = CONTENT_WIDTH / colCount;
 
-  const labelRowY = ruleY + 8;
-  const logoRowY = ruleY + 28;
+  const labelRowY = ruleY + 6;
+  const logoRowY = ruleY + 18;
   const maxLogoH = PARTNER_H - 60;
 
   async function drawPartnerCol(
@@ -58,7 +58,7 @@ export async function drawFooter(doc: any) {
 
     doc
       .font('Montserrat-Medium')
-      .fontSize(8)
+      .fontSize(6)
       .fillColor(maroon)
       .text(label.toUpperCase(), contentLeft, labelRowY, {
         width: innerW,
