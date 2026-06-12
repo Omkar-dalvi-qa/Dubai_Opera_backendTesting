@@ -1458,7 +1458,6 @@ async function renderElementAbsolute(doc: PDFKit.PDFDocument, el: any, data: Rec
       const text = el.type === 'dynamic_value' ? resolveDynamicValue(el, data) : el.content || '';
 
       if (!text) break;
-       const characterSpacing = el.style?.characterSpacing ?? 0;
 
       let characterSpacing = el.style?.characterSpacing ?? 0;
 
