@@ -4,7 +4,7 @@ import ejs from 'ejs';
 import moment from 'moment';
 import { readFile } from 'fs/promises';
 import path from 'path';
-import { product_type, reservation_status } from '@prisma/client';
+import { email_resend_reason, product_type, reservation_status } from '@prisma/client';
 
 import {
   EventBookingRecordEmailRow,
@@ -162,7 +162,6 @@ export type SendBookingConfirmedEmailOptions = {
 
 export async function sendBookingConfirmedEmail(
   orderNumber: string,
-  emailSubject: string,
   options?: SendBookingConfirmedEmailOptions,
 ): Promise<void> {
   const reservation = await prisma.reservation.findFirst({
@@ -171,6 +170,7 @@ export async function sendBookingConfirmedEmail(
       id: true,
       order_number: true,
       email_sent: true,
+      email_resend_reason: true,
       created_at: true,
       sub_total: true,
       tax_amount: true,
@@ -195,6 +195,40 @@ export async function sendBookingConfirmedEmail(
     reservation.email ||
     '';
   if (!toEmail) return;
+
+  let emailSubject = 'Booking Confirmed';
+
+  if (reservation.email_resend_reason) {
+    switch (reservation.email_resend_reason) {
+      case email_resend_reason.SEAT_SWAP:
+        emailSubject = 'Booking Updated (Seat Swapped)';
+        break;
+
+      case email_resend_reason.PARTIAL_CANCELLATION:
+        emailSubject = 'Booking Updated (Partial Cancellation)';
+        break;
+
+      case email_resend_reason.ADDON_ADDED:
+        emailSubject = 'Booking Updated (Addon Purchased)';
+        break;
+
+      case email_resend_reason.ADDON_REMOVED:
+        emailSubject = 'Booking Updated (Addon Removed)';
+        break;
+
+      case email_resend_reason.SEAT_UPGRADE:
+        emailSubject = 'Booking Updated (Seat Upgraded)';
+        break;
+
+      case email_resend_reason.EVENT_UPDATE:
+        emailSubject = 'Booking Updated (Event Updated)';
+        break;
+
+      case email_resend_reason.DET_COMPLETED:
+        emailSubject = 'Booking Completed (DET Synced)';
+        break;
+    }
+  }
 
   // Attachments (ticket PDFs, receipt PDFs)
   const bookingRecordsWithPdfUrls = await prisma.booking_record.findMany({

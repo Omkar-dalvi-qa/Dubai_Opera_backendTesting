@@ -13067,7 +13067,7 @@ export class BookingService {
       });
     }
 
-    await sendBookingConfirmedEmail(order, 'Booking Confirmed', {
+    await sendBookingConfirmedEmail(order, {
       toEmail,
       forceResend: true,
     });

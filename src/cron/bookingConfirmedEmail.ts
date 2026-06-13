@@ -1,5 +1,5 @@
 import * as cron from 'node-cron';
-import { reservation_status, email_resend_reason } from '@prisma/client';
+import { reservation_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
@@ -94,25 +94,8 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         // -------------------------------
         // STEP 2: Send Email
         // -------------------------------
-        let emailSubject = 'Booking Confirmed';
 
-        if (reservation.email_resend_reason) {
-          switch (reservation.email_resend_reason) {
-            case email_resend_reason.SEAT_SWAP:
-              emailSubject = 'Booking Updated (Seat Swapped)';
-              break;
-
-            case email_resend_reason.PARTIAL_CANCELLATION:
-              emailSubject = 'Booking Updated (Partial Cancellation)';
-              break;
-
-            case email_resend_reason.ADDON_ADDED:
-              emailSubject = 'Booking Updated (Addon Purchased)';
-              break;
-          }
-        }
-
-        await sendBookingConfirmedEmail(reservation.order_number, emailSubject);
+        await sendBookingConfirmedEmail(reservation.order_number);
 
         logger.info(`Email sent for order ${reservation.order_number}`);
       } catch (error: any) {
