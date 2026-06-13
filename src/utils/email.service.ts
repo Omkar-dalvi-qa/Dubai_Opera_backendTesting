@@ -16,6 +16,42 @@ interface EmailOptions {
 }
 
 class EmailService {
+  private async resolveAttachments(
+    attachments?: EmailOptions['attachments'],
+  ): Promise<EmailOptions['attachments']> {
+    if (!attachments?.length) return attachments;
+
+    const resolved = await Promise.all(
+      attachments.map(async (attachment) => {
+        const path = attachment.path?.trim();
+        if (!path || !/^https?:\/\//i.test(path)) {
+          return attachment;
+        }
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15_000);
+
+        try {
+          const response = await fetch(path, { signal: controller.signal });
+          if (!response.ok) {
+            throw new Error(`Failed to fetch attachment (${response.status}): ${path}`);
+          }
+
+          const content = Buffer.from(await response.arrayBuffer());
+          return {
+            filename: attachment.filename,
+            content,
+            contentType: attachment.contentType ?? 'application/pdf',
+          };
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }),
+    );
+
+    return resolved;
+  }
+
   async sendEmail(options: EmailOptions): Promise<void> {
     const smtpCred = await prisma.organization.findFirst({
       where: { id: 1 },
@@ -46,11 +82,16 @@ class EmailService {
       host: smtpCred!.smtp_host!,
       port: Number(smtpCred!.smtp_port!),
       secure: Number(smtpCred!.smtp_port) === 465,
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 30_000,
       auth: {
         user: smtpCred!.smtp_username!,
         pass: smtpCred!.smtp_password!,
       },
     });
+
+    const resolvedAttachments = await this.resolveAttachments(options.attachments);
 
     const mailOptions = {
       from: `"${smtpCred?.smtp_from_name}" <${smtpCred?.smtp_from_email}>`,
@@ -59,7 +100,7 @@ class EmailService {
       subject: options.subject,
       html: options.html,
       text: options.text || options.html.replace(/<[^>]*>/g, ''),
-      attachments: options.attachments,
+      attachments: resolvedAttachments,
     };
 
     try {

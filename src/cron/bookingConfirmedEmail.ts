@@ -7,7 +7,29 @@ import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const EMAIL_BATCH_SIZE = 25;
+const EMAIL_JOB_TIMEOUT_MS = 120_000;
 let isProcessing = false;
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
@@ -47,9 +69,8 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
     for (const reservation of pendingReservations) {
       try {
-        // -------------------------------
-        // STEP 1: Generate Attachments if needed
-        // -------------------------------
+        await withTimeout(
+          (async () => {
         if (!reservation.pdf_generated) {
           logger.info(`Generating attachments for order ${reservation.order_number}`);
 
@@ -79,7 +100,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
               { orderNumber: reservation.order_number, ticketError, receiptError },
               'Attachments generation failed — skipping email, will retry next cycle',
             );
-            continue; // do NOT mark pdf_generated or email_sent — retry next run
+            return;
           }
 
           // Mark PDF as generated only after both succeed
@@ -95,14 +116,22 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         // STEP 2: Send Email
         // -------------------------------
 
+        logger.info(`Sending confirmation email for order ${reservation.order_number}`);
         await sendBookingConfirmedEmail(reservation.order_number);
 
         logger.info(`Email sent for order ${reservation.order_number}`);
+          })(),
+          EMAIL_JOB_TIMEOUT_MS,
+          `Booking confirmation email for order ${reservation.order_number}`,
+        );
       } catch (error: any) {
-        // logger.error(
-        //   { error: error?.message ?? error, orderNumber: reservation.order_number },
-        //   'Email send failed for order',
-        // );
+        logger.error(
+          {
+            error: error?.message ?? error,
+            orderNumber: reservation.order_number,
+          },
+          'Email send failed for order',
+        );
       }
     }
   } catch (error: any) {
