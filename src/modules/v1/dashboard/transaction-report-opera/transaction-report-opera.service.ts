@@ -22,7 +22,7 @@ const formatDateTime = (value: Date | null | undefined): string => {
   return `${day}-${month}-${year} ${hour}:${minute}`;
 };
 
-export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
+export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded' | 'Cancelled';
 
 const PAYMENT_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
   { value: 'INITIATED', label: 'Initiated' },
@@ -56,9 +56,12 @@ function resolveTicketStatusReason(input: {
   is_redeemed: boolean;
   schedule_end: Date | null;
   is_refunded: boolean;
+  is_complimentary?: boolean;
   now?: Date;
 }): TicketStatusReason {
-  if (input.is_refunded) return 'Refunded';
+  if (input.is_refunded) {
+    return input.is_complimentary ? 'Cancelled' : 'Refunded';
+  }
   if (input.is_redeemed) return 'Used';
 
   const now = input.now ?? new Date();
@@ -80,6 +83,7 @@ const STATUS_REASON_EXCEL_STYLE: Record<
   Used: { fill: 'FF18181B', font: 'FFFAFAFA' },
   Expired: { fill: 'FFF4F4F5', font: 'FF52525B' },
   Refunded: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
+  Cancelled: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
 };
 
 function applyStatusReasonExcelCellStyle(cell: ExcelJS.Cell, status: string): void {
@@ -227,6 +231,7 @@ export class TransactionReportService {
         payment_date: true,
         payment_status: true,
         payment_mode_name: true,
+        payment_mode_code: true,
         payment_reference_numbers: true,
         payment_gateway_names: true,
         partner_name: true,
@@ -537,6 +542,7 @@ export class TransactionReportService {
               record.payment_status === 'REFUNDED' ||
               (record.reservation_item_id != null &&
                 refundedReservationItemIds.has(record.reservation_item_id)),
+            is_complimentary: record.payment_mode_code === 'COMPLIMENTARY',
             now,
           }),
           booking_status: record.booking_status ?? '—',
