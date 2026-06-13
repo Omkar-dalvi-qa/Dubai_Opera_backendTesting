@@ -25,6 +25,19 @@ import {
 
 import { emailAssets } from './assests';
 
+function resolveDetStatusForEmail(
+  records: Array<{ det_status?: string | null }>,
+): string {
+  if (
+    records.some(
+      (record) => record.det_status === 'DET' || record.det_status === 'DET_PROGRESS',
+    )
+  ) {
+    return 'DET';
+  }
+  return String(records[0]?.det_status ?? 'NON_DET');
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // HTML builder
 // ─────────────────────────────────────────────────────────────────────────────
@@ -46,6 +59,7 @@ async function buildBookingConfirmedEmailHtml(args: {
   giftCardAmount?: string;
   offerApplied?: boolean;
   offerDiscountAmount?: number;
+  detStatus?: string | null;
 }): Promise<string> {
   const templateFileName = resolveBookedEmailTemplateFile(args.productType);
   let templatePath: string | null = null;
@@ -81,6 +95,7 @@ async function buildBookingConfirmedEmailHtml(args: {
       giftCardAmount: args.giftCardAmount,
       offerApplied: args.offerApplied,
       offerDiscountAmount: args.offerDiscountAmount,
+      detStatus: args.detStatus ?? null,
       emailBanner: emailAssets.emailBanner,
     };
   } else if (args.productType === 'SINGLE') {
@@ -98,6 +113,7 @@ async function buildBookingConfirmedEmailHtml(args: {
       giftCardAmount: args.giftCardAmount,
       offerApplied: args.offerApplied,
       offerDiscountAmount: args.offerDiscountAmount,
+      detStatus: args.detStatus ?? null,
       emailBanner: emailAssets.emailBanner,
     };
   }
@@ -327,6 +343,7 @@ export async function sendBookingConfirmedEmail(
           is_addon_purchased: true,
           reservation_item_id: true,
           payment_date: true,
+          det_status: true,
         },
       });
 
@@ -375,6 +392,7 @@ export async function sendBookingConfirmedEmail(
             r.offer_applied ? total + Number(r.offer_discount_amount ?? 0) : total,
           0,
         ),
+        detStatus: resolveDetStatusForEmail(records),
       });
 
       subject = `${emailSubject} - #${bookingRef}`;
@@ -480,6 +498,7 @@ export async function sendBookingConfirmedEmail(
           is_addon_purchased: true,
           reservation_item_id: true,
           payment_date: true,
+          det_status: true,
         },
       });
 
@@ -528,6 +547,7 @@ export async function sendBookingConfirmedEmail(
             r.offer_applied ? total + Number(r.offer_discount_amount ?? 0) : total,
           0,
         ),
+        detStatus: resolveDetStatusForEmail(records),
       });
 
       subject = `${emailSubject} - #${bookingRef}`;

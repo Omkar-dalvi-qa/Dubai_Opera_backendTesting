@@ -229,6 +229,21 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 
 	const reservationId = reservation.id;
 
+	const pendingDetBooking = await prisma.booking_record.findFirst({
+		where: {
+			reservation_id: reservationId,
+			is_deleted: false,
+			is_active: true,
+			booking_status: reservation_status.CONVERTED,
+			det_status: { in: ['DET', 'DET_PROGRESS'] },
+		},
+		select: { id: true },
+	});
+
+	if (pendingDetBooking) {
+		return { ticketUrls: [], mergedPdfUrl: null };
+	}
+
 	const productTypes = reservation?.reservation_items?.map(
 		item => item.product_type
 	) || [];

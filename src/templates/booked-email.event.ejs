@@ -45,9 +45,15 @@
             <tr>
               <td style="padding: 24px 28px 12px 28px">
                 <p style="margin: 0 0 14px 0; font-size: 16px">Dear <%= customerName %></p>
+                <% if (detStatus === 'DET' || detStatus === 'DET_PROGRESS') { %>
+                <p style="margin: 0 0 14px 0; font-size: 14px">
+                  Your booking is confirmed on our side. Once the DET sync is completed, you will receive an updated email with your ticket(s) attached.
+                </p>
+                <% } else { %>
                 <p style="margin: 0 0 14px 0; font-size: 14px">
                   Your ticket(s) for the below show are attached to this email.
                 </p>
+                <% } %>
                 <p style="margin: 0 0 6px 0; font-size: 14px">Booking Reference #</p>
                 <p style="margin: 0 0 12px 0; font-size: 32px; color: #767070; font-weight: 700">
                   <%= bookingRef %>
@@ -113,7 +119,11 @@
                       %>
 
                       <% ticketClasses.forEach(function(ticketClass, classIndex) { %>
-                        <div style="<%= classIndex < ticketClasses.length - 1 ? 'margin: 0 0 12px 0; padding-bottom: 12px; border-bottom: 1px dashed #ececec;' : 'margin: 0;' %>">
+                        <% if (classIndex < ticketClasses.length - 1) { %>
+                        <div style="margin: 0 0 12px 0; padding-bottom: 12px; border-bottom: 1px dashed #ececec;">
+                        <% } else { %>
+                        <div style="margin: 0;">
+                        <% } %>
                           <p style="margin: 0 0 8px 0; font-size: 20px; color: #767070; font-weight: 700;">
                             <%= ticketClass.product_class %> x <%= ticketClass.ticket_count %>
                           </p>
@@ -172,7 +182,11 @@
                         </tr>
 
                         <% addons.forEach(function(addon, idx) { %>
-                          <tr style="<%= idx < addons.length - 1 ? 'border-bottom: 1px solid #f0f0f0;' : '' %>">
+                          <% if (idx < addons.length - 1) { %>
+                          <tr style="border-bottom: 1px solid #f0f0f0;">
+                          <% } else { %>
+                          <tr>
+                          <% } %>
                             <td style="padding: 10px 0; font-size: 13px; color: #333333; font-weight: 600;">
                               <%= addon.name %>
                             </td>
