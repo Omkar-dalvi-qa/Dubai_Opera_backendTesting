@@ -8,7 +8,11 @@ import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
-import { product_type } from '@prisma/client';
+import { product_type, reservation_status } from '@prisma/client';
+import { AppError } from '@/middleware/errorHandler';
+import { sendBookingConfirmedEmail } from '@/utils/booking-email';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
+import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const formatDateTime = (value: Date | null | undefined): string => {
   if (!value) return '—';
@@ -975,5 +979,57 @@ export class TransactionReportService {
     ];
 
     await workbook.commit();
+  }
+
+  async resendBookingConfirmationEmail(orderNumber: string, email: string): Promise<void> {
+    const order = String(orderNumber ?? '').trim();
+    const toEmail = String(email ?? '').trim();
+
+    if (!order) {
+      throw new AppError('Order number is required', 400);
+    }
+
+    if (!toEmail) {
+      throw new AppError('Email is required', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        order_number: order,
+        is_deleted: false,
+        status: reservation_status.CONVERTED,
+      },
+      select: {
+        order_number: true,
+        pdf_generated: true,
+      },
+    });
+
+    if (!reservation) {
+      throw new AppError('Booking not found or not confirmed', 404);
+    }
+
+    if (!reservation.pdf_generated) {
+      const [ticketResult, receiptResult] = await Promise.allSettled([
+        generateTicketPdf(order),
+        generateReceiptPdf(order),
+      ]);
+
+      const pdfFailed = ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
+
+      if (pdfFailed) {
+        throw new AppError('Failed to generate ticket attachments for email', 500);
+      }
+
+      await prisma.reservation.update({
+        where: { order_number: order },
+        data: { pdf_generated: true },
+      });
+    }
+
+    await sendBookingConfirmedEmail(order, {
+      toEmail,
+      forceResend: true,
+    });
   }
 }
