@@ -31,8 +31,8 @@ export const getTransactionReportQuerySchema = Joi.object({
       // IDs
       'ticket_no:asc',
       'ticket_no:desc',
-      'booking_id:asc',
-      'booking_id:desc',
+      'order_number:asc',
+      'order_number:desc',
 
       // Customer
       'first_name:asc',

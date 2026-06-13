@@ -48,7 +48,7 @@ export type TransactionReportQuery = {
 
 export type TransactionReportRow = {
   ticket_no: number;
-  booking_id: string;
+  order_number: string;
 
   // Ticket Holder Info
   full_name: string | null;

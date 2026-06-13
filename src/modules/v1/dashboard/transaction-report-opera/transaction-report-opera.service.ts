@@ -287,6 +287,7 @@ export class TransactionReportService {
         redeemed_at: true,
         last_printed_at: true,
         det_barcode: true,
+        order_number: true,
       },
       orderBy: { booking_created_at: 'desc' },
     });
@@ -501,7 +502,7 @@ export class TransactionReportService {
 
         return {
           ticket_no: record.id,
-          booking_id: record.reservation_id,
+          order_number: record.order_number,
           external_ticket_no: record.det_barcode,
 
           full_name: record.customer_name || '—',
@@ -734,7 +735,7 @@ export class TransactionReportService {
         },
         tableHeader: [
           { key: 'ticket_no', title: 'Ticket No', sortable: true },
-          { key: 'booking_id', title: 'Booking ID', sortable: true },
+          { key: 'order_number', title: 'Order Number', sortable: true },
           { key: 'external_ticket_no', title: 'External Ticket No', sortable: false },
           { key: 'full_name', title: 'Name (Ticket Holder)', sortable: true },
           { key: 'email', title: 'Email (Ticket Holder)', sortable: false },
@@ -837,7 +838,7 @@ export class TransactionReportService {
 
     const headers = [
       'Ticket No',
-      'Booking ID',
+      'Order Number',
       'External Ticket No',
       'Name (Ticket Holder)',
       'Email (Ticket Holder)',
@@ -888,7 +889,7 @@ export class TransactionReportService {
     for (const row of rows) {
       const dataRow = sheet.addRow([
         row.ticket_no,
-        row.booking_id,
+        row.order_number,
         row.external_ticket_no,
         row.full_name,
         row.email,
