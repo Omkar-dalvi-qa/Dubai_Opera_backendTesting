@@ -4,6 +4,7 @@ import type {
   CloseShiftCancellationLine,
   CloseShiftGiftCardLine,
   CloseShiftPaymentModeSummary,
+  CloseShiftProductAddonLine,
   CloseShiftProductSale,
   CloseShiftSwapLine,
   CloseShiftUserReport,
@@ -129,14 +130,17 @@ export async function buildCloseShiftUserReportData(
         },
         reservation_item: {
           is_deleted: false,
-          product_type: product_type.EVENT,
         },
       },
       select: {
         quantity: true,
+        total_price: true,
+        addon: { select: { name: true } },
+        reservation: { select: { order_number: true } },
         reservation_item: {
           select: {
             product_id: true,
+            product_type: true,
             product: { select: { id: true, name: true } },
           },
         },
@@ -333,24 +337,58 @@ export async function buildCloseShiftUserReportData(
       product_name: record.product_name,
       quantity: 0,
       total_amount: 0,
+      addons_sold: 0,
+      addon_sales_total: 0,
     };
     current.quantity += toNumber(record.quantity);
     current.total_amount += toNumber(record.total_price);
     productMap.set(key, current);
   }
 
+  const product_addons: CloseShiftProductAddonLine[] = [];
+
   for (const addon of addonRows) {
-    const eventId = addon.reservation_item.product.id;
-    const eventName = addon.reservation_item.product.name;
-    const current = eventMap.get(eventId) ?? {
-      event_id: eventId,
-      event_name: eventName,
-      tickets_booked: 0,
+    const parentType = addon.reservation_item.product_type ?? 'OTHER';
+    const parentId = addon.reservation_item.product.id;
+    const parentName = addon.reservation_item.product.name;
+    const addonQty = toNumber(addon.quantity);
+    const addonAmount = toNumber(addon.total_price);
+
+    if (parentType === product_type.EVENT) {
+      const current = eventMap.get(parentId) ?? {
+        event_id: parentId,
+        event_name: parentName,
+        tickets_booked: 0,
+        addons_sold: 0,
+        event_sales_total: 0,
+      };
+      current.addons_sold += addonQty;
+      eventMap.set(parentId, current);
+      continue;
+    }
+
+    const key = `${parentType}:${parentId}`;
+    const current = productMap.get(key) ?? {
+      product_type: String(parentType),
+      product_id: parentId,
+      product_name: parentName,
+      quantity: 0,
+      total_amount: 0,
       addons_sold: 0,
-      event_sales_total: 0,
+      addon_sales_total: 0,
     };
-    current.addons_sold += toNumber(addon.quantity);
-    eventMap.set(eventId, current);
+    current.addons_sold += addonQty;
+    current.addon_sales_total += addonAmount;
+    productMap.set(key, current);
+
+    product_addons.push({
+      order_number: addon.reservation.order_number ?? null,
+      parent_product_type: String(parentType),
+      parent_product_name: parentName,
+      addon_name: addon.addon.name,
+      quantity: addonQty,
+      total_amount: addonAmount,
+    });
   }
 
   const events = Array.from(eventMap.values()).sort((a, b) =>
@@ -359,6 +397,11 @@ export async function buildCloseShiftUserReportData(
   const product_sales = Array.from(productMap.values()).sort((a, b) =>
     a.product_name.localeCompare(b.product_name),
   );
+  product_addons.sort((a, b) => {
+    const byParent = a.parent_product_name.localeCompare(b.parent_product_name);
+    if (byParent !== 0) return byParent;
+    return a.addon_name.localeCompare(b.addon_name);
+  });
 
   const paymentModeMap = new Map<string, CloseShiftPaymentModeSummary>();
   for (const txn of paidTransactions) {
@@ -505,9 +548,12 @@ export async function buildCloseShiftUserReportData(
     0,
   );
 
+  const productAddonQty = product_sales.reduce((sum, row) => sum + row.addons_sold, 0);
+  const eventAddonQty = events.reduce((sum, event) => sum + event.addons_sold, 0);
+
   const totals = {
     tickets_booked: events.reduce((sum, event) => sum + event.tickets_booked, 0),
-    addons_sold: events.reduce((sum, event) => sum + event.addons_sold, 0),
+    addons_sold: eventAddonQty + productAddonQty,
     sales_amount,
     refunds_amount,
     voids_amount,
@@ -521,6 +567,7 @@ export async function buildCloseShiftUserReportData(
   return {
     events,
     product_sales,
+    product_addons,
     payment_modes,
     swaps,
     cancellations,

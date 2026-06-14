@@ -12,6 +12,17 @@ export type CloseShiftProductSale = {
   product_name: string;
   quantity: number;
   total_amount: number;
+  addons_sold: number;
+  addon_sales_total: number;
+};
+
+export type CloseShiftProductAddonLine = {
+  order_number: string | null;
+  parent_product_type: string;
+  parent_product_name: string;
+  addon_name: string;
+  quantity: number;
+  total_amount: number;
 };
 
 export type CloseShiftPaymentModeSummary = {
@@ -85,6 +96,7 @@ export type CloseShiftUserReport = {
   currency_symbol: string | null;
   events: CloseShiftEventSummary[];
   product_sales: CloseShiftProductSale[];
+  product_addons: CloseShiftProductAddonLine[];
   payment_modes: CloseShiftPaymentModeSummary[];
   swaps: CloseShiftSwapLine[];
   cancellations: CloseShiftCancellationLine[];
