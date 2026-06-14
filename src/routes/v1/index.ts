@@ -11,7 +11,7 @@ import courseRoutes from '@/modules/v1/course/course.route';
 import paymentRoutes from '@/modules/v1/payment/payment.route';
 import cashCardRoutes from '@/modules/v1/cashcard/cashcard.route';
 import { createPerMinuteRateLimiter } from '@/middleware/security';
-import externalV1Routes from '@/modules/v1/external-new/index';
+import externalV1Routes from '@/modules/v1/external/index';
 import internalDataRoutes from '@/modules/v1/internalData/internal-data.route';
 
 const router = Router();
