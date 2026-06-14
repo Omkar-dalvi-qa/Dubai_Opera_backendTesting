@@ -1,8 +1,9 @@
-import { BalanceType, product_type } from '@prisma/client';
+import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { StartSessionPayload } from './session.types';
 import type { CloseShiftUserReport } from './close-shift-report.types';
+import { buildCloseShiftUserReportData } from './close-shift-report.builder';
 // import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class SessionService {
@@ -241,144 +242,32 @@ export class SessionService {
       lte: closingTime,
     };
 
-    const [bookingRecords, addonRows, salesAggregate, currencyRow] = await Promise.all([
-      prisma.booking_record.findMany({
-        where: {
-          user_id: session.user_id,
-          terminal_id: session.terminal_id,
-          is_deleted: false,
-          booking_status: 'CONVERTED',
-          payment_status: 'PAID',
-          sale_channel_code: 'POS',
-          product_type: 'EVENT',
-          payment_date: paymentDateFilter,
-        },
-        select: {
-          product_id: true,
-          product_name: true,
-          quantity: true,
-          total_price: true,
-          currency_code: true,
-          currency_symbol: true,
-        },
-      }),
-      prisma.reservation_item_addons.findMany({
-        where: {
-          is_deleted: false,
-          reservation: {
-            status: 'CONVERTED',
-            user_id: session.user_id,
-            terminal_id: session.terminal_id,
-            sale_channel: { code: 'POS' },
-            transactions: {
-              some: {
-                is_deleted: false,
-                payment_status: 'PAID',
-                payment_date: paymentDateFilter,
-              },
-            },
-          },
-          reservation_item: {
-            is_deleted: false,
-            product_type: product_type.EVENT,
-          },
-        },
-        select: {
-          quantity: true,
-          reservation_item: {
-            select: {
-              product_id: true,
-              product: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-            },
-          },
-        },
-      }),
-      prisma.transaction_master.aggregate({
-        where: {
-          user_id: session.user_id,
-          terminal_id: session.terminal_id,
-          is_deleted: false,
-          payment_status: 'PAID',
-          payment_date: paymentDateFilter,
-        },
-        _sum: { grand_total: true },
-      }),
-      prisma.transaction_master.findFirst({
-        where: {
-          user_id: session.user_id,
-          terminal_id: session.terminal_id,
-          is_deleted: false,
-          payment_status: 'PAID',
-          payment_date: paymentDateFilter,
-        },
-        select: {
-          currency: {
-            select: {
-              code: true,
-              symbol: true,
-            },
-          },
-        },
-        orderBy: { payment_date: 'desc' },
-      }),
-    ]);
-
-    const eventMap = new Map<
-      number,
-      {
-        event_id: number;
-        event_name: string;
-        tickets_booked: number;
-        addons_sold: number;
-        event_sales_total: number;
-      }
-    >();
-
-    for (const record of bookingRecords) {
-      const current = eventMap.get(record.product_id) ?? {
-        event_id: record.product_id,
-        event_name: record.product_name,
-        tickets_booked: 0,
-        addons_sold: 0,
-        event_sales_total: 0,
-      };
-      current.tickets_booked += Number(record.quantity ?? 0);
-      current.event_sales_total += Number(record.total_price ?? 0);
-      eventMap.set(record.product_id, current);
-    }
-
-    for (const addon of addonRows) {
-      const eventId = addon.reservation_item.product.id;
-      const eventName = addon.reservation_item.product.name;
-      const current = eventMap.get(eventId) ?? {
-        event_id: eventId,
-        event_name: eventName,
-        tickets_booked: 0,
-        addons_sold: 0,
-        event_sales_total: 0,
-      };
-      current.addons_sold += Number(addon.quantity ?? 0);
-      eventMap.set(eventId, current);
-    }
-
-    const events = Array.from(eventMap.values()).sort((a, b) =>
-      a.event_name.localeCompare(b.event_name),
-    );
-
-    const totals = events.reduce(
-      (acc, event) => {
-        acc.tickets_booked += event.tickets_booked;
-        acc.addons_sold += event.addons_sold;
-        return acc;
+    const currencyRow = await prisma.transaction_master.findFirst({
+      where: {
+        user_id: session.user_id,
+        terminal_id: session.terminal_id,
+        is_deleted: false,
+        payment_status: 'PAID',
+        payment_date: paymentDateFilter,
       },
-      { tickets_booked: 0, addons_sold: 0, sales_amount: 0 },
-    );
-    totals.sales_amount = Number(salesAggregate._sum.grand_total ?? 0);
+      select: {
+        currency: { select: { code: true, symbol: true } },
+      },
+      orderBy: { payment_date: 'desc' },
+    });
+
+    const bookingCurrency = await prisma.booking_record.findFirst({
+      where: {
+        user_id: session.user_id,
+        terminal_id: session.terminal_id,
+        is_deleted: false,
+        sale_channel_code: 'POS',
+        payment_date: paymentDateFilter,
+        currency_code: { not: null },
+      },
+      select: { currency_code: true, currency_symbol: true },
+      orderBy: { payment_date: 'desc' },
+    });
 
     const cashierName =
       `${session.user?.first_name ?? ''} ${session.user?.last_name ?? ''}`.trim() ||
@@ -386,13 +275,24 @@ export class SessionService {
       '—';
 
     const currencyCode =
-      bookingRecords.find((r) => r.currency_code)?.currency_code ??
-      currencyRow?.currency?.code ??
-      'AED';
+      bookingCurrency?.currency_code ?? currencyRow?.currency?.code ?? 'AED';
     const currencySymbol =
-      bookingRecords.find((r) => r.currency_symbol)?.currency_symbol ??
-      currencyRow?.currency?.symbol ??
-      null;
+      bookingCurrency?.currency_symbol ?? currencyRow?.currency?.symbol ?? null;
+
+    const reportData = await buildCloseShiftUserReportData({
+      session_id: session.id,
+      user_id: session.user_id,
+      terminal_id: session.terminal_id,
+      start_time: session.start_time,
+      closing_time: closingTime,
+      organization_name: session.organization?.name ?? '—',
+      location_name: session.location?.name ?? session.business_unit?.name ?? '—',
+      station_name: session.terminal?.name ?? '—',
+      station_code: session.terminal?.code ?? null,
+      cashier_name: cashierName,
+      currency_code: currencyCode,
+      currency_symbol: currencySymbol,
+    });
 
     return {
       session_id: session.id,
@@ -407,8 +307,7 @@ export class SessionService {
       closing_time: closingTime.toISOString(),
       currency_code: currencyCode,
       currency_symbol: currencySymbol,
-      events,
-      totals,
+      ...reportData,
     };
   }
 
