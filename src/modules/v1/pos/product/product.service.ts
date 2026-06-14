@@ -189,24 +189,36 @@ async function getBookableEventProductContext(
 
     bookableProductIds.add(productId);
 
-    const earliestPricedSchedule = upcomingSchedules
-      .filter(
-        schedule =>
-          schedule.product_id === productId &&
-          pricedScheduleIds.includes(schedule.id) &&
-          schedule.start_datetime,
-      )
-      .sort(
-        (a, b) => a.start_datetime!.getTime() - b.start_datetime!.getTime(),
-      )[0];
-
-    if (earliestPricedSchedule?.start_datetime) {
-      eventStartByProductId.set(productId, earliestPricedSchedule.start_datetime);
-      eventEndByProductId.set(
-        productId,
-        earliestPricedSchedule.end_datetime ?? earliestPricedSchedule.start_datetime,
-      );
+    const pricedSchedules = upcomingSchedules.filter(
+      schedule =>
+        schedule.product_id === productId &&
+        pricedScheduleIds.includes(schedule.id) &&
+        schedule.start_datetime,
+    );
+    if (!pricedSchedules.length) {
+      continue;
     }
+
+    const earliestPricedSchedule = [...pricedSchedules].sort(
+      (a, b) => a.start_datetime!.getTime() - b.start_datetime!.getTime(),
+    )[0]!;
+
+    const latestPricedSchedule = pricedSchedules.reduce<EventScheduleRow>(
+      (latest, schedule) => {
+        const scheduleEnd = schedule.end_datetime ?? schedule.start_datetime!;
+        const latestEnd = latest.end_datetime ?? latest.start_datetime!;
+        return scheduleEnd.getTime() > latestEnd.getTime() ? schedule : latest;
+      },
+      earliestPricedSchedule,
+    );
+
+    eventStartByProductId.set(productId, earliestPricedSchedule.start_datetime!);
+    eventEndByProductId.set(
+      productId,
+      latestPricedSchedule.end_datetime ??
+        latestPricedSchedule.start_datetime ??
+        earliestPricedSchedule.start_datetime!,
+    );
   }
 
   return { bookableProductIds, eventStartByProductId, eventEndByProductId };
