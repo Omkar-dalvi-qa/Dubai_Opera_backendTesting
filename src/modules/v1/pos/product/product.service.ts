@@ -88,8 +88,13 @@ async function getBookableEventProductContext(
 ): Promise<{
   bookableProductIds: Set<number>;
   eventStartByProductId: Map<number, Date>;
+  eventEndByProductId: Map<number, Date>;
 }> {
-  const empty = { bookableProductIds: new Set<number>(), eventStartByProductId: new Map<number, Date>() };
+  const empty = {
+    bookableProductIds: new Set<number>(),
+    eventStartByProductId: new Map<number, Date>(),
+    eventEndByProductId: new Map<number, Date>(),
+  };
   if (!productIds.length) {
     return empty;
   }
@@ -120,6 +125,7 @@ async function getBookableEventProductContext(
       id: true,
       product_id: true,
       start_datetime: true,
+      end_datetime: true,
       business_unit_id: true,
       product_time_slot: {
         select: {
@@ -159,6 +165,7 @@ async function getBookableEventProductContext(
 
   const bookableProductIds = new Set<number>();
   const eventStartByProductId = new Map<number, Date>();
+  const eventEndByProductId = new Map<number, Date>();
   for (const [productId, scheduleIds] of scheduleIdsByProduct) {
     const accessible = scheduleIds.filter(id => allowedScheduleIds.has(id));
     if (!accessible.length) {
@@ -194,10 +201,14 @@ async function getBookableEventProductContext(
 
     if (earliestPricedSchedule?.start_datetime) {
       eventStartByProductId.set(productId, earliestPricedSchedule.start_datetime);
+      eventEndByProductId.set(
+        productId,
+        earliestPricedSchedule.end_datetime ?? earliestPricedSchedule.start_datetime,
+      );
     }
   }
 
-  return { bookableProductIds, eventStartByProductId };
+  return { bookableProductIds, eventStartByProductId, eventEndByProductId };
 }
 
 function sortTicketsByPriceAsc(tickets: any[]): any[] {
@@ -471,6 +482,7 @@ export class ProductService {
     }
 
     let eventStartByProductId = new Map<number, Date>();
+    let eventEndByProductId = new Map<number, Date>();
     if (product_type === 'EVENT' && saleChannelId) {
       const bookableContext = await getBookableEventProductContext(
         productIds,
@@ -479,6 +491,7 @@ export class ProductService {
       );
       productIds = productIds.filter(id => bookableContext.bookableProductIds.has(id));
       eventStartByProductId = bookableContext.eventStartByProductId;
+      eventEndByProductId = bookableContext.eventEndByProductId;
       if (!productIds.length) {
         return [];
       }
@@ -782,6 +795,7 @@ export class ProductService {
       validity_days?: number | null;
       max_cards_per_transaction?: number | null;
       event_start_datetime?: string | null;
+      event_end_datetime?: string | null;
     }> = [];
 
     const combineTickets = (tickets: any[]) => {
@@ -981,6 +995,7 @@ export class ProductService {
         }),
         ...(pt === 'EVENT' && {
           event_start_datetime: eventStartByProductId.get(id)?.toISOString() ?? null,
+          event_end_datetime: eventEndByProductId.get(id)?.toISOString() ?? null,
         }),
       });
     }
