@@ -578,6 +578,12 @@ export class TransactionReportService {
         } as TransactionReportRow;
       });
 
+    const excludedStatusReasons = this.config.excludeStatusReasons ?? [];
+    if (excludedStatusReasons.length > 0) {
+      const excluded = new Set(excludedStatusReasons);
+      rows = rows.filter((row) => !excluded.has(row.status_reason));
+    }
+
     if (query.sort) {
       const [sortKey, sortOrder] = query.sort.split(':');
       const isDesc = sortOrder === 'desc';

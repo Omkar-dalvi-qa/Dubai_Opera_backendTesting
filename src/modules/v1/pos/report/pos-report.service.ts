@@ -17,6 +17,20 @@ const dailyPosTransactionService = new TransactionReportService({
   excelTitle: 'Daily Transaction Report (POS)',
 });
 
+const ticketScannedPosService = new TransactionReportService({
+  fixedWhereConditions: [
+    { booking_status: 'CONVERTED' },
+    { payment_status: 'PAID' },
+    { sale_channel_code: 'POS' },
+  ],
+  excludeStatusReasons: ['Available'],
+  showPaymentStatusFilter: false,
+  showSaleChannelFilter: false,
+  pageHeaderKey: 'pos-ticket-scanned',
+  pageHeaderTitle: 'Ticket Scanned Report',
+  excelTitle: 'Ticket Scanned Report (POS)',
+});
+
 const addonReportService = new AddonReportService();
 
 export class PosReportService {
@@ -43,6 +57,39 @@ export class PosReportService {
       rows.data,
       {
         title: 'Daily Transaction Report (POS)',
+        userId: query['user_id'] != null ? String(query['user_id']) : undefined,
+        paymentModeId:
+          query['payment_mode_id'] != null ? String(query['payment_mode_id']) : undefined,
+        search: query['search'] as string,
+        fromDate: query['created_at_min'] as string,
+        toDate: query['created_at_max'] as string,
+      },
+    );
+  }
+
+  async getTicketScanned(
+    query: TransactionReportQuery,
+    user: AuthenticatedRequest['user'],
+  ) {
+    return ticketScannedPosService.getTransactionReport(query, user);
+  }
+
+  async generateTicketScannedExcel(
+    stream: NodeJS.WritableStream,
+    query: Record<string, unknown>,
+    user: AuthenticatedRequest['user'],
+  ) {
+    const queryWithoutPagination = { ...query, is_all: 'true' };
+    const { rows } = await ticketScannedPosService.getTransactionReport(
+      queryWithoutPagination as TransactionReportQuery,
+      user,
+    );
+
+    await ticketScannedPosService.generateTransactionReportExcel(
+      stream,
+      rows.data,
+      {
+        title: 'Ticket Scanned Report (POS)',
         userId: query['user_id'] != null ? String(query['user_id']) : undefined,
         paymentModeId:
           query['payment_mode_id'] != null ? String(query['payment_mode_id']) : undefined,

@@ -22,6 +22,19 @@ router.get(
 );
 
 router.get(
+  '/ticket-scanned',
+  verifyUserToken,
+  validateRequest({ query: getTransactionReportQuerySchema }),
+  controller.getTicketScanned,
+);
+
+router.get(
+  '/ticket-scanned/excel',
+  verifyUserToken,
+  controller.generateTicketScannedExcel,
+);
+
+router.get(
   '/addon-transactions',
   verifyUserToken,
   validateRequest({ query: getAddonReportQuerySchema }),
