@@ -36,6 +36,7 @@ type EventScheduleRow = {
   id: number;
   product_id: number;
   start_datetime: Date | null;
+  end_datetime: Date | null;
   business_unit_id: number;
   product_time_slot: {
     time_slot_range: {
@@ -265,6 +266,7 @@ async function getBasePriceCardObjForEvent(
       id: true,
       product_id: true,
       start_datetime: true,
+      end_datetime: true,
       business_unit_id: true,
       product_time_slot: {
         select: {
