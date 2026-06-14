@@ -24,6 +24,8 @@ export type TransactionReportOperaConfig = {
   eventReportFilters?: boolean;
   /** Exclude rows whose computed `status_reason` matches any of these values (applied before pagination). */
   excludeStatusReasons?: string[];
+  /** Keep only rows whose computed `status_reason` is in this list (applied before pagination). */
+  includeStatusReasons?: string[];
 };
 
 export type TransactionReportQuery = {
