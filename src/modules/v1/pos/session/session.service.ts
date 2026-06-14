@@ -512,4 +512,9 @@ export class SessionService {
 
   //   return transaction;
   // }
+
+  async generateCloseShiftReportPdf(report: CloseShiftUserReport): Promise<Buffer> {
+    const { generateCloseShiftReportPDF } = await import('@/templates/close-shift-report-pdf');
+    return generateCloseShiftReportPDF(report);
+  }
 }
