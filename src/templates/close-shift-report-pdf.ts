@@ -2,7 +2,11 @@ import PDFDocument from 'pdfkit';
 import { format } from 'date-fns';
 
 import type { CloseShiftUserReport } from '@/modules/v1/pos/session/close-shift-report.types';
-import { config } from '@/config/env';
+import { fetchImageBuffer } from '@/templates/ticket-pdf/utils/fetch-image';
+
+/** Same hosted logo used in booking emails. */
+const CLOSE_SHIFT_REPORT_LOGO_URL =
+  'https://bmtkwotdjxt8.compat.objectstorage.ap-mumbai-1.oraclecloud.com/nuvio/uploads/images/logo-light-1-1777141567986-328923668.png';
 
 function formatMoneyLatin(amount: number, currencyCode: string): string {
   const code = (currencyCode || 'AED').trim().toUpperCase();
@@ -73,17 +77,7 @@ function drawSectionTitle(
 export async function generateCloseShiftReportPDF(
   report: CloseShiftUserReport,
 ): Promise<Buffer> {
-  const logoUrl = `${config.FRONTEND_URL || 'http://localhost:3000'}/mainlogo.png`;
-
-  let logoBuffer: Buffer | null = null;
-  try {
-    const response = await fetch(logoUrl);
-    if (response.ok) {
-      logoBuffer = Buffer.from(await response.arrayBuffer());
-    }
-  } catch {
-    logoBuffer = null;
-  }
+  const logoBuffer = await fetchImageBuffer(CLOSE_SHIFT_REPORT_LOGO_URL);
 
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true });
@@ -111,7 +105,11 @@ export async function generateCloseShiftReportPDF(
     doc.rect(margin, y, contentW, headerH).fillAndStroke('#f7f7f7', '#d9d9d9');
 
     if (logoBuffer) {
-      doc.image(logoBuffer, margin + 14, y + 12, { height: 48 });
+      try {
+        doc.image(logoBuffer, margin + 14, y + 12, { height: 48 });
+      } catch (error) {
+        console.error('Failed to render close shift report logo:', error);
+      }
     }
 
     doc
