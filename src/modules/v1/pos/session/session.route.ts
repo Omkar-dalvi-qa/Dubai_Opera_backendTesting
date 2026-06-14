@@ -17,11 +17,6 @@ router.post('/start-session', verifyUserToken, sessionController.startSession);
 router.post('/check-session', verifyUserToken, sessionController.checkSession);
 
 router.post('/end-session', verifyUserToken, requireActivePosSession, sessionController.endSession);
-router.post(
-  '/close-shift-report/pdf',
-  verifyUserToken,
-  sessionController.downloadCloseShiftReportPdf,
-);
 // router.post('/calculate-closing-balance', verifyUserToken, sessionController.calculateClosingBalance);
 
 export default router;

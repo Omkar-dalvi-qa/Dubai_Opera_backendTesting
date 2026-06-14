@@ -70,30 +70,6 @@ export class SessionController {
     }
   }
 
-  async downloadCloseShiftReportPdf(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const report = req.body as import('./close-shift-report.types').CloseShiftUserReport;
-      if (!report?.session_code) {
-        res.fail('Close shift report data is required', 400);
-        return;
-      }
-
-      const pdfBuffer = await sessionService.generateCloseShiftReportPdf(report);
-      const filename = `close-shift-${report.session_code}.pdf`;
-
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      res.send(pdfBuffer);
-    } catch (error) {
-      console.log('downloadCloseShiftReportPdf error:', error);
-      next(error);
-    }
-  }
-
   // async calculateClosingBalance(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   //   try {
   //     const { session_id } = req.params;
