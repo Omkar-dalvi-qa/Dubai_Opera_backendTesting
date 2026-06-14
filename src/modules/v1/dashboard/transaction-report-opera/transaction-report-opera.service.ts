@@ -8,7 +8,11 @@ import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions';
-import { product_type } from '@prisma/client';
+import { product_type, reservation_status } from '@prisma/client';
+import { AppError } from '@/middleware/errorHandler';
+import { sendBookingConfirmedEmail } from '@/utils/booking-email';
+import { generateTicketPdf } from '@/utils/generateTicketPdf';
+import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const formatDateTime = (value: Date | null | undefined): string => {
   if (!value) return '—';
@@ -22,7 +26,7 @@ const formatDateTime = (value: Date | null | undefined): string => {
   return `${day}-${month}-${year} ${hour}:${minute}`;
 };
 
-export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded';
+export type TicketStatusReason = 'Available' | 'Used' | 'Expired' | 'Refunded' | 'Cancelled';
 
 const PAYMENT_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
   { value: 'INITIATED', label: 'Initiated' },
@@ -56,9 +60,12 @@ function resolveTicketStatusReason(input: {
   is_redeemed: boolean;
   schedule_end: Date | null;
   is_refunded: boolean;
+  is_complimentary?: boolean;
   now?: Date;
 }): TicketStatusReason {
-  if (input.is_refunded) return 'Refunded';
+  if (input.is_refunded) {
+    return input.is_complimentary ? 'Cancelled' : 'Refunded';
+  }
   if (input.is_redeemed) return 'Used';
 
   const now = input.now ?? new Date();
@@ -80,6 +87,7 @@ const STATUS_REASON_EXCEL_STYLE: Record<
   Used: { fill: 'FF18181B', font: 'FFFAFAFA' },
   Expired: { fill: 'FFF4F4F5', font: 'FF52525B' },
   Refunded: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
+  Cancelled: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
 };
 
 function applyStatusReasonExcelCellStyle(cell: ExcelJS.Cell, status: string): void {
@@ -227,6 +235,7 @@ export class TransactionReportService {
         payment_date: true,
         payment_status: true,
         payment_mode_name: true,
+        payment_mode_code: true,
         payment_reference_numbers: true,
         payment_gateway_names: true,
         partner_name: true,
@@ -287,6 +296,7 @@ export class TransactionReportService {
         redeemed_at: true,
         last_printed_at: true,
         det_barcode: true,
+        order_number: true,
       },
       orderBy: { booking_created_at: 'desc' },
     });
@@ -501,7 +511,7 @@ export class TransactionReportService {
 
         return {
           ticket_no: record.id,
-          booking_id: record.reservation_id,
+          order_number: record.order_number,
           external_ticket_no: record.det_barcode,
 
           full_name: record.customer_name || '—',
@@ -536,6 +546,7 @@ export class TransactionReportService {
               record.payment_status === 'REFUNDED' ||
               (record.reservation_item_id != null &&
                 refundedReservationItemIds.has(record.reservation_item_id)),
+            is_complimentary: record.payment_mode_code === 'COMPLIMENTARY',
             now,
           }),
           booking_status: record.booking_status ?? '—',
@@ -566,6 +577,18 @@ export class TransactionReportService {
           ticket_generation_method: '—',
         } as TransactionReportRow;
       });
+
+    const excludedStatusReasons = this.config.excludeStatusReasons ?? [];
+    if (excludedStatusReasons.length > 0) {
+      const excluded = new Set(excludedStatusReasons);
+      rows = rows.filter((row) => !excluded.has(row.status_reason));
+    }
+
+    const includedStatusReasons = this.config.includeStatusReasons ?? [];
+    if (includedStatusReasons.length > 0) {
+      const included = new Set(includedStatusReasons);
+      rows = rows.filter((row) => included.has(row.status_reason));
+    }
 
     if (query.sort) {
       const [sortKey, sortOrder] = query.sort.split(':');
@@ -734,7 +757,7 @@ export class TransactionReportService {
         },
         tableHeader: [
           { key: 'ticket_no', title: 'Ticket No', sortable: true },
-          { key: 'booking_id', title: 'Booking ID', sortable: true },
+          { key: 'order_number', title: 'Order Number', sortable: true },
           { key: 'external_ticket_no', title: 'External Ticket No', sortable: false },
           { key: 'full_name', title: 'Name (Ticket Holder)', sortable: true },
           { key: 'email', title: 'Email (Ticket Holder)', sortable: false },
@@ -837,7 +860,7 @@ export class TransactionReportService {
 
     const headers = [
       'Ticket No',
-      'Booking ID',
+      'Order Number',
       'External Ticket No',
       'Name (Ticket Holder)',
       'Email (Ticket Holder)',
@@ -888,7 +911,7 @@ export class TransactionReportService {
     for (const row of rows) {
       const dataRow = sheet.addRow([
         row.ticket_no,
-        row.booking_id,
+        row.order_number,
         row.external_ticket_no,
         row.full_name,
         row.email,
@@ -968,5 +991,57 @@ export class TransactionReportService {
     ];
 
     await workbook.commit();
+  }
+
+  async resendBookingConfirmationEmail(orderNumber: string, email: string): Promise<void> {
+    const order = String(orderNumber ?? '').trim();
+    const toEmail = String(email ?? '').trim();
+
+    if (!order) {
+      throw new AppError('Order number is required', 400);
+    }
+
+    if (!toEmail) {
+      throw new AppError('Email is required', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        order_number: order,
+        is_deleted: false,
+        status: reservation_status.CONVERTED,
+      },
+      select: {
+        order_number: true,
+        pdf_generated: true,
+      },
+    });
+
+    if (!reservation) {
+      throw new AppError('Booking not found or not confirmed', 404);
+    }
+
+    if (!reservation.pdf_generated) {
+      const [ticketResult, receiptResult] = await Promise.allSettled([
+        generateTicketPdf(order),
+        generateReceiptPdf(order),
+      ]);
+
+      const pdfFailed = ticketResult.status === 'rejected' || receiptResult.status === 'rejected';
+
+      if (pdfFailed) {
+        throw new AppError('Failed to generate ticket attachments for email', 500);
+      }
+
+      await prisma.reservation.update({
+        where: { order_number: order },
+        data: { pdf_generated: true },
+      });
+    }
+
+    await sendBookingConfirmedEmail(order, {
+      toEmail,
+      forceResend: true,
+    });
   }
 }

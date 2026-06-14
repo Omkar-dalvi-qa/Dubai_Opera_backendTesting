@@ -173,6 +173,10 @@ export interface CreateProductPayload {
   event_presenters?: EventPresenterPayload[];
   event_default_duration?: number | null;
   event_season_id?: number | null;
+  forecast_capacity?: number | null;
+  breakeven_capacity?: number | null;
+  forecast_amount?: number | null;
+  breakeven_amount?: number | null;
   /** Default venue screen for this event product (optional). */
   screen_id?: number | null;
   /** Default screen layout for new event schedules (optional). */
@@ -268,6 +272,10 @@ export interface UpdateProductPayload {
   event_presenters?: EventPresenterPayload[];
   event_default_duration?: number | null;
   event_season_id?: number | null;
+  forecast_capacity?: number | null;
+  breakeven_capacity?: number | null;
+  forecast_amount?: number | null;
+  breakeven_amount?: number | null;
   /** Default venue screen for this event product (optional). */
   screen_id?: number | null;
   /** Default screen layout for new event schedules (optional). */

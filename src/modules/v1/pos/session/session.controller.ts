@@ -57,8 +57,13 @@ export class SessionController {
       if (!activeSession?.id) {
         throw new Error('No active session was found');
       }
-      const session = await sessionService.closeSession(Number(activeSession.id));
-      res.success(session, 'Session ended successfully');
+      const { session, close_shift_report } = await sessionService.closeSession(
+        Number(activeSession.id),
+      );
+      res.success(
+        { session, close_shift_report },
+        'Session ended successfully',
+      );
     } catch (error) {
       console.log('endSession error:', error);
       next(error);

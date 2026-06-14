@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-// import { booking_record } from '@prisma/client';
+import { email_resend_reason } from '@prisma/client';
 import * as cron from 'node-cron';
 import { detService } from '@/utils/det.service';
 
@@ -123,228 +123,190 @@ interface DETOrderDetail {
 export async function syncDetPerformanceData(): Promise<void> {
   logger.info('Syncing DET performance data');
 
-
   console.log('syncDetPerformanceData');
 
   try {
+    const groupedByTxn = await prisma.booking_record.groupBy({
+      by: ['transaction_id'],
+      where: { det_status: 'DET' },
+      _min: { id: true },
+    });
 
-  const groupedByTxn = await prisma.booking_record.groupBy({
-    by: ['transaction_id'],
-    where: { det_status: 'DET' },
-    _min: { id: true },
-  });
+    const ids = groupedByTxn
+      .map(g => g._min.id)
+      .filter((id): id is number => id !== null && id !== undefined);
 
-  const ids = groupedByTxn
-    .map(g => g._min.id)
-    .filter((id): id is number => id !== null && id !== undefined);
-
-  const allDETSyncBookingRecords =
-    ids.length === 0
-      ? []
-      : await prisma.booking_record.findMany({
-          where: { id: { in: ids } },
-        });
-
-  // console.log('allDETSyncBookingRecords', allDETSyncBookingRecords.length);
-
-  for (const bookingRecord of allDETSyncBookingRecords) {
-    let detLogs;
-    try {
-      const scheduleId = bookingRecord.schedule_id;
-
-      await prisma.booking_record.updateMany({
-        where: { transaction_id: bookingRecord.transaction_id },
-        data: {
-          det_status: 'DET_PROGRESS',
-        },
-      });
-      const scheduleDetail =
-        scheduleId != null
-          ? await prisma.schedule.findFirst({
-              where: { id: scheduleId, is_deleted: false },
-              select: { det_performance_code: true },
-            })
-          : null;
-      const performanceCode = String(scheduleDetail?.det_performance_code ?? '').trim();
-
-      detLogs = await prisma.det_logs.create({
-        data: {
-          transaction_id: bookingRecord.transaction_id,
-          det_performance_code: performanceCode
-            ? `${performanceCode} ${bookingRecord.id}`
-            : `${bookingRecord.id}`,
-        },
-      });
-
-      if (performanceCode) {
-        // console.log("product_id", product_id);
-        const eventDetails = await prisma.det_event.findFirst({
-          where: { performance_code: performanceCode },
-        });
-
-        const event_id = eventDetails?.id;
-        // console.log('event_id', event_id, bookingRecord.unit_price);
-
-        let unit_price = Number(bookingRecord.unit_price) * 100;
-
-        const detTicketTypeData = await prisma.det_event_ticket_price.findMany({
-          where: { event_id: event_id, price: unit_price },
-        });
-
-        // console.log(detTicketTypeData,detTicketTypeData);
-
-        if (detTicketTypeData && detTicketTypeData.length > 0) {
-          // const ticketTypeData = detTicketTypeData[0];
-
-          // console.log('ticketTypeData', ticketTypeData);
-
-          await detService.createToken();
-
-          await prisma.det_logs.update({
-            where: { id: detLogs.id },
-            data: {
-              create_token: true,
-            },
+    const allDETSyncBookingRecords =
+      ids.length === 0
+        ? []
+        : await prisma.booking_record.findMany({
+            where: { id: { in: ids } },
           });
 
-          //check if det customer id exist
-          const customerDetails = await prisma.customer.findFirst({
-            where: { id: bookingRecord.customer_id ?? undefined },
-          });
-          let det_customer_id = 0;
-          if (customerDetails && customerDetails?.det_customer_id) {
-            det_customer_id = Number(customerDetails?.det_customer_id);
-          } else {
-            const name = bookingRecord.customer_name?.split(' ') ?? [];
+    // console.log('allDETSyncBookingRecords', allDETSyncBookingRecords.length);
 
-            const custPayload = {
-              firstName: name[0],
-              lastName: name.length > 1 ? name[1] : name[0],
-              email: bookingRecord.customer_email,
-              dateOfBirth: customerDetails?.dateOfBirth || '',
-              nationality: customerDetails?.nationality || '',
-              phoneNumber: bookingRecord.customer_phone || '',
-              areaCode: customerDetails?.areaCode || '',
-              city: customerDetails?.city || '',
-              state: customerDetails?.state || '',
-              countryCode: customerDetails?.countryCode || '',
-            };
-            console.log('customer payload', custPayload);
-            const responseData = await detService.createCustomer(custPayload);
-            console.log('customer responseData', responseData);
+    for (const bookingRecord of allDETSyncBookingRecords) {
+      let detLogs;
+      try {
+        const scheduleId = bookingRecord.schedule_id;
+
+        await prisma.booking_record.updateMany({
+          where: { transaction_id: bookingRecord.transaction_id },
+          data: {
+            det_status: 'DET_PROGRESS',
+          },
+        });
+        const scheduleDetail =
+          scheduleId != null
+            ? await prisma.schedule.findFirst({
+                where: { id: scheduleId, is_deleted: false },
+                select: { det_performance_code: true },
+              })
+            : null;
+        const performanceCode = String(scheduleDetail?.det_performance_code ?? '').trim();
+        logger.info('performanceCode', performanceCode);
+        detLogs = await prisma.det_logs.create({
+          data: {
+            transaction_id: bookingRecord.transaction_id,
+            det_performance_code: performanceCode
+              ? `${performanceCode} ${bookingRecord.id}`
+              : `${bookingRecord.id}`,
+          },
+        });
+
+        if (performanceCode) {
+          // console.log("product_id", product_id);
+          const eventDetails = await prisma.det_event.findFirst({
+            where: { performance_code: performanceCode },
+          });
+
+          const event_id = eventDetails?.id;
+          // console.log('event_id', event_id, bookingRecord.unit_price);
+
+          let unit_price = Number(bookingRecord.unit_price) * 100;
+
+          const detTicketTypeData = await prisma.det_event_ticket_price.findMany({
+            where: { event_id: event_id, price: unit_price },
+          });
+
+          // console.log(detTicketTypeData,detTicketTypeData);
+
+          if (detTicketTypeData && detTicketTypeData.length > 0) {
+            // const ticketTypeData = detTicketTypeData[0];
+
+            // console.log('ticketTypeData', ticketTypeData);
+
+            await detService.createToken();
 
             await prisma.det_logs.update({
               where: { id: detLogs.id },
               data: {
-                create_customer: true,
+                create_token: true,
               },
             });
 
-            if (responseData && responseData['id']) {
-              await prisma.customer.update({
-                where: { id: bookingRecord.customer_id! },
-                data: {
-                  det_customer_id: responseData['id'],
-                },
-              });
-              det_customer_id = Number(responseData['id']);
-            }
-          }
-
-          // let categoryData = await prisma.det_event_category.findFirst({
-          //   where: { code: ticketTypeData?.category_code?.toString(), event_id: event_id },
-          // });
-
-          // // console.log(getCategoryData,"getCategoryData")
-
-          // const sectionData = await prisma.det_event_section.findFirst({
-          //   where: { event_id: event_id, det_price_category_id: categoryData?.det_category_id },
-          // });
-
-          // get all reservation items for the booking record
-          const reservationItemsGroups = await prisma.reservation_item.findMany({
-            include: {
-              event_pricing: true,
-            },
-            where: { reservation_id: bookingRecord.reservation_id },
-          });
-
-          let reservationItems: ReservationItem[] = [];
-
-          for (const reservationItemsGroup of reservationItemsGroups) {
-            const sectionCode =
-              (reservationItemsGroup?.event_pricing?.det_section_code as string) ?? '';
-            const price = Number(reservationItemsGroup?.event_pricing?.price) ?? 0;
-            const quantity = Number(reservationItemsGroup?.quantity) ?? 0;
-            const area = reservationItemsGroup?.event_pricing?.det_section ?? '';
-
-            // Check if SectionCode already exists, if so increase the Quantity
-            const existingItem = reservationItems.find(item => item.SectionCode === sectionCode);
-            if (existingItem) {
-              existingItem.Quantity += quantity;
+            //check if det customer id exist
+            const customerDetails = await prisma.customer.findFirst({
+              where: { id: bookingRecord.customer_id ?? undefined },
+            });
+            let det_customer_id = 0;
+            if (customerDetails && customerDetails?.det_customer_id) {
+              det_customer_id = Number(customerDetails?.det_customer_id);
             } else {
-              reservationItems.push({
-                Area: area,
-                SectionCode: sectionCode,
-                Price: price,
-                Quantity: quantity,
-              });
-            }
-          }
+              const name = bookingRecord.customer_name?.split(' ') ?? [];
 
-          console.log(reservationItems, 'reservationItems');
+              const custPayload = {
+                firstName: name[0],
+                lastName: name.length > 1 ? name[1] : name[0],
+                email: bookingRecord.customer_email,
+                dateOfBirth: customerDetails?.dateOfBirth || '',
+                nationality: customerDetails?.nationality || '',
+                phoneNumber: bookingRecord.customer_phone || '',
+                areaCode: customerDetails?.areaCode || '',
+                city: customerDetails?.city || '',
+                state: customerDetails?.state || '',
+                countryCode: customerDetails?.countryCode || '',
+              };
+              console.log('customer payload', custPayload);
+              const responseData = await detService.createCustomer(custPayload);
+              console.log('customer responseData', responseData);
 
-          if (reservationItems.length > 0) {
-            const reservationItem = reservationItems[0];
-
-            let finalAmount = Number(reservationItem?.Price) * Number(reservationItem?.Quantity);
-            const createCart = {
-              Channel: '5',
-              Seller: 'AOPRA1',
-              Performancecode: performanceCode,
-              Area: reservationItem?.Area ?? '',
-              autoReduce: false,
-              holdcode: '',
-              Demand: [
-                {
-                  PriceTypeCode: reservationItem?.SectionCode ?? '',
-                  Quantity: Number(reservationItem?.Quantity) ?? 0,
-                  Admits: 1,
-                  offerCode: '',
-                  qualifierCode: '',
-                  entitlement: '',
-                  Customer: {},
+              await prisma.det_logs.update({
+                where: { id: detLogs.id },
+                data: {
+                  create_customer: true,
                 },
-              ],
-            };
-            console.log('createCart', createCart, finalAmount);
+              });
 
-            const createCartResponse = await detService.createBasket(createCart);
-            const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
-            console.log('createCartResponse', createCartResponse);
+              if (responseData && responseData['id']) {
+                await prisma.customer.update({
+                  where: { id: bookingRecord.customer_id! },
+                  data: {
+                    det_customer_id: responseData['id'],
+                  },
+                });
+                det_customer_id = Number(responseData['id']);
+              }
+            }
 
-            await prisma.det_logs.update({
-              where: { id: detLogs.id },
-              data: {
-                create_cart: true,
-                cart_id: basketId,
+            // let categoryData = await prisma.det_event_category.findFirst({
+            //   where: { code: ticketTypeData?.category_code?.toString(), event_id: event_id },
+            // });
+
+            // // console.log(getCategoryData,"getCategoryData")
+
+            // const sectionData = await prisma.det_event_section.findFirst({
+            //   where: { event_id: event_id, det_price_category_id: categoryData?.det_category_id },
+            // });
+
+            // get all reservation items for the booking record
+            const reservationItemsGroups = await prisma.reservation_item.findMany({
+              include: {
+                event_pricing: true,
               },
+              where: { reservation_id: bookingRecord.reservation_id },
             });
 
-            for (var i = 1; i < reservationItems.length; i++) {
-              const reservationItem1 = reservationItems[i];
-              finalAmount += Number(reservationItem1?.Price) * Number(reservationItem1?.Quantity);
-              const createCartUpdate = {
+            let reservationItems: ReservationItem[] = [];
+
+            for (const reservationItemsGroup of reservationItemsGroups) {
+              const sectionCode =
+                (reservationItemsGroup?.event_pricing?.det_section_code as string) ?? '';
+              const price = Number(reservationItemsGroup?.event_pricing?.price) ?? 0;
+              const quantity = Number(reservationItemsGroup?.quantity) ?? 0;
+              const area = reservationItemsGroup?.event_pricing?.det_section ?? '';
+
+              // Check if SectionCode already exists, if so increase the Quantity
+              const existingItem = reservationItems.find(item => item.SectionCode === sectionCode);
+              if (existingItem) {
+                existingItem.Quantity += quantity;
+              } else {
+                reservationItems.push({
+                  Area: area,
+                  SectionCode: sectionCode,
+                  Price: price,
+                  Quantity: quantity,
+                });
+              }
+            }
+
+            console.log(reservationItems, 'reservationItems');
+
+            if (reservationItems.length > 0) {
+              const reservationItem = reservationItems[0];
+
+              let finalAmount = Number(reservationItem?.Price) * Number(reservationItem?.Quantity);
+              const createCart = {
                 Channel: '5',
                 Seller: 'AOPRA1',
                 Performancecode: performanceCode,
-                Area: reservationItem1?.Area ?? '',
+                Area: reservationItem?.Area ?? '',
                 autoReduce: false,
                 holdcode: '',
                 Demand: [
                   {
-                    PriceTypeCode: reservationItem1?.SectionCode ?? '',
-                    Quantity: Number(reservationItem1?.Quantity) ?? 0,
+                    PriceTypeCode: reservationItem?.SectionCode ?? '',
+                    Quantity: Number(reservationItem?.Quantity) ?? 0,
                     Admits: 1,
                     offerCode: '',
                     qualifierCode: '',
@@ -353,110 +315,158 @@ export async function syncDetPerformanceData(): Promise<void> {
                   },
                 ],
               };
+              console.log('createCart', createCart, finalAmount);
 
-              await detService.addBasketItem(basketId, createCartUpdate);
-            }
-            console.log('finalAmount', finalAmount);
-            if (!basketId) {
-              continue;
-            }
-            await prisma.det_logs.update({
-              where: { id: detLogs.id },
-              data: {
-                cart_id: basketId,
-              },
-            });
+              const createCartResponse = await detService.createBasket(createCart);
+              const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
+              console.log('createCartResponse', createCartResponse);
 
-            const purchaseCart = {
-              Seller: 'AOPRA1',
-              customer: {
-                ID: det_customer_id,
-                Account: 0,
-                AFile: 'tel',
-              },
-              Payments: [
-                {
-                  Amount: Number(finalAmount) * 100,
-                  MeansOfPayment: 'EXTERNAL',
+              await prisma.det_logs.update({
+                where: { id: detLogs.id },
+                data: {
+                  create_cart: true,
+                  cart_id: basketId,
                 },
-              ],
-            };
-            console.log(purchaseCart, 'purchaseCart');
-            const responseData = await detService.purchaseBasket(basketId, purchaseCart);
+              });
 
-            console.log('orderId', responseData);
+              for (var i = 1; i < reservationItems.length; i++) {
+                const reservationItem1 = reservationItems[i];
+                finalAmount += Number(reservationItem1?.Price) * Number(reservationItem1?.Quantity);
+                const createCartUpdate = {
+                  Channel: '5',
+                  Seller: 'AOPRA1',
+                  Performancecode: performanceCode,
+                  Area: reservationItem1?.Area ?? '',
+                  autoReduce: false,
+                  holdcode: '',
+                  Demand: [
+                    {
+                      PriceTypeCode: reservationItem1?.SectionCode ?? '',
+                      Quantity: Number(reservationItem1?.Quantity) ?? 0,
+                      Admits: 1,
+                      offerCode: '',
+                      qualifierCode: '',
+                      entitlement: '',
+                      Customer: {},
+                    },
+                  ],
+                };
 
-            await prisma.det_logs.update({
-              where: { id: detLogs.id },
-              data: {
-                purchase_cart: true,
-                order_id: responseData['orderId'] as string,
-              },
-            });
+                await detService.addBasketItem(basketId, createCartUpdate);
+              }
+              console.log('finalAmount', finalAmount);
+              if (!basketId) {
+                continue;
+              }
+              await prisma.det_logs.update({
+                where: { id: detLogs.id },
+                data: {
+                  cart_id: basketId,
+                },
+              });
 
-            await prisma.booking_record.updateMany({
-              where: { transaction_id: bookingRecord.transaction_id },
-              data: {
-                det_order_id: responseData['orderId'] as string,
-                det_status: 'DET_COMPLETED',
-              },
-            });
-
-            console.log('bookingRecord updated', bookingRecord.id);
-            const orderDetails = await detService.viewOrder(responseData['orderId'] as string);
-            console.log('orderDetails', JSON.stringify(orderDetails));
-
-            const orderDetail: DETOrderDetail = orderDetails as unknown as DETOrderDetail;
-            console.log(
-              'DET order snapshot',
-              orderDetail.id,
-              'lines',
-              orderDetail.orderLines?.length ?? 0,
-            );
-
-            for (const orderLine of orderDetail.orderLines) {
-              for (const orderLineItem of orderLine.orderLineItems) {
-                // console.log('orderLineItem', orderLineItem);
-                const bookingRecordsSectionCode = await prisma.booking_record.findMany({
-                  where: {
-                    transaction_id: bookingRecord.transaction_id,
-                    det_section_code: orderLineItem.priceTypeCode,
-                    det_barcode: null,
+              const purchaseCart = {
+                Seller: 'AOPRA1',
+                customer: {
+                  ID: det_customer_id,
+                  Account: 0,
+                  AFile: 'tel',
+                },
+                Payments: [
+                  {
+                    Amount: Number(finalAmount) * 100,
+                    MeansOfPayment: 'EXTERNAL',
                   },
-                });
+                ],
+              };
+              console.log(purchaseCart, 'purchaseCart');
+              const responseData = await detService.purchaseBasket(basketId, purchaseCart);
 
-                const bookingRecordSectionCode = bookingRecordsSectionCode[0] ?? null;
-                if (bookingRecordSectionCode) {
-                  await prisma.booking_record.update({
-                    where: { id: bookingRecordSectionCode.id },
-                    data: {
-                      det_barcode: orderLineItem.barcode,
+              logger.info('responseData', responseData);
+
+              console.log('orderId', responseData);
+
+              await prisma.det_logs.update({
+                where: { id: detLogs.id },
+                data: {
+                  purchase_cart: true,
+                  order_id: responseData['orderId'] as string,
+                },
+              });
+
+              await prisma.booking_record.updateMany({
+                where: { transaction_id: bookingRecord.transaction_id },
+                data: {
+                  det_order_id: responseData['orderId'] as string,
+                  det_status: 'DET_COMPLETED',
+                },
+              });
+
+              console.log('bookingRecord updated', bookingRecord.id);
+              const orderDetails = await detService.viewOrder(responseData['orderId'] as string);
+              console.log('orderDetails', JSON.stringify(orderDetails));
+
+              const orderDetail: DETOrderDetail = orderDetails as unknown as DETOrderDetail;
+              console.log(
+                'DET order snapshot',
+                orderDetail.id,
+                'lines',
+                orderDetail.orderLines?.length ?? 0,
+              );
+
+              for (const orderLine of orderDetail.orderLines) {
+                for (const orderLineItem of orderLine.orderLineItems) {
+                  // console.log('orderLineItem', orderLineItem);
+                  const bookingRecordsSectionCode = await prisma.booking_record.findMany({
+                    where: {
+                      transaction_id: bookingRecord.transaction_id,
+                      det_section_code: orderLineItem.priceTypeCode,
+                      det_barcode: null,
                     },
                   });
+
+                  const bookingRecordSectionCode = bookingRecordsSectionCode[0] ?? null;
+                  if (bookingRecordSectionCode) {
+                    await prisma.booking_record.update({
+                      where: { id: bookingRecordSectionCode.id },
+                      data: {
+                        det_barcode: orderLineItem.barcode,
+                      },
+                    });
+                  }
                 }
+              }
+
+              if (bookingRecord.reservation_id) {
+                await prisma.reservation.update({
+                  where: { id: bookingRecord.reservation_id },
+                  data: {
+                    email_sent: false,
+                    email_resend_reason: email_resend_reason.DET_COMPLETED,
+                  },
+                });
               }
             }
           }
         }
-      }
-    } catch (error) {
-      logger.error('Error syncing DET performance data:', error);
+      } catch (error) {
+        logger.error('Error syncing DET performance data:', error);
 
-      if (detLogs) {
-        await prisma.det_logs.update({
-          where: { id: detLogs.id },
-          data: {
-            error_message: JSON.stringify(error),
-          },
+        if (detLogs) {
+          await prisma.det_logs.update({
+            where: { id: detLogs.id },
+            data: {
+              error_message: JSON.stringify(error),
+            },
+          });
+        }
+
+        await prisma.booking_record.updateMany({
+          where: { transaction_id: bookingRecord.transaction_id },
+          data: { det_status: 'DET' },
         });
       }
-
-      await prisma.booking_record.updateMany({
-        where: { transaction_id: bookingRecord.transaction_id },
-        data: { det_status: 'DET' },
-      });
     }
-  }
   } catch (error) {
     console.log('Error syncing DET performance data:', error);
   }

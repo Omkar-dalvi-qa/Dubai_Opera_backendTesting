@@ -776,6 +776,19 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
+      {
+        key: '/sales-performance-report',
+        label: 'Sales Performance Report',
+        icon: 'FileText',
+        sort_order: 18,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
     ],
   },
   // Localisation

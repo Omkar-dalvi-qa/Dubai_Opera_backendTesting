@@ -1,5 +1,5 @@
 import * as cron from 'node-cron';
-import { reservation_status, email_resend_reason } from '@prisma/client';
+import { reservation_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
@@ -7,7 +7,29 @@ import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const EMAIL_BATCH_SIZE = 25;
+const EMAIL_JOB_TIMEOUT_MS = 120_000;
 let isProcessing = false;
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
@@ -47,9 +69,8 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
     for (const reservation of pendingReservations) {
       try {
-        // -------------------------------
-        // STEP 1: Generate Attachments if needed
-        // -------------------------------
+        await withTimeout(
+          (async () => {
         if (!reservation.pdf_generated) {
           logger.info(`Generating attachments for order ${reservation.order_number}`);
 
@@ -79,7 +100,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
               { orderNumber: reservation.order_number, ticketError, receiptError },
               'Attachments generation failed — skipping email, will retry next cycle',
             );
-            continue; // do NOT mark pdf_generated or email_sent — retry next run
+            return;
           }
 
           // Mark PDF as generated only after both succeed
@@ -94,32 +115,23 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         // -------------------------------
         // STEP 2: Send Email
         // -------------------------------
-        let emailSubject = 'Booking Confirmed';
 
-        if (reservation.email_resend_reason) {
-          switch (reservation.email_resend_reason) {
-            case email_resend_reason.SEAT_SWAP:
-              emailSubject = 'Booking Updated (Seat Swapped)';
-              break;
-
-            case email_resend_reason.PARTIAL_CANCELLATION:
-              emailSubject = 'Booking Updated (Partial Cancellation)';
-              break;
-
-            case email_resend_reason.ADDON_ADDED:
-              emailSubject = 'Booking Updated (Addon Purchased)';
-              break;
-          }
-        }
-
-        await sendBookingConfirmedEmail(reservation.order_number, emailSubject);
+        logger.info(`Sending confirmation email for order ${reservation.order_number}`);
+        await sendBookingConfirmedEmail(reservation.order_number);
 
         logger.info(`Email sent for order ${reservation.order_number}`);
+          })(),
+          EMAIL_JOB_TIMEOUT_MS,
+          `Booking confirmation email for order ${reservation.order_number}`,
+        );
       } catch (error: any) {
-        // logger.error(
-        //   { error: error?.message ?? error, orderNumber: reservation.order_number },
-        //   'Email send failed for order',
-        // );
+        logger.error(
+          {
+            error: error?.message ?? error,
+            orderNumber: reservation.order_number,
+          },
+          'Email send failed for order',
+        );
       }
     }
   } catch (error: any) {
