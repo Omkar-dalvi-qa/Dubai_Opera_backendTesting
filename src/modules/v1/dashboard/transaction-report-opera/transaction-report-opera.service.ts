@@ -172,6 +172,8 @@ export class TransactionReportService {
     const { where: queryWhere } = buildPrismaQuery({
       query: queryForPrisma,
       searchFields: [
+        { field: 'order_number' },
+        { field: 'det_barcode' },
         { field: 'product_name' },
         { field: 'customer_name' },
         { field: 'customer_email' },
