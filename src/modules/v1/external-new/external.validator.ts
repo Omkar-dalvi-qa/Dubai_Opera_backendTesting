@@ -1002,10 +1002,13 @@ export const upgPaymentParamsSchema = Joi.object({
 });
 
 export const upgPaymentBodySchema = Joi.object({
-  payment_mode_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'payment_mode_id is required',
+  payment_mode_id: Joi.number().integer().positive().optional().messages({
     'number.base': 'payment_mode_id must be a number',
     'number.positive': 'payment_mode_id must be a positive number',
+  }),
+  payment_type: Joi.string().trim().valid('addons').optional().messages({
+    'string.base': 'payment_type must be a string',
+    'any.only': 'payment_type must be addons when provided',
   }),
   customer_name: Joi.string().trim().optional(),
   email: Joi.string().email().trim().optional(),

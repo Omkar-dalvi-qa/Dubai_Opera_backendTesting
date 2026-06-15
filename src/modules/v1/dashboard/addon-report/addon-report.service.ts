@@ -24,6 +24,7 @@ export class AddonReportService {
     const { where: queryWhere } = buildPrismaQuery({
       query,
       searchFields: [
+        { model: 'reservation', field: 'order_number' },
         { model: 'product', field: 'name' },
         { model: 'product', field: 'sku' },
         { model: 'reservation', field: 'customer_name' },
@@ -97,6 +98,7 @@ export class AddonReportService {
         quantity: true,
         total_price: true,
         reservation_item_id: true,
+        redeemed_quantity: true,
         addon: {
           select: {
             name: true,
@@ -217,6 +219,7 @@ export class AddonReportService {
         order_number: addon.reservation.order_number ?? '—',
         addon_name: addon.addon.name ?? '—',
         addon_quantity: addon.quantity ?? 1,
+        redeem_quantity: addon.redeemed_quantity,
         addon_amount: addonAmount,
         transaction_date: formatReportDate(txnDate),
         transaction_time: txnDate.toTimeString().slice(0, 8),
@@ -319,6 +322,7 @@ export class AddonReportService {
       { key: 'tax_amount',         title: 'Tax Amount',       sortable: true  },
       { key: 'net_price',          title: 'Net Amount',       sortable: true  },
       { key: 'mode_of_payment',    title: 'Payment Mode',     sortable: true  },
+      { key: 'redeem_quantity',    title: 'Redeem Quantity',   sortable: false },
       { key: 'source',             title: 'Source',           sortable: true  },
       { key: 'terminal_name',      title: 'Terminal',         sortable: true  },
       { key: 'cashier_name',       title: 'Cashier',          sortable: true  },
@@ -438,12 +442,14 @@ export class AddonReportService {
       'Tax Amount',        // T
       'Net Amount',        // U
       'Payment Mode',      // V
-      'Source',            // W
-      'Terminal',          // X
-      'Cashier',           // Y
+      'Redeem Quantity',   // W
+      'Source',            // X
+      'Terminal',          // Y
+      'Cashier',           // Z
       'Business Unit',     // Z
       'Location',          // AA
-      'Sub-Location',      // AB
+      'Location',          // AB
+      'Sub-Location',      // AC
       'Payment Notes',     // AC
       'Status',            // AD
     ];
@@ -488,6 +494,7 @@ export class AddonReportService {
         row.net_price,
         row.mode_of_payment,
         row.source,
+        row.redeem_quantity,
         row.terminal_name,
         row.cashier_name,
         row.business_unit,
@@ -523,7 +530,8 @@ export class AddonReportService {
       { width: 16 },  // U  Net Amount
       { width: 16 },  // V  Payment Mode
       { width: 14 },  // W  Source
-      { width: 18 },  // X  Terminal
+      { width: 18 },  // X  Redeem Quantity
+      { width: 18 },  // Y  Terminal
       { width: 18 },  // Y  Cashier
       { width: 20 },  // Z  Business Unit
       { width: 18 },  // AA Location

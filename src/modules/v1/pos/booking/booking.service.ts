@@ -3360,6 +3360,29 @@ export class BookingService {
         // NORMAL SINGLE ROW
         // ------------------------------------------
         else {
+          if (planIdx !== 0) {
+            continue;
+          }
+
+          if (effectiveScheduleId > 0) {
+            await tx.reservation_item_addons.updateMany({
+              where: {
+                reservation_id: final_reservation_id,
+                addon_id: Number(addon.id),
+                is_deleted: false,
+                NOT: { reservation_item_id: reservationItem.id },
+                reservation_item: {
+                  product_id: item.product_id,
+                  schedule_id: effectiveScheduleId,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  is_deleted: false,
+                },
+              },
+              data: { is_deleted: true, is_active: false },
+            });
+          }
+
           await tx.reservation_item_addons.upsert({
             where: {
               reservation_item_addons_unique: {
@@ -10965,6 +10988,151 @@ export class BookingService {
         new_grand_total: totals.grand_total,
         delta_grand_total: roundMoney(totals.grand_total - ctx.previous_grand_total),
       };
+    });
+  }
+
+  async buildPostCheckoutAddonItemsFromReservation(reservationId: string): Promise<
+    Array<{
+      product_id: number;
+      schedule_id: number;
+      ticket_class_id: number;
+      ticket_type_id: number;
+      selected_addons: Array<{ id: number; quantity: number }>;
+    }>
+  > {
+    const rows = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        product_id: true,
+        schedule_id: true,
+        ticket_class_id: true,
+        ticket_type_id: true,
+        reservationItemAddons: {
+          where: { is_deleted: false, is_active: true },
+          select: { addon_id: true, quantity: true },
+        },
+      },
+    });
+
+    const lineMap = new Map<
+      string,
+      {
+        product_id: number;
+        schedule_id: number;
+        ticket_class_id: number;
+        ticket_type_id: number;
+        addonQty: Map<number, number>;
+      }
+    >();
+
+    for (const row of rows) {
+      const key = `${row.product_id}:${row.schedule_id}:${row.ticket_class_id}:${row.ticket_type_id}`;
+      let line = lineMap.get(key);
+      if (!line) {
+        line = {
+          product_id: row.product_id,
+          schedule_id: row.schedule_id,
+          ticket_class_id: row.ticket_class_id,
+          ticket_type_id: row.ticket_type_id,
+          addonQty: new Map(),
+        };
+        lineMap.set(key, line);
+      }
+      for (const addon of row.reservationItemAddons) {
+        const addonId = Number(addon.addon_id);
+        const qty = Number(addon.quantity ?? 0);
+        if (!Number.isFinite(addonId) || addonId <= 0 || qty <= 0) continue;
+        line.addonQty.set(addonId, (line.addonQty.get(addonId) ?? 0) + qty);
+      }
+    }
+
+    return Array.from(lineMap.values())
+      .map(line => ({
+        product_id: line.product_id,
+        schedule_id: line.schedule_id,
+        ticket_class_id: line.ticket_class_id,
+        ticket_type_id: line.ticket_type_id,
+        selected_addons: Array.from(line.addonQty.entries()).map(([id, quantity]) => ({
+          id,
+          quantity,
+        })),
+      }))
+      .filter(line => line.selected_addons.length > 0);
+  }
+
+  async finalizePostCheckoutAddonsAfterUpgInTx(
+    tx: Prisma.TransactionClient,
+    args: {
+      reservationId: string;
+      orderNumber: string;
+      transactionId: number;
+      items: Array<{
+        product_id: number;
+        schedule_id: number;
+        ticket_class_id: number;
+        ticket_type_id: number;
+        selected_addons: Array<{ id: number; quantity?: number }>;
+      }>;
+      expectedAmountDue: number;
+    },
+  ): Promise<void> {
+    const orderNumber = String(args.orderNumber ?? '').trim();
+    if (!orderNumber) throw new AppError('order_number is required', 400);
+
+    const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
+    if (ctx.reservationId !== args.reservationId) {
+      throw new AppError('Reservation mismatch for add-on payment', 400);
+    }
+
+    await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, args.items ?? []);
+    const totals = await this.recalcReservationTotalsInTx(
+      tx,
+      ctx.reservationId,
+      ctx.discount_amount,
+    );
+
+    const paidBefore = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
+    const remainingDue = roundMoney(
+      Math.max(totals.grand_total - paidBefore.paid_grand_total, 0),
+    );
+    if (Math.abs(remainingDue - roundMoney(args.expectedAmountDue)) > 0.02) {
+      throw new AppError('Add-on totals changed; payment could not be finalized', 409);
+    }
+
+    await tx.reservation.update({
+      where: { id: ctx.reservationId },
+      data: {
+        email_sent: false,
+        pdf_generated: false,
+        email_resend_reason: email_resend_reason.ADDON_ADDED,
+      },
+    });
+
+    const existingTxn = await tx.transaction_master.findFirst({
+      where: { id: args.transactionId, is_deleted: false, is_active: true },
+      select: { meta: true },
+    });
+    const prevMeta =
+      existingTxn?.meta && typeof existingTxn.meta === 'object' && !Array.isArray(existingTxn.meta)
+        ? (existingTxn.meta as Record<string, unknown>)
+        : {};
+
+    await tx.transaction_master.update({
+      where: { id: args.transactionId },
+      data: {
+        meta: {
+          ...prevMeta,
+          post_checkout_addon_upg_pending: false,
+          pos_post_checkout_addon: true,
+          order_number: orderNumber,
+          reservation_grand_total_snapshot: totals.grand_total,
+          paid_before_snapshot: paidBefore.paid_grand_total,
+        } as Prisma.InputJsonValue,
+      },
     });
   }
 

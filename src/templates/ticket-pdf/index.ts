@@ -18,8 +18,8 @@ export async function generateTicketPDFOpera(
         ? ticketData.eventProductInfo
         : [];
 
-    const qrText =
-        ticketData?.bookingRef ||
+        const qrText =
+            ticketData?.ticketQrRef ||
         'ticket';
 
     const qrBuffer =
@@ -219,6 +219,7 @@ export async function generateTicketPDFOpera(
                     const addonEndY = await drawAddonBody(
                         doc,
                         product.addons,
+                        ticketData.ticketQrRef,
                         ticketData.bookingRef,
                         ticketData.currency,
                         addonPageIndex,

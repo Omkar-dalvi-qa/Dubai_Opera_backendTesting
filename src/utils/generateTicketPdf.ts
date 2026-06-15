@@ -290,6 +290,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 				orderBy: { id: 'asc' },
 				select: {
 					id: true,
+					order_number: true,
 					internal_barcode: true,
 					det_barcode: true,
 					reservation_item_id: true,
@@ -340,7 +341,8 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 				const ticketQrRef = String(ticket.ticket_qr_ref ?? bookingRef).trim();
 				const ticketPdfBuffer = await generateTicketPDFOpera({
 					customerName,
-					bookingRef: ticketQrRef,
+					bookingRef: orderNumber,
+					ticketQrRef,
 					amount,
 					currency,
 					paymentDate,

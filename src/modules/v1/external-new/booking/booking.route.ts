@@ -13,6 +13,7 @@ import {
   ticketPdfParamsSchema,
   bookingDetailsByOrderNumberParamsSchema,
 } from './booking.validators';
+import { upgPaymentBodySchema, upgPaymentParamsSchema } from '../external.validator';
 
 const bookingController = new BookingController();
 const router = Router();
@@ -72,7 +73,14 @@ router.get(
 
 // payment
 router.get('/callback', bookingController.paymentCallback.bind(bookingController));
-router.post('/upg-payment/:reservation_id', bookingController.payment.bind(bookingController));
+router.post(
+  '/upg-payment/:reservation_id',
+  validateRequest({
+    params: upgPaymentParamsSchema,
+    body: upgPaymentBodySchema,
+  }),
+  bookingController.payment.bind(bookingController),
+);
 
 router.post(
   '/reservations/release',

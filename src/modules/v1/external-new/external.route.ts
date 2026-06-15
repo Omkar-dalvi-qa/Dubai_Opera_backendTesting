@@ -60,7 +60,7 @@ import {
   externalApplyOfferBodySchema,
   externalRemoveVoucherBodySchema,
   // upgPaymentParamsSchema,
-  // upgPaymentBodySchema,
+  upgPaymentBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -457,6 +457,9 @@ router.get(
 // Payment Routes
 router.post(
   '/events/upg-payment/:reservation_id',
+  validateRequest({
+    body: upgPaymentBodySchema,
+  }),
   externalController.upgPayment.bind(externalController),
 );
 
