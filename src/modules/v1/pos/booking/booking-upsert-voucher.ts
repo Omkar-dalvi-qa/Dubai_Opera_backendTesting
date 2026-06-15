@@ -909,8 +909,17 @@ function isEventTypeVoucher(voucher: any): boolean {
   return voucher?.product_type === product_type.EVENT;
 }
 
+function usesCartLevelAmountDiscount(voucher: any): boolean {
+  if (voucher.is_price_card_based || isEventTypeVoucher(voucher)) return false;
+  if (voucher.value_type == null || voucher.value == null) return false;
+  if (voucher.voucher_type === 'AMOUNT' || voucher.voucher_type === 'BANK_OFFER') return true;
+  return voucher.voucher_type === 'BXGY' && normalizeBxgy(voucher.bxgy_type) === 'AMOUNT';
+}
+
 function usesEventPricingDiscount(voucher: any): boolean {
-  return isEventTypeVoucher(voucher) || hasEv(voucher);
+  if (isEventTypeVoucher(voucher)) return true;
+  if (hasEv(voucher) && !usesCartLevelAmountDiscount(voucher)) return true;
+  return false;
 }
 
 async function validateEventVoucherApplicability(
