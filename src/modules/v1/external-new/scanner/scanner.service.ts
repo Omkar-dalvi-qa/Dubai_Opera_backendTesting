@@ -464,14 +464,14 @@ export class ScannerService {
         redeemed_at: redeemedRow?.redeemed_at ?? null,
         redeemed_by: redeemedRow?.redeemedBy
           ? {
-              id: redeemedRow.redeemedBy.id,
-              username: redeemedRow.redeemedBy.username,
-              name:
-                [redeemedRow.redeemedBy.first_name, redeemedRow.redeemedBy.last_name]
-                  .filter(Boolean)
-                  .join(' ')
-                  .trim() || null,
-            }
+            id: redeemedRow.redeemedBy.id,
+            username: redeemedRow.redeemedBy.username,
+            name:
+              [redeemedRow.redeemedBy.first_name, redeemedRow.redeemedBy.last_name]
+                .filter(Boolean)
+                .join(' ')
+                .trim() || null,
+          }
           : null,
       },
     };
@@ -494,7 +494,27 @@ export class ScannerService {
       throw new AppError('Quantity must be a positive integer', 400);
     }
 
-    const order_number = await resolveOrderNumberFromBarcode(payload.barcode, { addonId: addon_id });
+    // const order_number = await resolveOrderNumberFromBarcode(payload.barcode, { addonId: addon_id });
+
+    const barcode = payload.barcode.substring(0, payload.barcode.lastIndexOf('-'));
+
+    const refRecord = await prisma.booking_record.findFirst({
+      where: {
+        is_deleted: false,
+        OR: [
+          { det_barcode: barcode },
+          { internal_barcode: barcode },
+        ],
+      },
+      select: { order_number: true },
+    });
+
+    if (!refRecord?.order_number) {
+      throw new AppError('Booking not found for this reference code', 404);
+    }
+
+    const order_number = refRecord.order_number;
+
 
     const addon = await prisma.addon.findFirst({
       where: { id: addon_id, is_deleted: false, is_active: true },
@@ -516,7 +536,7 @@ export class ScannerService {
       throw new AppError('Reservation not found for this order', 404);
     }
 
-    await validateAddonRedeemScheduleWindow(reservation.id, order_number, addon_id);
+    // await validateAddonRedeemScheduleWindow(reservation.id, order_number, addon_id);
 
     const redeemed_at = new Date();
 
@@ -640,7 +660,26 @@ export class ScannerService {
 
     const payload = req.body as RedeemBookingsPayload;
 
-    const order_number = await resolveOrderNumberFromBarcode(payload.barcode);
+    // const order_number = await resolveOrderNumberFromBarcode(payload.barcode);
+
+    const barcode = payload.barcode;
+
+    const refRecord = await prisma.booking_record.findFirst({
+      where: {
+        is_deleted: false,
+        OR: [
+          { det_barcode: barcode },
+          { internal_barcode: barcode },
+        ],
+      },
+      select: { order_number: true },
+    });
+
+    if (!refRecord?.order_number) {
+      throw new AppError('Booking not found for this reference code', 404);
+    }
+
+    const order_number = refRecord.order_number;
 
     const booking_record = await prisma.booking_record.findMany({
       where: {
