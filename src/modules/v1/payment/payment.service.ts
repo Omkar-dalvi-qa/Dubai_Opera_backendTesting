@@ -113,6 +113,32 @@ function isPosSplitPaymentMetaPay(meta: unknown): boolean {
   return (meta as Record<string, unknown>)['pos_split_payment'] === true;
 }
 
+const UPG_ADDON_ORDER_SUFFIX = '$addons';
+
+function parseUpgCallbackOrderId(orderId: string): { reservationId: string; isAddons: boolean } {
+  const trimmed = String(orderId ?? '').trim();
+  if (trimmed.endsWith(UPG_ADDON_ORDER_SUFFIX)) {
+    return {
+      reservationId: trimmed.slice(0, -UPG_ADDON_ORDER_SUFFIX.length),
+      isAddons: true,
+    };
+  }
+  return { reservationId: trimmed, isAddons: false };
+}
+
+function isPostCheckoutAddonUpgPendingMeta(meta: unknown): boolean {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return false;
+  return (meta as Record<string, unknown>)['post_checkout_addon_upg_pending'] === true;
+}
+
+type PostCheckoutAddonUpgItem = {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id: number;
+  ticket_type_id: number;
+  selected_addons: Array<{ id: number; quantity?: number }>;
+};
+
 // function amountStringFromUpgGetPaymentStatus(json: Record<string, unknown>): string {
 //   const pd = json['paymentDetails'];
 //   if (pd && typeof pd === 'object' && pd !== null) {
@@ -860,6 +886,257 @@ export class PaymentService {
     return { ...resp, order_id, customer_name, email, phone };
   }
 
+  /**
+   * Post-checkout add-on UPG payment.
+   * Uses the same callback URLs as reservation payment; gateway order_id is `{reservationId}$addons`.
+   */
+  async upgPaymentForAddons(
+    _req: Request,
+    reservationId: string,
+    body: {
+      customer_name?: string;
+      email?: string;
+      phone?: string;
+      payment_mode_id: number;
+      user_id: number;
+      encrypted_card?: string;
+      channel?: 'pos' | 'web';
+      currency_id?: number | null;
+    },
+  ): Promise<Record<string, unknown>> {
+    const addonItems = await this.bookingService.buildPostCheckoutAddonItemsFromReservation(
+      reservationId,
+    );
+    if (!addonItems.length) {
+      throw new AppError(
+        'No add-ons found on this reservation. Reserve add-ons before initiating payment.',
+        400,
+      );
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: { id: reservationId, is_deleted: false },
+      select: {
+        id: true,
+        order_number: true,
+        customer_name: true,
+        email: true,
+        phone: true,
+        terminal_id: true,
+        partner_id: true,
+        sub_total: true,
+        tax_amount: true,
+        discount_amount: true,
+        grand_total: true,
+        reservation_items: {
+          where: { is_deleted: false, is_active: true },
+          select: {
+            private_session_display_name: true,
+            product: {
+              select: {
+                name: true,
+                product_type: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!reservation) {
+      throw new AppError('Reservation not found', 404);
+    }
+
+    const paidTxn = await prisma.transaction_master.findFirst({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.PAID,
+      },
+      select: { id: true },
+    });
+    if (!paidTxn) {
+      throw new AppError('Only paid orders support add-on payment', 400);
+    }
+
+    const paidRows = await prisma.transaction_master.findMany({
+      where: {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.PAID,
+      },
+      select: { grand_total: true, sub_total: true, tax_amount: true },
+    });
+    const paidSubTotal = roundMoneyPay(
+      paidRows.reduce((sum, row) => sum + Number(row.sub_total ?? 0), 0),
+    );
+    const paidTaxAmount = roundMoneyPay(
+      paidRows.reduce((sum, row) => sum + Number(row.tax_amount ?? 0), 0),
+    );
+    const paidGrand = roundMoneyPay(
+      paidRows.reduce((sum, row) => sum + Number(row.grand_total ?? 0), 0),
+    );
+    const amountDue = roundMoneyPay(Math.max(Number(reservation.grand_total ?? 0) - paidGrand, 0));
+    if (amountDue <= 0) {
+      throw new AppError('No payment is due for add-ons on this reservation', 400);
+    }
+
+    const cfg = this.getUpgConfigFromEnv();
+    const payment_type = cfg.payment_type;
+    if (!payment_type) {
+      throw new AppError('UPG_PAYMENT_TYPE is required', 400);
+    }
+
+    const channel = String(body?.channel ?? '')
+      .trim()
+      .toLowerCase();
+    if (!channel) {
+      throw new AppError('channel is required', 400);
+    }
+    if (channel !== 'pos' && channel !== 'web') {
+      throw new AppError('channel must be either pos or web', 400);
+    }
+
+    const order_id = `${reservationId}${UPG_ADDON_ORDER_SUFFIX}`;
+    const total_amount = amountDue.toFixed(2);
+
+    const dbEmail = String(reservation.email ?? '').trim();
+    const dbPhone = String(reservation.phone ?? '').trim();
+    const dbName = String(reservation.customer_name ?? '').trim();
+    const email = dbEmail || String(body?.email ?? '').trim();
+    const phone = dbPhone || String(body?.phone ?? '').trim();
+    const customer_name = dbName || String(body?.customer_name ?? '').trim();
+
+    const customer_identifier = email;
+    if (!customer_identifier) {
+      throw new AppError('Missing email (customer_identifier)', 400);
+    }
+
+    const { CallbackURL, SuccessURL, FailureURL } = this.buildUpgCallbackUrls({
+      channel,
+      reservationId,
+      splitLeg: null,
+      cfg,
+    });
+
+    const redirectPayload: Record<string, unknown> = {
+      order_id,
+      payment_type,
+      total_amount,
+      currency: cfg.currency ?? 'AED',
+      customer_identifier,
+      CallbackURL,
+      SuccessURL,
+      FailureURL,
+      payment_title: 'Add-on Payment',
+      payment_description: `Add-ons for order ${reservation.order_number}`,
+      payment_summary: [
+        {
+          title: 'Add-on Payment',
+          caption: 'Add-on Payment',
+          description: `Add-ons for order ${reservation.order_number}`,
+          amount: total_amount,
+          image_url: '',
+        },
+      ],
+      channel,
+    };
+
+    const encryptedCard = String(body?.encrypted_card ?? '').trim();
+    const { jwt_token } = await this.createJwtToken();
+
+    let payload: Record<string, unknown>;
+    let resp: UpgInitiateResponse | (UpgRedirectInitiateResponse & { auth_url?: string });
+
+    if (encryptedCard) {
+      payload = this.buildPciInitiatePayload({
+        order_id,
+        total_amount,
+        payment_type,
+        customer_identifier,
+        encrypted_card: encryptedCard,
+        CallbackURL,
+        SuccessURL,
+        FailureURL,
+        channel,
+      });
+      resp = await this.initiatePayment({ ...payload, jwt_token });
+    } else {
+      payload = redirectPayload;
+      resp = await this.initiateRedirectPayment({ ...payload, jwt_token });
+    }
+
+    let customerId: string | null = null;
+    const customerWhere =
+      email && phone
+        ? {
+            OR: [{ email }, { phone }],
+            is_deleted: false,
+            is_active: true,
+          }
+        : email
+          ? { email, is_deleted: false, is_active: true }
+          : phone
+            ? { phone, is_deleted: false, is_active: true }
+            : null;
+    if (customerWhere) {
+      const existingCustomer = await prisma.customer.findFirst({
+        where: customerWhere as any,
+      });
+      if (!existingCustomer) {
+        const created = await prisma.customer.create({
+          data: {
+            id: generateUuidV7(),
+            email: email || null,
+            phone: phone || null,
+            name: customer_name || '',
+          },
+        });
+        customerId = created.id;
+      } else {
+        customerId = existingCustomer.id;
+      }
+    }
+
+    const lineSub = roundMoneyPay(Math.max(Number(reservation.sub_total ?? 0) - paidSubTotal, 0));
+    const lineTax = roundMoneyPay(Math.max(Number(reservation.tax_amount ?? 0) - paidTaxAmount, 0));
+
+    await prisma.transaction_master.create({
+      data: {
+        reservation_id: reservationId,
+        user_id: body?.user_id,
+        customer_id: customerId,
+        payment_mode_id: body?.payment_mode_id,
+        terminal_id: reservation.terminal_id,
+        partner_id: reservation.partner_id,
+        currency_id:
+          body.currency_id != null && Number(body.currency_id) > 0
+            ? Number(body.currency_id)
+            : undefined,
+        sub_total: lineSub,
+        tax_amount: lineTax,
+        discount_amount: 0,
+        grand_total: amountDue,
+        payment_date: new Date(),
+        payment_status: payment_status.INITIATED,
+        meta: {
+          post_checkout_addon_upg_pending: true,
+          payment_flow: 'addons',
+          order_number: reservation.order_number,
+          addon_items: addonItems,
+          pg: { order_id, status: payment_status.INITIATED, raw: resp },
+        } as any,
+        request: {
+          request: payload as any,
+          jwt_token: jwt_token,
+        } as any,
+      },
+    });
+
+    return { ...resp, order_id, customer_name, email, phone, amount_due: amountDue };
+  }
+
   async payLaterForReservation(
     _req: Request,
     reservationId: string,
@@ -1290,6 +1567,286 @@ export class PaymentService {
             }
           });
         }
+
+        if (!successRedirectUrl) {
+          throw new AppError('SuccessURL is required for callback redirects', 500);
+        }
+        res.redirect(302, successRedirectUrl);
+        return;
+      }
+
+      await prisma.transaction_master.update({
+        where: { id: transaction.id, is_deleted: false, is_active: true },
+        data: {
+          payment_status: payment_status.FAILED,
+          payment_notes: 'Payment failed',
+          response: { response: verified } as any,
+        },
+      });
+
+      const failParams = new URLSearchParams({
+        transaction_id: String(transaction.id),
+        message: String(
+          verified?.['statusMessage'] ?? verified?.['StatusMessage'] ?? 'Payment failed',
+        ),
+        status: String(verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed'),
+        order_id: String(orderIdNorm),
+      });
+      if (!failBase) {
+        throw new AppError('FailureURL is required for callback redirects', 500);
+      }
+      res.redirect(302, `${failBase}?${failParams.toString()}`);
+      return;
+    } catch (error: any) {
+      const message =
+        error instanceof AppError
+          ? error.message
+          : String(error?.message ?? 'Payment callback processing failed');
+      const status = error instanceof AppError ? String(error.statusCode) : 'failed';
+
+      if (transactionId) {
+        try {
+          await prisma.transaction_master.update({
+            where: { id: Number(transactionId), is_deleted: false, is_active: true },
+            data: {
+              payment_status: payment_status.FAILED,
+              payment_notes: message,
+              response: { response: { error: message, callback: q } } as any,
+            },
+          });
+        } catch {}
+      }
+
+      if (failBase) {
+        const failParams = new URLSearchParams({
+          transaction_id: transactionId,
+          message,
+          status,
+          order_id: String(orderId),
+        });
+        res.redirect(302, `${failBase}?${failParams.toString()}`);
+        return;
+      }
+
+      res.status(400).json({
+        success: false,
+        message,
+        status,
+        order_id: String(orderId),
+        transaction_id: transactionId || undefined,
+      });
+      return;
+    }
+  }
+
+  /**
+   * Handles UPG callback for post-checkout add-on payments (OrderId ends with `$addons`).
+   */
+  async handleUpgAddonCallback(req: Request, res: Response): Promise<void> {
+    const q = req.query as Record<string, unknown>;
+    const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
+    const orderIdNorm = String(orderId).trim();
+    let transactionId = '';
+    let successRedirectUrl = '';
+    let failBase = '';
+
+    try {
+      const { reservationId, isAddons } = parseUpgCallbackOrderId(orderIdNorm);
+      if (!reservationId || !isAddons) {
+        throw new AppError('Invalid add-on OrderId', 400);
+      }
+
+      const existingReservation = await prisma.reservation.findFirst({
+        where: { id: reservationId, is_deleted: false },
+        select: {
+          id: true,
+          order_number: true,
+          status: true,
+        },
+      });
+
+      if (!existingReservation) {
+        throw new AppError('Reservation not found', 404);
+      }
+
+      const initiatedRows = await prisma.transaction_master.findMany({
+        where: {
+          reservation_id: reservationId,
+          is_deleted: false,
+          is_active: true,
+          payment_status: payment_status.INITIATED,
+        },
+        orderBy: { id: 'desc' },
+        take: 40,
+        select: {
+          id: true,
+          reservation_id: true,
+          request: true,
+          meta: true,
+          payment_notes: true,
+          grand_total: true,
+        },
+      });
+
+      const transaction = initiatedRows.find(r => {
+        const req = (r.request as any)?.request;
+        const oid = req && String(req.order_id ?? '').trim();
+        return oid === orderIdNorm;
+      });
+
+      if (!transaction) {
+        throw new AppError('Transaction not found', 404);
+      }
+
+      if (!isPostCheckoutAddonUpgPendingMeta(transaction.meta)) {
+        throw new AppError('Transaction is not a pending add-on payment', 400);
+      }
+
+      transactionId = String(transaction.id);
+      const requestPayload = ((transaction.request as any)?.request ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const rawSuccessUrl =
+        typeof requestPayload['SuccessURL'] === 'string'
+          ? String(requestPayload['SuccessURL']).trim()
+          : '';
+      const rawFailureUrl =
+        typeof requestPayload['FailureURL'] === 'string'
+          ? String(requestPayload['FailureURL']).trim()
+          : '';
+      const channel =
+        typeof requestPayload['channel'] === 'string'
+          ? String(requestPayload['channel']).trim().toLowerCase()
+          : '';
+      failBase = rawFailureUrl;
+
+      if (rawSuccessUrl) {
+        if (channel === 'web') {
+          if (/[?&]transactionId=/i.test(rawSuccessUrl)) {
+            successRedirectUrl = rawSuccessUrl.replace(
+              /([?&]transactionId=)([^&]*)/i,
+              `$1${encodeURIComponent(String(existingReservation.order_number))}`,
+            );
+          } else {
+            successRedirectUrl = `${rawSuccessUrl}${rawSuccessUrl.includes('?') ? '&' : '?'}transactionId=${encodeURIComponent(String(transaction.id))}`;
+          }
+        } else if (channel === 'pos') {
+          if (/\{transactionId\}|:transactionId/i.test(rawSuccessUrl)) {
+            successRedirectUrl = rawSuccessUrl.replace(
+              /\{transactionId\}|:transactionId/gi,
+              encodeURIComponent(String(existingReservation.order_number)),
+            );
+          } else {
+            successRedirectUrl = `${rawSuccessUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(existingReservation.order_number))}`;
+          }
+        } else {
+          successRedirectUrl = rawSuccessUrl;
+        }
+      }
+
+      const cfg = this.getUpgConfigFromEnv();
+      const metaObj =
+        transaction.meta && typeof transaction.meta === 'object' && !Array.isArray(transaction.meta)
+          ? (transaction.meta as Record<string, unknown>)
+          : {};
+
+      const callbackAmountRaw = typeof q['Amount'] === 'string' ? q['Amount'].trim() : '';
+      const callbackCurrencyRaw = typeof q['Currency'] === 'string' ? q['Currency'].trim() : '';
+      const callbackAmount = Number(callbackAmountRaw.replace(/,/g, ''));
+      const expectedAmount = Number(transaction.grand_total ?? 0);
+      const expectedAmountFixed = expectedAmount.toFixed(2);
+      const expectedCurrency = String(cfg.currency ?? 'AED')
+        .trim()
+        .toUpperCase();
+      const callbackCurrency = callbackCurrencyRaw.toUpperCase();
+      const amountMatches =
+        Number.isFinite(callbackAmount) && Math.abs(callbackAmount - expectedAmount) < 0.001;
+      const currencyMatches = !!callbackCurrency && callbackCurrency === expectedCurrency;
+
+      if (!amountMatches || !currencyMatches) {
+        const mismatch = {
+          reason: 'callback_amount_currency_mismatch',
+          expected: {
+            amount: expectedAmountFixed,
+            currency: expectedCurrency,
+          },
+          received: {
+            amount: callbackAmountRaw,
+            currency: callbackCurrencyRaw,
+          },
+          matches: {
+            amount: amountMatches,
+            currency: currencyMatches,
+          },
+          callback: q,
+        };
+
+        await prisma.transaction_master.update({
+          where: { id: transaction.id, is_deleted: false, is_active: true },
+          data: {
+            payment_status: payment_status.FAILED,
+            payment_notes: 'Payment callback mismatch',
+            response: { response: mismatch } as any,
+          },
+        });
+
+        const failParams = new URLSearchParams({
+          transaction_id: String(transaction.id),
+          message: 'Payment callback mismatch: amount/currency validation failed',
+          status: 'mismatch',
+          order_id: String(orderIdNorm),
+        });
+        if (!failBase) {
+          throw new AppError('FailureURL is required for callback redirects', 500);
+        }
+        res.redirect(302, `${failBase}?${failParams.toString()}`);
+        return;
+      }
+
+      const { jwt_token } = await this.createJwtToken();
+
+      const verified = await this.getPaymentStatusWithRetries(
+        orderIdNorm,
+        jwt_token as string,
+        cfg.appKey,
+        5,
+      );
+
+      if (!verified) {
+        throw new AppError('Payment status not found', 400);
+      }
+
+      const paymentStatus = verified
+        ? (verified['paymentStatus'] ?? verified['PaymentStatus'])
+        : '';
+      if (paymentStatus === 'SUCCESS' || paymentStatus === 'success') {
+        const addonItems = Array.isArray(metaObj['addon_items'])
+          ? (metaObj['addon_items'] as PostCheckoutAddonUpgItem[])
+          : [];
+        const orderNumber = String(
+          metaObj['order_number'] ?? existingReservation.order_number ?? '',
+        ).trim();
+        if (!orderNumber || addonItems.length === 0) {
+          throw new AppError('Add-on payment metadata is incomplete', 400);
+        }
+
+        await prisma.$transaction(async tx => {
+          await this.bookingService.finalizePostCheckoutAddonsAfterUpgInTx(tx, {
+            reservationId,
+            orderNumber,
+            transactionId: transaction.id,
+            items: addonItems,
+            expectedAmountDue: Number(transaction.grand_total ?? 0),
+          });
+          await tx.transaction_master.update({
+            where: { id: transaction.id, is_deleted: false, is_active: true },
+            data: {
+              payment_status: payment_status.PAID,
+              response: { response: verified } as any,
+            },
+          });
+        });
 
         if (!successRedirectUrl) {
           throw new AppError('SuccessURL is required for callback redirects', 500);

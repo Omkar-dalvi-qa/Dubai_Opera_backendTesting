@@ -167,4 +167,15 @@ export class AddonService {
       isExternalApi: true,
     });
   }
+
+  async getPostCheckoutAddonItemsByReservationId(reservationId: string) {
+    const items = await bookingService.buildPostCheckoutAddonItemsFromReservation(reservationId);
+    if (!items.length) {
+      throw new AppError(
+        'No add-ons found on this reservation. Reserve add-ons before initiating payment.',
+        400,
+      );
+    }
+    return items;
+  }
 }

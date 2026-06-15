@@ -1119,29 +1119,43 @@ export class ExternalController {
 
   async upgPayment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const reservationId = String(req.params['reservation_id'] ?? '');
-      if (!reservationId || typeof reservationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)) {
-        res.fail('reservation_id must be a valid number', 400);
+      const reservationId = String(req.params['reservation_id'] ?? '').trim();
+      const isAddonPayment = String(req.body?.payment_mode ?? '').toLowerCase() === 'addons';
+
+      if (
+        !reservationId ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)
+      ) {
+        res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
       if (!req.body?.payment_mode_id) {
         res.fail('payment_mode_id is required', 400);
         return;
       }
+
       const distributorId = req.distributor?.id;
       if (!distributorId) {
         throw new AppError('Unauthorized', 401);
       }
-      const data = await paymentService.upgPaymentForReservation(req, reservationId, {
-        customer_name: (req.body as any)?.customer_name,
-        email: (req.body as any)?.email,
-        phone: (req.body as any)?.phone,
-        payment_mode_id: req.body?.payment_mode_id,
+
+      const paymentPayload = {
+        customer_name: (req.body as { customer_name?: string })?.customer_name,
+        email: (req.body as { email?: string })?.email,
+        phone: (req.body as { phone?: string })?.phone,
+        payment_mode_id: req.body.payment_mode_id,
         user_id: distributorId,
-        encrypted_card: (req.body as any)?.encrypted_upg ?? (req.body as any)?.encrypted_card,
-        channel: 'web',
-      });
-      res.success(data, 'Payment initiated');
+        encrypted_card:
+          (req.body as { encrypted_upg?: string; encrypted_card?: string })?.encrypted_upg ??
+          (req.body as { encrypted_card?: string })?.encrypted_card,
+        channel: 'web' as const,
+      };
+
+      const data = isAddonPayment
+        ? await paymentService.upgPaymentForAddons(req, reservationId, paymentPayload)
+        : await paymentService.upgPaymentForReservation(req, reservationId, paymentPayload);
+
+      res.success(data, isAddonPayment ? 'Add-on payment initiated' : 'Payment initiated');
     } catch (error) {
       next(error);
     }
