@@ -15,8 +15,6 @@ import type {
   ExternalScheduleDetail,
   ExternalProductScheduleBySlugResponse,
   ExternalReservePayload,
-  ExternalPostCheckoutAddonsCheckoutPayload,
-  ExternalPostCheckoutAddonsReservePayload,
   ExternalLoginOrganiserPayload,
 } from './external.types';
 import { prisma } from '@/config/prisma';
@@ -561,91 +559,6 @@ export class ExternalController {
       const details = await externalService.getBookingDetails(req, transactionIdNum);
       res.success(details, 'Booking details fetched successfully');
     } catch (error) {
-      next(error);
-    }
-  }
-
-  /**
-   * GET /external/book/:transaction_id/addons
-   * Post-checkout add-ons for a paid booking (wraps POS getAddonsByOrderNumber).
-   */
-  async getAddonsByTransactionId(
-    req: ExternalRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { transaction_id } = req.params as { transaction_id: string };
-      const transactionIdNum = Number(transaction_id);
-      if (Number.isNaN(transactionIdNum)) {
-        res.fail('transaction_id must be a valid number');
-        return;
-      }
-
-      const result = await externalService.getAddonsByTransactionId(req, transactionIdNum);
-      res.success(result, 'Addons fetched successfully');
-    } catch (error) {
-      console.log('external getAddonsByTransactionId error:', error);
-      next(error);
-    }
-  }
-
-  /**
-   * POST /external/book/:transaction_id/addons/reserve
-   * Preview post-checkout add-on totals (no new reservation).
-   */
-  async reservePostCheckoutAddons(
-    req: ExternalRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { transaction_id } = req.params as { transaction_id: string };
-      const transactionIdNum = Number(transaction_id);
-      if (Number.isNaN(transactionIdNum)) {
-        res.fail('transaction_id must be a valid number');
-        return;
-      }
-
-      const payload = req.body as ExternalPostCheckoutAddonsReservePayload;
-      const result = await externalService.reservePostCheckoutAddons(
-        req,
-        transactionIdNum,
-        payload,
-      );
-      res.success(result, 'Add-on amount calculated');
-    } catch (error) {
-      console.log('external reservePostCheckoutAddons error:', error);
-      next(error);
-    }
-  }
-
-  /**
-   * POST /external/book/:transaction_id/addons/checkout
-   * Pay for post-checkout add-ons; creates a supplemental transaction on the existing reservation.
-   */
-  async checkoutPostCheckoutAddons(
-    req: ExternalRequest,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> {
-    try {
-      const { transaction_id } = req.params as { transaction_id: string };
-      const transactionIdNum = Number(transaction_id);
-      if (Number.isNaN(transactionIdNum)) {
-        res.fail('transaction_id must be a valid number');
-        return;
-      }
-
-      const payload = req.body as ExternalPostCheckoutAddonsCheckoutPayload;
-      const result = await externalService.checkoutPostCheckoutAddons(
-        req,
-        transactionIdNum,
-        payload,
-      );
-      res.success(result, 'Add-ons paid and applied successfully');
-    } catch (error) {
-      console.log('external checkoutPostCheckoutAddons error:', error);
       next(error);
     }
   }
