@@ -1129,10 +1129,6 @@ export class ExternalController {
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
-      if (!req.body?.payment_mode_id && !isAddonPayment) {
-        res.fail('payment_mode_id is required', 400);
-        return;
-      }
 
       const distributorId = req.distributor?.id;
       if (!distributorId) {

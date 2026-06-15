@@ -961,9 +961,6 @@ export class PaymentService {
     }
 
     const paymentModeId = Number(body?.payment_mode_id ?? paidTxn.payment_mode_id ?? 0);
-    if (!Number.isFinite(paymentModeId) || paymentModeId <= 0) {
-      throw new AppError('payment_mode_id is required for add-on payment', 400);
-    }
 
     const paidRows = await prisma.transaction_master.findMany({
       where: {
