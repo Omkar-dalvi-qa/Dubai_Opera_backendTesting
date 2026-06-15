@@ -25,7 +25,7 @@ router.post(
 );
 
 router.get(
-  '/booking-details-addon/:order_number/:addon_id',
+  '/booking-details-addon/:order_number',
   validateRequest({ params: bookingDetailsWithAddonParamsSchema }),
   scannerController.getBookingDetailsWithAddon.bind(scannerController),
 );

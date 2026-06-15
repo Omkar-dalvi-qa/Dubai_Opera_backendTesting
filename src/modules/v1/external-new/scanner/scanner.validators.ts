@@ -1,17 +1,46 @@
 import Joi from 'joi';
 
+export function parseOrderNumberWithAddon(
+  raw: string,
+): { orderNumber: string; addonId: number } | null {
+  const trimmed = String(raw ?? '').trim();
+  const lastHyphenIndex = trimmed.lastIndexOf('-');
+  if (lastHyphenIndex <= 0 || lastHyphenIndex >= trimmed.length - 1) {
+    return null;
+  }
+
+  const orderNumber = trimmed.slice(0, lastHyphenIndex).trim();
+  const addonPart = trimmed.slice(lastHyphenIndex + 1).trim();
+  if (!orderNumber || !addonPart || !/^\d+$/.test(addonPart)) {
+    return null;
+  }
+
+  const addonId = Number(addonPart);
+  if (!Number.isInteger(addonId) || addonId <= 0) {
+    return null;
+  }
+
+  return { orderNumber, addonId };
+}
+
 export const bookingDetailsWithAddonParamsSchema = Joi.object({
-  order_number: Joi.string().trim().min(1).required().messages({
-    'any.required': 'Order number is required',
-    'string.base': 'Order number must be a string',
-    'string.empty': 'Order number is required',
-  }),
-  addon_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Addon ID is required',
-    'number.base': 'Addon ID must be a number',
-    'number.integer': 'Addon ID must be an integer',
-    'number.positive': 'Addon ID must be a positive number',
-  }),
+  order_number: Joi.string()
+    .trim()
+    .min(1)
+    .required()
+    .custom((value, helpers) => {
+      if (!parseOrderNumberWithAddon(value)) {
+        return helpers.error('order_number.addon_suffix');
+      }
+      return value;
+    })
+    .messages({
+      'any.required': 'Order number is required',
+      'string.base': 'Order number must be a string',
+      'string.empty': 'Order number is required',
+      'order_number.addon_suffix':
+        'Order number must include addon id after hyphen (e.g. AbCF158-1)',
+    }),
 });
 
 export const redeemBookingsBodySchema = Joi.object({
