@@ -10,7 +10,11 @@ function formatReportDate(date: Date): string {
 }
 
 export class AddonReportService {
-  async getAddonReport(query: AddonReportQuery, user: AuthenticatedRequest['user']) {
+  async getAddonReport(
+    query: AddonReportQuery,
+    user: AuthenticatedRequest['user'],
+    options?: { posOnly?: boolean },
+  ) {
     const { organization, business_unit } = user.data_scope;
 
     if (!organization) {
@@ -48,6 +52,14 @@ export class AddonReportService {
 
     if (isOrganizationUser(user.data_scope)) {
       additionalConditions.push({ product: { organization_id: organization } });
+    }
+
+    if (options?.posOnly) {
+      additionalConditions.push({
+        reservation: {
+          sale_channel: { code: 'POS' },
+        },
+      });
     }
 
     if (query.created_at_min || query.created_at_max) {
@@ -320,8 +332,8 @@ export class AddonReportService {
     return {
       rows: {
         pageHeader: {
-          title: 'Addon Report',
-          key: 'addon-report',
+          title: options?.posOnly ? 'Addons Transactions Report' : 'Addon Report',
+          key: options?.posOnly ? 'pos-addon-transactions' : 'addon-report',
           showSearch: true,
           showAdd: false,
           showActionColumn: false,
