@@ -1,17 +1,21 @@
 import Joi from 'joi';
 
-export function parseOrderNumberWithAddon(
-  raw: string,
-): { orderNumber: string; addonId: number } | null {
+const orderNumberUuidSchema = Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] });
+
+export function parseBarcodeWithAddon(raw: string): { barcode: string; addonId: number } | null {
   const trimmed = String(raw ?? '').trim();
   const lastHyphenIndex = trimmed.lastIndexOf('-');
   if (lastHyphenIndex <= 0 || lastHyphenIndex >= trimmed.length - 1) {
     return null;
   }
 
-  const orderNumber = trimmed.slice(0, lastHyphenIndex).trim();
+  const barcode = trimmed.slice(0, lastHyphenIndex).trim();
   const addonPart = trimmed.slice(lastHyphenIndex + 1).trim();
-  if (!orderNumber || !addonPart || !/^\d+$/.test(addonPart)) {
+  if (!barcode || !addonPart || !/^\d+$/.test(addonPart)) {
+    return null;
+  }
+
+  if (orderNumberUuidSchema.validate(barcode).error) {
     return null;
   }
 
@@ -20,21 +24,27 @@ export function parseOrderNumberWithAddon(
     return null;
   }
 
-  return { orderNumber, addonId };
+  return { barcode, addonId };
 }
 
 export const bookingDetailsWithAddonParamsSchema = Joi.object({
-  barcode: Joi.string().trim().min(1).required().messages({
-    'any.required': 'Barcode is required',
-    'string.base': 'Barcode must be a string',
-    'string.empty': 'Barcode is required',
-  }),
-  addon_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Addon ID is required',
-    'number.base': 'Addon ID must be a number',
-    'number.integer': 'Addon ID must be an integer',
-    'number.positive': 'Addon ID must be a positive number',
-  }),
+  barcode: Joi.string()
+    .trim()
+    .min(1)
+    .required()
+    .custom((value, helpers) => {
+      if (!parseBarcodeWithAddon(value)) {
+        return helpers.error('barcode.addon_suffix');
+      }
+      return value;
+    })
+    .messages({
+      'any.required': 'Barcode is required',
+      'string.base': 'Barcode must be a string',
+      'string.empty': 'Barcode is required',
+      'barcode.addon_suffix':
+        'Barcode must be order number UUID with addon id suffix (e.g. 550e8400-e29b-41d4-a716-446655440000-1)',
+    }),
 });
 
 export const redeemBookingsBodySchema = Joi.object({

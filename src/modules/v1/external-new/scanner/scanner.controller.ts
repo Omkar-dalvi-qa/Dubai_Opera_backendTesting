@@ -1,10 +1,16 @@
-import { NextFunction,  Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { ScannerService } from './scanner.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseBarcodeWithAddon } from './scanner.validators';
+import { AppError } from '@/middleware/errorHandler';
 
 const scannerService = new ScannerService();
 export class ScannerController {
-  async getBookingDetails(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  async getBookingDetails(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { barcode } = req.params as { barcode: string };
       const data = await scannerService.getBookingDetails(req, barcode);
@@ -19,14 +25,19 @@ export class ScannerController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      const { barcode, addon_id } = req.params as {
-        barcode: string;
-        addon_id: string;
-      };
+      const { barcode } = req.params as { barcode: string };
+      const parsed = parseBarcodeWithAddon(barcode);
+      if (!parsed) {
+        throw new AppError(
+          'Barcode must be order number UUID with addon id suffix (e.g. 550e8400-e29b-41d4-a716-446655440000-1)',
+          400,
+        );
+      }
+
       const data = await scannerService.getBookingDetailsWithAddon(
         req,
-        barcode,
-        Number(addon_id),
+        parsed.barcode,
+        parsed.addonId,
       );
       res.success(data, 'Addon booking details fetched successfully');
     } catch (error) {
