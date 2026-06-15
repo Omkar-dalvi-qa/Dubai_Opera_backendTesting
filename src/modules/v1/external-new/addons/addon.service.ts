@@ -10,6 +10,26 @@ import type {
 
 const bookingService = new BookingService();
 
+type PostCheckoutAddonServiceItem = {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id: number;
+  ticket_type_id: number;
+  selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+};
+
+function normalizePostCheckoutItems(
+  items: PostCheckoutAddonsReservePayload['items'],
+): PostCheckoutAddonServiceItem[] {
+  return items.map(item => ({
+    product_id: item.product_id,
+    schedule_id: item.schedule_id,
+    ticket_class_id: item.ticket_class_id,
+    ticket_type_id: item.ticket_type_id,
+    selected_addons: item.selected_addons ?? [],
+  }));
+}
+
 export class AddonService {
   async getValidReservationAddons(req: ExternalRequest) {
     if (!req.distributor) {
@@ -111,7 +131,9 @@ export class AddonService {
     payload: PostCheckoutAddonsReservePayload,
   ): Promise<any> {
     const ctx = await this.resolveExternalPaidOrder(req, orderId);
-    const preview = await bookingService.reservePostCheckoutAddons(ctx.order_id, payload);
+    const preview = await bookingService.reservePostCheckoutAddons(ctx.order_id, {
+      items: normalizePostCheckoutItems(payload.items),
+    });
     return {
       ...preview,
       order_id: ctx.order_id,
@@ -128,7 +150,7 @@ export class AddonService {
     const ctx = await this.resolveExternalPaidOrder(req, orderId);
 
     const checkoutBody = {
-      items: payload.items,
+      items: normalizePostCheckoutItems(payload.items),
       customer_name: payload.customer_name ?? '',
       email: payload.email ?? '',
       phone: payload.phone ?? '',
