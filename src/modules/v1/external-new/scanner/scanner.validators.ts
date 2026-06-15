@@ -1,5 +1,28 @@
 import Joi from 'joi';
 
+export function parseOrderNumberWithAddon(
+  raw: string,
+): { orderNumber: string; addonId: number } | null {
+  const trimmed = String(raw ?? '').trim();
+  const lastHyphenIndex = trimmed.lastIndexOf('-');
+  if (lastHyphenIndex <= 0 || lastHyphenIndex >= trimmed.length - 1) {
+    return null;
+  }
+
+  const orderNumber = trimmed.slice(0, lastHyphenIndex).trim();
+  const addonPart = trimmed.slice(lastHyphenIndex + 1).trim();
+  if (!orderNumber || !addonPart || !/^\d+$/.test(addonPart)) {
+    return null;
+  }
+
+  const addonId = Number(addonPart);
+  if (!Number.isInteger(addonId) || addonId <= 0) {
+    return null;
+  }
+
+  return { orderNumber, addonId };
+}
+
 export const bookingDetailsWithAddonParamsSchema = Joi.object({
   barcode: Joi.string().trim().min(1).required().messages({
     'any.required': 'Barcode is required',

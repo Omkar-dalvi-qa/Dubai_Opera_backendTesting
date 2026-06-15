@@ -1161,9 +1161,28 @@ export class VoucherPromotionService {
     return voucher?.product_type === product_type.EVENT;
   }
 
+  /**
+   * AMOUNT / BANK_OFFER (and BXGY-AMOUNT) vouchers with `value` apply a cart-level discount.
+   * When present, that takes precedence over linked `event_pricing` tiers (DET may link vouchers
+   * to pricing rows without a separate discounted price).
+   */
+  private usesCartLevelAmountDiscount(voucher: any): boolean {
+    if (voucher.is_price_card_based || this.isEventTypeVoucher(voucher)) return false;
+    if (voucher.value_type == null || voucher.value == null) return false;
+    if (voucher.voucher_type === 'AMOUNT' || voucher.voucher_type === 'BANK_OFFER') return true;
+    return (
+      voucher.voucher_type === 'BXGY' &&
+      this.normalizeBxgyType(voucher.bxgy_type) === 'AMOUNT'
+    );
+  }
+
   /** Discount is applied via linked `event_pricing`, not cart-level amount fields. */
   private usesEventPricingDiscount(voucher: any): boolean {
-    return this.isEventTypeVoucher(voucher) || this.hasActiveEventPricingVouchers(voucher);
+    if (this.isEventTypeVoucher(voucher)) return true;
+    if (this.hasActiveEventPricingVouchers(voucher) && !this.usesCartLevelAmountDiscount(voucher)) {
+      return true;
+    }
+    return false;
   }
 
   /**

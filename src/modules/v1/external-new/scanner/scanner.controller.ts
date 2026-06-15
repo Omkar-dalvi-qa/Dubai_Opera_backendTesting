@@ -1,6 +1,8 @@
 import { NextFunction,  Response } from 'express';
 import { ScannerService } from './scanner.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { parseOrderNumberWithAddon } from './scanner.validators';
+import { AppError } from '@/middleware/errorHandler';
 
 const scannerService = new ScannerService();
 export class ScannerController {

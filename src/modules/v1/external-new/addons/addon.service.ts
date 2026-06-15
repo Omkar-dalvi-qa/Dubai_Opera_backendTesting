@@ -1,9 +1,34 @@
 import { prisma } from '@/config/prisma';
 import { ExternalRequest } from '@/middleware/externalAuth';
+import { AppError } from '@/middleware/errorHandler';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { addon_type } from '@prisma/client';
+import type {
+  PostCheckoutAddonsCheckoutPayload,
+  PostCheckoutAddonsReservePayload,
+} from './addon.types';
 
 const bookingService = new BookingService();
+
+type PostCheckoutAddonServiceItem = {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id: number;
+  ticket_type_id: number;
+  selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+};
+
+function normalizePostCheckoutItems(
+  items: PostCheckoutAddonsReservePayload['items'],
+): PostCheckoutAddonServiceItem[] {
+  return items.map(item => ({
+    product_id: item.product_id,
+    schedule_id: item.schedule_id,
+    ticket_class_id: item.ticket_class_id,
+    ticket_type_id: item.ticket_type_id,
+    selected_addons: item.selected_addons ?? [],
+  }));
+}
 
 export class AddonService {
   async getValidReservationAddons(req: ExternalRequest) {
@@ -12,12 +37,12 @@ export class AddonService {
     }
 
     const distributorId = Number(req.distributor.id);
-    const addonType = req.query["addon_type"] as addon_type;
-    const sortOrder = req.query["sort_order"] as 'ASC' | 'DESC';
+    const addonType = req.query['addon_type'] as addon_type;
+    const sortOrder = req.query['sort_order'] as 'ASC' | 'DESC';
     const { reservation_id } = req.params as { reservation_id: string };
 
     if (!reservation_id) {
-      throw new Error('Reservation is required'); 
+      throw new Error('Reservation is required');
     }
 
     const reservationId = String(reservation_id ?? '').trim();
@@ -40,5 +65,106 @@ export class AddonService {
     }
 
     return await bookingService.getAddons(reservationId, sortOrder, addonType);
+  }
+
+  private async resolveExternalPaidOrder(
+    req: ExternalRequest,
+    orderId: string,
+  ): Promise<{
+    reservation_id: string;
+    order_id: string;
+  }> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const orderNumber = String(orderId ?? '').trim();
+    if (!orderNumber) {
+      throw new AppError('Order ID is required', 400);
+    }
+
+    const reservation = await prisma.reservation.findFirst({
+      where: {
+        order_number: orderNumber,
+        is_deleted: false,
+        OR: [{ is_pay_later: true }, { external_distributor_id: distributorId }],
+        transactions: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            payment_status: 'PAID',
+          },
+        },
+      },
+      select: {
+        id: true,
+        order_number: true,
+      },
+    });
+
+    if (!reservation?.id) {
+      throw new AppError('Paid order was not found or does not belong to this distributor', 404);
+    }
+
+    return {
+      reservation_id: reservation.id,
+      order_id: reservation.order_number,
+    };
+  }
+
+  /** Applicable add-ons for a paid booking (post-checkout). */
+  async getAddonsByOrderId(req: ExternalRequest, orderId: string): Promise<any> {
+    const ctx = await this.resolveExternalPaidOrder(req, orderId);
+    const result = await bookingService.getAddonsByOrderNumber(ctx.order_id);
+    return {
+      ...result,
+      order_id: ctx.order_id,
+      reservation_id: ctx.reservation_id,
+    };
+  }
+
+  /** Preview add-on totals for a paid booking (no new reservation). */
+  async reservePostCheckoutAddons(
+    req: ExternalRequest,
+    orderId: string,
+    payload: PostCheckoutAddonsReservePayload,
+  ): Promise<any> {
+    const ctx = await this.resolveExternalPaidOrder(req, orderId);
+    const preview = await bookingService.reservePostCheckoutAddons(ctx.order_id, {
+      items: normalizePostCheckoutItems(payload.items),
+    });
+    return {
+      ...preview,
+      order_id: ctx.order_id,
+      reservation_id: ctx.reservation_id,
+    };
+  }
+
+  /** Pay for post-checkout add-ons on an existing reservation. */
+  async checkoutPostCheckoutAddons(
+    req: ExternalRequest,
+    orderId: string,
+    payload: PostCheckoutAddonsCheckoutPayload,
+  ): Promise<any> {
+    const ctx = await this.resolveExternalPaidOrder(req, orderId);
+
+    const checkoutBody = {
+      items: normalizePostCheckoutItems(payload.items),
+      customer_name: payload.customer_name ?? '',
+      email: payload.email ?? '',
+      phone: payload.phone ?? '',
+      payment_mode_id: payload.payment_mode_id,
+      terminal_id: 0,
+      transaction_number: payload.transaction_number,
+      payment_notes: payload.payment_notes ?? '',
+      receiver_notes: payload.receiver_notes ?? '',
+      sale_notes: payload.sale_notes ?? '',
+      staff_notes: payload.staff_notes ?? '',
+    };
+
+    return await bookingService.checkoutPostCheckoutAddons(null, ctx.order_id, checkoutBody, {
+      isExternalApi: true,
+    });
   }
 }
