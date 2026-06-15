@@ -369,6 +369,7 @@ export class ScannerService {
 
     return {
       order_number: reservation.order_number ?? normalizedOrderNumber,
+      barcode: barcode,
       item_quantity,
       item_to_be_redeemed,
       item_redeemed,
