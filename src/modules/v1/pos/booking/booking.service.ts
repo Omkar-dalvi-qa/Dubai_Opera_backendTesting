@@ -3360,6 +3360,29 @@ export class BookingService {
         // NORMAL SINGLE ROW
         // ------------------------------------------
         else {
+          if (planIdx !== 0) {
+            continue;
+          }
+
+          if (effectiveScheduleId > 0) {
+            await tx.reservation_item_addons.updateMany({
+              where: {
+                reservation_id: final_reservation_id,
+                addon_id: Number(addon.id),
+                is_deleted: false,
+                NOT: { reservation_item_id: reservationItem.id },
+                reservation_item: {
+                  product_id: item.product_id,
+                  schedule_id: effectiveScheduleId,
+                  ticket_class_id: item.ticket_class.id,
+                  ticket_type_id: item.ticket_type.id,
+                  is_deleted: false,
+                },
+              },
+              data: { is_deleted: true, is_active: false },
+            });
+          }
+
           await tx.reservation_item_addons.upsert({
             where: {
               reservation_item_addons_unique: {
