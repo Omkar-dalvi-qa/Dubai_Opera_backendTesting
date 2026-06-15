@@ -81,11 +81,60 @@ function extractAddonLineFromRecord(
   };
 }
 
+function barcodeLookupCandidates(barcode: string, addonId?: number): string[] {
+  const normalized = String(barcode ?? '').trim();
+  const candidates = [normalized];
+
+  if (addonId != null && Number.isInteger(addonId) && addonId > 0) {
+    const suffix = `-${addonId}`;
+    if (normalized.endsWith(suffix)) {
+      const ticketBarcode = normalized.slice(0, -suffix.length);
+      if (ticketBarcode) {
+        candidates.push(ticketBarcode);
+      }
+    }
+  }
+
+  return [...new Set(candidates)];
+}
+
+async function resolveOrderNumberFromBarcode(
+  barcode: string,
+  options?: { addonId?: number },
+): Promise<string> {
+  const normalized = String(barcode ?? '').trim();
+  if (!normalized) {
+    throw new AppError('Barcode is required', 400);
+  }
+
+  const candidates = barcodeLookupCandidates(normalized, options?.addonId);
+
+  for (const candidate of candidates) {
+    const record = await prisma.booking_record.findFirst({
+      where: {
+        is_deleted: false,
+        OR: [{ internal_barcode: candidate }, { det_barcode: candidate }],
+      },
+      select: { order_number: true },
+      orderBy: { id: 'desc' },
+    });
+
+    const orderNumber = String(record?.order_number ?? '').trim();
+    if (orderNumber) {
+      return orderNumber;
+    }
+  }
+
+  throw new AppError('Booking not found for this barcode', 404);
+}
+
 export class ScannerService {
-  async getBookingDetails(req: AuthenticatedRequest, order_number: string) {
+  async getBookingDetails(req: AuthenticatedRequest, barcode: string) {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
+
+    const order_number = await resolveOrderNumberFromBarcode(barcode);
 
     const booking_record = await prisma.booking_record.findMany({
       where: {
@@ -170,21 +219,19 @@ export class ScannerService {
 
   async getBookingDetailsWithAddon(
     req: AuthenticatedRequest,
-    order_number: string,
+    barcode: string,
     addon_id: number,
   ) {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
 
-    const normalizedOrderNumber = String(order_number ?? '').trim();
-    if (!normalizedOrderNumber) {
-      throw new AppError('Order number is required', 400);
-    }
-
     if (!Number.isInteger(addon_id) || addon_id <= 0) {
       throw new AppError('Invalid addon id', 400);
     }
+
+    const order_number = await resolveOrderNumberFromBarcode(barcode, { addonId: addon_id });
+    const normalizedOrderNumber = order_number;
 
     const reservation = await prisma.reservation.findFirst({
       where: {
@@ -373,18 +420,16 @@ export class ScannerService {
     const payload = req.body as RedeemAddonPayload;
     const addon_id = Number(payload.addon_id);
     const redeemQuantity = Number(payload.quantity);
-    const order_number = String(payload.order_number ?? '').trim();
     const redeemedByUserId = Number(req?.user?.id);
 
-    if (!order_number) {
-      throw new AppError('Order number is required', 400);
-    }
     if (!Number.isInteger(addon_id) || addon_id <= 0) {
       throw new AppError('Invalid addon id', 400);
     }
     if (!Number.isInteger(redeemQuantity) || redeemQuantity <= 0) {
       throw new AppError('Quantity must be a positive integer', 400);
     }
+
+    const order_number = await resolveOrderNumberFromBarcode(payload.barcode, { addonId: addon_id });
 
     const addon = await prisma.addon.findFirst({
       where: { id: addon_id, is_deleted: false, is_active: true },
@@ -528,9 +573,11 @@ export class ScannerService {
 
     const payload = req.body as RedeemBookingsPayload;
 
+    const order_number = await resolveOrderNumberFromBarcode(payload.barcode);
+
     const booking_record = await prisma.booking_record.findMany({
       where: {
-        order_number: payload.order_number,
+        order_number,
         business_unit_id: payload.business_unit_id,
         product_id: payload.product_id,
         is_deleted: false,

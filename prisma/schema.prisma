@@ -2789,6 +2789,7 @@ model booking_record {
   id                              Int                 @id @default(autoincrement())
   reservation_id                  String              @db.VarChar(36)
   order_number                    String?
+  internal_barcode                String?             @unique @db.VarChar(36)
   transaction_id                  Int?
   organization_id                 Int
   organization_name               String?

@@ -14,7 +14,7 @@ const router = Router();
 router.use(verifyUserToken);
 
 router.get(
-  '/booking-details/:order_number',
+  '/booking-details/:barcode',
   scannerController.getBookingDetails.bind(scannerController),
 );
 
@@ -25,7 +25,7 @@ router.post(
 );
 
 router.get(
-  '/booking-details-addon/:order_number/:addon_id',
+  '/booking-details-addon/:barcode/:addon_id',
   validateRequest({ params: bookingDetailsWithAddonParamsSchema }),
   scannerController.getBookingDetailsWithAddon.bind(scannerController),
 );

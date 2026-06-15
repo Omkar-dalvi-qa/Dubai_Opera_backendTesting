@@ -7,6 +7,8 @@ import { reservation_status } from '@prisma/client';
 
 type BookingRecordRow = {
 	id: number;
+	internal_barcode: string | null;
+	det_barcode: string | null;
 	product_name: string;
 	product_type: string | null;
 	ticket_class_name: string | null;
@@ -30,6 +32,7 @@ type BookingRecordRow = {
 
 type GroupedProductInfo = {
 	booking_row_id: number;
+	ticket_qr_ref: string | null;
 	product_name: string;
 	product_type: string;
 	event_organiser_name: string;
@@ -82,6 +85,19 @@ function formatOrganiserNames(value: string[] | string | null): string {
 	return `${arr.slice(0, -1).join(', ')} and ${last}`;
 }
 
+function resolveTicketBookingRef(record: {
+	det_barcode: string | null;
+	internal_barcode: string | null;
+}): string | null {
+	const detBarcode = String(record.det_barcode ?? '').trim();
+	if (detBarcode) {
+		return detBarcode;
+	}
+
+	const internalBarcode = String(record.internal_barcode ?? '').trim();
+	return internalBarcode || null;
+}
+
 async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<GroupedProductInfo[]> {
 	const bookingRowId = record.id;
 	const productName = String(record.product_name ?? '').trim() || 'Product';
@@ -110,6 +126,7 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 
 	const baseTicket: Omit<GroupedProductInfo, 'seats' | 'ticket_count' | 'total_price'> = {
 		booking_row_id: bookingRowId,
+		ticket_qr_ref: resolveTicketBookingRef(record),
 		product_name: productName,
 		product_type: productType,
 		event_organiser_name: eventOrganiserName,
@@ -273,9 +290,10 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 				orderBy: { id: 'asc' },
 				select: {
 					id: true,
+					internal_barcode: true,
+					det_barcode: true,
 					reservation_item_id: true,
 					is_addon_purchased: true,
-					order_number: true,
 					product_name: true,
 					product_type: true,
 					ticket_class_name: true,
@@ -301,7 +319,6 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 				continue;
 			}
 
-			const bookingRef = String(reservation?.order_number).trim();
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 			const amount = Number(reservation.grand_total ?? 0).toFixed(2);
 			const currency = bookingRecords[0]?.currency_code ?? '-';
@@ -320,14 +337,15 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 			let index = 0;
 			for (const ticket of seatTickets) {
 				index++;
+				const ticketQrRef = String(ticket.ticket_qr_ref ?? bookingRef).trim();
 				const ticketPdfBuffer = await generateTicketPDFOpera({
 					customerName,
-					bookingRef,
+					bookingRef: ticketQrRef,
 					amount,
 					currency,
 					paymentDate,
 					eventProductInfo: [ticket],
-				});
+				});	
 
 				generatedTicketBuffers.push(ticketPdfBuffer);
 

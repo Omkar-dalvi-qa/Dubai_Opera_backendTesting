@@ -334,8 +334,8 @@ export async function drawTicketBody(
     .font('Montserrat-Medium')
     .fontSize(ss(34))
     .fillColor(maroon)
-    .text(bookingRef || '-', rightFrameX + ss(104.88), bookingRefY, {
-      width: ss(311.2),
+    .text(bookingRef || '-', qrX, bookingRefY, {
+      width: ss(500),
       align: 'center',
       lineBreak: false,
       ellipsis: true,

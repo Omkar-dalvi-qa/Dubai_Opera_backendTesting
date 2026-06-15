@@ -1,10 +1,10 @@
 import Joi from 'joi';
 
 export const bookingDetailsWithAddonParamsSchema = Joi.object({
-  order_number: Joi.string().trim().min(1).required().messages({
-    'any.required': 'Order number is required',
-    'string.base': 'Order number must be a string',
-    'string.empty': 'Order number is required',
+  barcode: Joi.string().trim().min(1).required().messages({
+    'any.required': 'Barcode is required',
+    'string.base': 'Barcode must be a string',
+    'string.empty': 'Barcode is required',
   }),
   addon_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Addon ID is required',
@@ -15,10 +15,10 @@ export const bookingDetailsWithAddonParamsSchema = Joi.object({
 });
 
 export const redeemBookingsBodySchema = Joi.object({
-  order_number: Joi.string().required().messages({
-    'any.required': 'Order number is required',
-    'string.base': 'Order number must be a string',
-    'string.empty': 'Order number is required',
+  barcode: Joi.string().required().messages({
+    'any.required': 'Barcode is required',
+    'string.base': 'Barcode must be a string',
+    'string.empty': 'Barcode is required',
   }),
   business_unit_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Business unit ID is required',
@@ -41,10 +41,10 @@ export const redeemBookingsBodySchema = Joi.object({
 }).options({ abortEarly: false });
 
 export const redeemAddonBodySchema = Joi.object({
-  order_number: Joi.string().trim().min(1).required().messages({
-    'any.required': 'Order number is required',
-    'string.base': 'Order number must be a string',
-    'string.empty': 'Order number is required',
+  barcode: Joi.string().trim().min(1).required().messages({
+    'any.required': 'Barcode is required',
+    'string.base': 'Barcode must be a string',
+    'string.empty': 'Barcode is required',
   }),
   addon_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Addon ID is required',
