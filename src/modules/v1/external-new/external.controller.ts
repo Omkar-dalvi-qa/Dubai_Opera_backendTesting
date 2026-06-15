@@ -1129,10 +1129,6 @@ export class ExternalController {
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
-      if (!req.body?.payment_mode_id) {
-        res.fail('payment_mode_id is required', 400);
-        return;
-      }
 
       const distributorId = req.distributor?.id;
       if (!distributorId) {
@@ -1153,7 +1149,10 @@ export class ExternalController {
 
       const data = isAddonPayment
         ? await paymentService.upgPaymentForAddons(req, reservationId, paymentPayload)
-        : await paymentService.upgPaymentForReservation(req, reservationId, paymentPayload);
+        : await paymentService.upgPaymentForReservation(req, reservationId, {
+            ...paymentPayload,
+            payment_mode_id: req.body.payment_mode_id as number,
+          });
 
       res.success(data, isAddonPayment ? 'Add-on payment initiated' : 'Payment initiated');
     } catch (error) {

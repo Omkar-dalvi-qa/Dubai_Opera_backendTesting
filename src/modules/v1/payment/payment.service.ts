@@ -897,7 +897,7 @@ export class PaymentService {
       customer_name?: string;
       email?: string;
       phone?: string;
-      payment_mode_id: number;
+      payment_mode_id?: number;
       user_id: number;
       encrypted_card?: string;
       channel?: 'pos' | 'web';
@@ -953,11 +953,14 @@ export class PaymentService {
         is_active: true,
         payment_status: payment_status.PAID,
       },
-      select: { id: true },
+      orderBy: { id: 'desc' },
+      select: { id: true, payment_mode_id: true },
     });
     if (!paidTxn) {
       throw new AppError('Only paid orders support add-on payment', 400);
     }
+
+    const paymentModeId = Number(body?.payment_mode_id ?? paidTxn.payment_mode_id ?? 0);
 
     const paidRows = await prisma.transaction_master.findMany({
       where: {
@@ -1107,7 +1110,7 @@ export class PaymentService {
         reservation_id: reservationId,
         user_id: body?.user_id,
         customer_id: customerId,
-        payment_mode_id: body?.payment_mode_id,
+        payment_mode_id: paymentModeId,
         terminal_id: reservation.terminal_id,
         partner_id: reservation.partner_id,
         currency_id:
