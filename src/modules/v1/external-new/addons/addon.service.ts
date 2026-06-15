@@ -124,18 +124,18 @@ export class AddonService {
     };
   }
 
-  /** Preview add-on totals for a paid booking (no new reservation). */
+  /** Stage add-on lines on a paid order (persisted) before UPG payment. */
   async reservePostCheckoutAddons(
     req: ExternalRequest,
     orderId: string,
     payload: PostCheckoutAddonsReservePayload,
   ): Promise<any> {
     const ctx = await this.resolveExternalPaidOrder(req, orderId);
-    const preview = await bookingService.reservePostCheckoutAddons(ctx.order_id, {
+    const result = await bookingService.persistPostCheckoutAddons(ctx.order_id, {
       items: normalizePostCheckoutItems(payload.items),
     });
     return {
-      ...preview,
+      ...result,
       order_id: ctx.order_id,
       reservation_id: ctx.reservation_id,
     };

@@ -10811,6 +10811,56 @@ export class BookingService {
     throw new AppError('Unable to preview add-on totals', 500);
   }
 
+  /** Applies add-on lines and recalculates reservation totals (committed). Used before UPG add-on payment. */
+  async persistPostCheckoutAddons(
+    order_number: string,
+    body: {
+      items: Array<{
+        product_id: number;
+        schedule_id: number;
+        ticket_class_id: number;
+        ticket_type_id: number;
+        selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+      }>;
+    },
+  ): Promise<{
+    amount_due: number;
+    paid_so_far: number;
+    previous_grand_total: number;
+    new_grand_total: number;
+    delta_grand_total: number;
+    delta_sub_total: number;
+    delta_tax_amount: number;
+  }> {
+    const orderNumber = String(order_number ?? '').trim();
+    if (!orderNumber) throw new AppError('order_number is required', 400);
+
+    return prisma.$transaction(async tx => {
+      const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
+      const paid = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
+      await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? []);
+      const totals = await this.recalcReservationTotalsInTx(
+        tx,
+        ctx.reservationId,
+        ctx.discount_amount,
+      );
+      const deltaGrand = roundMoney(Math.max(totals.grand_total - ctx.previous_grand_total, 0));
+      const deltaSub = roundMoney(Math.max(totals.sub_total - paid.paid_sub_total, 0));
+      const deltaTax = roundMoney(Math.max(totals.tax_amount - paid.paid_tax_amount, 0));
+      const balanceDue = roundMoney(Math.max(totals.grand_total - paid.paid_grand_total, 0));
+
+      return {
+        amount_due: balanceDue,
+        paid_so_far: paid.paid_grand_total,
+        previous_grand_total: ctx.previous_grand_total,
+        new_grand_total: totals.grand_total,
+        delta_grand_total: deltaGrand,
+        delta_sub_total: deltaSub,
+        delta_tax_amount: deltaTax,
+      };
+    });
+  }
+
   async checkoutPostCheckoutAddons(
     user: AuthenticatedRequest['user'] | null,
     order_number: string,
