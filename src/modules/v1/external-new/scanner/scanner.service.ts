@@ -4,6 +4,11 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import { DateTime } from 'luxon';
+import { resolveProductTimezone, buildScheduleSlotStart } from '@/utils/business-timezone.helper';
+import {
+  assertAddonRedeemableWithinEventScheduleWindow,
+  resolveEarliestEventScheduleStart,
+} from './scanner.validators';
 
 function parseJsonNumberArray(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
@@ -126,6 +131,65 @@ async function resolveOrderNumberFromBarcode(
   }
 
   throw new AppError('Booking not found for this barcode', 404);
+}
+
+async function validateAddonRedeemScheduleWindow(
+  reservationId: string,
+  orderNumber: string,
+  addonId: number,
+): Promise<void> {
+  const bookingRecords = await prisma.booking_record.findMany({
+    where: {
+      reservation_id: reservationId,
+      order_number: orderNumber,
+      is_deleted: false,
+      is_active: true,
+      is_addon_purchased: true,
+      product_type: product_type.EVENT,
+    },
+    select: {
+      schedule_date: true,
+      schedule_start: true,
+      schedule_end: true,
+      product_id: true,
+      addon_ids: true,
+    },
+  });
+
+  const matchingRecords = bookingRecords.filter(record =>
+    bookingRecordIncludesAddon(record, addonId),
+  );
+
+  if (!matchingRecords.length) {
+    throw new AppError('Addon booking schedule not found for this order', 404);
+  }
+
+  const productId = matchingRecords[0]?.product_id;
+  if (!productId) {
+    throw new AppError('Event schedule start date and time are required to redeem this addon', 400);
+  }
+
+  const timezone = await resolveProductTimezone(productId);
+  const earliestStart = resolveEarliestEventScheduleStart(matchingRecords, timezone);
+
+  if (!earliestStart) {
+    throw new AppError('Event schedule start date and time are required to redeem this addon', 400);
+  }
+
+  const primaryRecord = matchingRecords.find(record => {
+    if (!record.schedule_date || !record.schedule_start) {
+      return false;
+    }
+    const slotStart = buildScheduleSlotStart(record.schedule_date, record.schedule_start, timezone);
+    return slotStart?.isValid && slotStart.toMillis() === earliestStart.toMillis();
+  });
+
+  assertAddonRedeemableWithinEventScheduleWindow(
+    primaryRecord?.schedule_date,
+    primaryRecord?.schedule_start,
+    primaryRecord?.schedule_end,
+    timezone,
+  );
 }
 
 export class ScannerService {
@@ -451,6 +515,8 @@ export class ScannerService {
     if (!reservation) {
       throw new AppError('Reservation not found for this order', 404);
     }
+
+    await validateAddonRedeemScheduleWindow(reservation.id, order_number, addon_id);
 
     const redeemed_at = new Date();
 

@@ -1,4 +1,9 @@
 import Joi from 'joi';
+import { DateTime } from 'luxon';
+import { AppError } from '@/middleware/errorHandler';
+import { buildScheduleSlotStart, nowInBusinessTimezone } from '@/utils/business-timezone.helper';
+
+export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 60;
 
 const orderNumberUuidSchema = Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] });
 
@@ -92,3 +97,70 @@ export const redeemAddonBodySchema = Joi.object({
     'number.min': 'Quantity must be at least 1',
   }),
 }).options({ abortEarly: false });
+
+export function assertAddonRedeemableWithinEventScheduleWindow(
+  scheduleDate: Date | null | undefined,
+  scheduleStart: Date | null | undefined,
+  scheduleEnd: Date | null | undefined,
+  timezone: string,
+): void {
+  if (!scheduleDate || !scheduleStart || !scheduleEnd) {
+    throw new AppError(
+      'Event schedule start and end date/time are required to redeem this addon',
+      400,
+    );
+  }
+
+  const eventStart = buildScheduleSlotStart(scheduleDate, scheduleStart, timezone);
+  const eventEnd = buildScheduleSlotStart(scheduleDate, scheduleEnd, timezone);
+  if (!eventStart?.isValid || !eventEnd?.isValid) {
+    throw new AppError(
+      'Event schedule start and end date/time are required to redeem this addon',
+      400,
+    );
+  }
+
+  const windowOpens = eventStart.minus({
+    minutes: ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START,
+  });
+  const now = nowInBusinessTimezone(timezone);
+
+  if (now < windowOpens) {
+    throw new AppError(
+      `Addon redemption opens at ${windowOpens.toFormat('dd-MM-yyyy HH:mm')} (${ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START} minutes before event schedule start)`,
+      400,
+    );
+  }
+
+  if (now >= eventEnd) {
+    throw new AppError(
+      `Addon redemption is closed: event schedule ended at ${eventEnd.toFormat('dd-MM-yyyy HH:mm')}`,
+      400,
+    );
+  }
+}
+
+export function resolveEarliestEventScheduleStart(
+  records: Array<{
+    schedule_date: Date | null;
+    schedule_start: Date | null;
+  }>,
+  timezone: string,
+): DateTime | null {
+  let earliest: DateTime | null = null;
+
+  for (const record of records) {
+    if (!record.schedule_date || !record.schedule_start) {
+      continue;
+    }
+    const slotStart = buildScheduleSlotStart(record.schedule_date, record.schedule_start, timezone);
+    if (!slotStart?.isValid) {
+      continue;
+    }
+    if (!earliest || slotStart < earliest) {
+      earliest = slotStart;
+    }
+  }
+
+  return earliest;
+}
