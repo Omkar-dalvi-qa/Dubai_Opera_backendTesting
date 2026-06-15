@@ -28,6 +28,7 @@ export type TicketProductInfo = {
 export type TicketPdfInput = {
     customerName: string;
     bookingRef: string;
+    ticketQrRef: string;
     amount: string;
     currency: string;
     paymentDate: string;
