@@ -176,7 +176,7 @@ export class BookingController {
     try {
       const reservationId = String(req.params['reservation_id'] ?? '').trim();
       const isAddonPayment =
-        String(req.body?.payment_mode ?? '')
+        String(req.body?.payment_type ?? '')
           .trim()
           .toLowerCase() === 'addons';
 

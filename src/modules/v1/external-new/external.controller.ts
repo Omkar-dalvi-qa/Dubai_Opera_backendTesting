@@ -1120,7 +1120,7 @@ export class ExternalController {
   async upgPayment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const reservationId = String(req.params['reservation_id'] ?? '').trim();
-      const isAddonPayment = String(req.body?.payment_mode ?? '').toLowerCase() === 'addons';
+      const isAddonPayment = String(req.body?.payment_type ?? '').toLowerCase() === 'addons';
 
       if (
         !reservationId ||
