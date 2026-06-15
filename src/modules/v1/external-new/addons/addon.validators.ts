@@ -47,7 +47,6 @@ const postCheckoutAddonLineSchema = Joi.object({
       Joi.object({
         id: Joi.number().integer().positive().required(),
         quantity: Joi.number().integer().min(1).optional(),
-        price: Joi.number().min(0).optional(),
       }),
     )
     .default([]),

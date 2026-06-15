@@ -15,7 +15,7 @@ type PostCheckoutAddonServiceItem = {
   schedule_id: number;
   ticket_class_id: number;
   ticket_type_id: number;
-  selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+  selected_addons: Array<{ id: number; quantity?: number }>;
 };
 
 function normalizePostCheckoutItems(
@@ -26,7 +26,7 @@ function normalizePostCheckoutItems(
     schedule_id: item.schedule_id,
     ticket_class_id: item.ticket_class_id,
     ticket_type_id: item.ticket_type_id,
-    selected_addons: item.selected_addons ?? [],
+    selected_addons: (item.selected_addons ?? []).map(({ id, quantity }) => ({ id, quantity })),
   }));
 }
 
