@@ -170,6 +170,12 @@ router.get(
   controller.getSeatTypesByLayout.bind(controller),
 );
 
+router.get(
+  '/layouts/:layoutId/seats-export',
+  validateRequest({ params: seatLayoutLayoutIdParamsSchema }),
+  controller.exportLayoutSeats.bind(controller),
+);
+
 router.patch(
   '/layouts/:layoutId/seat-statuses',
   validateRequest({

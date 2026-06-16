@@ -14,6 +14,7 @@ import type {
   SbLayoutGeometryPayload,
   SbLayoutScheduleBlockedSeat,
   SbLayoutSeatClassPayload,
+  SbLayoutSeatExportItem,
   SbLayoutSeatPayload,
 } from './sb-layout.types';
 import { resolveEventBookingDone } from '@/utils/event-booking-done.helper';
@@ -1755,5 +1756,31 @@ export class SbLayoutService {
     );
 
     return this.getSbLayoutByLayoutId(layoutId, scheduleId, eventProductId);
+  }
+
+  /** Dev export: master seats for a layout (seat name, seat id, zone name). */
+  async exportSeatsByLayoutId(layoutId: number): Promise<SbLayoutSeatExportItem[]> {
+    await this.assertLayout(layoutId);
+
+    const seatRows = await prisma.seats.findMany({
+      where: {
+        screen_layout_id: layoutId,
+        schedule_id: null,
+        is_deleted: false,
+        is_active: true,
+      },
+      select: {
+        name: true,
+        seat_id: true,
+        zone_name: true,
+      },
+      orderBy: [{ zone_name: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+    });
+
+    return seatRows.map(row => ({
+      seat_name: row.name ?? '',
+      seat_id: row.seat_id,
+      zone_name: row.zone_name,
+    }));
   }
 }

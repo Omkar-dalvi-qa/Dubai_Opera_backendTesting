@@ -332,4 +332,15 @@ export class SeatLayoutController {
       next(error);
     }
   }
+
+  /** Dev export: seat name, seat id, and zone name for a layout. */
+  async exportLayoutSeats(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const seats = await sbLayoutService.exportSeatsByLayoutId(layoutId);
+      res.success(seats, 'Layout seats exported successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }
