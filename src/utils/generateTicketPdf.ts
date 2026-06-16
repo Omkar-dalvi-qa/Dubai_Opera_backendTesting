@@ -324,7 +324,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 			const amount = Number(reservation.grand_total ?? 0).toFixed(2);
-			const currency = bookingRecords[0]?.currency_code ?? '-';
+			const currency = bookingRecords[0]?.currency_code;
 			const paymentDate = bookingRecords[0]?.payment_date
 				? new Date(bookingRecords[0]?.payment_date).toISOString().split('T')[0] ?? ''
 				: '';

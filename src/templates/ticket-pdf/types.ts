@@ -30,7 +30,7 @@ export type TicketPdfInput = {
     bookingRef: string;
     ticketQrRef: string;
     amount: string;
-    currency: string;
+    currency?: string | null;
     paymentDate: string;
     eventProductInfo: TicketProductInfo[];
     showTitle?: string;

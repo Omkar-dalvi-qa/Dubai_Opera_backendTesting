@@ -221,8 +221,8 @@ export async function generateTicketPDFOpera(
                         product.addons,
                         ticketData.ticketQrRef,
                         ticketData.bookingRef,
-                        ticketData.currency,
                         addonPageIndex,
+                        ticketData.currency,
                     );
 
                     await drawAddonInfo(

@@ -12,7 +12,7 @@ export async function drawTicketBody(
   qrBuffer: Buffer,
   bookingRef: string,
   customerName: string,
-  currencyCode: string,
+  currencyCode?: string | null,
 ): Promise<number> {
   const pageWidth = doc.page.width;
 
@@ -230,34 +230,41 @@ export async function drawTicketBody(
   };
 
   if (!zoneType) {
+    drawFigmaDetail('Event Date & Time', eventDate, leftColX, detailsTopY, ss(562));
     drawFigmaDetail(
-      'Tickets',
-      String(product.ticket_count ?? 0),
+      'Auditorium Doors Open',
+      doorOpenTime,
       leftColX,
-      detailsTopY,
+      detailsTopY + rowGap,
       ss(562),
+    );
+    drawFigmaDetail(
+      currencyCode ?? 'AED',
+      priceValue,
+      leftColX,
+      detailsTopY + rowGap * 2,
+      ss(533),
     );
   } else {
     drawFigmaDetail('Door', gateName, leftColX, detailsTopY, ss(562));
     drawFigmaDetail('Section', zoneName, leftColX, detailsTopY + rowGap, ss(562));
     drawFigmaDetail(
-      zoneType?.toUpperCase() === 'OPEN' ? 'Tickets' : 'Seat',
+      zoneType.toUpperCase() === 'OPEN' ? 'Tickets' : 'Seat',
       seatValue,
       leftColX,
       detailsTopY + rowGap * 2,
       ss(562),
     );
+    drawFigmaDetail('Event Date & Time', eventDate, rightColX, detailsTopY, ss(600));
+    drawFigmaDetail('Doors open', doorOpenTime, rightColX, detailsTopY + rowGap, ss(533));
+    drawFigmaDetail(
+      currencyCode ?? 'AED',
+      priceValue,
+      rightColX,
+      detailsTopY + rowGap * 2,
+      ss(533),
+    );
   }
-
-  drawFigmaDetail('Event Date & Time', eventDate, rightColX, detailsTopY, ss(600));
-  drawFigmaDetail('Doors open', doorOpenTime, rightColX, detailsTopY + rowGap, ss(533));
-  drawFigmaDetail(
-    currencyCode || 'AED',
-    priceValue,
-    rightColX,
-    detailsTopY + rowGap * 2,
-    ss(533),
-  );
 
   /* ------------------------------------------------------------------ */
   /* Right panel from Figma                                             */
