@@ -10803,15 +10803,7 @@ export class BookingService {
   /** Applies add-on lines and recalculates reservation totals (committed). Used before UPG add-on payment. */
   async persistPostCheckoutAddons(
     order_number: string,
-    body: {
-      items: Array<{
-        product_id: number;
-        schedule_id: number;
-        ticket_class_id: number;
-        ticket_type_id: number;
-        selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
-      }>;
-    },
+    body: { items: PostCheckoutAddonLine[] },
   ): Promise<{
     amount_due: number;
     paid_so_far: number;
@@ -12127,17 +12119,7 @@ export class BookingService {
       },
     });
 
-    const seenLineKeys = new Set<string>();
-    const uniqueReservationItems = existingReservationItems.filter(item => {
-      const lineKey = `${item.product_id}:${item.schedule_id}:${item.ticket_class_id}:${item.ticket_type_id}`;
-      if (seenLineKeys.has(lineKey)) {
-        return false;
-      }
-      seenLineKeys.add(lineKey);
-      return true;
-    });
-
-    const eventReservationItems = uniqueReservationItems.filter(
+    const eventReservationItems = existingReservationItems.filter(
       item => item.product.product_type === product_type.EVENT,
     );
 
