@@ -5,8 +5,20 @@ import {
   resolveBusinessUnitTimezone,
   utcBoundsForCalendarDayYmd,
 } from '@/utils/business-timezone.helper';
+import {
+  SupervisorCredentials,
+  verifyPosSupervisorCredentials,
+} from '@/utils/posSupervisorAuth';
 
 export class CommonService {
+  async verifySupervisor(
+    user: AuthenticatedRequest['user'],
+    credentials: SupervisorCredentials,
+  ): Promise<{ supervisor_user_id: number }> {
+    const { supervisorUserId } = await verifyPosSupervisorCredentials(user, credentials);
+    return { supervisor_user_id: supervisorUserId };
+  }
+
   private async getCurrencyDetails(user: AuthenticatedRequest['user']): Promise<any> {
     const currencyId = user.token_record.currency_id;
     if (!currencyId) return null;

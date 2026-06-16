@@ -33,6 +33,7 @@ const other_users = [
     email: 'pos.supervisor@emaar.com',
     is_active: true,
     is_pos_user: true,
+    is_supervisor: true,
   },
   {
     username: 'posuser',
