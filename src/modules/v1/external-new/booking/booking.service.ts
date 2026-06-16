@@ -1268,9 +1268,14 @@ export class BookingService {
     const syntheticUser = await this.resolveSyntheticPosUser(req);
 
     if (soldSeatLines.length > 0) {
-      await bookingService.partialCancelEventSeats(syntheticUser as any, order_number, {
-        reservation_item_ids: soldSeatLines.map(line => line.id),
-      });
+      await bookingService.partialCancelEventSeats(
+        syntheticUser as any,
+        order_number,
+        {
+          reservation_item_ids: soldSeatLines.map(line => line.id),
+        },
+        { requireSupervisorAuth: false },
+      );
     } else {
       await prisma.$transaction(async tx => {
         const activeItems = await tx.reservation_item.findMany({

@@ -536,7 +536,7 @@ export class ScannerService {
       throw new AppError('Reservation not found for this order', 404);
     }
 
-    // await validateAddonRedeemScheduleWindow(reservation.id, order_number, addon_id);
+    await validateAddonRedeemScheduleWindow(reservation.id, order_number, addon_id);
 
     const redeemed_at = new Date();
 

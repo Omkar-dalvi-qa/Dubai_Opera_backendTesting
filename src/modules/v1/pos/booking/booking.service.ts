@@ -34,7 +34,8 @@ import {
   buildVoucherDiscountSummaryForReservation,
 } from './booking-upsert-voucher';
 import { getPaginationOptions } from '@/utils/pagination';
-import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
+import { formatDate } from '@/utils/commonFunctions';
+import { verifyPosSupervisorCredentials } from '@/utils/posSupervisorAuth';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
 import { assertGiftCardNotExpired } from '@/utils/gift-card.helper';
@@ -46,8 +47,6 @@ import {
   getCourierAddonRow,
   resolveShowCourierAddonForReservationItems,
 } from '@/modules/v1/external-new/booking/courier-addon.helper';
-import bcrypt from 'bcryptjs';
-import { UserDataScope } from '@/types';
 import moment from 'moment';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
@@ -9501,12 +9500,20 @@ export class BookingService {
   }
 
   async swapEventSeats(
-    _user: AuthenticatedRequest['user'],
+    user: AuthenticatedRequest['user'],
     orderNumber: string,
-    body: { swaps: Array<{ from_reservation_item_id: number; selected_seat: any }> },
+    body: {
+      swaps: Array<{ from_reservation_item_id: number; selected_seat: any }>;
+      supervisor_username: string;
+      supervisor_password: string;
+    },
     posSaleChannelId?: number | null,
   ): Promise<any> {
-    void _user;
+    await verifyPosSupervisorCredentials(user, {
+      username: body.supervisor_username,
+      password: body.supervisor_password,
+    });
+
     const swaps = body?.swaps;
     if (!Array.isArray(swaps) || swaps.length === 0) {
       throw new AppError('swaps must be a non-empty array', 400);
@@ -10125,8 +10132,20 @@ export class BookingService {
   async partialCancelEventSeats(
     user: AuthenticatedRequest['user'],
     orderNumber: string,
-    body: { reservation_item_ids: number[] },
+    body: {
+      reservation_item_ids: number[];
+      supervisor_username?: string;
+      supervisor_password?: string;
+    },
+    options?: { requireSupervisorAuth?: boolean },
   ): Promise<any> {
+    if (options?.requireSupervisorAuth !== false) {
+      await verifyPosSupervisorCredentials(user, {
+        username: body.supervisor_username ?? '',
+        password: body.supervisor_password ?? '',
+      });
+    }
+
     const rawIds = body?.reservation_item_ids;
     if (!Array.isArray(rawIds) || rawIds.length === 0) {
       throw new AppError('reservation_item_ids must be a non-empty array', 400);
@@ -13146,8 +13165,6 @@ export class BookingService {
       reason?: string | null;
     },
   ): Promise<any> {
-    const posUserToken = user.token_record;
-    const supervisor = body;
     const reasonTrimmed = typeof body.reason === 'string' ? body.reason.trim() : '';
     if (!reasonTrimmed) {
       throw new Error('Void reason is required');
@@ -13183,37 +13200,10 @@ export class BookingService {
       throw new Error('Transaction was not found for the given order number');
     }
 
-    const supervisorUser = await prisma.users.findFirst({
-      where: {
-        username: supervisor.username,
-        is_deleted: false,
-        is_active: true,
-      },
+    const { supervisorUserId } = await verifyPosSupervisorCredentials(user, {
+      username: body.username,
+      password: body.password,
     });
-    if (!supervisorUser) {
-      throw new Error('Supervisor was not found');
-    }
-    const isPasswordValid = await bcrypt.compare(supervisor.password, supervisorUser.password_hash);
-    if (!isPasswordValid) {
-      throw new Error('The supervisor password is invalid');
-    }
-
-    const supervisorDataScope: UserDataScope | null = await checkUserDataScope(supervisorUser.id);
-    if (!supervisorDataScope) {
-      throw new Error('Supervisor is not assigned to an organization');
-    }
-
-    const isAllowed =
-      (posUserToken.business_unit_id &&
-        supervisorDataScope.business_unit.includes(posUserToken.business_unit_id)) ||
-      (posUserToken.location_id &&
-        supervisorDataScope.location.includes(posUserToken.location_id)) ||
-      (posUserToken.sub_location_id &&
-        supervisorDataScope.sub_location.includes(posUserToken.sub_location_id));
-
-    if (!isAllowed) {
-      throw new Error('Supervisor is not allowed to void this transaction');
-    }
 
     const existingTransaction = await prisma.transaction_master.findFirst({
       where: {
@@ -13234,7 +13224,7 @@ export class BookingService {
         reason: reasonTrimmed,
         void_datetime: new Date(),
         refunded_amount: existingTransaction.grand_total,
-        refund_approved_by_user_id: supervisorUser.id,
+        refund_approved_by_user_id: supervisorUserId,
         is_refunded: true,
       },
     });

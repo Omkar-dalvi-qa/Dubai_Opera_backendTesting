@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
 import { buildScheduleSlotStart, nowInBusinessTimezone } from '@/utils/business-timezone.helper';
 
-export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 60;
+export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 5;
 
 const orderNumberUuidSchema = Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] });
 

@@ -53,6 +53,13 @@ router.get(
 );
 
 router.post(
+  '/verify-supervisor',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.verifySupervisor,
+);
+
+router.post(
   '/ticket-pdf',
   commonController.getTicketPdf,
 );
