@@ -34,7 +34,7 @@ import {
   buildVoucherDiscountSummaryForReservation,
 } from './booking-upsert-voucher';
 import { getPaginationOptions } from '@/utils/pagination';
-import { checkUserDataScope, formatDate } from '@/utils/commonFunctions';
+import { formatDate } from '@/utils/commonFunctions';
 import { verifyPosSupervisorCredentials } from '@/utils/posSupervisorAuth';
 import { AppError } from '@/middleware/errorHandler';
 import { CashCardService } from '@/modules/v1/cashcard/cashcard.service';
@@ -47,8 +47,6 @@ import {
   getCourierAddonRow,
   resolveShowCourierAddonForReservationItems,
 } from '@/modules/v1/external-new/booking/courier-addon.helper';
-import bcrypt from 'bcryptjs';
-import { UserDataScope } from '@/types';
 import moment from 'moment';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
@@ -10136,14 +10134,17 @@ export class BookingService {
     orderNumber: string,
     body: {
       reservation_item_ids: number[];
-      supervisor_username: string;
-      supervisor_password: string;
+      supervisor_username?: string;
+      supervisor_password?: string;
     },
+    options?: { requireSupervisorAuth?: boolean },
   ): Promise<any> {
-    await verifyPosSupervisorCredentials(user, {
-      username: body.supervisor_username,
-      password: body.supervisor_password,
-    });
+    if (options?.requireSupervisorAuth !== false) {
+      await verifyPosSupervisorCredentials(user, {
+        username: body.supervisor_username ?? '',
+        password: body.supervisor_password ?? '',
+      });
+    }
 
     const rawIds = body?.reservation_item_ids;
     if (!Array.isArray(rawIds) || rawIds.length === 0) {

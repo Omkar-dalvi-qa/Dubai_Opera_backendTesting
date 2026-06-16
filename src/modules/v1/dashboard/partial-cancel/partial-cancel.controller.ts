@@ -51,6 +51,7 @@ export class PartialCancelController {
         req.user,
         String(order_number),
         body,
+        { requireSupervisorAuth: false },
       );
       res.success(result, 'Partial cancellation applied');
     } catch (error) {
