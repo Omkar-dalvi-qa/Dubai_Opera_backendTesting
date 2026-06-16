@@ -3413,6 +3413,37 @@ export class BookingService {
           });
         }
       }
+
+      const activeAddonIdsForThisLine = new Set<number>();
+      for (const addon of selectedAddons) {
+        if (isBypassProductAddonValidation(Number(addon.id))) {
+          continue;
+        }
+        const qty = Number(addon.quantity ?? 0);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          continue;
+        }
+        const addonConfig = addonConfigs.find(a => a.id === Number(addon.id));
+        const quantityEqualsTicketCount = Boolean(addonConfig?.quantity_equals_ticket_count);
+        if (quantityEqualsTicketCount) {
+          if (planIdx < qty) {
+            activeAddonIdsForThisLine.add(Number(addon.id));
+          }
+        } else if (planIdx === 0) {
+          activeAddonIdsForThisLine.add(Number(addon.id));
+        }
+      }
+
+      await tx.reservation_item_addons.updateMany({
+        where: {
+          reservation_item_id: reservationItem.id,
+          is_deleted: false,
+          addon_id: {
+            notIn: [bypassAddonId, ...activeAddonIdsForThisLine],
+          },
+        },
+        data: { is_deleted: true, is_active: false },
+      });
     }
 
     return taxesSummary;
@@ -11287,6 +11318,7 @@ export class BookingService {
                 tax_amount: true,
                 total_price: true,
                 reservationItemAddons: {
+                  where: { is_deleted: false, is_active: true },
                   select: {
                     unit_price: true,
                     addon: {
