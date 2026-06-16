@@ -134,8 +134,6 @@ function isPostCheckoutAddonUpgPendingMeta(meta: unknown): boolean {
 type PostCheckoutAddonUpgItem = {
   product_id: number;
   schedule_id: number;
-  ticket_class_id: number;
-  ticket_type_id: number;
   selected_addons: Array<{ id: number; quantity?: number }>;
 };
 

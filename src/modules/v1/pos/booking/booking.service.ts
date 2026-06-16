@@ -10540,22 +10540,18 @@ export class BookingService {
     items: Array<{
       product_id: number;
       schedule_id: number;
-      ticket_class_id: number;
-      ticket_type_id: number;
+      ticket_class_id?: number;
+      ticket_type_id?: number;
       selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
     }>,
   ): Promise<void> {
     for (const line of items ?? []) {
       const productId = Number(line.product_id);
       const scheduleId = Number(line.schedule_id);
-      const ticketClassId = Number(line.ticket_class_id);
-      const ticketTypeId = Number(line.ticket_type_id);
-      if (
-        !Number.isFinite(productId) ||
-        !Number.isFinite(scheduleId) ||
-        !Number.isFinite(ticketClassId) ||
-        !Number.isFinite(ticketTypeId)
-      ) {
+      const ticketClassId =
+        line.ticket_class_id != null ? Number(line.ticket_class_id) : Number.NaN;
+      const ticketTypeId = line.ticket_type_id != null ? Number(line.ticket_type_id) : Number.NaN;
+      if (!Number.isFinite(productId) || !Number.isFinite(scheduleId)) {
         continue;
       }
       const productRecord = await tx.product.findFirst({
@@ -10564,16 +10560,22 @@ export class BookingService {
       });
       const isEventProduct = productRecord?.product_type === product_type.EVENT;
 
+      const itemWhere: Prisma.reservation_itemWhereInput = {
+        reservation_id: reservationId,
+        is_deleted: false,
+        is_active: true,
+        product_id: productId,
+        schedule_id: scheduleId,
+      };
+      if (Number.isFinite(ticketClassId) && ticketClassId > 0) {
+        itemWhere.ticket_class_id = ticketClassId;
+      }
+      if (Number.isFinite(ticketTypeId) && ticketTypeId > 0) {
+        itemWhere.ticket_type_id = ticketTypeId;
+      }
+
       const dbItems = await tx.reservation_item.findMany({
-        where: {
-          reservation_id: reservationId,
-          is_deleted: false,
-          is_active: true,
-          product_id: productId,
-          schedule_id: scheduleId,
-          ticket_class_id: ticketClassId,
-          ticket_type_id: ticketTypeId,
-        },
+        where: itemWhere,
         select: {
           id: true,
           quantity: true,
@@ -10747,8 +10749,8 @@ export class BookingService {
       items: Array<{
         product_id: number;
         schedule_id: number;
-        ticket_class_id: number;
-        ticket_type_id: number;
+        ticket_class_id?: number;
+        ticket_type_id?: number;
         selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
       }>;
     },
@@ -10868,8 +10870,8 @@ export class BookingService {
       items: Array<{
         product_id: number;
         schedule_id: number;
-        ticket_class_id: number;
-        ticket_type_id: number;
+        ticket_class_id?: number;
+        ticket_type_id?: number;
         selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
       }>;
     },
@@ -11045,8 +11047,6 @@ export class BookingService {
     Array<{
       product_id: number;
       schedule_id: number;
-      ticket_class_id: number;
-      ticket_type_id: number;
       selected_addons: Array<{ id: number; quantity: number }>;
     }>
   > {
@@ -11059,8 +11059,6 @@ export class BookingService {
       select: {
         product_id: true,
         schedule_id: true,
-        ticket_class_id: true,
-        ticket_type_id: true,
         reservationItemAddons: {
           where: { is_deleted: false, is_active: true },
           select: { addon_id: true, quantity: true },
@@ -11073,21 +11071,17 @@ export class BookingService {
       {
         product_id: number;
         schedule_id: number;
-        ticket_class_id: number;
-        ticket_type_id: number;
         addonQty: Map<number, number>;
       }
     >();
 
     for (const row of rows) {
-      const key = `${row.product_id}:${row.schedule_id}:${row.ticket_class_id}:${row.ticket_type_id}`;
+      const key = `${row.product_id}:${row.schedule_id}`;
       let line = lineMap.get(key);
       if (!line) {
         line = {
           product_id: row.product_id,
           schedule_id: row.schedule_id,
-          ticket_class_id: row.ticket_class_id,
-          ticket_type_id: row.ticket_type_id,
           addonQty: new Map(),
         };
         lineMap.set(key, line);
@@ -11104,8 +11098,6 @@ export class BookingService {
       .map(line => ({
         product_id: line.product_id,
         schedule_id: line.schedule_id,
-        ticket_class_id: line.ticket_class_id,
-        ticket_type_id: line.ticket_type_id,
         selected_addons: Array.from(line.addonQty.entries()).map(([id, quantity]) => ({
           id,
           quantity,
@@ -11123,8 +11115,8 @@ export class BookingService {
       items: Array<{
         product_id: number;
         schedule_id: number;
-        ticket_class_id: number;
-        ticket_type_id: number;
+        ticket_class_id?: number;
+        ticket_type_id?: number;
         selected_addons: Array<{ id: number; quantity?: number }>;
       }>;
       expectedAmountDue: number;
@@ -12138,8 +12130,6 @@ export class BookingService {
           },
         },
         product_id: true,
-        ticket_class_id: true,
-        ticket_type_id: true,
         product: {
           select: {
             product_type: true,
@@ -12214,7 +12204,26 @@ export class BookingService {
       }
     }
 
-    const transformedAddons = uniqueReservationItems.map(item => {
+    // One entry per product + schedule (not per ticket class / type).
+    const itemsBySchedule = new Map<string, (typeof existingReservationItems)[number]>();
+    for (const item of existingReservationItems) {
+      const key = `${item.product_id}:${item.schedule_id}`;
+      if (!itemsBySchedule.has(key)) {
+        itemsBySchedule.set(key, item);
+      }
+    }
+
+    const transformedAddons = Array.from(itemsBySchedule.values())
+      .sort((a, b) => {
+        const aTime = a.schedule?.start_datetime
+          ? new Date(a.schedule.start_datetime).getTime()
+          : a.schedule_id;
+        const bTime = b.schedule?.start_datetime
+          ? new Date(b.schedule.start_datetime).getTime()
+          : b.schedule_id;
+        return aTime - bTime;
+      })
+      .map(item => {
       const scheduleDate = item.schedule?.start_datetime
         ? new Date(item.schedule.start_datetime)
         : null;
@@ -12297,8 +12306,6 @@ export class BookingService {
         schedule_id: item.schedule_id,
         time_slot_label,
         product_id: item.product_id,
-        ticket_class_id: item.ticket_class_id,
-        ticket_type_id: item.ticket_type_id,
         addons: validAddons.map(addon => {
           const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
           return {

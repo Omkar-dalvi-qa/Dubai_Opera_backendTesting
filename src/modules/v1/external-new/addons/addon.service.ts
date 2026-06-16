@@ -10,22 +10,12 @@ import type {
 
 const bookingService = new BookingService();
 
-type PostCheckoutAddonServiceItem = {
-  product_id: number;
-  schedule_id: number;
-  ticket_class_id: number;
-  ticket_type_id: number;
-  selected_addons: Array<{ id: number; quantity?: number }>;
-};
-
 function normalizePostCheckoutItems(
   items: PostCheckoutAddonsReservePayload['items'],
-): PostCheckoutAddonServiceItem[] {
+): PostCheckoutAddonsReservePayload['items'] {
   return items.map(item => ({
     product_id: item.product_id,
     schedule_id: item.schedule_id,
-    ticket_class_id: item.ticket_class_id,
-    ticket_type_id: item.ticket_type_id,
     selected_addons: (item.selected_addons ?? []).map(({ id, quantity }) => ({ id, quantity })),
   }));
 }
