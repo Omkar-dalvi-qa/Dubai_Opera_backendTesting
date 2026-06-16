@@ -118,7 +118,6 @@ export class DETReportService {
           in: grouped.map(g => g.transaction_id),
         },
       },
-      distinct: ['transaction_id'],
       select: {
         id: true,
         transaction_id: true,
