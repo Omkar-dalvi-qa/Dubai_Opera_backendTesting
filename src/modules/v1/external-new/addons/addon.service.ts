@@ -3,6 +3,7 @@ import { ExternalRequest } from '@/middleware/externalAuth';
 import { AppError } from '@/middleware/errorHandler';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { addon_type } from '@prisma/client';
+import type { PostCheckoutAddonLine } from '@/modules/v1/pos/booking/booking.types';
 import type {
   PostCheckoutAddonsCheckoutPayload,
   PostCheckoutAddonsReservePayload,
@@ -10,9 +11,7 @@ import type {
 
 const bookingService = new BookingService();
 
-function normalizePostCheckoutItems(
-  items: PostCheckoutAddonsReservePayload['items'],
-): PostCheckoutAddonsReservePayload['items'] {
+function normalizePostCheckoutItems(items: PostCheckoutAddonLine[]): PostCheckoutAddonLine[] {
   return items.map(item => ({
     product_id: item.product_id,
     schedule_id: item.schedule_id,
