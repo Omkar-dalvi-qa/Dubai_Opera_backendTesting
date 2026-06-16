@@ -12478,6 +12478,13 @@ export class BookingService {
     const { skip, take, page, pageSize } = getPaginationOptions(query, 10);
 
     const allowedStatuses = ['INITIATED', 'PAID', 'REFUNDED', 'VOID'] as const;
+    const statusRaw =
+      typeof status === 'string'
+        ? status
+        : Array.isArray(status) && typeof status[0] === 'string'
+          ? status[0]
+          : '';
+    const normalizedStatus = statusRaw.trim().toUpperCase();
 
     const searchRaw =
       typeof search === 'string'
@@ -12534,10 +12541,14 @@ export class BookingService {
       ...(hasSearch && searchOr.length > 0 ? { OR: searchOr } : {}),
     };
 
-    if (status === 'ALL') {
+    if (normalizedStatus === 'ALL') {
       whereClause.payment_status = { in: allowedStatuses };
-    } else if (allowedStatuses.includes(status as any)) {
-      whereClause.payment_status = status;
+    } else if (normalizedStatus === 'VOID') {
+      whereClause.payment_status = {
+        in: [payment_status.VOID, payment_status.REFUNDED],
+      };
+    } else if (allowedStatuses.includes(normalizedStatus as (typeof allowedStatuses)[number])) {
+      whereClause.payment_status = normalizedStatus;
     } else {
       whereClause.payment_status = { in: allowedStatuses };
     }
