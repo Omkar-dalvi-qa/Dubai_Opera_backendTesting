@@ -88,6 +88,15 @@ export interface Addon {
   price: number;
 }
 
+/** Post-checkout add-on line keyed by product + schedule (ticket class/type optional). */
+export interface PostCheckoutAddonLine {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id?: number;
+  ticket_type_id?: number;
+  selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
+}
+
 export interface ReservationItem {
   product_id: number;
   schedule_id: number | null;

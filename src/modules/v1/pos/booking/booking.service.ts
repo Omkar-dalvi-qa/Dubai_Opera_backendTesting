@@ -23,6 +23,7 @@ import { generateUuidV7 } from '@/utils/entity-id';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
   CreateTransactionPayload,
+  PostCheckoutAddonLine,
   RegisterSplitPaymentPayload,
   UpsertReservationPayload,
   UpsertReservationOptions,
@@ -10537,13 +10538,7 @@ export class BookingService {
   private async applyAddonLinesToReservationInTx(
     tx: Prisma.TransactionClient,
     reservationId: string,
-    items: Array<{
-      product_id: number;
-      schedule_id: number;
-      ticket_class_id?: number;
-      ticket_type_id?: number;
-      selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
-    }>,
+    items: PostCheckoutAddonLine[],
   ): Promise<void> {
     for (const line of items ?? []) {
       const productId = Number(line.product_id);
@@ -10745,15 +10740,7 @@ export class BookingService {
 
   async reservePostCheckoutAddons(
     order_number: string,
-    body: {
-      items: Array<{
-        product_id: number;
-        schedule_id: number;
-        ticket_class_id?: number;
-        ticket_type_id?: number;
-        selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
-      }>;
-    },
+    body: { items: PostCheckoutAddonLine[] },
   ): Promise<{
     amount_due: number;
     paid_so_far: number;
@@ -10816,15 +10803,7 @@ export class BookingService {
   async checkoutPostCheckoutAddons(
     user: AuthenticatedRequest['user'] | null,
     order_number: string,
-    body: CreateTransactionPayload & {
-      items: Array<{
-        product_id: number;
-        schedule_id: number;
-        ticket_class_id?: number;
-        ticket_type_id?: number;
-        selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
-      }>;
-    },
+    body: CreateTransactionPayload & { items: PostCheckoutAddonLine[] },
     options?: { isExternalApi?: boolean },
   ): Promise<{
     transaction_id: number;
@@ -10994,11 +10973,7 @@ export class BookingService {
   }
 
   async buildPostCheckoutAddonItemsFromReservation(reservationId: string): Promise<
-    Array<{
-      product_id: number;
-      schedule_id: number;
-      selected_addons: Array<{ id: number; quantity: number }>;
-    }>
+    PostCheckoutAddonLine[]
   > {
     const rows = await prisma.reservation_item.findMany({
       where: {
@@ -11062,13 +11037,7 @@ export class BookingService {
       reservationId: string;
       orderNumber: string;
       transactionId: number;
-      items: Array<{
-        product_id: number;
-        schedule_id: number;
-        ticket_class_id?: number;
-        ticket_type_id?: number;
-        selected_addons: Array<{ id: number; quantity?: number }>;
-      }>;
+      items: PostCheckoutAddonLine[];
       expectedAmountDue: number;
     },
   ): Promise<void> {

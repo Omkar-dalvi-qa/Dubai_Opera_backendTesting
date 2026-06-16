@@ -131,11 +131,9 @@ function isPostCheckoutAddonUpgPendingMeta(meta: unknown): boolean {
   return (meta as Record<string, unknown>)['post_checkout_addon_upg_pending'] === true;
 }
 
-type PostCheckoutAddonUpgItem = {
-  product_id: number;
-  schedule_id: number;
-  selected_addons: Array<{ id: number; quantity?: number }>;
-};
+import type { PostCheckoutAddonLine } from '@/modules/v1/pos/booking/booking.types';
+
+type PostCheckoutAddonUpgItem = PostCheckoutAddonLine;
 
 // function amountStringFromUpgGetPaymentStatus(json: Record<string, unknown>): string {
 //   const pd = json['paymentDetails'];

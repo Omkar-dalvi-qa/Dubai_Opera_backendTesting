@@ -1,8 +1,6 @@
-export interface PostCheckoutAddonLine {
-  product_id: number;
-  schedule_id: number;
-  selected_addons: Array<{ id: number; quantity?: number }>;
-}
+import type { PostCheckoutAddonLine } from '@/modules/v1/pos/booking/booking.types';
+
+export type { PostCheckoutAddonLine };
 
 /** Preview add-on totals for a paid booking (no new reservation). */
 export interface PostCheckoutAddonsReservePayload {
