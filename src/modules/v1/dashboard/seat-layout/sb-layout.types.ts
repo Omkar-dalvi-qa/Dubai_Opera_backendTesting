@@ -93,3 +93,10 @@ export type SbLayoutDataPayload = {
 };
 
 export type SaveSbLayoutBody = SbLayoutDataPayload;
+
+/** Dev export: seat name, canvas seat id, and zone name for a layout. */
+export type SbLayoutSeatExportItem = {
+  seat_name: string;
+  seat_id: string;
+  zone_name: string | null;
+};

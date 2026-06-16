@@ -5,6 +5,9 @@ export const screenLayoutsByBusinessUnitQuerySchema = Joi.object({
     'number.base': 'Business unit ID must be a number',
     'any.required': 'Business unit ID is required',
   }),
+  product_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'Product ID must be a number',
+  }),
 }).options({ abortEarly: false });
 
 export const seatLayoutScreenIdParamsSchema = Joi.object({

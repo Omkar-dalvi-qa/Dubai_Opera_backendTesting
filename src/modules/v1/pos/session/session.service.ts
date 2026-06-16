@@ -308,6 +308,7 @@ export class SessionService {
       currency_code: currencyCode,
       currency_symbol: currencySymbol,
       ...reportData,
+      opening_balance_total: Number(session.opening_balance_total ?? 0),
     };
   }
 
