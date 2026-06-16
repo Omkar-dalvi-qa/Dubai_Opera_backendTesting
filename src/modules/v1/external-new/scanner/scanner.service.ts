@@ -281,11 +281,7 @@ export class ScannerService {
     return grouped;
   }
 
-  async getBookingDetailsWithAddon(
-    req: AuthenticatedRequest,
-    barcode: string,
-    addon_id: number,
-  ) {
+  async getBookingDetailsWithAddon(req: AuthenticatedRequest, barcode: string, addon_id: number) {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
@@ -464,14 +460,14 @@ export class ScannerService {
         redeemed_at: redeemedRow?.redeemed_at ?? null,
         redeemed_by: redeemedRow?.redeemedBy
           ? {
-            id: redeemedRow.redeemedBy.id,
-            username: redeemedRow.redeemedBy.username,
-            name:
-              [redeemedRow.redeemedBy.first_name, redeemedRow.redeemedBy.last_name]
-                .filter(Boolean)
-                .join(' ')
-                .trim() || null,
-          }
+              id: redeemedRow.redeemedBy.id,
+              username: redeemedRow.redeemedBy.username,
+              name:
+                [redeemedRow.redeemedBy.first_name, redeemedRow.redeemedBy.last_name]
+                  .filter(Boolean)
+                  .join(' ')
+                  .trim() || null,
+            }
           : null,
       },
     };
@@ -498,23 +494,23 @@ export class ScannerService {
 
     const barcode = payload.barcode.substring(0, payload.barcode.lastIndexOf('-'));
 
+    console.log(barcode, 'barcode');
+
     const refRecord = await prisma.booking_record.findFirst({
       where: {
         is_deleted: false,
-        OR: [
-          { det_barcode: barcode },
-          { internal_barcode: barcode },
-        ],
+        OR: [{ det_barcode: barcode }, { internal_barcode: barcode }],
       },
       select: { order_number: true },
     });
+
+    console.log(refRecord, 'refRecord');
 
     if (!refRecord?.order_number) {
       throw new AppError('Booking not found for this reference code', 404);
     }
 
     const order_number = refRecord.order_number;
-
 
     const addon = await prisma.addon.findFirst({
       where: { id: addon_id, is_deleted: false, is_active: true },
@@ -667,10 +663,7 @@ export class ScannerService {
     const refRecord = await prisma.booking_record.findFirst({
       where: {
         is_deleted: false,
-        OR: [
-          { det_barcode: barcode },
-          { internal_barcode: barcode },
-        ],
+        OR: [{ det_barcode: barcode }, { internal_barcode: barcode }],
       },
       select: { order_number: true },
     });
