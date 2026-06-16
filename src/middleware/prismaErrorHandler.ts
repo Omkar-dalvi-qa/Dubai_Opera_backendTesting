@@ -112,9 +112,18 @@ export function prismaErrorHandler(
       case 'P2002':
         message = `Duplicate value for ${target}.`;
         break;
-      case 'P2003':
-        message = `Foreign key constraint failed on ${target}.`;
+      case 'P2003': {
+        // P2003 puts the column in meta.field_name (not meta.target); surface it
+        // so the failing relation is identifiable instead of "unknown field".
+        const fieldName =
+          typeof err.meta?.['field_name'] === 'string'
+            ? (err.meta['field_name'] as string)
+            : typeof err.meta?.['constraint'] === 'string'
+              ? (err.meta['constraint'] as string)
+              : target;
+        message = `Foreign key constraint failed on ${fieldName}.`;
         break;
+      }
       case 'P2004': {
         // Extract constraint name from error message
         const errorMessage = err.message || '';

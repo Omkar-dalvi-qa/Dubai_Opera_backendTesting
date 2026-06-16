@@ -658,6 +658,12 @@ export class ProductService {
     tx: any,
     productId: number,
     payloadEventConfigs: EventConfigPayload[] | undefined | null,
+    /**
+     * On create the product row is not committed yet, so cloning a super-master
+     * (which writes `screen_layout.product_id`) would violate the FK. When true,
+     * skip layout ownership here and let the caller run it after commit.
+     */
+    deferLayoutOwnership = false,
   ) {
     if (payloadEventConfigs === undefined || payloadEventConfigs === null) {
       return;
@@ -679,41 +685,43 @@ export class ProductService {
       productForLayout?.name?.trim() || `Event ${productId}`;
 
     const layoutOwnershipMap = new Map<number, number>();
-    const layoutIdsToOwn = new Set<number>();
-    for (const ec of payloadEventConfigs) {
-      if (ec.is_seat_booking_enabled && ec.layout_id != null && ec.layout_id > 0) {
-        layoutIdsToOwn.add(Number(ec.layout_id));
+    if (!deferLayoutOwnership) {
+      const layoutIdsToOwn = new Set<number>();
+      for (const ec of payloadEventConfigs) {
+        if (ec.is_seat_booking_enabled && ec.layout_id != null && ec.layout_id > 0) {
+          layoutIdsToOwn.add(Number(ec.layout_id));
+        }
       }
-    }
-    if (productForLayout?.default_layout_id != null && productForLayout.default_layout_id > 0) {
-      layoutIdsToOwn.add(productForLayout.default_layout_id);
-    }
-    for (const sourceId of layoutIdsToOwn) {
-      if (layoutOwnershipMap.has(sourceId)) continue;
-      const owned = await this.ensureLayoutOwnedByEventProduct(
-        productId,
-        sourceId,
-        eventName,
-        productForLayout?.default_layout_id ?? null,
-      );
-      layoutOwnershipMap.set(sourceId, owned.layoutId);
-      if (owned.duplicatedFrom != null) {
-        layoutOwnershipMap.set(owned.duplicatedFrom, owned.layoutId);
+      if (productForLayout?.default_layout_id != null && productForLayout.default_layout_id > 0) {
+        layoutIdsToOwn.add(productForLayout.default_layout_id);
       }
-      if (
-        owned.duplicatedFrom != null &&
-        productForLayout?.default_layout_id === owned.duplicatedFrom
-      ) {
-        await tx.product.update({
-          where: { id: productId },
-          data: {
-            default_layout_id: owned.layoutId,
-            ...(owned.screenId != null ? { screen_id: owned.screenId } : {}),
-          },
-        });
-        productForLayout.default_layout_id = owned.layoutId;
-        if (owned.screenId != null) {
-          productForLayout.screen_id = owned.screenId;
+      for (const sourceId of layoutIdsToOwn) {
+        if (layoutOwnershipMap.has(sourceId)) continue;
+        const owned = await this.ensureLayoutOwnedByEventProduct(
+          productId,
+          sourceId,
+          eventName,
+          productForLayout?.default_layout_id ?? null,
+        );
+        layoutOwnershipMap.set(sourceId, owned.layoutId);
+        if (owned.duplicatedFrom != null) {
+          layoutOwnershipMap.set(owned.duplicatedFrom, owned.layoutId);
+        }
+        if (
+          owned.duplicatedFrom != null &&
+          productForLayout?.default_layout_id === owned.duplicatedFrom
+        ) {
+          await tx.product.update({
+            where: { id: productId },
+            data: {
+              default_layout_id: owned.layoutId,
+              ...(owned.screenId != null ? { screen_id: owned.screenId } : {}),
+            },
+          });
+          productForLayout.default_layout_id = owned.layoutId;
+          if (owned.screenId != null) {
+            productForLayout.screen_id = owned.screenId;
+          }
         }
       }
     }
@@ -4039,36 +4047,11 @@ export class ProductService {
             },
           });
 
-          if (product_type === 'EVENT') {
-            const ensured = await this.ensureEventLayoutsOwnedOnSave(
-              newProduct.id,
-              newProduct.name ?? '',
-              {
-                defaultLayoutId: newProduct.default_layout_id,
-                eventConfigs: payload.event_configs,
-              },
-            );
-            if (
-              ensured.defaultLayoutId != null &&
-              ensured.defaultLayoutId !== newProduct.default_layout_id
-            ) {
-              await tx.product.update({
-                where: { id: newProduct.id },
-                data: {
-                  default_layout_id: ensured.defaultLayoutId,
-                  ...(ensured.screenId != null ? { screen_id: ensured.screenId } : {}),
-                },
-              });
-              (newProduct as { default_layout_id: number | null }).default_layout_id =
-                ensured.defaultLayoutId;
-              if (ensured.screenId != null) {
-                (newProduct as { screen_id: number | null }).screen_id = ensured.screenId;
-              }
-            }
-            if (ensured.eventConfigs) {
-              payload.event_configs = ensured.eventConfigs;
-            }
-          }
+          // Event-layout ownership (cloning a super-master for this product)
+          // is deferred to ownEventLayoutsAfterCreate() below — the product row
+          // is not committed yet, so writing screen_layout.product_id here would
+          // fail the foreign key. The product keeps the super-master layout id
+          // (a valid FK) until the post-commit step remaps it to the clone.
 
           // Create images
           if (images && images.length > 0) {
@@ -4245,7 +4228,8 @@ export class ProductService {
           }
 
           if (product_type === 'EVENT' && payload.event_configs !== undefined) {
-            await this.syncEventConfigs(tx, newProduct.id, payload.event_configs);
+            // deferLayoutOwnership: product not committed yet (see above).
+            await this.syncEventConfigs(tx, newProduct.id, payload.event_configs, true);
           }
 
           if (product_type === 'EVENT' && payload.event_cast_and_crew !== undefined) {
@@ -4302,7 +4286,89 @@ export class ProductService {
       throw new Error('The product could not be created after retries');
     }
 
+    // Now that the product is committed, clone any selected super-master layout
+    // for this product and point the product / occurrences at the clone.
+    if (product_type === 'EVENT') {
+      await this.ownEventLayoutsAfterCreate(product.id, name || `Event ${product.id}`);
+    }
+
     return await this.getProductById(product.id);
+  }
+
+  /**
+   * Post-commit event-layout ownership. Clones each super-master referenced by
+   * the product default layout or its seat-booking occurrences, then repoints
+   * `product.default_layout_id` and `event_config.layout_id` at the clones.
+   * Runs after the create transaction commits so `screen_layout.product_id`
+   * has a valid product to reference (idempotent via `source_layout_id`).
+   */
+  private async ownEventLayoutsAfterCreate(
+    productId: number,
+    eventName: string,
+  ): Promise<void> {
+    const product = await prisma.product.findFirst({
+      where: { id: productId, is_deleted: false },
+      select: { default_layout_id: true },
+    });
+    const eventConfigs = await prisma.event_config.findMany({
+      where: { product_id: productId, is_deleted: false },
+      select: { id: true, layout_id: true, is_seat_booking_enabled: true },
+    });
+
+    const defaultLayoutId = product?.default_layout_id ?? null;
+    const sourceIds = new Set<number>();
+    if (defaultLayoutId != null && defaultLayoutId > 0) {
+      sourceIds.add(defaultLayoutId);
+    }
+    for (const ec of eventConfigs) {
+      if (ec.is_seat_booking_enabled && ec.layout_id != null && ec.layout_id > 0) {
+        sourceIds.add(ec.layout_id);
+      }
+    }
+    if (sourceIds.size === 0) return;
+
+    const ownedMap = new Map<number, number>();
+    let defaultScreenId: number | null = null;
+    for (const sourceId of sourceIds) {
+      if (ownedMap.has(sourceId)) continue;
+      const owned = await this.ensureLayoutOwnedByEventProduct(
+        productId,
+        sourceId,
+        eventName,
+        defaultLayoutId,
+      );
+      ownedMap.set(sourceId, owned.layoutId);
+      if (owned.duplicatedFrom != null) {
+        ownedMap.set(owned.duplicatedFrom, owned.layoutId);
+      }
+      if (sourceId === defaultLayoutId && owned.screenId != null) {
+        defaultScreenId = owned.screenId;
+      }
+    }
+
+    if (defaultLayoutId != null) {
+      const ownedDefault = ownedMap.get(defaultLayoutId);
+      if (ownedDefault != null && ownedDefault !== defaultLayoutId) {
+        await prisma.product.update({
+          where: { id: productId },
+          data: {
+            default_layout_id: ownedDefault,
+            ...(defaultScreenId != null ? { screen_id: defaultScreenId } : {}),
+          },
+        });
+      }
+    }
+
+    for (const ec of eventConfigs) {
+      if (ec.layout_id == null) continue;
+      const owned = ownedMap.get(ec.layout_id);
+      if (owned != null && owned !== ec.layout_id) {
+        await prisma.event_config.update({
+          where: { id: ec.id },
+          data: { layout_id: owned },
+        });
+      }
+    }
   }
 
   async updateProduct(organization_id: number, id: number, payload: UpdateProductPayload) {
