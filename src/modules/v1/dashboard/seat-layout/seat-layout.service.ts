@@ -1241,7 +1241,7 @@ export class SeatLayoutService {
     };
   }
 
-  async listLayoutsByBusinessUnit(businessUnitId: number) {
+  async listLayoutsByBusinessUnit(businessUnitId: number, productId?: number) {
     const layouts = await prisma.screen_layout.findMany({
       where: {
         is_deleted: false,
@@ -1250,6 +1250,11 @@ export class SeatLayoutService {
           is_deleted: false,
           business_unit_id: businessUnitId,
         },
+        ...(productId != null
+          ? {
+              OR: [{ product_id: null }, { product_id: productId }],
+            }
+          : {}),
       },
       orderBy: [
         { screen: { sort_order: 'asc' } },
