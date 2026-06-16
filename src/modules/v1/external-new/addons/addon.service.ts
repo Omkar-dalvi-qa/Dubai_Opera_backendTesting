@@ -113,15 +113,12 @@ export class AddonService {
     };
   }
 
-  /** Applicable add-ons for a paid booking (post-checkout). */
+  /** Applicable add-ons for a paid booking (post-checkout). Same payload as GET /addons/list/:reservation_id. */
   async getAddonsByOrderId(req: ExternalRequest, orderId: string): Promise<any> {
     const ctx = await this.resolveExternalPaidOrder(req, orderId);
-    const result = await bookingService.getAddonsByOrderNumber(ctx.order_id);
-    return {
-      ...result,
-      order_id: ctx.order_id,
-      reservation_id: ctx.reservation_id,
-    };
+    const addonType = req.query['addon_type'] as addon_type;
+    const sortOrder = req.query['sort_order'] as 'ASC' | 'DESC';
+    return await bookingService.getAddons(ctx.reservation_id, sortOrder, addonType);
   }
 
   /** Preview add-on totals for a paid booking (no new reservation). */
