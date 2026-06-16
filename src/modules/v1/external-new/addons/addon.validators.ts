@@ -30,18 +30,6 @@ const postCheckoutAddonLineSchema = Joi.object({
     'number.integer': 'Schedule ID must be an integer',
     'number.positive': 'Schedule ID must be a positive number',
   }),
-  ticket_class_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Ticket class ID is required',
-    'number.base': 'Ticket class ID must be a number',
-    'number.integer': 'Ticket class ID must be an integer',
-    'number.positive': 'Ticket class ID must be a positive number',
-  }),
-  ticket_type_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Ticket type ID is required',
-    'number.base': 'Ticket type ID must be a number',
-    'number.integer': 'Ticket type ID must be an integer',
-    'number.positive': 'Ticket type ID must be a positive number',
-  }),
   selected_addons: Joi.array()
     .items(
       Joi.object({
