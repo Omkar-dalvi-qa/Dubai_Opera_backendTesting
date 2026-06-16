@@ -1319,6 +1319,8 @@ export class SeatLayoutService {
       FROM screen_layout sl
       WHERE sl.screen_id = ${screenId}
         AND sl.is_deleted = false
+        AND sl.product_id IS NULL
+        AND sl.source_layout_id IS NULL
       ORDER BY sl.sort_order ASC, sl.updated_at DESC
     `);
 
