@@ -12168,7 +12168,17 @@ export class BookingService {
       },
     });
 
-    const eventReservationItems = existingReservationItems.filter(
+    const seenLineKeys = new Set<string>();
+    const uniqueReservationItems = existingReservationItems.filter(item => {
+      const lineKey = `${item.product_id}:${item.schedule_id}:${item.ticket_class_id}:${item.ticket_type_id}`;
+      if (seenLineKeys.has(lineKey)) {
+        return false;
+      }
+      seenLineKeys.add(lineKey);
+      return true;
+    });
+
+    const eventReservationItems = uniqueReservationItems.filter(
       item => item.product.product_type === product_type.EVENT,
     );
 
@@ -12204,10 +12214,19 @@ export class BookingService {
       }
     }
 
-    const transformedAddons = existingReservationItems.map(item => {
+    const transformedAddons = uniqueReservationItems.map(item => {
       const scheduleDate = item.schedule?.start_datetime
         ? new Date(item.schedule.start_datetime)
         : null;
+
+      const startTime = item.schedule?.product_time_slot?.time_slot_range?.start_time;
+      const endTime = item.schedule?.product_time_slot?.time_slot_range?.end_time;
+      const time_slot_label =
+        startTime && endTime
+          ? `${startTime} - ${endTime}`
+          : scheduleDate
+            ? scheduleDate.toISOString().slice(0, 16).replace('T', ' ')
+            : null;
 
       // Day of week from schedule date — match DB format (MON, TUE, WED, etc.)
       const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -12276,10 +12295,7 @@ export class BookingService {
 
       return {
         schedule_id: item.schedule_id,
-        time_slot_label:
-          item.schedule?.product_time_slot?.time_slot_range?.start_time +
-          ' - ' +
-          item.schedule?.product_time_slot?.time_slot_range?.end_time,
+        time_slot_label,
         product_id: item.product_id,
         ticket_class_id: item.ticket_class_id,
         ticket_type_id: item.ticket_type_id,
