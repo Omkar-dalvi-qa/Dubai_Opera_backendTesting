@@ -9,6 +9,31 @@ function formatReportDate(date: Date): string {
   return date.toISOString().split('T')[0]?.split('-').reverse().join('-') ?? '';
 }
 
+function normalizeReportDateRange(
+  min?: string,
+  max?: string,
+): { gte?: Date; lte?: Date } {
+  const range: { gte?: Date; lte?: Date } = {};
+
+  if (min != null && String(min).trim() !== '') {
+    const d = new Date(min);
+    if (!Number.isNaN(d.getTime())) {
+      d.setUTCHours(0, 0, 0, 0);
+      range.gte = d;
+    }
+  }
+
+  if (max != null && String(max).trim() !== '') {
+    const d = new Date(max);
+    if (!Number.isNaN(d.getTime())) {
+      d.setUTCHours(23, 59, 59, 999);
+      range.lte = d;
+    }
+  }
+
+  return range;
+}
+
 export class AddonReportService {
   async getAddonReport(
     query: AddonReportQuery,
@@ -58,39 +83,69 @@ export class AddonReportService {
     if (options?.posOnly) {
       additionalConditions.push({
         reservation: {
+          user_id: user.id,
+          terminal_id: user.terminal_id,
           sale_channel: { code: 'POS' },
         },
       });
     }
-
+  
     if (query.created_at_min || query.created_at_max) {
-      const paymentDateFilter: { gte?: Date; lte?: Date } = {};
-      if (query.created_at_min) {
-        paymentDateFilter.gte = new Date(query.created_at_min);
-      }
-      if (query.created_at_max) {
-        paymentDateFilter.lte = new Date(query.created_at_max);
-      }
+      const paymentDateFilter = normalizeReportDateRange(
+        query.created_at_min,
+        query.created_at_max,
+      );
 
-      additionalConditions.push({
-        reservation: {
-          transactions: {
-            some: {
-              is_deleted: false,
-              payment_date: paymentDateFilter,
+      if (paymentDateFilter.gte || paymentDateFilter.lte) {
+        additionalConditions.push({
+          reservation: {
+            transactions: {
+              some: {
+                is_deleted: false,
+                payment_date: paymentDateFilter,
+              },
             },
           },
-        },
-      });
+        });
+      }
     }
-
+  
     const where: any = {
       AND: [
         ...(queryWhere?.AND ?? (Object.keys(queryWhere).length ? [queryWhere] : [])),
         ...additionalConditions,
       ],
     };
-
+  
+    /* ---------------- DYNAMIC DB SORTING FOR ADDON QUERY ---------------- */
+    const [sortKeyRaw, sortOrderRaw] =
+      typeof query.sort === 'string' ? query.sort.split(':') : [];
+  
+    const sortOrder: 'asc' | 'desc' = sortOrderRaw === 'asc' ? 'asc' : 'desc';
+  
+    const addonOrderByMap: Record<string, any[]> = {
+      order_number: [{ reservation: { order_number: sortOrder } }],
+      addon_name: [{ addon: { name: sortOrder } }],
+      addon_quantity: [{ quantity: sortOrder }],
+      addon_amount: [{ total_price: sortOrder }],
+      customer_name: [{ reservation: { customer_name: sortOrder } }],
+      customer_email: [{ reservation: { email: sortOrder } }],
+      product_name: [{ product: { name: sortOrder } }],
+      sku: [{ product: { sku: sortOrder } }],
+      business_unit: [{ product: { business_unit: { name: sortOrder } } }],
+      location: [{ product: { location: { name: sortOrder } } }],
+      sub_location: [{ product: { sub_location: { name: sortOrder } } }],
+      redeem_quantity: [{ redeemed_quantity: sortOrder }],
+    };
+  
+    const addonOrderBy =
+      sortKeyRaw && addonOrderByMap[sortKeyRaw]
+        ? [
+            ...addonOrderByMap[sortKeyRaw],
+            { id: 'desc' as const },
+          ]
+        : [{ id: 'desc' as const }];
+  
     const addonRows = await prisma.reservation_item_addons.findMany({
       where,
       select: {
@@ -150,60 +205,66 @@ export class AddonReportService {
           },
         },
       },
+      orderBy: addonOrderBy,
     });
-
+  
     const reservationItemIds = [...new Set(addonRows.map((row) => row.reservation_item_id))];
-
+  
+    /* ---------------- BOOKING RECORD SORTING BY PAYMENT DATE AT DB LEVEL ---------------- */
     const bookingRecords = reservationItemIds.length
       ? await prisma.booking_record.findMany({
-        where: {
-          reservation_item_id: { in: reservationItemIds },
-          is_deleted: false,
-          booking_status: 'CONVERTED',
-        },
-        select: {
-          reservation_item_id: true,
-          payment_date: true,
-          payment_status: true,
-          payment_mode_name: true,
-          user_name: true,
-          terminal_name: true,
-          source: true,
-          customer_name: true,
-          customer_email: true,
-          product_name: true,
-          product_sku: true,
-          ticket_class_name: true,
-          quantity: true,
-          unit_price: true,
-          tax_amount: true,
-          discount_amount: true,
-          voucher_name: true,
-          voucher_type: true,
-          schedule_date: true,
-          schedule_start: true,
-          product_business_unit_name: true,
-          product_location_name: true,
-          product_sub_location_name: true,
-          payment_notes: true,
-        },
-      })
+          where: {
+            reservation_item_id: { in: reservationItemIds },
+            is_deleted: false,
+            booking_status: 'CONVERTED',
+          },
+          select: {
+            reservation_item_id: true,
+            payment_date: true,
+            payment_status: true,
+            payment_mode_name: true,
+            user_name: true,
+            terminal_name: true,
+            source: true,
+            customer_name: true,
+            customer_email: true,
+            product_name: true,
+            product_sku: true,
+            ticket_class_name: true,
+            quantity: true,
+            unit_price: true,
+            tax_amount: true,
+            discount_amount: true,
+            voucher_name: true,
+            voucher_type: true,
+            schedule_date: true,
+            schedule_start: true,
+            product_business_unit_name: true,
+            product_location_name: true,
+            product_sub_location_name: true,
+            payment_notes: true,
+          },
+          orderBy: [
+            { payment_date: 'desc' },
+            { reservation_item_id: 'desc' },
+          ],
+        })
       : [];
-
+  
     const bookingByItemId = new Map(
       bookingRecords.map((record) => [record.reservation_item_id, record]),
     );
-
+  
     const rows: AddonReportRow[] = [];
-
+  
     for (const addon of addonRows) {
       const booking = bookingByItemId.get(addon.reservation_item_id);
       const txnDate = booking?.payment_date ?? null;
-
+  
       if (!txnDate) {
         continue;
       }
-
+  
       const unitPrice = Number(booking?.unit_price ?? addon.reservation_item.unit_price ?? 0);
       const taxAmount = Number(booking?.tax_amount ?? addon.reservation_item.tax_amount ?? 0);
       const discountAmount = Number(booking?.discount_amount ?? 0);
@@ -212,9 +273,10 @@ export class AddonReportService {
       const addonAmount = Number(addon.total_price ?? 0);
       const scheduleDate = booking?.schedule_date ?? addon.reservation_item.schedule?.start_datetime ?? null;
       const scheduleStart = booking?.schedule_start ?? addon.reservation_item.schedule?.start_datetime ?? null;
-      const cashierName = booking?.user_name
-        ?? `${addon.reservation.user?.first_name ?? ''} ${addon.reservation.user?.last_name ?? ''}`.trim();
-
+      const cashierName =
+        booking?.user_name ??
+        `${addon.reservation.user?.first_name ?? ''} ${addon.reservation.user?.last_name ?? ''}`.trim();
+  
       rows.push({
         order_number: addon.reservation.order_number ?? '—',
         addon_name: addon.addon.name ?? '—',
@@ -249,43 +311,15 @@ export class AddonReportService {
         transaction_status: booking?.payment_status ?? 'UNKNOWN',
       });
     }
-
-    if (query.sort) {
-      const [sortKey, sortOrder] = query.sort.split(':');
-      const isDesc = sortOrder === 'desc';
-
-      if (sortKey) {
-        rows.sort((a: any, b: any) => {
-          const valA = a[sortKey];
-          const valB = b[sortKey];
-
-          if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1 : -1;
-          if (valB == null) return isDesc ? -1 : 1;
-
-          if (typeof valA === 'string' && typeof valB === 'string') {
-            return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
-          }
-
-          return isDesc ? valB - valA : valA - valB;
-        });
-      }
-    } else {
-      rows.sort((a, b) => {
-        const dateCompare = b.transaction_date.localeCompare(a.transaction_date);
-        if (dateCompare !== 0) return dateCompare;
-        return b.transaction_time.localeCompare(a.transaction_time);
-      });
-    }
-
+  
     /* ---------------- PAGINATION ---------------- */
-    const total   = rows.length;
-    const isAll   = String(query.is_all).toLowerCase() === 'true';
-    const limit   = query.limit ? Number(query.limit) : 10;
-    const page    = query.page  ? Number(query.page)  : 1;
-    const offset  = (page - 1) * limit;
+    const total = rows.length;
+    const isAll = String(query.is_all).toLowerCase() === 'true';
+    const limit = query.limit ? Number(query.limit) : 10;
+    const page = query.page ? Number(query.page) : 1;
+    const offset = (page - 1) * limit;
     const paginatedRows = isAll ? rows : rows.slice(offset, offset + limit);
-
+  
     /* ---------------- FILTER OPTIONS ---------------- */
     const [businessUnits, posUsers] = await Promise.all([
       prisma.business_unit.findMany({
@@ -297,42 +331,42 @@ export class AddonReportService {
         select: { id: true, first_name: true, last_name: true },
       }),
     ]);
-
+  
     /* ---------------- TABLE HEADERS ---------------- */
     const tableHeader = [
-      { key: 'order_number',       title: 'Order Number',     sortable: true  },
-      { key: 'addon_name',         title: 'Addon Name',       sortable: true  },
-      { key: 'addon_quantity',     title: 'Addon Quantity',   sortable: true  },
-      { key: 'addon_amount',       title: 'Addon Amount',     sortable: true  },
-      { key: 'transaction_date',   title: 'Transaction Date', sortable: true  },
-      { key: 'transaction_time',   title: 'Transaction Time', sortable: false },
-      { key: 'visit_date',         title: 'Visit Date',       sortable: true  },
-      { key: 'visit_time',         title: 'Visit Time',       sortable: false },
-      { key: 'customer_name',      title: 'Customer Name',    sortable: true  },
-      { key: 'customer_email',     title: 'Customer Email',   sortable: false },
-      { key: 'product_name',       title: 'Product Name',     sortable: true  },
-      { key: 'sku',                title: 'SKU',              sortable: true  },
-      { key: 'ticket_class',       title: 'Ticket Class',     sortable: true  },
-      { key: 'quantity',           title: 'Quantity',         sortable: true  },
-      { key: 'sold_price',         title: 'Sold Price',       sortable: true  },
-      { key: 'discount_name',      title: 'Discount Name',    sortable: false },
-      { key: 'discount_type',      title: 'Discount Type',    sortable: false },
-      { key: 'discount_amount',    title: 'Discount Amount',  sortable: true  },
-      { key: 'gross_amount',       title: 'Gross Amount',     sortable: true  },
-      { key: 'tax_amount',         title: 'Tax Amount',       sortable: true  },
-      { key: 'net_price',          title: 'Net Amount',       sortable: true  },
-      { key: 'mode_of_payment',    title: 'Payment Mode',     sortable: true  },
-      { key: 'redeem_quantity',    title: 'Redeem Quantity',   sortable: false },
-      { key: 'source',             title: 'Source',           sortable: true  },
-      { key: 'terminal_name',      title: 'Terminal',         sortable: true  },
-      { key: 'cashier_name',       title: 'Cashier',          sortable: true  },
-      { key: 'business_unit',      title: 'Business Unit',    sortable: true  },
-      { key: 'location',           title: 'Location',         sortable: true  },
-      { key: 'sub_location',       title: 'Sub-Location',     sortable: true  },
-      { key: 'payment_notes',      title: 'Payment Notes',    sortable: false },
-      { key: 'transaction_status', title: 'Status',           sortable: true  },
+      { key: 'order_number', title: 'Order Number', sortable: true },
+      { key: 'addon_name', title: 'Addon Name', sortable: true },
+      { key: 'addon_quantity', title: 'Addon Quantity', sortable: true },
+      { key: 'addon_amount', title: 'Addon Amount', sortable: true },
+      { key: 'transaction_date', title: 'Transaction Date', sortable: false },
+      { key: 'transaction_time', title: 'Transaction Time', sortable: false },
+      { key: 'visit_date', title: 'Visit Date', sortable: false },
+      { key: 'visit_time', title: 'Visit Time', sortable: false },
+      { key: 'customer_name', title: 'Customer Name', sortable: true },
+      { key: 'customer_email', title: 'Customer Email', sortable: true },
+      { key: 'product_name', title: 'Product Name', sortable: true },
+      { key: 'sku', title: 'SKU', sortable: true },
+      { key: 'ticket_class', title: 'Ticket Class', sortable: false },
+      { key: 'quantity', title: 'Quantity', sortable: false },
+      { key: 'sold_price', title: 'Sold Price', sortable: false },
+      { key: 'discount_name', title: 'Discount Name', sortable: false },
+      { key: 'discount_type', title: 'Discount Type', sortable: false },
+      { key: 'discount_amount', title: 'Discount Amount', sortable: false },
+      { key: 'gross_amount', title: 'Gross Amount', sortable: false },
+      { key: 'tax_amount', title: 'Tax Amount', sortable: false },
+      { key: 'net_price', title: 'Net Amount', sortable: false },
+      { key: 'mode_of_payment', title: 'Payment Mode', sortable: false },
+      { key: 'redeem_quantity', title: 'Redeem Quantity', sortable: true },
+      { key: 'source', title: 'Source', sortable: false },
+      { key: 'terminal_name', title: 'Terminal', sortable: false },
+      { key: 'cashier_name', title: 'Cashier', sortable: false },
+      { key: 'business_unit', title: 'Business Unit', sortable: true },
+      { key: 'location', title: 'Location', sortable: true },
+      { key: 'sub_location', title: 'Sub-Location', sortable: true },
+      { key: 'payment_notes', title: 'Payment Notes', sortable: false },
+      { key: 'transaction_status', title: 'Status', sortable: false },
     ];
-
+  
     return {
       rows: {
         pageHeader: {
@@ -349,13 +383,13 @@ export class AddonReportService {
               key: 'business_unit_id',
               label: 'Business Unit',
               type: 'select',
-              options: businessUnits.map(bu => ({ label: bu.name, value: bu.id })),
+              options: businessUnits.map((bu) => ({ label: bu.name, value: bu.id })),
             },
             {
               key: 'user_id',
               label: 'Cashier',
               type: 'select',
-              options: posUsers.map(u => ({
+              options: posUsers.map((u) => ({
                 label: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || 'N/A',
                 value: u.id,
               })),

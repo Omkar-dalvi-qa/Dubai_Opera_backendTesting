@@ -144,6 +144,8 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 	const foundAddons = await prisma.reservation_item_addons.findMany({
 		where: {
 			reservation_item_id: record.reservation_item_id,
+			is_deleted: false,
+			is_active: true,
 		},
 		select: {
 			id: true,

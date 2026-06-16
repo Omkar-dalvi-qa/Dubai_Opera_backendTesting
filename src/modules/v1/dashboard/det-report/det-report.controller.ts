@@ -12,7 +12,7 @@ export class DETReportController {
   ): Promise<void> {
     const { is_all, page, limit } = req.query;
     try {
-      const { rows, total } = await detReportService.getBankReport(
+      const { rows, total } = await detReportService.getDETReport(
         req.query as any,
         req.user,
       );
@@ -42,7 +42,7 @@ export class DETReportController {
     try {
       const query = req.query as Record<string, any>;
       const queryWithoutPagination = { ...query, is_all: 'true' };
-      const { rows } = await detReportService.getBankReport(
+      const { rows } = await detReportService.getDETReport(
         queryWithoutPagination as any,
         req.user,
       );
@@ -55,7 +55,7 @@ export class DETReportController {
       );
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
-      await detReportService.generateBankReportExcel(res, rows.data, {
+      await detReportService.generateDETReportExcel(res, rows.data, {
         title: 'Bank Report',
         detStatus: query['det_status'] ? String(query['det_status']) : undefined,
         businessUnitId: query['business_unit_id'] ? Number(query['business_unit_id']) : undefined,
