@@ -492,7 +492,11 @@ export class ScannerService {
 
     // const order_number = await resolveOrderNumberFromBarcode(payload.barcode, { addonId: addon_id });
 
-    const barcode = payload.barcode.substring(0, payload.barcode.lastIndexOf('-'));
+    console.log(payload.barcode, 'payload.barcode');
+
+    const barcode = payload.barcode
+      .replace(/[-\u2010-\u2015\u2212]\s*\d+\s*$/, '')
+      .trim();
 
     console.log(barcode, 'barcode');
 
