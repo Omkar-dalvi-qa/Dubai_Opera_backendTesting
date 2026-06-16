@@ -145,6 +145,7 @@ class EmailService {
         body: JSON.stringify(payload),
       });
 
+      console.log(response, 'email response');
       const result = (await response.json().catch(() => null)) as {
         request_id?: string;
         data?: {
