@@ -494,11 +494,7 @@ export class ScannerService {
 
     console.log(payload.barcode, 'payload.barcode');
 
-    const barcode = payload.barcode
-      .replace(/[-\u2010-\u2015\u2212]\s*\d+\s*$/, '')
-      .trim();
-
-    console.log(barcode, 'barcode');
+    const barcode = payload.barcode;
 
     const refRecord = await prisma.booking_record.findFirst({
       where: {
