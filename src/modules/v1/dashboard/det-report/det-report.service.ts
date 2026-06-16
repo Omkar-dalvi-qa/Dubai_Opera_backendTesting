@@ -7,7 +7,7 @@ import { isBusinessUnitUser, isOrganizationUser } from '@/utils/commonFunctions'
 import { bookingEventType } from '@prisma/client';
 
 export class DETReportService {
-  async getBankReport(query: DETReportQuery, user: AuthenticatedRequest['user']) {
+  async getDETReport(query: DETReportQuery, user: AuthenticatedRequest['user']) {
     const { organization, business_unit } = user.data_scope;
     const searchQuery = typeof query.search === 'string' ? query.search.trim() : '';
     const numericTransactionId = searchQuery !== '' && !Number.isNaN(Number(searchQuery))
@@ -359,7 +359,7 @@ export class DETReportService {
     };
   }
 
-  async generateBankReportExcel(
+  async generateDETReportExcel(
     stream: any,
     rows: DETReportRow[],
     options?: {
