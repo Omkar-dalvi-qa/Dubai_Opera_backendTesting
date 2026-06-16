@@ -25,8 +25,8 @@ export class AddonController {
   async getAddonsByOrderId(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { order_id } = req.params as { order_id: string };
-      const result = await addonService.getAddonsByOrderId(req, order_id);
-      res.success(result, 'Addons fetched successfully');
+      const data = await addonService.getAddonsByOrderId(req, order_id);
+      res.success(data, 'Valid reservation addons fetched successfully');
     } catch (error) {
       next(error);
     }

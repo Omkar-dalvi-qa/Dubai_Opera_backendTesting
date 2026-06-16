@@ -789,8 +789,24 @@ export class SbLayoutService {
     if (!source) {
       throw new AppError('Seat layout not found', 404);
     }
+    // Already an event-owned (master) layout — never clone it.
     if (source.product_id != null) {
       return sourceLayoutId;
+    }
+
+    // Idempotency: if this super-master was already cloned for this product,
+    // reuse that clone instead of creating a new one on every save.
+    const existingClone = await prisma.screen_layout.findFirst({
+      where: {
+        product_id: productId,
+        source_layout_id: sourceLayoutId,
+        is_deleted: false,
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    if (existingClone) {
+      return existingClone.id;
     }
 
     const baseName = source.label?.trim() || `Layout #${sourceLayoutId}`;
@@ -801,6 +817,7 @@ export class SbLayoutService {
       data: {
         screen_id: source.screen_id,
         product_id: productId,
+        source_layout_id: sourceLayoutId,
         chart_id: crypto.randomUUID(),
         label: copyLabel,
         is_draft: true,

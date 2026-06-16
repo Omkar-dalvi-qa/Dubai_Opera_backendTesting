@@ -1051,6 +1051,9 @@ model screen_layout {
   updated_at             DateTime                 @updatedAt
   /// Public, shareable identifier for embedding (like Seats.io chart key). Nullable for legacy rows.
   chart_id               String?                  @unique
+  /// Super-master this layout was cloned from when first linked to an event product.
+  /// Used to make event-product duplication idempotent (one clone per source + product).
+  source_layout_id       Int?
   eventConfigs           event_config[]
   productsDefaultLayout  product[]                @relation("ProductDefaultLayout")
   screen_using_as_active screen?                  @relation("ScreenActiveLayout")
@@ -1063,6 +1066,7 @@ model screen_layout {
   @@index([screen_id])
   @@index([screen_id, sort_order])
   @@index([screen_id, is_draft])
+  @@index([product_id, source_layout_id])
 }
 
 model screen_layout_override {
