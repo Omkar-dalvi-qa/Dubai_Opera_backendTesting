@@ -2,6 +2,7 @@ import { prisma } from '@/config/prisma';
 import bwipjs from 'bwip-js';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { reservation_status } from '@prisma/client';
 
 /* =========================================================
    BACKEND PRINT HTML GENERATOR
@@ -1152,10 +1153,12 @@ export async function getPrintPdf(format_type: string, order_number: string) {
 
   if (format_type === 'ticket') {
     const ticketsData = await prisma.booking_record.findMany({
-      where: { order_number },
+      where: { order_number, booking_status: reservation_status.CONVERTED },
       select: {
         id: true,
         order_number: true,
+        det_barcode: true,
+        internal_barcode: true,
         reservation_id: true,
         schedule_date: true,
         schedule_start: true,
@@ -1529,23 +1532,30 @@ async function renderElementAbsolute(doc: PDFKit.PDFDocument, el: any, data: Rec
     /* ---------- QR ---------- */
     case 'qrcode': {
       try {
-        const qrValue = el.properties?.dynamicKey
-          ? data[el.properties.dynamicKey]
-          : el.properties?.dataToEncode;
-
+        let qrValue;
+    
+        if (el.properties?.dynamicKey === 'barcode') {
+          qrValue = data['det_barcode'] || data['internal_barcode'];
+        } else {
+          qrValue = el.properties?.dynamicKey
+            ? data[el.properties.dynamicKey]
+            : el.properties?.dataToEncode;
+        }
+    
         if (!qrValue) break;
-
+    
         const png = await bwipjs.toBuffer({
           bcid: 'qrcode',
           text: String(qrValue),
           scale: 4,
         });
-
+    
         doc.image(png, drawX, drawY, {
           width,
           height,
         });
       } catch {}
+    
       break;
     }
 
