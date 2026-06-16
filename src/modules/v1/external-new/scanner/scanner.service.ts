@@ -133,7 +133,7 @@ async function resolveOrderNumberFromBarcode(
   throw new AppError('Booking not found for this barcode', 404);
 }
 
-async function validateAddonRedeemScheduleWindow(
+export async function validateAddonRedeemScheduleWindow(
   reservationId: string,
   orderNumber: string,
   addonId: number,

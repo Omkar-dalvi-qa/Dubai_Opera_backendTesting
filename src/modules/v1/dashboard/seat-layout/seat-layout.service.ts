@@ -1993,10 +1993,12 @@ export class SeatLayoutService {
       ...(overrides[eventKey] ?? {}),
     };
     let touched = 0;
+    const seatIdsToUnblock: string[] = [];
     for (const seatId of updateKeys) {
       const nextVal = seatStatusUpdates[seatId];
       if (nextVal == null || String(nextVal).trim() === '') {
         delete eventOverrides[seatId];
+        seatIdsToUnblock.push(seatId);
       } else {
         eventOverrides[seatId] = String(nextVal)
           .trim()
@@ -2013,6 +2015,35 @@ export class SeatLayoutService {
       [eventKey]: eventOverrides,
     };
     meta['eventSeatStatusOverrides'] = nextOverrides;
+
+    // Resolve the schedule_id tied to this event_config so we can clear BLOCKED
+    // rows in the seats table for the schedule overlay.
+    if (seatIdsToUnblock.length > 0) {
+      const eventConfig = await prisma.event_config.findFirst({
+        where: { id: eventConfigId, is_deleted: false },
+        select: { schedule_id: true },
+      });
+      const scheduleId = eventConfig?.schedule_id
+        ? Number(eventConfig.schedule_id)
+        : null;
+
+      if (scheduleId) {
+        await prisma.seats.updateMany({
+          where: {
+            screen_layout_id: layoutId,
+            seat_id: { in: seatIdsToUnblock },
+            schedule_id: scheduleId,
+            status: seat_status.BLOCKED,
+            is_deleted: false,
+          },
+          data: {
+            status: seat_status.AVAILABLE,
+            blocked_type_id: null,
+            blocked_until: null,
+          },
+        });
+      }
+    }
 
     return prisma.screen_layout.update({
       where: { id: layoutId },

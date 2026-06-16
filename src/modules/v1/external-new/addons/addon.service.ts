@@ -3,6 +3,7 @@ import { ExternalRequest } from '@/middleware/externalAuth';
 import { AppError } from '@/middleware/errorHandler';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { addon_type } from '@prisma/client';
+import type { PostCheckoutAddonLine } from '@/modules/v1/pos/booking/booking.types';
 import type {
   PostCheckoutAddonsCheckoutPayload,
   PostCheckoutAddonsReservePayload,
@@ -10,22 +11,10 @@ import type {
 
 const bookingService = new BookingService();
 
-type PostCheckoutAddonServiceItem = {
-  product_id: number;
-  schedule_id: number;
-  ticket_class_id: number;
-  ticket_type_id: number;
-  selected_addons: Array<{ id: number; quantity?: number }>;
-};
-
-function normalizePostCheckoutItems(
-  items: PostCheckoutAddonsReservePayload['items'],
-): PostCheckoutAddonServiceItem[] {
+function normalizePostCheckoutItems(items: PostCheckoutAddonLine[]): PostCheckoutAddonLine[] {
   return items.map(item => ({
     product_id: item.product_id,
     schedule_id: item.schedule_id,
-    ticket_class_id: item.ticket_class_id,
-    ticket_type_id: item.ticket_type_id,
     selected_addons: (item.selected_addons ?? []).map(({ id, quantity }) => ({ id, quantity })),
   }));
 }
@@ -121,18 +110,18 @@ export class AddonService {
     return await bookingService.getAddons(ctx.reservation_id, sortOrder, addonType);
   }
 
-  /** Preview add-on totals for a paid booking (no new reservation). */
+  /** Stage add-on lines on a paid order (persisted) before UPG payment. */
   async reservePostCheckoutAddons(
     req: ExternalRequest,
     orderId: string,
     payload: PostCheckoutAddonsReservePayload,
   ): Promise<any> {
     const ctx = await this.resolveExternalPaidOrder(req, orderId);
-    const preview = await bookingService.reservePostCheckoutAddons(ctx.order_id, {
+    const result = await bookingService.persistPostCheckoutAddons(ctx.order_id, {
       items: normalizePostCheckoutItems(payload.items),
     });
     return {
-      ...preview,
+      ...result,
       order_id: ctx.order_id,
       reservation_id: ctx.reservation_id,
     };
