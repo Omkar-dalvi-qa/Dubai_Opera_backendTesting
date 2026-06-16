@@ -10,11 +10,7 @@ const EMAIL_BATCH_SIZE = 25;
 const EMAIL_JOB_TIMEOUT_MS = 120_000;
 let isProcessing = false;
 
-async function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string,
-): Promise<T> {
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
   try {
@@ -66,65 +62,75 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     }
 
     logger.info(`Processing ${pendingReservations.length} reservations`);
+    console.log(`Processing ${pendingReservations.length} reservations`);
 
     for (const reservation of pendingReservations) {
       try {
         await withTimeout(
           (async () => {
-        if (!reservation.pdf_generated) {
-          logger.info(`Generating attachments for order ${reservation.order_number}`);
+            if (!reservation.pdf_generated) {
+              logger.info(`Generating attachments for order ${reservation.order_number}`);
 
-          let ticketError  = false;
-          let receiptError = false;
+              let ticketError = false;
+              let receiptError = false;
 
-          // Run in parallel
-          const [ticketResult, receiptResult] = await Promise.allSettled([
-            generateTicketPdf(reservation.order_number).catch(err => {
-              ticketError = true;
-              logger.error({ error: err, orderNumber: reservation.order_number }, 'Ticket PDF generation failed');
-              return [] as string[];
-            }),
-            generateReceiptPdf(reservation.order_number).catch(err => {
-              receiptError = true;
-              logger.error({ error: err, orderNumber: reservation.order_number }, 'Receipt PDF generation failed');
-              return [] as string[];
-            }),
-          ]);
+              // Run in parallel
+              const [ticketResult, receiptResult] = await Promise.allSettled([
+                generateTicketPdf(reservation.order_number).catch(err => {
+                  ticketError = true;
+                  logger.error(
+                    { error: err, orderNumber: reservation.order_number },
+                    'Ticket PDF generation failed',
+                  );
+                  return [] as string[];
+                }),
+                generateReceiptPdf(reservation.order_number).catch(err => {
+                  receiptError = true;
+                  logger.error(
+                    { error: err, orderNumber: reservation.order_number },
+                    'Receipt PDF generation failed',
+                  );
+                  return [] as string[];
+                }),
+              ]);
 
-          const anyPdfError = ticketError || receiptError
-            || ticketResult.status  === 'rejected'
-            || receiptResult.status === 'rejected';
+              const anyPdfError =
+                ticketError ||
+                receiptError ||
+                ticketResult.status === 'rejected' ||
+                receiptResult.status === 'rejected';
 
-          if (anyPdfError) {
-            logger.error(
-              { orderNumber: reservation.order_number, ticketError, receiptError },
-              'Attachments generation failed — skipping email, will retry next cycle',
-            );
-            return;
-          }
+              if (anyPdfError) {
+                logger.error(
+                  { orderNumber: reservation.order_number, ticketError, receiptError },
+                  'Attachments generation failed — skipping email, will retry next cycle',
+                );
+                return;
+              }
 
-          // Mark PDF as generated only after both succeed
-          await prisma.reservation.update({
-            where: { order_number: reservation.order_number },
-            data:  { pdf_generated: true },
-          });
+              // Mark PDF as generated only after both succeed
+              await prisma.reservation.update({
+                where: { order_number: reservation.order_number },
+                data: { pdf_generated: true },
+              });
 
-          logger.info(`Attachments generated for order ${reservation.order_number}`);
-        }
+              logger.info(`Attachments generated for order ${reservation.order_number}`);
+            }
 
-        // -------------------------------
-        // STEP 2: Send Email
-        // -------------------------------
+            // -------------------------------
+            // STEP 2: Send Email
+            // -------------------------------
 
-        logger.info(`Sending confirmation email for order ${reservation.order_number}`);
-        await sendBookingConfirmedEmail(reservation.order_number);
+            logger.info(`Sending confirmation email for order ${reservation.order_number}`);
+            await sendBookingConfirmedEmail(reservation.order_number);
 
-        logger.info(`Email sent for order ${reservation.order_number}`);
+            logger.info(`Email sent for order ${reservation.order_number}`);
           })(),
           EMAIL_JOB_TIMEOUT_MS,
           `Booking confirmation email for order ${reservation.order_number}`,
         );
       } catch (error: any) {
+        console.log(error, 'error' + reservation.order_number);
         logger.error(
           {
             error: error?.message ?? error,
@@ -135,6 +141,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
       }
     }
   } catch (error: any) {
+    console.log(error, 'error');
     logger.error({ error: error.message }, 'Cron batch failed');
   } finally {
     isProcessing = false;
