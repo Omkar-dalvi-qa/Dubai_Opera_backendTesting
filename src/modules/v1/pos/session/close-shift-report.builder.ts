@@ -56,6 +56,7 @@ export async function buildCloseShiftUserReportData(
   | 'cashier_name'
   | 'opening_time'
   | 'closing_time'
+  | 'opening_balance_total'
   | 'currency_code'
   | 'currency_symbol'
 >> {

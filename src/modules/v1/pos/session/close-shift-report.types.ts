@@ -92,6 +92,7 @@ export type CloseShiftUserReport = {
   cashier_name: string;
   opening_time: string;
   closing_time: string;
+  opening_balance_total: number;
   currency_code: string;
   currency_symbol: string | null;
   events: CloseShiftEventSummary[];
