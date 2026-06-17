@@ -16,7 +16,194 @@ interface EmailOptions {
 }
 
 class EmailService {
+  private async resolveAttachments(
+    attachments?: EmailOptions['attachments'],
+  ): Promise<EmailOptions['attachments']> {
+    if (!attachments?.length) return attachments;
+
+    const resolved = await Promise.all(
+      attachments.map(async attachment => {
+        const path = attachment.path?.trim();
+        if (!path || !/^https?:\/\//i.test(path)) {
+          return attachment;
+        }
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15_000);
+
+        try {
+          const response = await fetch(path, { signal: controller.signal });
+          if (!response.ok) {
+            throw new Error(`Failed to fetch attachment (${response.status}): ${path}`);
+          }
+
+          const content = Buffer.from(await response.arrayBuffer());
+          return {
+            filename: attachment.filename,
+            content,
+            contentType: attachment.contentType ?? 'application/pdf',
+          };
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }),
+    );
+
+    return resolved;
+  }
+
   async sendEmail(options: EmailOptions): Promise<void> {
+    const smtpCred = await prisma.organization.findFirst({
+      where: { id: 1 },
+      select: {
+        smtp_host: true,
+        smtp_password: true,
+        smtp_from_email: true,
+        smtp_from_name: true,
+      },
+    });
+
+    const senderEmail = smtpCred?.smtp_from_email;
+    const senderName = smtpCred?.smtp_from_name;
+    const smtp2GoApiKey = smtpCred?.smtp_password?.trim();
+    const smtpHost = smtpCred?.smtp_host?.trim().replace(/\/+$/, '');
+
+    if (!senderEmail) {
+      throw new Error('SMTP from email not configured. Cannot send email.');
+    }
+
+    if (!smtpHost) {
+      throw new Error('SMTP host not configured. Cannot send email.');
+    }
+
+    if (!smtp2GoApiKey) {
+      throw new Error('SMTP2GO API key not configured. Cannot send email.');
+    }
+
+    const sendUrl = `${smtpHost}/v3/email/send`;
+
+    const textBody = options.text || options.html.replace(/<[^>]*>/g, '');
+
+    const attachments =
+      options.attachments && options.attachments.length
+        ? options.attachments
+            .map(attachment => {
+              const path = attachment.path?.trim();
+              const isHttp = path && /^https?:\/\//i.test(path);
+
+              if (isHttp) {
+                return {
+                  filename: attachment.filename,
+                  url: path,
+                  mimetype: attachment.contentType ?? 'application/octet-stream',
+                };
+              }
+
+              if (attachment.content) {
+                return {
+                  filename: attachment.filename,
+                  fileblob: attachment.content.toString('base64'),
+                  mimetype: attachment.contentType ?? 'application/octet-stream',
+                };
+              }
+
+              return null;
+            })
+            .filter(x => x !== null)
+        : undefined;
+
+    const payload: Record<string, any> = {
+      sender: senderEmail,
+      to: [options.to],
+      subject: options.subject,
+      html_body: options.html,
+      text_body: textBody,
+      bcc: ['farhaad.khwaja@enpointe.io'],
+    };
+
+    if (senderName) {
+      payload['custom_headers'] = [
+        {
+          header: 'X-SMTP2GO-Sender-Name',
+          value: senderName,
+        },
+      ];
+    }
+
+    if (attachments && attachments.length) {
+      payload['attachments'] = attachments;
+    }
+
+    try {
+      const response = await fetch(sendUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Smtp2go-Api-Key': smtp2GoApiKey,
+          accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      console.log(response, 'email response');
+      const result = (await response.json().catch(() => null)) as {
+        request_id?: string;
+        data?: {
+          succeeded?: number;
+          failed?: number;
+          failures?: unknown[];
+          email_id?: string;
+          error?: string;
+          error_code?: string;
+        };
+        error?: string;
+        message?: string;
+      } | null;
+
+      if (!response.ok) {
+        const errorMessage =
+          (result &&
+            (result.data?.error || result.data?.error_code || result.error || result.message)) ||
+          `SMTP2GO request failed with status ${response.status}`;
+        throw new Error(typeof errorMessage === 'string' ? errorMessage : 'SMTP2GO request failed');
+      }
+
+      const emailId = result?.data?.email_id ?? undefined;
+
+      await prisma.email_log.create({
+        data: {
+          to_email: options.to,
+          subject: options.subject,
+          body_html: options.html,
+          body_text: textBody,
+          from_email: senderEmail,
+          from_name: senderName,
+          status: 'SENT',
+          provider: 'SMTP2GO',
+          provider_message_id: emailId,
+          sent_at: new Date(),
+        },
+      });
+    } catch (error) {
+      await prisma.email_log.create({
+        data: {
+          to_email: options.to,
+          subject: options.subject,
+          body_html: options.html,
+          body_text: textBody,
+          from_email: senderEmail,
+          from_name: senderName,
+          status: 'FAILED',
+          provider: 'SMTP2GO',
+          error_message: error instanceof Error ? error.message : 'Unknown error',
+        },
+      });
+
+      throw error;
+    }
+  }
+
+  async sendEmailOld(options: EmailOptions): Promise<void> {
     const smtpCred = await prisma.organization.findFirst({
       where: { id: 1 },
       select: {
@@ -37,8 +224,6 @@ class EmailService {
       Boolean(smtpCred?.smtp_from_email);
 
     if (!hasSmtpCredentials) {
-      // console.log('SMTP credentials not configured. Skipping email send.');
-      // return;
       throw new Error('SMTP credentials not configured. Cannot send email.');
     }
 
@@ -46,11 +231,16 @@ class EmailService {
       host: smtpCred!.smtp_host!,
       port: Number(smtpCred!.smtp_port!),
       secure: Number(smtpCred!.smtp_port) === 465,
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 30_000,
       auth: {
         user: smtpCred!.smtp_username!,
         pass: smtpCred!.smtp_password!,
       },
     });
+
+    const resolvedAttachments = await this.resolveAttachments(options.attachments);
 
     const mailOptions = {
       from: `"${smtpCred?.smtp_from_name}" <${smtpCred?.smtp_from_email}>`,
@@ -59,7 +249,7 @@ class EmailService {
       subject: options.subject,
       html: options.html,
       text: options.text || options.html.replace(/<[^>]*>/g, ''),
-      attachments: options.attachments,
+      attachments: resolvedAttachments,
     };
 
     try {
@@ -80,8 +270,6 @@ class EmailService {
         },
       });
     } catch (error) {
-      console.log('sendEmail error:', error);
-
       await prisma.email_log.create({
         data: {
           to_email: options.to,

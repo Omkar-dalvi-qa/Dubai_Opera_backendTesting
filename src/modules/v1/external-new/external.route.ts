@@ -59,10 +59,8 @@ import {
   getEventCategoriesQuerySchema,
   externalApplyOfferBodySchema,
   externalRemoveVoucherBodySchema,
-  externalPostCheckoutAddonsReserveBodySchema,
-  externalPostCheckoutAddonsCheckoutBodySchema,
   // upgPaymentParamsSchema,
-  // upgPaymentBodySchema,
+  upgPaymentBodySchema,
 } from './external.validator';
 
 const externalController = new ExternalController();
@@ -176,30 +174,6 @@ router.get(
     params: transactionIdParamsSchema,
   }),
   externalController.getBookingDetails.bind(externalController),
-);
-// Post-checkout add-ons for a paid booking (must be registered before /book/:transaction_id/addons if nested)
-router.get(
-  '/book/:transaction_id/addons',
-  validateRequest({
-    params: transactionIdParamsSchema,
-  }),
-  externalController.getAddonsByTransactionId.bind(externalController),
-);
-router.post(
-  '/book/:transaction_id/addons/reserve',
-  validateRequest({
-    params: transactionIdParamsSchema,
-    body: externalPostCheckoutAddonsReserveBodySchema,
-  }),
-  externalController.reservePostCheckoutAddons.bind(externalController),
-);
-router.post(
-  '/book/:transaction_id/addons/checkout',
-  validateRequest({
-    params: transactionIdParamsSchema,
-    body: externalPostCheckoutAddonsCheckoutBodySchema,
-  }),
-  externalController.checkoutPostCheckoutAddons.bind(externalController),
 );
 //✅
 router.get(
@@ -406,29 +380,6 @@ router.get(
   }),
   externalController.getEventBookingDetails.bind(externalController),
 );
-router.get(
-  '/events/booking/:transaction_id/addons',
-  validateRequest({
-    params: transactionIdParamsSchema,
-  }),
-  externalController.getAddonsByTransactionId.bind(externalController),
-);
-router.post(
-  '/events/booking/:transaction_id/addons/reserve',
-  validateRequest({
-    params: transactionIdParamsSchema,
-    body: externalPostCheckoutAddonsReserveBodySchema,
-  }),
-  externalController.reservePostCheckoutAddons.bind(externalController),
-);
-router.post(
-  '/events/booking/:transaction_id/addons/checkout',
-  validateRequest({
-    params: transactionIdParamsSchema,
-    body: externalPostCheckoutAddonsCheckoutBodySchema,
-  }),
-  externalController.checkoutPostCheckoutAddons.bind(externalController),
-);
 //✅
 router.post(
   '/events/:slug',
@@ -506,6 +457,9 @@ router.get(
 // Payment Routes
 router.post(
   '/events/upg-payment/:reservation_id',
+  validateRequest({
+    body: upgPaymentBodySchema,
+  }),
   externalController.upgPayment.bind(externalController),
 );
 

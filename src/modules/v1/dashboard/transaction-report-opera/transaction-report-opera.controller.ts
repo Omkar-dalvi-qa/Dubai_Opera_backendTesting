@@ -76,4 +76,20 @@ export class TransactionReportController {
       next(error);
     }
   }
+
+  async resendBookingConfirmationEmail(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const orderNumber = String(req.query['order_number'] ?? '').trim();
+      const email = String(req.query['email'] ?? '').trim();
+
+      await transactionReportService.resendBookingConfirmationEmail(orderNumber, email);
+      res.success(null, 'Booking confirmation email sent successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

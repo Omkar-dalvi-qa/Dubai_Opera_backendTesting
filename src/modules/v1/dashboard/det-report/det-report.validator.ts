@@ -66,9 +66,9 @@ export const getDETReportQuerySchema = Joi.object({
     'number.integer': 'Cashier ID must be an integer',
     'number.positive': 'Cashier ID must be a positive number',
   }),
-  det_status: Joi.string().valid('PENDING', 'SUCCESS').messages({
+  det_status: Joi.string().valid('PENDING', 'SUCCESS', 'FAILED', 'PROGRESS').messages({
     'string.base': 'DET Status must be a string',
-    'any.only': 'DET Status must be either "pending" or "success"',
+    'any.only': 'DET Status must be either "pending" or "success" or "failed" or "progress"',
   }),
   created_at_min: Joi.date().optional(),
   created_at_max: Joi.date().optional(),

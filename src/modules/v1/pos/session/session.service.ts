@@ -2,6 +2,8 @@ import { BalanceType } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { StartSessionPayload } from './session.types';
+import type { CloseShiftUserReport } from './close-shift-report.types';
+import { buildCloseShiftUserReportData } from './close-shift-report.builder';
 // import { isBusinessUnitUser, isSubLocationUser, isLocationUser } from '@/utils/commonFunctions';
 
 export class SessionService {
@@ -196,7 +198,124 @@ export class SessionService {
     return transaction;
   }
 
-  async closeSession(session_id: number): Promise<any> {
+  async buildCloseShiftUserReport(
+    session_id: number,
+    closingTime: Date = new Date(),
+  ): Promise<CloseShiftUserReport> {
+    const session = await prisma.pos_session.findFirst({
+      where: {
+        id: session_id,
+        is_deleted: false,
+      },
+      include: {
+        user: {
+          select: {
+            first_name: true,
+            last_name: true,
+            username: true,
+          },
+        },
+        terminal: {
+          select: {
+            name: true,
+            code: true,
+          },
+        },
+        business_unit: {
+          select: { name: true },
+        },
+        location: {
+          select: { name: true },
+        },
+        organization: {
+          select: { name: true },
+        },
+      },
+    });
+
+    if (!session) {
+      throw new Error('Session was not found');
+    }
+
+    const paymentDateFilter = {
+      gte: session.start_time,
+      lte: closingTime,
+    };
+
+    const currencyRow = await prisma.transaction_master.findFirst({
+      where: {
+        user_id: session.user_id,
+        terminal_id: session.terminal_id,
+        is_deleted: false,
+        payment_status: 'PAID',
+        payment_date: paymentDateFilter,
+      },
+      select: {
+        currency: { select: { code: true, symbol: true } },
+      },
+      orderBy: { payment_date: 'desc' },
+    });
+
+    const bookingCurrency = await prisma.booking_record.findFirst({
+      where: {
+        user_id: session.user_id,
+        terminal_id: session.terminal_id,
+        is_deleted: false,
+        sale_channel_code: 'POS',
+        payment_date: paymentDateFilter,
+        currency_code: { not: null },
+      },
+      select: { currency_code: true, currency_symbol: true },
+      orderBy: { payment_date: 'desc' },
+    });
+
+    const cashierName =
+      `${session.user?.first_name ?? ''} ${session.user?.last_name ?? ''}`.trim() ||
+      session.user?.username ||
+      '—';
+
+    const currencyCode =
+      bookingCurrency?.currency_code ?? currencyRow?.currency?.code ?? 'AED';
+    const currencySymbol =
+      bookingCurrency?.currency_symbol ?? currencyRow?.currency?.symbol ?? null;
+
+    const reportData = await buildCloseShiftUserReportData({
+      session_id: session.id,
+      user_id: session.user_id,
+      terminal_id: session.terminal_id,
+      start_time: session.start_time,
+      closing_time: closingTime,
+      organization_name: session.organization?.name ?? '—',
+      location_name: session.location?.name ?? session.business_unit?.name ?? '—',
+      station_name: session.terminal?.name ?? '—',
+      station_code: session.terminal?.code ?? null,
+      cashier_name: cashierName,
+      currency_code: currencyCode,
+      currency_symbol: currencySymbol,
+    });
+
+    return {
+      session_id: session.id,
+      session_code: `S${session.id}`,
+      organization_name: session.organization?.name ?? '—',
+      location_name:
+        session.location?.name ?? session.business_unit?.name ?? '—',
+      station_name: session.terminal?.name ?? '—',
+      station_code: session.terminal?.code ?? null,
+      cashier_name: cashierName,
+      opening_time: session.start_time.toISOString(),
+      closing_time: closingTime.toISOString(),
+      currency_code: currencyCode,
+      currency_symbol: currencySymbol,
+      ...reportData,
+      opening_balance_total: Number(session.opening_balance_total ?? 0),
+    };
+  }
+
+  async closeSession(session_id: number): Promise<{
+    session: Awaited<ReturnType<typeof prisma.pos_session.update>>;
+    close_shift_report: CloseShiftUserReport;
+  }> {
     if (!session_id) {
       throw new Error('Session ID is required');
     }
@@ -212,16 +331,26 @@ export class SessionService {
       throw new Error('Session was not found');
     }
 
+    const closingTime = new Date();
+    const close_shift_report = await this.buildCloseShiftUserReport(
+      session_id,
+      closingTime,
+    );
+
     const updatedSession = await prisma.pos_session.update({
       where: {
         id: session_id,
       },
       data: {
-        end_time: new Date(),
+        end_time: closingTime,
         is_active: false,
       },
     });
-    return updatedSession;
+
+    return {
+      session: updatedSession,
+      close_shift_report,
+    };
   }
 
   // async calculateClosingBalance(

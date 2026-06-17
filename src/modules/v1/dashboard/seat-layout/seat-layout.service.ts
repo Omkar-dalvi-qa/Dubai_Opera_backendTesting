@@ -1241,41 +1241,74 @@ export class SeatLayoutService {
     };
   }
 
-  async listLayoutsByBusinessUnit(businessUnitId: number) {
-    const layouts = await prisma.screen_layout.findMany({
-      where: {
-        is_deleted: false,
-        is_active: true,
-        screen: {
-          is_deleted: false,
-          business_unit_id: businessUnitId,
-        },
-      },
-      orderBy: [
-        { screen: { sort_order: 'asc' } },
-        { screen: { name: 'asc' } },
-        { sort_order: 'asc' },
-        { id: 'asc' },
-      ],
-      select: {
-        id: true,
-        label: true,
-        sort_order: true,
-        is_draft: true,
-        screen_id: true,
-        product_id: true,
-        screen: { select: { id: true, name: true } },
-      },
-    });
+  async listLayoutsByBusinessUnit(businessUnitId: number, productId?: number) {
+    const hasProductScope = productId != null && productId > 0;
 
-    return layouts.map(l => ({
+    const layouts = hasProductScope
+      ? await prisma.$queryRaw<
+          {
+            id: number;
+            label: string | null;
+            sort_order: number;
+            is_draft: boolean;
+            screen_id: number;
+            product_id: number | null;
+            screen_name: string;
+          }[]
+        >(Prisma.sql`
+          SELECT
+            sl.id,
+            sl.label,
+            sl.sort_order,
+            sl.is_draft,
+            sl.screen_id,
+            sl.product_id,
+            s.name AS screen_name
+          FROM screen_layout sl
+          INNER JOIN screen s ON s.id = sl.screen_id
+          WHERE sl.is_deleted = false
+            AND sl.is_active = true
+            AND s.is_deleted = false
+            AND s.business_unit_id = ${businessUnitId}
+            AND (sl.product_id IS NULL OR sl.product_id = ${productId})
+          ORDER BY s.sort_order ASC, s.name ASC, sl.sort_order ASC, sl.id ASC
+        `)
+      : await prisma.$queryRaw<
+          {
+            id: number;
+            label: string | null;
+            sort_order: number;
+            is_draft: boolean;
+            screen_id: number;
+            product_id: number | null;
+            screen_name: string;
+          }[]
+        >(Prisma.sql`
+          SELECT
+            sl.id,
+            sl.label,
+            sl.sort_order,
+            sl.is_draft,
+            sl.screen_id,
+            sl.product_id,
+            s.name AS screen_name
+          FROM screen_layout sl
+          INNER JOIN screen s ON s.id = sl.screen_id
+          WHERE sl.is_deleted = false
+            AND sl.is_active = true
+            AND s.is_deleted = false
+            AND s.business_unit_id = ${businessUnitId}
+          ORDER BY s.sort_order ASC, s.name ASC, sl.sort_order ASC, sl.id ASC
+        `);
+
+    return (layouts ?? []).map(l => ({
       id: l.id,
       label: l.label,
       sort_order: l.sort_order,
       is_draft: l.is_draft,
       screen_id: l.screen_id,
       product_id: l.product_id,
-      screen_name: l.screen.name,
+      screen_name: l.screen_name,
     }));
   }
 
@@ -1319,6 +1352,8 @@ export class SeatLayoutService {
       FROM screen_layout sl
       WHERE sl.screen_id = ${screenId}
         AND sl.is_deleted = false
+        AND sl.product_id IS NULL
+        AND sl.source_layout_id IS NULL
       ORDER BY sl.sort_order ASC, sl.updated_at DESC
     `);
 
@@ -1993,10 +2028,12 @@ export class SeatLayoutService {
       ...(overrides[eventKey] ?? {}),
     };
     let touched = 0;
+    const seatIdsToUnblock: string[] = [];
     for (const seatId of updateKeys) {
       const nextVal = seatStatusUpdates[seatId];
       if (nextVal == null || String(nextVal).trim() === '') {
         delete eventOverrides[seatId];
+        seatIdsToUnblock.push(seatId);
       } else {
         eventOverrides[seatId] = String(nextVal)
           .trim()
@@ -2013,6 +2050,35 @@ export class SeatLayoutService {
       [eventKey]: eventOverrides,
     };
     meta['eventSeatStatusOverrides'] = nextOverrides;
+
+    // Resolve the schedule_id tied to this event_config so we can clear BLOCKED
+    // rows in the seats table for the schedule overlay.
+    if (seatIdsToUnblock.length > 0) {
+      const eventConfig = await prisma.event_config.findFirst({
+        where: { id: eventConfigId, is_deleted: false },
+        select: { schedule_id: true },
+      });
+      const scheduleId = eventConfig?.schedule_id
+        ? Number(eventConfig.schedule_id)
+        : null;
+
+      if (scheduleId) {
+        await prisma.seats.updateMany({
+          where: {
+            screen_layout_id: layoutId,
+            seat_id: { in: seatIdsToUnblock },
+            schedule_id: scheduleId,
+            status: seat_status.BLOCKED,
+            is_deleted: false,
+          },
+          data: {
+            status: seat_status.AVAILABLE,
+            blocked_type_id: null,
+            blocked_until: null,
+          },
+        });
+      }
+    }
 
     return prisma.screen_layout.update({
       where: { id: layoutId },

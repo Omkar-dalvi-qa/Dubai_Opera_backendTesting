@@ -67,6 +67,11 @@ export class PaymentController {
 
   async callback(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const orderId = typeof req.query['OrderId'] === 'string' ? req.query['OrderId'] : '';
+      if (String(orderId).trim().endsWith('$addons')) {
+        await this.service.handleUpgAddonCallback(req, res);
+        return;
+      }
       await this.service.handleUpgCallback(req, res);
     } catch (err) {
       next(err);

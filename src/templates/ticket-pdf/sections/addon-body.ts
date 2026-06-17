@@ -9,8 +9,8 @@ export async function drawAddonBody(
   doc: any,
   addons: AddonItem[],
   bookingRef: string,
-  currencyCode: string,
   pageIndex: number,
+  currencyCode?: string | null,
 ): Promise<number> {
   const pageWidth = doc.page.width;
 
@@ -71,7 +71,8 @@ export async function drawAddonBody(
   const cardLayouts = await Promise.all(
     pageAddons.map(async (addon, index) => {
       const cardX = startX + index * (cardWidth + cardGap);
-      const qrBuffer = await loadQrBuffer(`${bookingRef}-${addon.id}`);
+      const qrText = `${bookingRef}-${addon.id}`;
+      const qrBuffer = await loadQrBuffer(addon.addon_barcode ?? qrText);
 
       const badgeWidth = 58;
       const badgeHeight = 12;
@@ -82,8 +83,8 @@ export async function drawAddonBody(
       const nameX = cardX + 14;
       const nameY = startY + 30;
 
-      const qtyText = `Qty ${addon.quantity} · ${currencyCode} ${addon.total_price.toFixed(2)}`;
-      const codeText = `${bookingRef}-${addon.id}`;
+      const qtyText = `Qty ${addon.quantity} · ${currencyCode ?? 'AED'} ${addon.total_price.toFixed(2)}`;
+      const codeText = qrText;
       const qrSize = 105;
 
       doc.font('Montserrat-SemiBold').fontSize(10);

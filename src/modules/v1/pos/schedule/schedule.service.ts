@@ -7,6 +7,7 @@ import {
   CourseDetails,
   CourseSession,
   PrivateSessionConfigItem,
+  ScheduleTicketVariant,
 } from './schedule.types';
 import { formatTimeToString } from '@/utils/commonFunctions';
 import {
@@ -1271,6 +1272,117 @@ export class ScheduleService {
     }
 
     return out;
+  }
+
+  async getScheduleTicketVariants(
+    user: AuthenticatedRequest['user'],
+    schedule_id: number,
+  ): Promise<ScheduleTicketVariant[]> {
+    const schedule = await prisma.schedule.findFirst({
+      where: {
+        id: schedule_id,
+        is_active: true,
+        is_deleted: false,
+      },
+      select: {
+        schedulePriceCards: {
+          where: {
+            is_active: true,
+            is_deleted: false,
+          },
+          orderBy: [{ is_default: 'desc' }, { updated_at: 'desc' }],
+          take: 1,
+          select: {
+            price_card: {
+              select: {
+                id: true,
+                business_unit_id: true,
+                price_on_class: true,
+                priceCardClasses: {
+                  select: {
+                    price: true,
+                    ticket_class: {
+                      select: { id: true, name: true },
+                    },
+                    priceCardTicketTypes: {
+                      select: {
+                        price: true,
+                        ticket_type: {
+                          select: { id: true, name: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!schedule) {
+      throw new Error('Schedule not found');
+    }
+
+    const priceCard = schedule.schedulePriceCards?.[0]?.price_card;
+    if (!priceCard) {
+      throw new Error('Price card not found for schedule');
+    }
+
+    if (!priceCard.business_unit_id) {
+      throw new Error('Price card business unit not set');
+    }
+
+    const { business_unit } = user.data_scope;
+    if (!business_unit.includes(priceCard.business_unit_id)) {
+      throw new Error('Business unit was not found');
+    }
+
+    const usesClassPricing = Boolean(priceCard.price_on_class);
+    const tickets: ScheduleTicketVariant[] = [];
+
+    for (const pc of priceCard.priceCardClasses) {
+      const ticketClass = pc.ticket_class;
+      if (!ticketClass?.id) continue;
+
+      if (usesClassPricing) {
+        if (pc.price == null) continue;
+        const firstType = pc.priceCardTicketTypes[0]?.ticket_type;
+        tickets.push({
+          ticket_class: {
+            id: ticketClass.id,
+            name: ticketClass.name,
+            sort_order: 0,
+          },
+          ticket_type: {
+            id: firstType?.id ?? 0,
+            name: firstType?.name ?? '',
+          },
+          price: String(pc.price),
+        });
+        continue;
+      }
+
+      if (!pc.priceCardTicketTypes?.length) continue;
+      for (const tt of pc.priceCardTicketTypes) {
+        if (tt.price == null) continue;
+        tickets.push({
+          ticket_class: {
+            id: ticketClass.id,
+            name: ticketClass.name,
+            sort_order: 0,
+          },
+          ticket_type: {
+            id: tt.ticket_type?.id ?? 0,
+            name: tt.ticket_type?.name ?? '',
+          },
+          price: String(tt.price),
+        });
+      }
+    }
+
+    return tickets;
   }
 
   async getPriceCardClasses(

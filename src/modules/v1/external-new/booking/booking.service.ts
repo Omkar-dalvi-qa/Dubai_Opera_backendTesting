@@ -772,6 +772,7 @@ export class BookingService {
 
     const reservation_payload: UpsertReservationPayload = {
       customer_id: null,
+      external_user_id: data.external_user_id ?? undefined,
       customer_name: data.customer_name,
       email: data.email,
       phone: data.phone,
@@ -938,9 +939,30 @@ export class BookingService {
     return transaction;
   }
 
-  async getBookingDetailsByTransactionId(req: ExternalRequest, orderNumber: string) {
+  async getBookingDetailsByTransactionId(req: ExternalRequest,orderNumber: string,emaarId?: string) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const trimmedEmaarId = emaarId != null ? String(emaarId).trim() : '';
+    console.log('distributorId===>', distributorId);
+    console.log('trimmedEmaarId===>', trimmedEmaarId);
+    if (trimmedEmaarId) {
+      const reservation = await prisma.reservation.findFirst({
+        where: {
+          order_number: orderNumber,
+          external_user_id: trimmedEmaarId,
+          external_distributor_id: distributorId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+
+      if (!reservation) {
+        throw new Error('Reservation was not found for this emaar ID and order');
+      }
     }
 
     const transactionMaster = await prisma.transaction_master.findFirst({
@@ -1268,9 +1290,14 @@ export class BookingService {
     const syntheticUser = await this.resolveSyntheticPosUser(req);
 
     if (soldSeatLines.length > 0) {
-      await bookingService.partialCancelEventSeats(syntheticUser as any, order_number, {
-        reservation_item_ids: soldSeatLines.map(line => line.id),
-      });
+      await bookingService.partialCancelEventSeats(
+        syntheticUser as any,
+        order_number,
+        {
+          reservation_item_ids: soldSeatLines.map(line => line.id),
+        },
+        { requireSupervisorAuth: false },
+      );
     } else {
       await prisma.$transaction(async tx => {
         const activeItems = await tx.reservation_item.findMany({

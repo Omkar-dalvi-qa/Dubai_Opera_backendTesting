@@ -48,6 +48,7 @@ export interface CreateTransactionPayload {
 export interface UpsertReservationPayload {
   sale_channel_id: number;
   reservation_id?: string;
+  external_user_id?: string;
   customer_id: string | null;
   customer_name: string;
   email: string;
@@ -86,6 +87,15 @@ export interface Addon {
   name: string;
   image_url: string;
   price: number;
+}
+
+/** Post-checkout add-on line keyed by product + schedule (ticket class/type optional). */
+export interface PostCheckoutAddonLine {
+  product_id: number;
+  schedule_id: number;
+  ticket_class_id?: number;
+  ticket_type_id?: number;
+  selected_addons: Array<{ id: number; quantity?: number; price?: number }>;
 }
 
 export interface ReservationItem {

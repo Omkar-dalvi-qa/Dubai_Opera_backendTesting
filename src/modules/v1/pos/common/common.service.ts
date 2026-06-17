@@ -1,13 +1,24 @@
 import { prisma } from '@/config/prisma';
 import {  product_type } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import moment from 'moment-timezone';
 import {
   resolveBusinessUnitTimezone,
   utcBoundsForCalendarDayYmd,
 } from '@/utils/business-timezone.helper';
+import {
+  SupervisorCredentials,
+  verifyPosSupervisorCredentials,
+} from '@/utils/posSupervisorAuth';
 
 export class CommonService {
+  async verifySupervisor(
+    user: AuthenticatedRequest['user'],
+    credentials: SupervisorCredentials,
+  ): Promise<{ supervisor_user_id: number }> {
+    const { supervisorUserId } = await verifyPosSupervisorCredentials(user, credentials);
+    return { supervisor_user_id: supervisorUserId };
+  }
+
   private async getCurrencyDetails(user: AuthenticatedRequest['user']): Promise<any> {
     const currencyId = user.token_record.currency_id;
     if (!currencyId) return null;
@@ -75,13 +86,15 @@ export class CommonService {
       ? await resolveBusinessUnitTimezone(buIds[0])
       : 'UTC';
 
-    const start = date
-      ? utcBoundsForCalendarDayYmd(date, businessTimezone).start
-      : moment().tz(businessTimezone).startOf('day').toDate();
-    const end = date
-      ? utcBoundsForCalendarDayYmd(date, businessTimezone).end
-      : moment().tz(businessTimezone).endOf('day').toDate();
-    
+    const hasDate = Boolean(date?.trim());
+    const start = hasDate
+      ? utcBoundsForCalendarDayYmd(date!, businessTimezone).start
+      : undefined;
+    const end = hasDate
+      ? utcBoundsForCalendarDayYmd(date!, businessTimezone).end
+      : undefined;
+    const now = new Date();
+
     const productTypeMap = {
       PRODUCT: [product_type.SINGLE],
       COURSE: [product_type.COURSE, product_type.PRIVATE_SESSION],
@@ -98,13 +111,42 @@ export class CommonService {
             in: productTypeMap[productType],
           },
         }),
-        ...(date && productType !== 'CASH_CARD' && {
+        ...(hasDate && productType !== 'CASH_CARD' && start && end && {
           products: {
             some: {
               is_deleted: false,
+              status: { in: ['PUBLISHED', 'OPEN_TO_SALE'] },
               schedules: {
-                some: { start_datetime: { gte: start }, end_datetime: { lte: end } },
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: { gte: start, lte: end },
+                },
               },
+            },
+          },
+        }),
+        ...(!hasDate && productType === 'EVENT' && {
+          products: {
+            some: {
+              is_deleted: false,
+              status: { in: ['PUBLISHED', 'OPEN_TO_SALE'] },
+              product_type: product_type.EVENT,
+              schedules: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: { gte: now },
+                },
+              },
+            },
+          },
+        }),
+        ...(!hasDate && productType && productType !== 'CASH_CARD' && productType !== 'EVENT' && {
+          products: {
+            some: {
+              is_deleted: false,
+              status: { in: ['PUBLISHED', 'OPEN_TO_SALE'] },
             },
           },
         }),

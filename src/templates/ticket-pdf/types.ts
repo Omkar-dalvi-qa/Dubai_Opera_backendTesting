@@ -1,5 +1,6 @@
 export type AddonItem = {
     id: number;
+    addon_barcode?: string | null;
     name: string;
     addon_type: string;
     quantity: number;
@@ -28,8 +29,9 @@ export type TicketProductInfo = {
 export type TicketPdfInput = {
     customerName: string;
     bookingRef: string;
+    ticketQrRef: string;
     amount: string;
-    currency: string;
+    currency?: string | null;
     paymentDate: string;
     eventProductInfo: TicketProductInfo[];
     showTitle?: string;

@@ -105,72 +105,6 @@ export const transactionIdParamsSchema = Joi.object({
   }),
 });
 
-const externalPostCheckoutAddonLineSchema = Joi.object({
-  product_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Product ID is required',
-    'number.base': 'Product ID must be a number',
-    'number.integer': 'Product ID must be an integer',
-    'number.positive': 'Product ID must be a positive number',
-  }),
-  schedule_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Schedule ID is required',
-    'number.base': 'Schedule ID must be a number',
-    'number.integer': 'Schedule ID must be an integer',
-    'number.positive': 'Schedule ID must be a positive number',
-  }),
-  ticket_class_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Ticket class ID is required',
-    'number.base': 'Ticket class ID must be a number',
-    'number.integer': 'Ticket class ID must be an integer',
-    'number.positive': 'Ticket class ID must be a positive number',
-  }),
-  ticket_type_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Ticket type ID is required',
-    'number.base': 'Ticket type ID must be a number',
-    'number.integer': 'Ticket type ID must be an integer',
-    'number.positive': 'Ticket type ID must be a positive number',
-  }),
-  selected_addons: Joi.array()
-    .items(
-      Joi.object({
-        id: Joi.number().integer().positive().required(),
-        quantity: Joi.number().integer().min(1).optional(),
-        price: Joi.number().min(0).optional(),
-      }),
-    )
-    .default([]),
-}).options({ abortEarly: false });
-
-/** POST /external/book/:transaction_id/addons/reserve */
-export const externalPostCheckoutAddonsReserveBodySchema = Joi.object({
-  items: Joi.array().items(externalPostCheckoutAddonLineSchema).min(1).required().messages({
-    'any.required': 'Items are required',
-    'array.min': 'Items must contain at least one item',
-  }),
-}).options({ abortEarly: false });
-
-/** POST /external/book/:transaction_id/addons/checkout */
-export const externalPostCheckoutAddonsCheckoutBodySchema = Joi.object({
-  items: Joi.array().items(externalPostCheckoutAddonLineSchema).min(1).required().messages({
-    'any.required': 'Items are required',
-    'array.min': 'Items must contain at least one item',
-  }),
-  customer_name: Joi.string().allow('').optional(),
-  email: Joi.string().email().allow('').optional(),
-  phone: Joi.string().allow('').optional(),
-  payment_mode_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'Payment mode is required',
-    'number.base': 'Payment mode ID must be a number',
-    'number.integer': 'Payment mode ID must be an integer',
-    'number.positive': 'Payment mode ID must be a positive number',
-  }),
-  transaction_number: Joi.string().allow('', null).optional(),
-  payment_notes: Joi.string().allow('', null).optional(),
-  receiver_notes: Joi.string().allow('', null).optional(),
-  sale_notes: Joi.string().allow('', null).optional(),
-  staff_notes: Joi.string().allow('', null).optional(),
-}).options({ abortEarly: false });
-
 export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
   transaction_id: Joi.number().integer().positive().required().messages({
     'any.required': 'Transaction ID is required',
@@ -1068,10 +1002,13 @@ export const upgPaymentParamsSchema = Joi.object({
 });
 
 export const upgPaymentBodySchema = Joi.object({
-  payment_mode_id: Joi.number().integer().positive().required().messages({
-    'any.required': 'payment_mode_id is required',
+  payment_mode_id: Joi.number().integer().positive().optional().messages({
     'number.base': 'payment_mode_id must be a number',
     'number.positive': 'payment_mode_id must be a positive number',
+  }),
+  payment_type: Joi.string().trim().valid('addons').optional().messages({
+    'string.base': 'payment_type must be a string',
+    'any.only': 'payment_type must be addons when provided',
   }),
   customer_name: Joi.string().trim().optional(),
   email: Joi.string().email().trim().optional(),

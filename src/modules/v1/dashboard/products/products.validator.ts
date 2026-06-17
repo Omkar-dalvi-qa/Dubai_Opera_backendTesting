@@ -17,6 +17,28 @@ const stringOrNull = (label: string, max?: number) => {
   return schema;
 };
 
+const productSalesTargetFields = {
+  forecast_capacity: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'Forecast capacity must be a number',
+    'number.integer': 'Forecast capacity must be an integer',
+    'number.min': 'Forecast capacity must be 0 or greater',
+  }),
+  breakeven_capacity: Joi.number().integer().min(0).allow(null).optional().messages({
+    'number.base': 'Break-even capacity must be a number',
+    'number.integer': 'Break-even capacity must be an integer',
+    'number.min': 'Break-even capacity must be 0 or greater',
+  }),
+  forecast_amount: Joi.number().min(0).precision(2).allow(null).optional().messages({
+    'number.base': 'Forecast amount must be a number',
+    'number.min': 'Forecast amount must be 0 or greater',
+    'number.precision': 'Forecast amount must have at most 2 decimal places',
+  }),
+  breakeven_amount: Joi.number().min(0).precision(2).allow(null).optional().messages({
+    'number.base': 'Break-even amount must be a number',
+    'number.min': 'Break-even amount must be 0 or greater',
+    'number.precision': 'Break-even amount must have at most 2 decimal places',
+  }),
+};
 
 export const productIdParamsSchema = Joi.object({
   id: Joi.number().integer().positive().required().messages({
@@ -981,6 +1003,7 @@ export const createProductBodySchema = Joi.object({
   event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event season ID must be a number',
   }),
+  ...productSalesTargetFields,
   event_terms_and_conditions: stringOrNull("Event Terms and Conditions", 50000).optional(),
   event_dress_code_description: stringOrNull("Event Dress Code Description", 50000).optional(),
   event_dress_code_image_url: stringOrNull("Event Dress Code Image URL", 2000).optional(),
@@ -1499,6 +1522,7 @@ export const updateProductBodySchema = Joi.object({
   event_season_id: Joi.number().integer().positive().allow(null).optional().messages({
     'number.base': 'Event season ID must be a number',
   }),
+  ...productSalesTargetFields,
   event_configs: Joi.array().items(eventConfigSchema).min(0).optional().allow(null).messages({
     'array.base': 'Event configs must be an array',
   }),

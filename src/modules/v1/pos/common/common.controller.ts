@@ -146,6 +146,20 @@ export class CommonController {
     }
   }
 
+  async verifySupervisor(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const result = await commonService.verifySupervisor(req.user, req.body);
+      res.success(result, 'Supervisor verified successfully');
+    } catch (error) {
+      console.log('verifySupervisor error:', error);
+      next(error);
+    }
+  }
+
   async getTicketPrintPdf(
     req: AuthenticatedRequest,
     res: Response,

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validateRequest } from '@/middleware/validateRequest';
 import { ScannerController } from './scanner.controller';
 import {
+  bookingDetailsParamsSchema,
   bookingDetailsWithAddonParamsSchema,
   redeemAddonBodySchema,
   redeemBookingsBodySchema,
@@ -14,7 +15,8 @@ const router = Router();
 router.use(verifyUserToken);
 
 router.get(
-  '/booking-details/:order_number',
+  '/booking-details/:barcode',
+  validateRequest({ params: bookingDetailsParamsSchema }),
   scannerController.getBookingDetails.bind(scannerController),
 );
 
@@ -25,7 +27,7 @@ router.post(
 );
 
 router.get(
-  '/booking-details-addon/:order_number/:addon_id',
+  '/booking-details-addon/:barcode',
   validateRequest({ params: bookingDetailsWithAddonParamsSchema }),
   scannerController.getBookingDetailsWithAddon.bind(scannerController),
 );

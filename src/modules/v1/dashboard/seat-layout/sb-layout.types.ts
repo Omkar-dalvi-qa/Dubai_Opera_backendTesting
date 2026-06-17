@@ -75,17 +75,28 @@ export type SbLayoutDataPayload = {
   blocked_seats?: { seat_id: string; blocked_reason?: string }[];
   /** Populated when `schedule_id` is set — blocked seats for that schedule only. */
   schedule_blocked_seats?: SbLayoutScheduleBlockedSeat[];
-  /** Per-seat booking overlay when `schedule_id` is set (keys = canvas `seat_id`). */
+  /**
+   * Per-seat booking overlay (keys = canvas `seat_id`).
+   * Schedule view: that schedule only. Master view: union across all schedules
+   * (drives per-seat protection of sold/reserved seats).
+   */
   seat_availability?: Record<string, SbLayoutSeatAvailabilityEntry>;
   /** Event product used for booking overlay (from layout or `event_id` query). */
   event_product_id?: number | null;
-  /** Master geometry locked but seat class/type may be edited for unbooked seats. */
+  /** @deprecated Always false — master stays editable; sold/reserved seats are protected per seat. */
   event_seat_overlay_enabled?: boolean;
-  /** Event product has bookings — layout assignment / master edits blocked. */
+  /** Event product has bookings (any schedule). */
   booking_done?: boolean;
   bookingDone?: boolean;
-  /** Master layout geometry cannot be edited when true (schedule overlay may still be editable). */
+  /** @deprecated Always false — master geometry edits are allowed with bookings. */
   layout_edit_locked?: boolean;
 };
 
 export type SaveSbLayoutBody = SbLayoutDataPayload;
+
+/** Dev export: seat name, canvas seat id, and zone name for a layout. */
+export type SbLayoutSeatExportItem = {
+  seat_name: string;
+  seat_id: string;
+  zone_name: string | null;
+};

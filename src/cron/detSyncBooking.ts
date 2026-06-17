@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-// import { booking_record } from '@prisma/client';
+import { email_resend_reason } from '@prisma/client';
 import * as cron from 'node-cron';
 import { detService } from '@/utils/det.service';
 
@@ -435,6 +435,17 @@ export async function syncDetPerformanceData(): Promise<void> {
                     });
                   }
                 }
+              }
+
+              if (bookingRecord.reservation_id) {
+                await prisma.reservation.update({
+                  where: { id: bookingRecord.reservation_id },
+                  data: {
+                    email_sent: false,
+                    pdf_generated: false,
+                    email_resend_reason: email_resend_reason.DET_COMPLETED,
+                  },
+                });
               }
             }
           }

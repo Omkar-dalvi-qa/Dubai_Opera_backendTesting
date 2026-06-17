@@ -1,12 +1,16 @@
 import { prisma } from '@/config/prisma';
-import { generateTicketPDFOpera } from '@/templates/ticket-pdf';
+import { logger } from '@/config/logger';
+import { generateAddonPDFOpera, generateTicketPDFOpera } from '@/templates/ticket-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
 import { PDFDocument } from 'pdf-lib';
 import { reservation_status } from '@prisma/client';
-
 type BookingRecordRow = {
 	id: number;
+	internal_barcode: string | null;
+	det_barcode: string | null;
+	det_section_code: string | null;
+	det_section: string | null;
 	product_name: string;
 	product_type: string | null;
 	ticket_class_name: string | null;
@@ -30,6 +34,7 @@ type BookingRecordRow = {
 
 type GroupedProductInfo = {
 	booking_row_id: number;
+	ticket_qr_ref: string | null;
 	product_name: string;
 	product_type: string;
 	event_organiser_name: string;
@@ -43,11 +48,11 @@ type GroupedProductInfo = {
 	gate_name: string | null;
 	zone_name: string | null;
 	zone_type: string | null;
-	addons?: Addon[];
 };
 
 type Addon = {
 	id: number;
+	addon_barcode: string | null;
 	name: string;
 	addon_type: string;
 	price: number;
@@ -82,10 +87,69 @@ function formatOrganiserNames(value: string[] | string | null): string {
 	return `${arr.slice(0, -1).join(', ')} and ${last}`;
 }
 
+function resolveTicketBookingRef(record: {
+	det_barcode: string | null;
+	internal_barcode: string | null;
+}): string | null {
+	const detBarcode = String(record.det_barcode ?? '').trim();
+	if (detBarcode) {
+		return detBarcode;
+	}
+
+	const internalBarcode = String(record.internal_barcode ?? '').trim();
+	return internalBarcode || null;
+}
+
+const ADDON_TYPE_LABEL_MAP: Record<string, string> = {
+	FNB: 'F&B',
+	MERCHANDISE: 'Merchandise',
+	NO_CATEGORY: 'No Category',
+};
+
+async function fetchReservationAddons(reservationItemIds: number[]): Promise<Addon[]> {
+	if (reservationItemIds.length === 0) {
+		return [];
+	}
+
+	const foundAddons = await prisma.reservation_item_addons.findMany({
+		where: {
+			reservation_item_id: { in: reservationItemIds },
+			is_deleted: false,
+			is_active: true,
+		},
+		select: {
+			id: true,
+			addon_barcode: true,
+			unit_price: true,
+			addon: {
+				select: {
+					id: true,
+					name: true,
+					addon_type: true,
+					price: true,
+				},
+			},
+			total_price: true,
+			quantity: true,
+		},
+		orderBy: { id: 'asc' },
+	});
+
+	return foundAddons.map(row => ({
+		id: row.addon.id,
+		addon_barcode: row.addon_barcode,
+		name: row.addon.name,
+		addon_type: ADDON_TYPE_LABEL_MAP[row.addon.addon_type] ?? row.addon.addon_type,
+		price: Number(row.unit_price ?? 0),
+		total_price: Number(row.total_price?.toFixed(2)),
+		quantity: Number(row.quantity),
+	}));
+}
+
 async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<GroupedProductInfo[]> {
 	const bookingRowId = record.id;
 	const productName = String(record.product_name ?? '').trim() || 'Product';
-	const productClass = String(record.ticket_class_name ?? '').trim() || '-';
+	const productClass = `${String(record.ticket_class_name ?? '').trim()} ${String(record.det_section ?? '').trim()}`;
 	const productType = normalizeProductType(record.product_type) || 'EVENT';
 	const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
 	const screenName = String(record.screen_name ?? '').trim() || '-';
@@ -110,6 +174,7 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 
 	const baseTicket: Omit<GroupedProductInfo, 'seats' | 'ticket_count' | 'total_price'> = {
 		booking_row_id: bookingRowId,
+		ticket_qr_ref: resolveTicketBookingRef(record),
 		product_name: productName,
 		product_type: productType,
 		event_organiser_name: eventOrganiserName,
@@ -122,45 +187,6 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 		zone_type: zone_type,
 	};
 
-	let addons: Addon[] = [];
-
-	const foundAddons = await prisma.reservation_item_addons.findMany({
-		where: {
-			reservation_item_id: record.reservation_item_id,
-		},
-		select: {
-			id: true,
-			reservation_item_id: true,
-			unit_price: true,
-			addon: {
-				select: {
-					id: true,
-					name: true,
-					addon_type: true,
-					price: true,
-				},
-			},
-			total_price: true,
-			quantity: true,
-		},
-	});
-
-	const addonTypeLabelMap: Record<string, string> = {
-      FNB: "F&B",
-      MERCHANDISE: "Merchandise",
-      NO_CATEGORY: "No Category",
-    };
-
-	if (foundAddons.length > 0) {
-		addons = foundAddons.map(addon => ({
-			...addon.addon,
-			addon_type: addonTypeLabelMap[addon.addon.addon_type] ?? addon.addon.addon_type,
-			price: Number(addon.unit_price ?? 0),
-			total_price: Number(addon.total_price?.toFixed(2)),
-			quantity: Number(addon.quantity),
-		}));
-	}
-
 	if (seatLabel) {
 		return [
 			{
@@ -168,7 +194,6 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 				seats: [seatLabel],
 				ticket_count: 1,
 				total_price: unitPrice,
-				addons,
 			},
 		];
 	}
@@ -178,7 +203,6 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 		seats: [],
 		ticket_count: quantity,
 		total_price: unitPrice,
-		addons,
 	}));
 }
 
@@ -206,7 +230,9 @@ export async function mergePdfBuffers(
 export async function generateTicketPdf(orderNumber: string): Promise<{
   ticketUrls: string[];
   mergedPdfUrl: string | null;
+  addonPdfUrl: string | null;
 }> {
+	try {
 	const reservation = await prisma.reservation.findFirst({
 		where: { order_number: orderNumber, is_deleted: false },
 		select: {
@@ -215,8 +241,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 			reservation_items: {
 				select: {
 					product_type: true,
-				}
-
+				},
 			},
 			created_at: true,
 			grand_total: true,
@@ -224,7 +249,8 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 	});
 
 	if (!reservation) {
-		return { ticketUrls: [], mergedPdfUrl: null };
+		logger.warn({ orderNumber }, 'Ticket PDF skipped: reservation not found');
+		return { ticketUrls: [], mergedPdfUrl: null, addonPdfUrl: null };
 	}
 
 	const reservationId = reservation.id;
@@ -254,13 +280,22 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 					is_deleted: false,
 					is_active: true,
 					booking_status: reservation_status.CONVERTED,
+					OR: [
+						{ det_status: 'NON_DET' },
+						{ det_status: 'DET_COMPLETED' },
+					],
 				},
 				orderBy: { id: 'asc' },
 				select: {
 					id: true,
+					order_number: true,
+					internal_barcode: true,
+					det_barcode: true,
+					det_section_code: true,
+					det_section: true,
+					det_status: true,
 					reservation_item_id: true,
 					is_addon_purchased: true,
-					order_number: true,
 					product_name: true,
 					product_type: true,
 					ticket_class_name: true,
@@ -286,10 +321,9 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 				continue;
 			}
 
-			const bookingRef = String(reservation?.order_number).trim();
 			const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
 			const amount = Number(reservation.grand_total ?? 0).toFixed(2);
-			const currency = bookingRecords[0]?.currency_code ?? '-';
+			const currency = bookingRecords[0]?.currency_code;
 			const paymentDate = bookingRecords[0]?.payment_date
 				? new Date(bookingRecords[0]?.payment_date).toISOString().split('T')[0] ?? ''
 				: '';
@@ -298,16 +332,18 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 				(bookingRecords as unknown as BookingRecordRow[]).map(record =>
 					buildSeatTicketsFromRecord(record),
 				),
-				);
-
+			);
 			const seatTickets = seatTicketsNested.flat();
 
 			let index = 0;
 			for (const ticket of seatTickets) {
 				index++;
+				const ticketQrRef = String(ticket.ticket_qr_ref ?? bookingRef).trim();
+
 				const ticketPdfBuffer = await generateTicketPDFOpera({
 					customerName,
-					bookingRef,
+					bookingRef: orderNumber,
+					ticketQrRef,
 					amount,
 					currency,
 					paymentDate,
@@ -343,11 +379,75 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 	}
 
 	let mergedPdfUrl: string | null = null;
+	let addonPdfUrl: string | null = null;
+	let addonPdfBuffer: Buffer | null = null;
 
-	if (generatedTicketBuffers.length > 0) {
-		const mergedPdfBuffer = await mergePdfBuffers(
-			generatedTicketBuffers,
-		);
+	const addonBookingRecords = await prisma.booking_record.findMany({
+			where: {
+				reservation_id: reservationId,
+				is_deleted: false,
+				is_active: true,
+				booking_status: reservation_status.CONVERTED,
+				is_addon_purchased: true,
+			},
+			select: {
+				id: true,
+				reservation_item_id: true,
+			currency_code: true,
+		},
+	});
+
+	if (addonBookingRecords.length > 0) {
+		const reservationItemIds = [
+			...new Set(
+				addonBookingRecords
+					.map(record => Number(record.reservation_item_id))
+					.filter(id => Number.isFinite(id)),
+			),
+		];
+
+		const addons = await fetchReservationAddons(reservationItemIds);
+
+		if (addons.length > 0) {
+			const currency = addonBookingRecords[0]?.currency_code;
+			addonPdfBuffer = await generateAddonPDFOpera({
+				bookingRef: bookingRef,
+				ticketQrRef: bookingRef,
+				addons,
+				currency,
+			});
+
+			const addonFilename = `addons-${bookingRef}.pdf`;
+			const uploadedAddon = await uploadService.processUploadedFile({
+				originalname: addonFilename,
+				mimetype: 'application/pdf',
+				size: addonPdfBuffer.length,
+				buffer: addonPdfBuffer,
+			} as Express.Multer.File);
+
+			addonPdfUrl = uploadedAddon.path;
+
+			await prisma.booking_record.updateMany({
+				where: {
+					reservation_id: reservationId,
+					is_deleted: false,
+					is_active: true,
+					booking_status: reservation_status.CONVERTED,
+				},
+				data: {
+					addon_pdf_url: uploadedAddon.path,
+				},
+			});
+		}
+	}
+
+	const buffersToMerge = [
+		...generatedTicketBuffers,
+		...(addonPdfBuffer ? [addonPdfBuffer] : []),
+	];
+
+	if (buffersToMerge.length > 0) {
+		const mergedPdfBuffer = await mergePdfBuffers(buffersToMerge);
 
 		const mergedFilename = `tickets-${bookingRef}.pdf`;
 
@@ -362,13 +462,17 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 
 		await prisma.reservation.update({
 			where: {
-			id: reservationId,
+				id: reservationId,
 			},
 			data: {
-			ticket_pdf_url: mergedUploaded.path,
+				ticket_pdf_url: mergedUploaded.path,
 			},
 		});
 	}
 
-	return { ticketUrls: uploadedUrls, mergedPdfUrl: mergedPdfUrl };
+	return { ticketUrls: uploadedUrls, mergedPdfUrl: mergedPdfUrl, addonPdfUrl };
+	} catch (error) {
+		logger.error({ orderNumber, err: error }, 'Ticket PDF generation failed');
+		throw error;
+	}
 }

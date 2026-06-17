@@ -31,8 +31,8 @@ export const getTransactionReportQuerySchema = Joi.object({
       // IDs
       'ticket_no:asc',
       'ticket_no:desc',
-      'booking_id:asc',
-      'booking_id:desc',
+      'order_number:asc',
+      'order_number:desc',
 
       // Customer
       'first_name:asc',
@@ -172,5 +172,19 @@ export const getTransactionReportQuerySchema = Joi.object({
 
   created_at_max: Joi.date().optional().messages({
     'date.base': 'created_at_max must be a valid date',
+  }),
+});
+
+export const resendBookingEmailQuerySchema = Joi.object({
+  order_number: Joi.string().trim().min(1).required().messages({
+    'string.base': 'Order number must be a string',
+    'string.empty': 'Order number is required',
+    'any.required': 'Order number is required',
+  }),
+  email: Joi.string().trim().email().required().messages({
+    'string.base': 'Email must be a string',
+    'string.email': 'Email must be a valid email address',
+    'string.empty': 'Email is required',
+    'any.required': 'Email is required',
   }),
 });

@@ -4,7 +4,7 @@ import ejs from 'ejs';
 import moment from 'moment';
 import { readFile } from 'fs/promises';
 import path from 'path';
-import { product_type, reservation_status } from '@prisma/client';
+import { email_resend_reason, product_type, reservation_status } from '@prisma/client';
 
 import {
   EventBookingRecordEmailRow,
@@ -24,6 +24,19 @@ import {
 } from './utils';
 
 import { emailAssets } from './assests';
+
+function resolveDetStatusForEmail(
+  records: Array<{ det_status?: string | null }>,
+): string {
+  if (
+    records.some(
+      (record) => record.det_status === 'DET' || record.det_status === 'DET_PROGRESS',
+    )
+  ) {
+    return 'DET';
+  }
+  return String(records[0]?.det_status ?? 'NON_DET');
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HTML builder
@@ -46,6 +59,7 @@ async function buildBookingConfirmedEmailHtml(args: {
   giftCardAmount?: string;
   offerApplied?: boolean;
   offerDiscountAmount?: number;
+  detStatus?: string | null;
 }): Promise<string> {
   const templateFileName = resolveBookedEmailTemplateFile(args.productType);
   let templatePath: string | null = null;
@@ -81,6 +95,7 @@ async function buildBookingConfirmedEmailHtml(args: {
       giftCardAmount: args.giftCardAmount,
       offerApplied: args.offerApplied,
       offerDiscountAmount: args.offerDiscountAmount,
+      detStatus: args.detStatus ?? null,
       emailBanner: emailAssets.emailBanner,
     };
   } else if (args.productType === 'SINGLE') {
@@ -98,6 +113,7 @@ async function buildBookingConfirmedEmailHtml(args: {
       giftCardAmount: args.giftCardAmount,
       offerApplied: args.offerApplied,
       offerDiscountAmount: args.offerDiscountAmount,
+      detStatus: args.detStatus ?? null,
       emailBanner: emailAssets.emailBanner,
     };
   }
@@ -162,7 +178,6 @@ export type SendBookingConfirmedEmailOptions = {
 
 export async function sendBookingConfirmedEmail(
   orderNumber: string,
-  emailSubject: string,
   options?: SendBookingConfirmedEmailOptions,
 ): Promise<void> {
   const reservation = await prisma.reservation.findFirst({
@@ -171,6 +186,7 @@ export async function sendBookingConfirmedEmail(
       id: true,
       order_number: true,
       email_sent: true,
+      email_resend_reason: true,
       created_at: true,
       sub_total: true,
       tax_amount: true,
@@ -196,6 +212,40 @@ export async function sendBookingConfirmedEmail(
     '';
   if (!toEmail) return;
 
+  let emailSubject = 'Booking Confirmed';
+
+  if (reservation.email_resend_reason) {
+    switch (reservation.email_resend_reason) {
+      case email_resend_reason.SEAT_SWAP:
+        emailSubject = 'Booking Updated (Seat Swapped)';
+        break;
+
+      case email_resend_reason.PARTIAL_CANCELLATION:
+        emailSubject = 'Booking Updated (Partial Cancellation)';
+        break;
+
+      case email_resend_reason.ADDON_ADDED:
+        emailSubject = 'Booking Updated (Addon Purchased)';
+        break;
+
+      case email_resend_reason.ADDON_REMOVED:
+        emailSubject = 'Booking Updated (Addon Removed)';
+        break;
+
+      case email_resend_reason.SEAT_UPGRADE:
+        emailSubject = 'Booking Updated (Seat Upgraded)';
+        break;
+
+      case email_resend_reason.EVENT_UPDATE:
+        emailSubject = 'Booking Updated (Event Updated)';
+        break;
+
+      case email_resend_reason.DET_COMPLETED:
+        emailSubject = 'Booking Completed (DET Synced)';
+        break;
+    }
+  }
+
   // Attachments (ticket PDFs, receipt PDFs)
   const bookingRecordsWithPdfUrls = await prisma.booking_record.findMany({
     where: {
@@ -206,6 +256,7 @@ export async function sendBookingConfirmedEmail(
     select: {
       ticket_pdf_url: true,
       receipt_pdf_url: true,
+      addon_pdf_url: true,
     },
   });
 
@@ -217,7 +268,15 @@ export async function sendBookingConfirmedEmail(
     bookingRecordsWithPdfUrls.find((record) => record.receipt_pdf_url?.trim())
       ?.receipt_pdf_url ?? null;
 
-  const pdfUrls = receiptUrl ? [...ticketUrls, receiptUrl] : ticketUrls;
+  const addonUrl =
+    bookingRecordsWithPdfUrls.find((record) => record.addon_pdf_url?.trim())
+      ?.addon_pdf_url ?? null;
+
+  const pdfUrls = [
+    ...ticketUrls,
+    ...(receiptUrl ? [receiptUrl] : []),
+    ...(addonUrl ? [addonUrl] : []),
+  ];
 
   const uniquePdfUrls = [...new Set(pdfUrls)];
 
@@ -293,6 +352,7 @@ export async function sendBookingConfirmedEmail(
           is_addon_purchased: true,
           reservation_item_id: true,
           payment_date: true,
+          det_status: true,
         },
       });
 
@@ -341,6 +401,7 @@ export async function sendBookingConfirmedEmail(
             r.offer_applied ? total + Number(r.offer_discount_amount ?? 0) : total,
           0,
         ),
+        detStatus: resolveDetStatusForEmail(records),
       });
 
       subject = `${emailSubject} - #${bookingRef}`;
@@ -446,6 +507,7 @@ export async function sendBookingConfirmedEmail(
           is_addon_purchased: true,
           reservation_item_id: true,
           payment_date: true,
+          det_status: true,
         },
       });
 
@@ -494,6 +556,7 @@ export async function sendBookingConfirmedEmail(
             r.offer_applied ? total + Number(r.offer_discount_amount ?? 0) : total,
           0,
         ),
+        detStatus: resolveDetStatusForEmail(records),
       });
 
       subject = `${emailSubject} - #${bookingRef}`;

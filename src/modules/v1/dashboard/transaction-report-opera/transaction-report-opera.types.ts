@@ -22,6 +22,10 @@ export type TransactionReportOperaConfig = {
   showPaymentModeFilter?: boolean;
   /** Event report: product + schedule filters, EVENT product_type scope. */
   eventReportFilters?: boolean;
+  /** Exclude rows whose computed `status_reason` matches any of these values (applied before pagination). */
+  excludeStatusReasons?: string[];
+  /** Keep only rows whose computed `status_reason` is in this list (applied before pagination). */
+  includeStatusReasons?: string[];
 };
 
 export type TransactionReportQuery = {
@@ -48,7 +52,7 @@ export type TransactionReportQuery = {
 
 export type TransactionReportRow = {
   ticket_no: number;
-  booking_id: string;
+  order_number: string;
 
   // Ticket Holder Info
   full_name: string | null;

@@ -109,10 +109,14 @@ function emitLogToPosthog(
     }
   }
 
-  void emitPosthogLog(normalizedLevel, {
-    environment: config.NODE_ENV,
-    ...safePayload,
-  }, message);
+  void emitPosthogLog(
+    normalizedLevel,
+    {
+      environment: config.NODE_ENV,
+      ...safePayload,
+    },
+    message,
+  );
 }
 
 function withPosthogForwarding(base: pino.Logger): pino.Logger {
@@ -186,16 +190,19 @@ const loggerBase = config.IS_PRODUCTION
   ? pino(
       sharedLoggerOptions,
       pino.multistream([
-        { level: 'info', stream: pino.destination({ dest: getAppLogPath(), append: true, sync: false }) },
-        { level: 'error', stream: pino.destination({ dest: getErrorLogPath(), append: true, sync: false }) },
+        {
+          level: 'info',
+          stream: pino.destination({ dest: getAppLogPath(), append: true, sync: false }),
+        },
+        {
+          level: 'error',
+          stream: pino.destination({ dest: getErrorLogPath(), append: true, sync: false }),
+        },
       ]),
     )
   : pino({
       ...sharedLoggerOptions,
-      transport:
-        config.LOG.PRETTY && config.IS_DEVELOPMENT
-          ? prettyTransport
-          : undefined,
+      transport: config.LOG.PRETTY && config.IS_DEVELOPMENT ? prettyTransport : undefined,
     });
 
 const logger = withPosthogForwarding(loggerBase);

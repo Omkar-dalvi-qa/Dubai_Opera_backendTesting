@@ -1051,6 +1051,9 @@ model screen_layout {
   updated_at             DateTime                 @updatedAt
   /// Public, shareable identifier for embedding (like Seats.io chart key). Nullable for legacy rows.
   chart_id               String?                  @unique
+  /// Super-master this layout was cloned from when first linked to an event product.
+  /// Used to make event-product duplication idempotent (one clone per source + product).
+  source_layout_id       Int?
   eventConfigs           event_config[]
   productsDefaultLayout  product[]                @relation("ProductDefaultLayout")
   screen_using_as_active screen?                  @relation("ScreenActiveLayout")
@@ -1063,6 +1066,7 @@ model screen_layout {
   @@index([screen_id])
   @@index([screen_id, sort_order])
   @@index([screen_id, is_draft])
+  @@index([product_id, source_layout_id])
 }
 
 model screen_layout_override {
@@ -1902,6 +1906,10 @@ model product {
   screen_id                       Int?
   /// Default screen layout for EVENT products (auto-selected on new schedules).
   default_layout_id               Int?
+  forecast_amount                 Decimal? 
+  breakeven_amount                Decimal? 
+  forecast_capacity               Int?     
+  breakeven_capacity              Int?     
 
   screen                          screen?                        @relation(fields: [screen_id], references: [id])
   default_layout                  screen_layout?                 @relation("ProductDefaultLayout", fields: [default_layout_id], references: [id])
@@ -2588,6 +2596,7 @@ model reservation {
   order_number            String               @unique
   terminal_id             Int?
   user_id                 Int?
+  external_user_id        String?              @db.VarChar(36)
   customer_name           String?
   email                   String?
   phone                   String?
@@ -2617,6 +2626,9 @@ model reservation {
   is_swapped              Boolean              @default(false)
   is_partially_cancelled  Boolean              @default(false)
   email_sent              Boolean              @default(false)
+  email_processing        Boolean              @default(false)
+  email_processing_started_at     String?
+  email_processing_token          String? 
   email_resend_reason     email_resend_reason?
   pdf_generated           Boolean              @default(false)
   ticket_pdf_url          String?
@@ -2750,6 +2762,7 @@ model reservation_item_addons {
   reservation_item_id Int
   product_id          Int
   addon_id            Int
+  addon_barcode       String?          @unique @db.VarChar(36)
   unit_price          Decimal?         @db.Decimal(10, 2)
   quantity            Int
   redeemed_quantity   Int              @default(0)
@@ -2785,6 +2798,7 @@ model booking_record {
   id                              Int                 @id @default(autoincrement())
   reservation_id                  String              @db.VarChar(36)
   order_number                    String?
+  internal_barcode                String?             @unique @db.VarChar(36)
   transaction_id                  Int?
   organization_id                 Int
   organization_name               String?
@@ -2938,8 +2952,9 @@ model booking_record {
   gift_card_amounts         Json?
   gift_card_balances        Json?
 
-  ticket_pdf_url  String?
-  receipt_pdf_url String?
+  ticket_pdf_url            String?
+  addon_pdf_url             String?
+  receipt_pdf_url           String?
 
   @@index([reservation_id])
   @@index([transaction_id])
@@ -4807,7 +4822,8 @@ enum PlaySessionStatus {
 enum email_resend_reason {
   SEAT_SWAP
   RESERVATION_REMINDER
-  DET_PERFORMANCE_UPDATE
+  DET_COMPLETED
+  DET_CANCELLED
   EVENT_UPDATE
   ADDON_ADDED
   ADDON_REMOVED

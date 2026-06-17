@@ -41,8 +41,21 @@ export class SeatLayoutController {
 
   async listLayoutsByBusinessUnit(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const businessUnitId = Number((req.query as { business_unit_id?: string }).business_unit_id);
-      const data = await seatLayoutService.listLayoutsByBusinessUnit(businessUnitId);
+      const q = req.query as { business_unit_id?: string; product_id?: string };
+      const businessUnitId = Number(q.business_unit_id);
+      const productIdRaw = q.product_id;
+      const parsedProductId =
+        productIdRaw != null && String(productIdRaw).trim() !== ''
+          ? Number(String(productIdRaw).trim())
+          : NaN;
+      const productId =
+        Number.isFinite(parsedProductId) && parsedProductId > 0
+          ? parsedProductId
+          : undefined;
+      const data = await seatLayoutService.listLayoutsByBusinessUnit(
+        businessUnitId,
+        productId,
+      );
       res.success(data, 'Screen layouts listed successfully');
     } catch (error) {
       next(error);
@@ -328,6 +341,17 @@ export class SeatLayoutController {
       const eventConfigId = Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
       const Records = await seatLayoutService.getSeatTypesForLayout(layoutId, eventConfigId);
       res.success({ Records }, 'Seat types fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Dev export: seat name, seat id, and zone name for a layout. */
+  async exportLayoutSeats(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const layoutId = Number(req.params['layoutId']);
+      const seats = await sbLayoutService.exportSeatsByLayoutId(layoutId);
+      res.success(seats, 'Layout seats exported successfully');
     } catch (error) {
       next(error);
     }
