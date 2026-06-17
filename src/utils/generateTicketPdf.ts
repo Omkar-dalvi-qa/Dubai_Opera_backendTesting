@@ -9,6 +9,8 @@ type BookingRecordRow = {
 	id: number;
 	internal_barcode: string | null;
 	det_barcode: string | null;
+	det_section_code: string | null;
+	det_section: string | null;
 	product_name: string;
 	product_type: string | null;
 	ticket_class_name: string | null;
@@ -101,7 +103,7 @@ function resolveTicketBookingRef(record: {
 async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<GroupedProductInfo[]> {
 	const bookingRowId = record.id;
 	const productName = String(record.product_name ?? '').trim() || 'Product';
-	const productClass = String(record.ticket_class_name ?? '').trim() || '-';
+	const productClass = `${String(record.ticket_class_name ?? '').trim()} ${String(record.det_section ?? '').trim()}`;
 	const productType = normalizeProductType(record.product_type) || 'EVENT';
 	const eventOrganiserName = formatOrganiserNames(record.event_organiser_name);
 	const screenName = String(record.screen_name ?? '').trim() || '-';
@@ -248,21 +250,6 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 
 	const reservationId = reservation.id;
 
-	const pendingDetBooking = await prisma.booking_record.findFirst({
-		where: {
-			reservation_id: reservationId,
-			is_deleted: false,
-			is_active: true,
-			booking_status: reservation_status.CONVERTED,
-			det_status: { in: ['DET', 'DET_PROGRESS'] },
-		},
-		select: { id: true },
-	});
-
-	if (pendingDetBooking) {
-		return { ticketUrls: [], mergedPdfUrl: null };
-	}
-
 	const productTypes = reservation?.reservation_items?.map(
 		item => item.product_type
 	) || [];
@@ -288,6 +275,10 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 					is_deleted: false,
 					is_active: true,
 					booking_status: reservation_status.CONVERTED,
+					OR: [
+						{ det_status: 'NON_DET' },
+						{ det_status: 'DET_COMPLETED' },
+					],
 				},
 				orderBy: { id: 'asc' },
 				select: {
@@ -295,6 +286,9 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 					order_number: true,
 					internal_barcode: true,
 					det_barcode: true,
+					det_section_code: true,
+					det_section: true,
+					det_status: true,
 					reservation_item_id: true,
 					is_addon_purchased: true,
 					product_name: true,

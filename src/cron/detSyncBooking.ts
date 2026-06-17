@@ -442,6 +442,7 @@ export async function syncDetPerformanceData(): Promise<void> {
                   where: { id: bookingRecord.reservation_id },
                   data: {
                     email_sent: false,
+                    pdf_generated: false,
                     email_resend_reason: email_resend_reason.DET_COMPLETED,
                   },
                 });
