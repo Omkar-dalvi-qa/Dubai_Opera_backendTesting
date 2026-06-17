@@ -9,6 +9,7 @@ import * as path from 'path';
 const BASE_URL = 'https://dubaiopera.com';
 const PRODUCT_GROUP_ID = 'f4c9cd0c-c651-f011-877a-0022480ceedb';
 const RECORDS_PER_PAGE = 35;
+const INPUT_JSON = path.join(__dirname, 'comp_evenst_details.json');
 const OUTPUT_JSON = path.join(__dirname, 'past_events_details.json');
 
 const uploadService = new UploadService();
@@ -29,7 +30,7 @@ type DubaiOperaListItem = {
 };
 
 type DubaiOperaEvent = DubaiOperaListItem & {
-  status: 'past';
+  status: string;
   heroImage: string;
   description: string;
   accordion: Record<string, string>;
@@ -57,7 +58,7 @@ type CliOptions = {
   dryRun: boolean;
   skipDb: boolean;
   skipImages: boolean;
-  fromJson: boolean;
+  fromApi: boolean;
   startPage: number;
   limit: number | null;
 };
@@ -69,7 +70,7 @@ function parseCliArgs(): CliOptions {
   let dryRun = false;
   let skipDb = false;
   let skipImages = false;
-  let fromJson = false;
+  let fromApi = false;
 
   for (const arg of args) {
     if (arg === '--dry-run') {
@@ -78,8 +79,8 @@ function parseCliArgs(): CliOptions {
       skipDb = true;
     } else if (arg === '--skip-images') {
       skipImages = true;
-    } else if (arg === '--from-json') {
-      fromJson = true;
+    } else if (arg === '--from-api' || arg === '--from-json') {
+      fromApi = arg === '--from-api';
     } else if (arg.startsWith('--page=')) {
       startPage = Math.max(1, Number.parseInt(arg.split('=')[1] || '1', 10) || 1);
     } else if (arg.startsWith('--limit=')) {
@@ -91,9 +92,26 @@ function parseCliArgs(): CliOptions {
     dryRun,
     skipDb: skipDb || dryRun,
     skipImages: skipImages || dryRun,
-    fromJson,
+    fromApi,
     startPage,
     limit,
+  };
+}
+
+function normalizeLoadedEvent(event: Partial<DubaiOperaEvent> & DubaiOperaListItem): DubaiOperaEvent {
+  return {
+    title: event.title,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    image: event.image,
+    summary: event.summary,
+    slug: event.slug,
+    url: event.url,
+    status: event.status || 'past',
+    heroImage: event.heroImage || toHeroImageUrl(event.image),
+    description: event.description || '',
+    accordion: event.accordion || {},
+    galleryImages: event.galleryImages || [],
   };
 }
 
@@ -122,6 +140,12 @@ function toHeroImageUrl(imageUrl: string): string {
   if (!imageUrl) return '';
   if (/_medium_/i.test(imageUrl)) return imageUrl;
   return imageUrl.replace(/_small_/i, '_medium_');
+}
+
+function toSmallImageUrl(imageUrl: string): string {
+  if (!imageUrl) return '';
+  if (/_small_/i.test(imageUrl)) return imageUrl;
+  return imageUrl.replace(/_medium_/i, '_small_');
 }
 
 function parseDateString(dateStr: string): Date | null {
@@ -1084,6 +1108,68 @@ function parseProductDetailHtml(html: string, listItem: DubaiOperaListItem): Dub
   };
 }
 
+function eventNeedsApiEnrichment(event: DubaiOperaEvent): boolean {
+  const hasImage = Boolean(event.image || event.heroImage);
+  return (
+    !hasImage ||
+    !event.description ||
+    Object.keys(event.accordion || {}).length === 0
+  );
+}
+
+function mergeEventWithFetchedDetails(
+  event: DubaiOperaEvent,
+  fetched: DubaiOperaEvent,
+): DubaiOperaEvent {
+  const heroImage = event.heroImage || fetched.heroImage || toHeroImageUrl(event.image);
+  const image = event.image || fetched.image || toSmallImageUrl(heroImage);
+
+  return {
+    ...event,
+    image,
+    heroImage: heroImage || toHeroImageUrl(image),
+    description: event.description || fetched.description,
+    accordion:
+      Object.keys(event.accordion || {}).length > 0 ? event.accordion : fetched.accordion,
+    galleryImages:
+      (event.galleryImages || []).length > 0 ? event.galleryImages : fetched.galleryImages,
+    summary: event.summary || fetched.summary,
+    startDate: event.startDate || fetched.startDate,
+    endDate: event.endDate || fetched.endDate,
+  };
+}
+
+async function enrichEventFromApi(event: DubaiOperaEvent): Promise<DubaiOperaEvent> {
+  const detailHtml = await fetchProductDetailHtml(event.slug);
+  const fetched = parseProductDetailHtml(detailHtml, event);
+  return mergeEventWithFetchedDetails(event, fetched);
+}
+
+async function enrichEventsMissingDetails(events: DubaiOperaEvent[]): Promise<DubaiOperaEvent[]> {
+  const enriched: DubaiOperaEvent[] = [];
+
+  for (let i = 0; i < events.length; i += 1) {
+    const event = events[i];
+    if (!eventNeedsApiEnrichment(event)) {
+      enriched.push(event);
+      continue;
+    }
+
+    console.log(`   [${i + 1}/${events.length}] Fetching missing details for ${event.title}`);
+    try {
+      enriched.push(await enrichEventFromApi(event));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`   Could not fetch details for ${event.slug}: ${message}`);
+      enriched.push(event);
+    }
+
+    await sleep(300);
+  }
+
+  return enriched;
+}
+
 async function scrapePastEvents(options: CliOptions): Promise<DubaiOperaEvent[]> {
   console.log('Bootstrapping Dubai Opera session...');
   const session = await createSession();
@@ -1288,14 +1374,15 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
       event_default_duration,
     );
 
-    if (event.galleryImages.length > 0) {
+    const galleryImages = event.galleryImages || [];
+    if (galleryImages.length > 0) {
       await prisma.event_gallery.updateMany({
         where: { product_id: product.id, is_deleted: false },
         data: { is_deleted: true },
       });
 
-      for (let index = 0; index < event.galleryImages.length; index += 1) {
-        let imageUrl = event.galleryImages[index];
+      for (let index = 0; index < galleryImages.length; index += 1) {
+        let imageUrl = galleryImages[index];
         if (!skipImages) {
           const uploaded = await uploadImageFromUrl(
             imageUrl,
@@ -1335,15 +1422,18 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
 }
 
 function loadEventsFromJson(options: CliOptions): DubaiOperaEvent[] {
-  if (!fs.existsSync(OUTPUT_JSON)) {
-    throw new Error(`JSON file not found: ${OUTPUT_JSON}`);
+  if (!fs.existsSync(INPUT_JSON)) {
+    throw new Error(`JSON file not found: ${INPUT_JSON}`);
   }
 
-  const raw = JSON.parse(fs.readFileSync(OUTPUT_JSON, 'utf-8')) as DubaiOperaEvent[];
+  const raw = JSON.parse(fs.readFileSync(INPUT_JSON, 'utf-8')) as Array<
+    Partial<DubaiOperaEvent> & DubaiOperaListItem
+  >;
+  const events = raw.map(normalizeLoadedEvent);
   if (options.limit) {
-    return raw.slice(0, options.limit);
+    return events.slice(0, options.limit);
   }
-  return raw;
+  return events;
 }
 
 async function main() {
@@ -1354,15 +1444,24 @@ async function main() {
   console.log('==================================================\n');
 
   try {
-    const events = options.fromJson
-      ? loadEventsFromJson(options)
-      : await scrapePastEvents(options);
+    const loadedEvents = options.fromApi
+      ? await scrapePastEvents(options)
+      : loadEventsFromJson(options);
 
-    if (!options.fromJson) {
+    const events =
+      options.fromApi || loadedEvents.every((event) => !eventNeedsApiEnrichment(event))
+        ? loadedEvents
+        : await (async () => {
+            const needsFetch = loadedEvents.filter(eventNeedsApiEnrichment).length;
+            console.log(`\nEnriching ${needsFetch} events with missing details from Dubai Opera...`);
+            return enrichEventsMissingDetails(loadedEvents);
+          })();
+
+    if (options.fromApi) {
       fs.writeFileSync(OUTPUT_JSON, JSON.stringify(events, null, 2), 'utf-8');
       console.log(`\nSaved ${events.length} events to ${OUTPUT_JSON}`);
     } else {
-      console.log(`Loaded ${events.length} events from ${OUTPUT_JSON}`);
+      console.log(`Loaded ${events.length} events from ${INPUT_JSON}`);
     }
 
     if (!options.skipDb) {
