@@ -12161,6 +12161,7 @@ export class BookingService {
                     quantity_equals_ticket_count: true,
                     sort_order: true,
                     addon_type: true,
+                    default_stock_quantity: true,
                   },
                 },
               },
@@ -12281,6 +12282,14 @@ export class BookingService {
             }
           }
 
+          // Non-EVENT: hide addons with zero default stock quantity
+          if (
+            item.product.product_type !== product_type.EVENT &&
+            Number(addon.default_stock_quantity ?? 0) <= 0
+          ) {
+            return false;
+          }
+
           // EVENT: schedule stock minus sold qty from reservation_item_addons must be > 0
           if (item.product.product_type === product_type.EVENT) {
             const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
@@ -12320,6 +12329,7 @@ export class BookingService {
             is_required: addon.is_required,
             quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
             sort_order: addon.sort_order,
+            default_stock_quantity: Number(addon.default_stock_quantity ?? 0),
             available_quantity:
               item.product.product_type === product_type.EVENT
                 ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
