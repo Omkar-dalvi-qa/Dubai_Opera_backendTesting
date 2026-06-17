@@ -757,6 +757,13 @@ export class ScheduleService {
       };
     });
 
+    productTimeSlots.sort((a, b) => {
+      const dateA = a.date ?? '';
+      const dateB = b.date ?? '';
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+      return (a.start_time ?? '').localeCompare(b.start_time ?? '');
+    });
+
     // When product has private_sessions, also return private session configs (so POS can show both tabs)
     let privateSessionConfigsFinal: PrivateSessionConfigItem[] = [];
     if (existingProduct.private_sessions === true) {
