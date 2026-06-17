@@ -11198,6 +11198,10 @@ export class BookingService {
       },
     });
 
+    if (!reservation) {
+      throw new Error('Reservation not found for given order number');
+    }
+    
     const transaction = await prisma.transaction_master.findFirst({
       where: {
         reservation_id: reservation?.id,
@@ -11213,6 +11217,7 @@ export class BookingService {
     });
 
     const transaction_id = transaction?.id;
+    console.log('transaction_id', transaction_id);
 
     if (!transaction_id) {
       throw new Error('Transaction was not found for the given order number');
