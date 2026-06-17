@@ -256,6 +256,7 @@ export async function sendBookingConfirmedEmail(
     select: {
       ticket_pdf_url: true,
       receipt_pdf_url: true,
+      addon_pdf_url: true,
     },
   });
 
@@ -267,7 +268,15 @@ export async function sendBookingConfirmedEmail(
     bookingRecordsWithPdfUrls.find((record) => record.receipt_pdf_url?.trim())
       ?.receipt_pdf_url ?? null;
 
-  const pdfUrls = receiptUrl ? [...ticketUrls, receiptUrl] : ticketUrls;
+  const addonUrl =
+    bookingRecordsWithPdfUrls.find((record) => record.addon_pdf_url?.trim())
+      ?.addon_pdf_url ?? null;
+
+  const pdfUrls = [
+    ...ticketUrls,
+    ...(receiptUrl ? [receiptUrl] : []),
+    ...(addonUrl ? [addonUrl] : []),
+  ];
 
   const uniquePdfUrls = [...new Set(pdfUrls)];
 
