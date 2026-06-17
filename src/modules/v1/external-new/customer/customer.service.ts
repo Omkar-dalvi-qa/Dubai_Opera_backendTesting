@@ -217,10 +217,10 @@ export class CustomerService {
     return auth.customer_id;
   }
 
-  private buildBookingHistoryCustomerFilter(q: {
-    emaar_id?: string;
-    email?: string;
-  }): Prisma.booking_recordWhereInput {
+  private async buildBookingHistoryCustomerFilter(
+    q: { emaar_id?: string; email?: string },
+    distributorId: number,
+  ): Promise<Prisma.booking_recordWhereInput> {
     const emaarId = q.emaar_id != null ? String(q.emaar_id).trim() : '';
     const email = q.email != null ? String(q.email).trim() : '';
 
@@ -228,14 +228,19 @@ export class CustomerService {
       throw new Error('emaar_id or email is required');
     }
 
-    if (emaarId && email) {
-      return {
-        OR: [{ customer_id: emaarId }, { customer_email: email }],
-      };
-    }
-
     if (emaarId) {
-      return { customer_id: emaarId };
+      const reservations = await prisma.reservation.findMany({
+        where: {
+          external_user_id: emaarId,
+          external_distributor_id: distributorId,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      return {
+        reservation_id: { in: reservations.map(r => r.id) },
+      };
     }
 
     return { customer_email: email };
@@ -262,11 +267,16 @@ export class CustomerService {
   }
 
   async getBookingHistory(
-    _req: ExternalRequest,
+    req: ExternalRequest,
     q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
   ): Promise<CustomerBookingHistoryResponse> {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
     const { type } = q ?? {};
-    const customerFilter = this.buildBookingHistoryCustomerFilter(q);
+    const customerFilter = await this.buildBookingHistoryCustomerFilter(q, distributorId);
 
     const now = new Date();
 
@@ -287,6 +297,7 @@ export class CustomerService {
         is_active: true,
         payment_status: 'PAID',
         product_type: { in: ['SINGLE', 'EVENT'] },
+        external_distributor_id: distributorId,
         ...customerFilter,
         ...dateFilter,
       },
