@@ -9,6 +9,7 @@ import * as path from 'path';
 const BASE_URL = 'https://dubaiopera.com';
 const PRODUCT_GROUP_ID = 'f4c9cd0c-c651-f011-877a-0022480ceedb';
 const RECORDS_PER_PAGE = 35;
+const INPUT_JSON = path.join(__dirname, 'comp_evenst_details.json');
 const OUTPUT_JSON = path.join(__dirname, 'past_events_details.json');
 
 const uploadService = new UploadService();
@@ -29,7 +30,7 @@ type DubaiOperaListItem = {
 };
 
 type DubaiOperaEvent = DubaiOperaListItem & {
-  status: 'past';
+  status: string;
   heroImage: string;
   description: string;
   accordion: Record<string, string>;
@@ -57,6 +58,7 @@ type CliOptions = {
   dryRun: boolean;
   skipDb: boolean;
   skipImages: boolean;
+  fromApi: boolean;
   startPage: number;
   limit: number | null;
 };
@@ -65,26 +67,52 @@ function parseCliArgs(): CliOptions {
   const args = process.argv.slice(2);
   let startPage = 1;
   let limit: number | null = null;
+  let dryRun = false;
+  let skipDb = false;
+  let skipImages = false;
+  let fromApi = false;
 
   for (const arg of args) {
     if (arg === '--dry-run') {
-      return { dryRun: true, skipDb: true, skipImages: true, startPage, limit };
-    }
-    if (arg === '--skip-db') {
-      return { dryRun: false, skipDb: true, skipImages: false, startPage, limit };
-    }
-    if (arg === '--skip-images') {
-      return { dryRun: false, skipDb: false, skipImages: true, startPage, limit };
-    }
-    if (arg.startsWith('--page=')) {
+      dryRun = true;
+    } else if (arg === '--skip-db') {
+      skipDb = true;
+    } else if (arg === '--skip-images') {
+      skipImages = true;
+    } else if (arg === '--from-api' || arg === '--from-json') {
+      fromApi = arg === '--from-api';
+    } else if (arg.startsWith('--page=')) {
       startPage = Math.max(1, Number.parseInt(arg.split('=')[1] || '1', 10) || 1);
-    }
-    if (arg.startsWith('--limit=')) {
+    } else if (arg.startsWith('--limit=')) {
       limit = Math.max(1, Number.parseInt(arg.split('=')[1] || '0', 10) || 0);
     }
   }
 
-  return { dryRun: false, skipDb: false, skipImages: false, startPage, limit };
+  return {
+    dryRun,
+    skipDb: skipDb || dryRun,
+    skipImages: skipImages || dryRun,
+    fromApi,
+    startPage,
+    limit,
+  };
+}
+
+function normalizeLoadedEvent(event: Partial<DubaiOperaEvent> & DubaiOperaListItem): DubaiOperaEvent {
+  return {
+    title: event.title,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    image: event.image,
+    summary: event.summary,
+    slug: event.slug,
+    url: event.url,
+    status: event.status || 'past',
+    heroImage: event.heroImage || toHeroImageUrl(event.image),
+    description: event.description || '',
+    accordion: event.accordion || {},
+    galleryImages: event.galleryImages || [],
+  };
 }
 
 function decodeHtml(text: string): string {
@@ -112,6 +140,12 @@ function toHeroImageUrl(imageUrl: string): string {
   if (!imageUrl) return '';
   if (/_medium_/i.test(imageUrl)) return imageUrl;
   return imageUrl.replace(/_small_/i, '_medium_');
+}
+
+function toSmallImageUrl(imageUrl: string): string {
+  if (!imageUrl) return '';
+  if (/_small_/i.test(imageUrl)) return imageUrl;
+  return imageUrl.replace(/_medium_/i, '_small_');
 }
 
 function parseDateString(dateStr: string): Date | null {
@@ -850,6 +884,11 @@ function startOfDay(date: Date): Date {
   return day;
 }
 
+function scheduleDayCodeFromDate(date: Date): string {
+  const codes = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+  return codes[date.getUTCDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6];
+}
+
 function buildOccurrenceSchedules(
   startDate: Date | null,
   endDate: Date | null,
@@ -882,8 +921,83 @@ function buildOccurrenceSchedules(
   return schedules;
 }
 
+async function upsertLinkedSchedule(
+  productId: number,
+  businessUnitId: number,
+  eventTitle: string,
+  occurrence: { start_datetime: Date; end_datetime: Date },
+  existingScheduleId: number | null,
+): Promise<number> {
+  const scheduleData = {
+    name: eventTitle,
+    business_unit_id: businessUnitId,
+    product_id: productId,
+    days_of_week: scheduleDayCodeFromDate(occurrence.start_datetime),
+    time_slots: null,
+    start_datetime: occurrence.start_datetime,
+    end_datetime: occurrence.end_datetime,
+    is_active: true,
+    is_deleted: false,
+  };
+
+  if (existingScheduleId) {
+    await prisma.schedule.update({
+      where: { id: existingScheduleId },
+      data: scheduleData,
+    });
+    return existingScheduleId;
+  }
+
+  const created = await prisma.schedule.create({
+    data: scheduleData,
+    select: { id: true },
+  });
+  return created.id;
+}
+
+async function backfillOrphanedEventConfigSchedules(
+  productId: number,
+  businessUnitId: number,
+  eventTitle: string,
+): Promise<void> {
+  const orphaned = await prisma.event_config.findMany({
+    where: {
+      product_id: productId,
+      is_deleted: false,
+      schedule_id: null,
+      start_datetime: { not: null },
+      end_datetime: { not: null },
+    },
+    select: {
+      id: true,
+      name: true,
+      start_datetime: true,
+      end_datetime: true,
+    },
+  });
+
+  for (const config of orphaned) {
+    const scheduleId = await upsertLinkedSchedule(
+      productId,
+      businessUnitId,
+      config.name || eventTitle,
+      {
+        start_datetime: config.start_datetime as Date,
+        end_datetime: config.end_datetime as Date,
+      },
+      null,
+    );
+
+    await prisma.event_config.update({
+      where: { id: config.id },
+      data: { schedule_id: scheduleId },
+    });
+  }
+}
+
 async function syncEventSchedules(
   productId: number,
+  businessUnitId: number,
   event: DubaiOperaEvent,
   startDate: Date | null,
   endDate: Date | null,
@@ -891,47 +1005,71 @@ async function syncEventSchedules(
   durationMinutes: number | null,
 ): Promise<void> {
   const schedules = buildOccurrenceSchedules(startDate, endDate, durationMinutes);
-  if (!schedules.length) return;
+  if (!schedules.length) {
+    await backfillOrphanedEventConfigSchedules(productId, businessUnitId, event.title);
+    return;
+  }
 
   const existing = await prisma.event_config.findMany({
     where: { product_id: productId, is_deleted: false },
-    select: { id: true, start_datetime: true },
+    select: { id: true, start_datetime: true, schedule_id: true },
   });
 
-  for (const schedule of schedules) {
-    const scheduleDay = startOfDay(schedule.start_datetime).getTime();
+  for (const occurrence of schedules) {
+    const scheduleDay = startOfDay(occurrence.start_datetime).getTime();
     const match = existing.find((row) => {
       if (!row.start_datetime) return false;
       return startOfDay(row.start_datetime).getTime() === scheduleDay;
     });
 
     if (match) {
+      const scheduleId = await upsertLinkedSchedule(
+        productId,
+        businessUnitId,
+        event.title,
+        occurrence,
+        match.schedule_id,
+      );
+
       await prisma.event_config.update({
         where: { id: match.id },
         data: {
           name: event.title,
           description: event.summary || null,
-          start_datetime: schedule.start_datetime,
-          end_datetime: schedule.end_datetime,
+          start_datetime: occurrence.start_datetime,
+          end_datetime: occurrence.end_datetime,
           screen_id: screenId,
+          schedule_id: scheduleId,
+          is_active: true,
         },
       });
       continue;
     }
+
+    const scheduleId = await upsertLinkedSchedule(
+      productId,
+      businessUnitId,
+      event.title,
+      occurrence,
+      null,
+    );
 
     await prisma.event_config.create({
       data: {
         product_id: productId,
         name: event.title,
         description: event.summary || null,
-        start_datetime: schedule.start_datetime,
-        end_datetime: schedule.end_datetime,
+        start_datetime: occurrence.start_datetime,
+        end_datetime: occurrence.end_datetime,
         screen_id: screenId,
-        is_active: false,
+        schedule_id: scheduleId,
+        is_active: true,
         is_seat_booking_enabled: false,
       },
     });
   }
+
+  await backfillOrphanedEventConfigSchedules(productId, businessUnitId, event.title);
 }
 
 function parseProductDetailHtml(html: string, listItem: DubaiOperaListItem): DubaiOperaEvent {
@@ -968,6 +1106,68 @@ function parseProductDetailHtml(html: string, listItem: DubaiOperaListItem): Dub
     accordion,
     galleryImages,
   };
+}
+
+function eventNeedsApiEnrichment(event: DubaiOperaEvent): boolean {
+  const hasImage = Boolean(event.image || event.heroImage);
+  return (
+    !hasImage ||
+    !event.description ||
+    Object.keys(event.accordion || {}).length === 0
+  );
+}
+
+function mergeEventWithFetchedDetails(
+  event: DubaiOperaEvent,
+  fetched: DubaiOperaEvent,
+): DubaiOperaEvent {
+  const heroImage = event.heroImage || fetched.heroImage || toHeroImageUrl(event.image);
+  const image = event.image || fetched.image || toSmallImageUrl(heroImage);
+
+  return {
+    ...event,
+    image,
+    heroImage: heroImage || toHeroImageUrl(image),
+    description: event.description || fetched.description,
+    accordion:
+      Object.keys(event.accordion || {}).length > 0 ? event.accordion : fetched.accordion,
+    galleryImages:
+      (event.galleryImages || []).length > 0 ? event.galleryImages : fetched.galleryImages,
+    summary: event.summary || fetched.summary,
+    startDate: event.startDate || fetched.startDate,
+    endDate: event.endDate || fetched.endDate,
+  };
+}
+
+async function enrichEventFromApi(event: DubaiOperaEvent): Promise<DubaiOperaEvent> {
+  const detailHtml = await fetchProductDetailHtml(event.slug);
+  const fetched = parseProductDetailHtml(detailHtml, event);
+  return mergeEventWithFetchedDetails(event, fetched);
+}
+
+async function enrichEventsMissingDetails(events: DubaiOperaEvent[]): Promise<DubaiOperaEvent[]> {
+  const enriched: DubaiOperaEvent[] = [];
+
+  for (let i = 0; i < events.length; i += 1) {
+    const event = events[i];
+    if (!eventNeedsApiEnrichment(event)) {
+      enriched.push(event);
+      continue;
+    }
+
+    console.log(`   [${i + 1}/${events.length}] Fetching missing details for ${event.title}`);
+    try {
+      enriched.push(await enrichEventFromApi(event));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`   Could not fetch details for ${event.slug}: ${message}`);
+      enriched.push(event);
+    }
+
+    await sleep(300);
+  }
+
+  return enriched;
 }
 
 async function scrapePastEvents(options: CliOptions): Promise<DubaiOperaEvent[]> {
@@ -1166,6 +1366,7 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
 
     await syncEventSchedules(
       product.id,
+      migrationContext.businessUnitId,
       event,
       start_date,
       end_date,
@@ -1173,14 +1374,15 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
       event_default_duration,
     );
 
-    if (event.galleryImages.length > 0) {
+    const galleryImages = event.galleryImages || [];
+    if (galleryImages.length > 0) {
       await prisma.event_gallery.updateMany({
         where: { product_id: product.id, is_deleted: false },
         data: { is_deleted: true },
       });
 
-      for (let index = 0; index < event.galleryImages.length; index += 1) {
-        let imageUrl = event.galleryImages[index];
+      for (let index = 0; index < galleryImages.length; index += 1) {
+        let imageUrl = galleryImages[index];
         if (!skipImages) {
           const uploaded = await uploadImageFromUrl(
             imageUrl,
@@ -1219,6 +1421,21 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
   console.log(`   Images uploaded: ${imagesUploadedCount}`);
 }
 
+function loadEventsFromJson(options: CliOptions): DubaiOperaEvent[] {
+  if (!fs.existsSync(INPUT_JSON)) {
+    throw new Error(`JSON file not found: ${INPUT_JSON}`);
+  }
+
+  const raw = JSON.parse(fs.readFileSync(INPUT_JSON, 'utf-8')) as Array<
+    Partial<DubaiOperaEvent> & DubaiOperaListItem
+  >;
+  const events = raw.map(normalizeLoadedEvent);
+  if (options.limit) {
+    return events.slice(0, options.limit);
+  }
+  return events;
+}
+
 async function main() {
   const options = parseCliArgs();
 
@@ -1227,10 +1444,25 @@ async function main() {
   console.log('==================================================\n');
 
   try {
-    const events = await scrapePastEvents(options);
+    const loadedEvents = options.fromApi
+      ? await scrapePastEvents(options)
+      : loadEventsFromJson(options);
 
-    fs.writeFileSync(OUTPUT_JSON, JSON.stringify(events, null, 2), 'utf-8');
-    console.log(`\nSaved ${events.length} events to ${OUTPUT_JSON}`);
+    const events =
+      options.fromApi || loadedEvents.every((event) => !eventNeedsApiEnrichment(event))
+        ? loadedEvents
+        : await (async () => {
+            const needsFetch = loadedEvents.filter(eventNeedsApiEnrichment).length;
+            console.log(`\nEnriching ${needsFetch} events with missing details from Dubai Opera...`);
+            return enrichEventsMissingDetails(loadedEvents);
+          })();
+
+    if (options.fromApi) {
+      fs.writeFileSync(OUTPUT_JSON, JSON.stringify(events, null, 2), 'utf-8');
+      console.log(`\nSaved ${events.length} events to ${OUTPUT_JSON}`);
+    } else {
+      console.log(`Loaded ${events.length} events from ${INPUT_JSON}`);
+    }
 
     if (!options.skipDb) {
       await upsertEventsToDb(events, options.skipImages || options.dryRun);

@@ -33,7 +33,7 @@ export async function retryPendingBookingVoidEmails(): Promise<void> {
     });
 
     if (pendingReservations.length === 0) {
-      logger.info('No pending void reservations to send emails');
+      // logger.info('No pending void reservations to send emails');
       return;
     }
 
