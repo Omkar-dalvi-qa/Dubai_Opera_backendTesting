@@ -946,7 +946,8 @@ export class BookingService {
 
     const distributorId = Number(req.distributor.id);
     const trimmedEmaarId = emaarId != null ? String(emaarId).trim() : '';
-
+    console.log('distributorId===>', distributorId);
+    console.log('trimmedEmaarId===>', trimmedEmaarId);
     if (trimmedEmaarId) {
       const reservation = await prisma.reservation.findFirst({
         where: {
