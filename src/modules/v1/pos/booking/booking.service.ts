@@ -12272,6 +12272,15 @@ export class BookingService {
         const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
         const scheduleDayName = scheduleDate ? dayAbbreviations[scheduleDate.getDay()] : null;
 
+        const resolveEventAddonSortOrder = (addonId: number) => {
+          const stored = eventAddonSortByKey.get(`${item.product_id}:${addonId}`);
+          if (stored != null) {
+            return stored;
+          }
+          const linkIndex = item.product.product_addon.findIndex(pa => pa.addon.id === addonId);
+          return linkIndex >= 0 ? linkIndex + 1 : Number.MAX_SAFE_INTEGER;
+        };
+
         // ── Filter addons by days_of_week and valid_from/valid_to ────────────
         const validAddons = item.product.product_addon
           .map(pa => pa.addon)
@@ -12326,17 +12335,6 @@ export class BookingService {
             return true;
           })
           .sort((a, b) => {
-            const resolveEventAddonSortOrder = (addonId: number) => {
-              const stored = eventAddonSortByKey.get(`${item.product_id}:${addonId}`);
-              if (stored != null) {
-                return stored;
-              }
-              const linkIndex = item.product.product_addon.findIndex(
-                pa => pa.addon.id === addonId,
-              );
-              return linkIndex >= 0 ? linkIndex + 1 : Number.MAX_SAFE_INTEGER;
-            };
-
             if (item.product.product_type === product_type.EVENT) {
               const aEventOrder = resolveEventAddonSortOrder(a.id);
               const bEventOrder = resolveEventAddonSortOrder(b.id);
@@ -12362,6 +12360,10 @@ export class BookingService {
           product_id: item.product_id,
           addons: validAddons.map(addon => {
             const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
+            const resolvedSortOrder =
+              item.product.product_type === product_type.EVENT
+                ? resolveEventAddonSortOrder(addon.id)
+                : Number(addon.sort_order ?? 0);
             return {
               id: addon.id,
               name: addon.name,
@@ -12371,7 +12373,7 @@ export class BookingService {
               price: addon.price,
               is_required: addon.is_required,
               quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
-              sort_order: addon.sort_order,
+              sort_order: resolvedSortOrder,
               default_stock_quantity: Number(addon.default_stock_quantity ?? 0),
               available_quantity:
                 item.product.product_type === product_type.EVENT
