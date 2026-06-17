@@ -561,7 +561,7 @@ function syntheticSeatFromDbReservationLine(
     gate_name: strSeat(row.gate_name),
     sl_row_num: strSeat(row.seat_row_name),
     seat_row: strSeat(row.seat_row_name),
-    sl_seat_name: `${strSeat(row.seat_row_name)}${strSeat(row.seat_number)}`,
+    sl_seat_name: `${strSeat(row.seat_row_name)}:${strSeat(row.seat_number)}`,
     seat_number: strSeat(row.seat_number),
     sl_meta_data: row.layout_seat_id ? { id: row.layout_seat_id } : undefined,
     __seat_slot_key: row.seat_slot_key,
@@ -13047,7 +13047,7 @@ export class BookingService {
         const seatNo = String(item.seat_number ?? '').trim();
         const seatDisplayLabel =
           pt === product_type.EVENT && (seatRow || seatNo)
-            ? `Seat Number: ${seatRow}${seatNo}`
+            ? `Seat Number: ${seatRow}:${seatNo}`
             : undefined;
 
         const productCurrency = item.product?.business_unit?.country?.currency;
