@@ -54,6 +54,7 @@ type GroupedProductInfo = {
 type Addon = {
 	id: number;
 	name: string;
+	addon_barcode: string | null;
 	addon_type: string;
 	price: number;
 	total_price: number;
@@ -152,6 +153,7 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 		select: {
 			id: true,
 			reservation_item_id: true,
+			addon_barcode: true,
 			unit_price: true,
 			addon: {
 				select: {
@@ -174,7 +176,9 @@ async function buildSeatTicketsFromRecord(record: BookingRecordRow): Promise<Gro
 
 	if (foundAddons.length > 0) {
 		addons = foundAddons.map(addon => ({
-			...addon.addon,
+			id: addon.addon.id,
+			addon_barcode: addon.addon_barcode,
+			name: addon.addon.name,
 			addon_type: addonTypeLabelMap[addon.addon.addon_type] ?? addon.addon.addon_type,
 			price: Number(addon.unit_price ?? 0),
 			total_price: Number(addon.total_price?.toFixed(2)),

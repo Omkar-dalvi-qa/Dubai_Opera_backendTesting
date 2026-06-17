@@ -11207,6 +11207,10 @@ export class BookingService {
       },
     });
 
+    if (!reservation) {
+      throw new Error('Reservation not found for given order number');
+    }
+    
     const transaction = await prisma.transaction_master.findFirst({
       where: {
         reservation_id: reservation?.id,
