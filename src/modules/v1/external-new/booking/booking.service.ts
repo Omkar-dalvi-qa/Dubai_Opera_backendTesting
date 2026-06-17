@@ -939,9 +939,29 @@ export class BookingService {
     return transaction;
   }
 
-  async getBookingDetailsByTransactionId(req: ExternalRequest, orderNumber: string) {
+  async getBookingDetailsByTransactionId(req: ExternalRequest,orderNumber: string,emaarId?: string) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
+    }
+
+    const distributorId = Number(req.distributor.id);
+    const trimmedEmaarId = emaarId != null ? String(emaarId).trim() : '';
+
+    if (trimmedEmaarId) {
+      const reservation = await prisma.reservation.findFirst({
+        where: {
+          order_number: orderNumber,
+          external_user_id: trimmedEmaarId,
+          external_distributor_id: distributorId,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+
+      if (!reservation) {
+        throw new Error('Reservation was not found for this emaar ID and order');
+      }
     }
 
     const transactionMaster = await prisma.transaction_master.findFirst({

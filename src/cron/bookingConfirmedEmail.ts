@@ -94,7 +94,7 @@ async function releaseClaim(id: number) {
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
-    logger.info('Skipped: previous cron still running');
+    logger.info('Skipped: previous booking confirmation email cron still running');
     return;
   }
 
@@ -104,7 +104,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     const pendingReservations = await claimPendingReservations(EMAIL_BATCH_SIZE);
 
     if (pendingReservations.length === 0) {
-      logger.info('No pending reservation to send emails');
+      // logger.info('No pending reservation to send emails');
       return;
     }
 

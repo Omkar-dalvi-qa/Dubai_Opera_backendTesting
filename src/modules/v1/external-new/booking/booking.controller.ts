@@ -57,8 +57,8 @@ export class BookingController {
   ): Promise<void> {
     try {
       const { transaction_id } = req.params as { transaction_id: string };
-      const transactionId = transaction_id;
-      const data = await bookingService.getBookingDetailsByTransactionId(req, transactionId);
+      const { emaarID } = req.query as { emaarID?: string };
+      const data = await bookingService.getBookingDetailsByTransactionId(req,transaction_id,emaarID);
       res.success(data, 'Booking details fetched successfully');
     } catch (error) {
       next(error);
