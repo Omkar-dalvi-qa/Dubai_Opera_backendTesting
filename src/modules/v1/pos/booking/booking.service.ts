@@ -11217,7 +11217,6 @@ export class BookingService {
     });
 
     const transaction_id = transaction?.id;
-    console.log('transaction_id', transaction_id);
 
     if (!transaction_id) {
       throw new Error('Transaction was not found for the given order number');
