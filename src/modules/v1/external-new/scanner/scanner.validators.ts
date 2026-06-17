@@ -9,14 +9,21 @@ const orderNumberUuidSchema = Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] 
 
 export function parseBarcodeWithAddon(raw: string): { barcode: string; addonId: number } | null {
   const trimmed = String(raw ?? '').trim();
-  const lastHyphenIndex = trimmed.lastIndexOf('-');
-  if (lastHyphenIndex <= 0 || lastHyphenIndex >= trimmed.length - 1) {
+  const match = trimmed.match(/^(.*)[-\u2010-\u2015\u2212](\d+)$/);
+  if (!match) {
     return null;
   }
 
-  const barcode = trimmed.slice(0, lastHyphenIndex).trim();
-  const addonPart = trimmed.slice(lastHyphenIndex + 1).trim();
-  if (!barcode || !addonPart || !/^\d+$/.test(addonPart)) {
+  const barcodePart = match[1];
+  const addonPart = match[2];
+  if (!barcodePart || !addonPart) {
+    return null;
+  }
+
+  const barcode = barcodePart.trim();
+  const addonTrimmed = addonPart.trim();
+
+  if (!barcode || !addonTrimmed) {
     return null;
   }
 
@@ -24,7 +31,7 @@ export function parseBarcodeWithAddon(raw: string): { barcode: string; addonId: 
     return null;
   }
 
-  const addonId = Number(addonPart);
+  const addonId = Number(addonTrimmed);
   if (!Number.isInteger(addonId) || addonId <= 0) {
     return null;
   }

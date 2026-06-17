@@ -581,8 +581,8 @@ export class ProductService {
                 id: true,
                 name: true,
                 price: true,
-
                 image_url: true,
+                default_stock_quantity: true,
               },
             },
           },
@@ -856,12 +856,15 @@ export class ProductService {
             )
           : (product.images?.map(i => i.imageUrl) ?? []);
       const addons =
-        product.product_addon?.map(a => ({
-          id: a.addon.id,
-          name: a.addon.name,
-          price: a.addon.price,
-          image_url: a.addon.image_url,
-        })) ?? [];
+        product.product_addon
+          ?.map(a => ({
+            id: a.addon.id,
+            name: a.addon.name,
+            price: a.addon.price,
+            image_url: a.addon.image_url,
+            default_stock_quantity: Number(a.addon.default_stock_quantity ?? 0),
+          }))
+          .filter(a => a.default_stock_quantity > 0) ?? [];
 
       let basePriceCard = product.base_price_card;
       if (product.product_type === 'EVENT') {
