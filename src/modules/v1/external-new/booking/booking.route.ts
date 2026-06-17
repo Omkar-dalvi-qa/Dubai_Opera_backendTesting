@@ -3,6 +3,7 @@ import { BookingController } from './booking.controller';
 import { validateRequest } from '@/middleware/validateRequest';
 import {
   bookingDetailsByTransactionIdParamsSchema,
+  bookingDetailsByTransactionIdQuerySchema,
   checkoutBodySchema,
   redeemBookingsBodySchema,
   reservationIdParamsSchema,
@@ -54,7 +55,10 @@ router.post(
 
 router.get(
   '/transaction/:transaction_id',
-  validateRequest({ params: bookingDetailsByTransactionIdParamsSchema }),
+  validateRequest({
+    params: bookingDetailsByTransactionIdParamsSchema,
+    query: bookingDetailsByTransactionIdQuerySchema,
+  }),
   bookingController.getBookingDetailsByTransactionId.bind(bookingController),
 );
 

@@ -238,6 +238,13 @@ export const bookingDetailsByTransactionIdParamsSchema = Joi.object({
   }),
 });
 
+export const bookingDetailsByTransactionIdQuerySchema = Joi.object({
+  emaarID: Joi.string().trim().min(1).optional().messages({
+    'string.base': 'emaarID must be a string',
+    'string.empty': 'emaarID cannot be empty',
+  }),
+});
+
 export const bookingDetailsByOrderNumberParamsSchema = Joi.object({
   order_number: Joi.string().trim().min(1).required().messages({
     'any.required': 'Order number is required',
