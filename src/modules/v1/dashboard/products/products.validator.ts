@@ -628,8 +628,8 @@ const productTranslationItemSchema = Joi.object({
 
 export const createProductBodySchema = Joi.object({
   name: Joi.string().min(1).max(255).required().messages({
-    'any.required': 'Product name is required',
-    'string.min': 'Product name must be at least 1 character',
+    'any.required': 'Event name is required',
+    'string.min': 'Event name must be at least 1 character',
   }),
   description: stringOrNull("Description", 5000).optional(),
   shortDescription: stringOrNull("Short Description", 500).optional(),
