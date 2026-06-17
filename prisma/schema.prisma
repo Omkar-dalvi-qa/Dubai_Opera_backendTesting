@@ -1887,7 +1887,7 @@ model product {
   event_dress_code_image_url      String?
   event_terms_and_conditions      String?        @db.LongText()
   event_timeline_heading          String?
-  event_timeline_subheading       String?
+  event_timeline_subheading       String?        @db.LongText()
   event_timeline_programme        String?        @db.LongText()
   event_media_url                 String?
   event_thumbnail_url             String?

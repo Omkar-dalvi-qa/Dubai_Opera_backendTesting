@@ -15,6 +15,14 @@ import { Prisma, product_status, product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import { JsonValue } from '@prisma/client/runtime/client';
+
+const PUBLISHED_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_REGISTER,
+  product_status.OPEN_TO_SALE,
+  product_status.SALE_OPENING_SOON,
+];
+
 export class ProductService {
   async getAllProducts(req: ExternalRequest) {
     if (!req.distributor) {
@@ -62,6 +70,12 @@ export class ProductService {
     const seriesSlug = normalizeSlug(series);
     const seasonSlug = normalizeSlug(season);
     const screenSlug = normalizeSlug(screen);
+
+    // Season slug — all linked events, ignore schedule dates — comment out block below to disable
+    if (seasonSlug) {
+      return this.getPastSeasonProducts(req);
+    }
+
     const productIds = product_ids
       ? product_ids
           .split(',')
@@ -86,12 +100,7 @@ export class ProductService {
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
       status: {
-        in: [
-          product_status.PUBLISHED,
-          product_status.OPEN_TO_REGISTER,
-          product_status.OPEN_TO_SALE,
-          product_status.SALE_OPENING_SOON,
-        ],
+        in: PUBLISHED_PRODUCT_STATUSES,
       },
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
@@ -575,6 +584,304 @@ export class ProductService {
       if (!a.start_date) return 1;
       if (!b.start_date) return -1;
 
+      return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
+    });
+
+    return {
+      data: sortedRows,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      total_pages: Math.ceil(total / limitNum),
+    };
+  }
+
+  private async getPastSeasonProducts(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+
+    const {
+      page = 1,
+      limit = 10,
+      product_ids,
+      category,
+      series,
+      season,
+      screen,
+      product_type = 'EVENT',
+      locale,
+    } = req.query as unknown as GetProductsQuery;
+
+    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
+    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
+
+    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
+      throw new Error('No allowed business units or products are configured for this distributor');
+    }
+
+    const translationLanguageId = await resolveTranslationLanguageId(locale);
+
+    const parsedPage = Number(page);
+    const parsedLimit = Number(limit);
+    const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const limitNum =
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 8;
+    const skip = (pageNum - 1) * limitNum;
+
+    const normalizeSlug = (value?: string) => {
+      if (typeof value !== 'string') return undefined;
+      const trimmed = value.trim();
+      return trimmed.length > 0 ? trimmed : undefined;
+    };
+
+    const categorySlug = normalizeSlug(category);
+    const seriesSlug = normalizeSlug(series);
+    const seasonSlug = normalizeSlug(season);
+    const screenSlug = normalizeSlug(screen);
+    const productIds = product_ids
+      ? product_ids
+          .split(',')
+          .map(id => Number(id))
+          .filter(id => Number.isFinite(id) && id > 0 && allowedProductIds.includes(id))
+      : [];
+
+    const now = moment().toDate();
+
+    const productWhere: Prisma.productWhereInput = {
+      is_deleted: false,
+      status: {
+        in: [...PUBLISHED_PRODUCT_STATUSES, product_status.ARCHIVED],
+      },
+      product_type: { in: productTypeMap[product_type] },
+      ...(productIds.length > 0 && { id: { in: productIds } }),
+      id: { in: allowedProductIds },
+      ...(categorySlug && {
+        category: {
+          slug: categorySlug,
+        },
+      }),
+      ...(seriesSlug && {
+        event_series: {
+          slug: seriesSlug,
+        },
+      }),
+      ...(seasonSlug && {
+        event_season: {
+          slug: seasonSlug,
+        },
+      }),
+      ...(screenSlug && {
+        screen: {
+          slug: screenSlug,
+        },
+      }),
+      ...(allowedBusinessUnitIds.length > 0 && {
+        business_unit_id: { in: allowedBusinessUnitIds },
+      }),
+    };
+
+    const [rows, total] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
+        skip,
+        take: limitNum,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          short_description: true,
+          status: true,
+          event_thumbnail_url: true,
+          product_type: true,
+          images: {
+            select: {
+              imageUrl: true,
+              image_set: {
+                select: {
+                  name: true,
+                  height: true,
+                  width: true,
+                },
+              },
+            },
+          },
+          screen: {
+            select: {
+              slug: true,
+              name: true,
+            },
+          },
+          eventConfigs: {
+            where: {
+              is_deleted: false,
+              is_active: true,
+            },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              start_datetime: true,
+              end_datetime: true,
+              screen: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              layout: {
+                select: {
+                  id: true,
+                  label: true,
+                },
+              },
+            },
+          },
+          ...(product_type === 'EVENT'
+            ? {
+                eventPricings: {
+                  where: {
+                    is_deleted: false,
+                    is_active: true,
+                    ...eventPricingWithoutVoucherWhere,
+                  },
+                  select: {
+                    price: true,
+                  },
+                  orderBy: {
+                    price: 'asc',
+                  },
+                },
+              }
+            : {}),
+          category: {
+            select: {
+              name: true,
+              slug: true,
+            },
+          },
+          business_unit: {
+            select: {
+              country: {
+                select: {
+                  currency: {
+                    select: {
+                      name: true,
+                      code: true,
+                      symbol: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          ...(translationLanguageId != null && {
+            productTranslations: {
+              where: { language_id: translationLanguageId },
+              take: 1,
+              select: {
+                name: true,
+                description: true,
+                short_description: true,
+                event_thumbnail_url: true,
+              },
+            },
+          }),
+        },
+      }),
+      prisma.product.count({ where: productWhere }),
+    ]);
+
+    const transformedRows = rows.map((row: any) => {
+      let minPrice: number | null = null;
+      let startDate: string | null = null;
+      let rowEndDate: string | null = null;
+      let seasonLabel: string | null = null;
+      let isScheduleUpcoming = false;
+
+      const eventPrices = (row.eventPricings ?? [])
+        .map((ep: { price?: unknown }) => Number(ep.price))
+        .filter((n: number) => Number.isFinite(n));
+      minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
+
+      const eventDates = (row.eventConfigs || [])
+        .map((ec: any) => ec?.start_datetime)
+        .filter((d: any) => d != null)
+        .map((d: any) => new Date(d))
+        .filter((d: Date) => !Number.isNaN(d.getTime()));
+
+      isScheduleUpcoming = eventDates.some((d: Date) => d > now);
+
+      startDate =
+        eventDates.length > 0
+          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      rowEndDate =
+        eventDates.length > 0
+          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
+          : null;
+      seasonLabel =
+        eventDates.length > 0
+          ? (() => {
+              const firstEventDate = new Date(Math.min(...eventDates.map((d: Date) => d.getTime())));
+              const month = firstEventDate.getUTCMonth();
+              const year = firstEventDate.getUTCFullYear();
+              const startYear = month >= 3 ? year : year - 1;
+              const endYearShort = String(startYear + 1).slice(-2);
+              return `${startYear}-${endYearShort}`;
+            })()
+          : null;
+
+      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
+      const nameEn = row.name;
+      const descEn = row.description;
+      const shortEn = row.short_description;
+      const thumbEn = row.event_thumbnail_url;
+
+      const name =
+        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
+      const description =
+        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
+      const short_description =
+        tr?.short_description != null && String(tr.short_description).trim() !== ''
+          ? tr.short_description
+          : shortEn;
+      const thumbnail_url =
+        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
+          ? tr.event_thumbnail_url
+          : thumbEn;
+
+      return {
+        id: row.id,
+        name,
+        slug: row.slug,
+        product_type: row.product_type,
+        description,
+        short_description,
+        status: row.status,
+        category: row.category,
+        min_price: minPrice,
+        currency: row.business_unit?.country?.currency ?? null,
+        start_date: startDate,
+        end_date: rowEndDate,
+        has_upcoming_schedule: isScheduleUpcoming,
+        images:
+          row.images.map((image: any) => ({
+            imageUrl: image.imageUrl,
+            name: image.image_set.name,
+            height: image.image_set.height,
+            width: image.image_set.width,
+          })) ?? [],
+        thumbnail_url,
+        screen: row.screen ?? null,
+        season_label: seasonLabel,
+      };
+    });
+
+    const sortedRows = transformedRows.sort((a, b) => {
+      if (!a.start_date) return 1;
+      if (!b.start_date) return -1;
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
