@@ -115,9 +115,9 @@ export const reserveBodySchema = Joi.object({
     .optional(),
 }).options({ abortEarly: false });
 
-export const reserveNewBodySchema = Joi.object({
-  reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
-  external_user_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'external_user_id must be a valid UUID' }),
+    export const reserveNewBodySchema = Joi.object({
+      reservation_id: Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] }).optional().messages({ 'string.guid': 'reservation_id must be a valid UUID' }),
+      external_user_id: Joi.string().optional().messages({ 'string.base': 'external_user_id must be a string' }),
   customer_name: Joi.string().allow(null, '').required().messages({
     'any.required': 'Customer name is required',
     'string.base': 'Customer name must be a string',
