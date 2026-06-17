@@ -355,7 +355,7 @@ export class PaymentService {
     const orderId = String(payload['order_id'] ?? '').trim();
     const paymentType = String(payload['payment_type'] ?? cfg.payment_type ?? 'DUBAI OPERA').trim();
     const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
-
+    console.log('orderId===>', orderId);
     let paymentSummary = payload['payment_summary'];
     if (!Array.isArray(paymentSummary) || paymentSummary.length === 0) {
       paymentSummary = [
