@@ -2596,6 +2596,7 @@ model reservation {
   order_number            String               @unique
   terminal_id             Int?
   user_id                 Int?
+  external_user_id        String?              @db.VarChar(36)
   customer_name           String?
   email                   String?
   phone                   String?

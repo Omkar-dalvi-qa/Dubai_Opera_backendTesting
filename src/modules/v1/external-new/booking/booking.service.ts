@@ -772,6 +772,7 @@ export class BookingService {
 
     const reservation_payload: UpsertReservationPayload = {
       customer_id: null,
+      external_user_id: data.external_user_id ?? undefined,
       customer_name: data.customer_name,
       email: data.email,
       phone: data.phone,
