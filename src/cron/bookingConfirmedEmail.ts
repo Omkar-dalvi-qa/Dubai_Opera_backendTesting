@@ -1,5 +1,5 @@
 import * as cron from 'node-cron';
-import { reservation_status } from '@prisma/client';
+import { Prisma, reservation_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
@@ -9,6 +9,16 @@ import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 const EMAIL_BATCH_SIZE = 25;
 const EMAIL_JOB_TIMEOUT_MS = 120_000;
 let isProcessing = false;
+
+interface ClaimedReservation {
+  id: number;
+  order_number: string;
+  email_sent: boolean;
+  pdf_generated: boolean;
+  is_swapped: boolean;
+  is_partially_cancelled: boolean;
+  email_resend_reason: string | null;
+}
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -27,6 +37,61 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   }
 }
 
+async function claimPendingReservations(limit: number): Promise<ClaimedReservation[]> {
+  const token = `email-${process.pid}-${Date.now()}`;
+
+  return prisma.$transaction(async tx => {
+    const rows = await tx.$queryRaw<ClaimedReservation[]>(Prisma.sql`
+      SELECT
+        id,
+        order_number,
+        email_sent,
+        pdf_generated,
+        is_swapped,
+        is_partially_cancelled,
+        email_resend_reason
+      FROM reservation
+      WHERE
+        is_deleted = false
+        AND customer_id IS NOT NULL
+        AND email_sent = false
+        AND status = ${reservation_status.CONVERTED}
+        AND (email_processing = false OR email_processing IS NULL)
+      ORDER BY id ASC
+      LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED
+    `);
+
+    if (rows.length === 0) return [];
+
+    const ids = rows.map(r => r.id);
+
+    await tx.$executeRaw(
+      Prisma.sql`
+        UPDATE reservation
+        SET
+          email_processing = true,
+          email_processing_started_at = NOW(),
+          email_processing_token = ${token}
+        WHERE id IN (${Prisma.join(ids)})
+      `,
+    );
+
+    return rows;
+  });
+}
+
+async function releaseClaim(id: number) {
+  await prisma.reservation.update({
+    where: { id: String(id) },
+    data: {
+      email_processing: false,
+      email_processing_started_at: null,
+      email_processing_token: null,
+    },
+  });
+}
+
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
     logger.info('Skipped: previous cron still running');
@@ -36,25 +101,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   isProcessing = true;
 
   try {
-    const pendingReservations = await prisma.reservation.findMany({
-      where: {
-        is_deleted: false,
-        customer_id: { not: null },
-        email_sent: false,
-        status: reservation_status.CONVERTED,
-      },
-      orderBy: { id: 'asc' },
-      take: EMAIL_BATCH_SIZE,
-      select: {
-        id: true,
-        order_number: true,
-        email_sent: true,
-        pdf_generated: true,
-        is_swapped: true,
-        is_partially_cancelled: true,
-        email_resend_reason: true,
-      },
-    });
+    const pendingReservations = await claimPendingReservations(EMAIL_BATCH_SIZE);
 
     if (pendingReservations.length === 0) {
       logger.info('No pending reservation to send emails');
@@ -62,75 +109,47 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     }
 
     logger.info(`Processing ${pendingReservations.length} reservations`);
-    console.log(`Processing ${pendingReservations.length} reservations`);
 
     for (const reservation of pendingReservations) {
       try {
         await withTimeout(
           (async () => {
             if (!reservation.pdf_generated) {
-              logger.info(`Generating attachments for order ${reservation.order_number}`);
-
-              let ticketError = false;
-              let receiptError = false;
-
-              // Run in parallel
               const [ticketResult, receiptResult] = await Promise.allSettled([
-                generateTicketPdf(reservation.order_number).catch(err => {
-                  ticketError = true;
-                  logger.error(
-                    { error: err, orderNumber: reservation.order_number },
-                    'Ticket PDF generation failed',
-                  );
-                  return [] as string[];
-                }),
-                generateReceiptPdf(reservation.order_number).catch(err => {
-                  receiptError = true;
-                  logger.error(
-                    { error: err, orderNumber: reservation.order_number },
-                    'Receipt PDF generation failed',
-                  );
-                  return [] as string[];
-                }),
+                generateTicketPdf(reservation.order_number),
+                generateReceiptPdf(reservation.order_number),
               ]);
 
               const anyPdfError =
-                ticketError ||
-                receiptError ||
                 ticketResult.status === 'rejected' ||
                 receiptResult.status === 'rejected';
 
               if (anyPdfError) {
-                logger.error(
-                  { orderNumber: reservation.order_number, ticketError, receiptError },
-                  'Attachments generation failed — skipping email, will retry next cycle',
-                );
-                return;
+                throw new Error(`PDF generation failed for ${reservation.order_number}`);
               }
 
-              // Mark PDF as generated only after both succeed
               await prisma.reservation.update({
-                where: { order_number: reservation.order_number },
+                where: { id: String(reservation.id) },
                 data: { pdf_generated: true },
               });
-
-              logger.info(`Attachments generated for order ${reservation.order_number}`);
             }
 
-            // -------------------------------
-            // STEP 2: Send Email
-            // -------------------------------
-
-            logger.info(`Sending confirmation email for order ${reservation.order_number}`);
             await sendBookingConfirmedEmail(reservation.order_number);
 
-            logger.info(`Email sent for order ${reservation.order_number}`);
+            await prisma.reservation.update({
+              where: { id: String(reservation.id) },
+              data: {
+                email_sent: true,
+                email_processing: false,
+                email_processing_started_at: null,
+                email_processing_token: null,
+              },
+            });
           })(),
           EMAIL_JOB_TIMEOUT_MS,
           `Booking confirmation email for order ${reservation.order_number}`,
         );
       } catch (error: any) {
-        console.log(error, 'error' + reservation.order_number);
         logger.error(
           {
             error: error?.message ?? error,
@@ -138,10 +157,11 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
           },
           'Email send failed for order',
         );
+
+        await releaseClaim(reservation.id);
       }
     }
   } catch (error: any) {
-    console.log(error, 'error');
     logger.error({ error: error.message }, 'Cron batch failed');
   } finally {
     isProcessing = false;
@@ -149,18 +169,45 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 }
 
 export function startBookingConfirmedEmailCron(): cron.ScheduledTask | null {
-  logger.info('Starting booking confirmation cron (every 10 seconds)');
+  logger.info('Starting booking confirmation email cron (every 10 seconds)');
 
-  // Run immediately
-  retryPendingBookingConfirmationEmails();
+  retryPendingBookingConfirmationEmails().catch(error => {
+    logger.error(
+      { error: error instanceof Error ? error.message : error },
+      'Initial booking confirmation email run failed',
+    );
+  });
+
+  const cronExpression = '*/10 * * * * *';
 
   const task = cron.schedule(
-    '*/10 * * * * *',
+    cronExpression,
     () => {
-      retryPendingBookingConfirmationEmails();
+      retryPendingBookingConfirmationEmails().catch(error => {
+        logger.error(
+          { error: error instanceof Error ? error.message : error },
+          'Scheduled booking confirmation email run failed',
+        );
+      });
     },
-    { timezone: 'UTC' },
+    {
+      timezone: 'UTC',
+    },
   );
+
+  logger.info('Booking confirmation email cron scheduled successfully');
+
+  (global as any).bookingConfirmedEmailCronTask = task;
+
+  process.on('SIGTERM', () => {
+    task.stop();
+    logger.info('Booking confirmation email cron stopped');
+  });
+
+  process.on('SIGINT', () => {
+    task.stop();
+    logger.info('Booking confirmation email cron stopped');
+  });
 
   return task;
 }

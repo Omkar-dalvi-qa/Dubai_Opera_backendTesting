@@ -2625,6 +2625,9 @@ model reservation {
   is_swapped              Boolean              @default(false)
   is_partially_cancelled  Boolean              @default(false)
   email_sent              Boolean              @default(false)
+  email_processing        Boolean              @default(false)
+  email_processing_started_at     String?
+  email_processing_token          String? 
   email_resend_reason     email_resend_reason?
   pdf_generated           Boolean              @default(false)
   ticket_pdf_url          String?
