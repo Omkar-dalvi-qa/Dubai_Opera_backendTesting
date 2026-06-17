@@ -521,7 +521,7 @@ export class MasterService {
       },
       orderBy: { name: 'asc' },
       select: {
-        // id: true,
+        id: true,
         name: true,
         slug: true,
         image_url: true,
