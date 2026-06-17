@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
 import { buildScheduleSlotStart, nowInBusinessTimezone } from '@/utils/business-timezone.helper';
 
-export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 5;
+export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 2160;
 
 export const bookingDetailsParamsSchema = Joi.object({
   barcode: Joi.string().trim().min(1).required().messages({
