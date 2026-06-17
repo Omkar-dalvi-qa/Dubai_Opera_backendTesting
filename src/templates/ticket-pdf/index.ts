@@ -219,7 +219,6 @@ export async function generateTicketPDFOpera(
                     const addonEndY = await drawAddonBody(
                         doc,
                         product.addons,
-                        ticketData.ticketQrRef,
                         ticketData.bookingRef,
                         addonPageIndex,
                         ticketData.currency,

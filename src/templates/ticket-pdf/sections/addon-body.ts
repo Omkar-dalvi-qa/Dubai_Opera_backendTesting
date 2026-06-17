@@ -8,7 +8,6 @@ const { maroon, border, dark } = COLORS;
 export async function drawAddonBody(
   doc: any,
   addons: AddonItem[],
-  ticketQrRef: string,
   bookingRef: string,
   pageIndex: number,
   currencyCode?: string | null,
@@ -72,7 +71,7 @@ export async function drawAddonBody(
   const cardLayouts = await Promise.all(
     pageAddons.map(async (addon, index) => {
       const cardX = startX + index * (cardWidth + cardGap);
-      const qrBuffer = await loadQrBuffer(`${ticketQrRef}-${addon.id}`);
+      const qrBuffer = await loadQrBuffer(`${addon.addon_barcode}`);
 
       const badgeWidth = 58;
       const badgeHeight = 12;
