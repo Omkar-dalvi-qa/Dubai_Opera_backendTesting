@@ -830,6 +830,7 @@ export class ScannerService {
         is_deleted: false,
         is_active: true,
         is_redeemed: false,
+        OR: [{ det_barcode: barcode }, { internal_barcode: barcode }],
       },
       data: { is_redeemed: true, redeemed_at },
     });
