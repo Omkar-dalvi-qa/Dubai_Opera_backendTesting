@@ -6,7 +6,7 @@ import { payment_status, reservation_item_seat_status, reservation_status } from
 import { emailService } from '@/utils/email.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
-import { encryptUpgHash } from './upg-hash';
+// import { encryptUpgHash } from './upg-hash';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
@@ -355,7 +355,7 @@ export class PaymentService {
     const orderId = String(payload['order_id'] ?? '').trim();
     const paymentType = String(payload['payment_type'] ?? cfg.payment_type ?? 'DUBAI OPERA').trim();
     const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
-
+    console.log('orderId===>', orderId);
     let paymentSummary = payload['payment_summary'];
     if (!Array.isArray(paymentSummary) || paymentSummary.length === 0) {
       paymentSummary = [
@@ -370,15 +370,14 @@ export class PaymentService {
     }
 
     const providedUpgHash = String(payload['upg_hash'] ?? '').trim();
-    const upgHash =
-      providedUpgHash ||
-      encryptUpgHash({
-        appKey: cfg.appKey,
-        orderId,
-        totalAmount,
-        paymentType,
-        customerIdentifier: customerIdentifier || undefined,
-      });
+    const upgHash = providedUpgHash || '';
+    // encryptUpgHash({
+    //   appKey: cfg.appKey,
+    //   orderId,
+    //   totalAmount,
+    //   paymentType,
+    //   customerIdentifier: customerIdentifier || undefined,
+    // });
     console.log('upgHash===>', upgHash);
     const body: Record<string, unknown> = {
       order_id: payload['order_id'],
@@ -387,7 +386,7 @@ export class PaymentService {
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
       payment_title: paymentTitle,
       payment_description: paymentDescription,
-      upg_hash: upgHash,
+      upg_hash: '',
       payment_summary: paymentSummary,
     };
 
