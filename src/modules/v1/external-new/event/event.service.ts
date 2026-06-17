@@ -498,26 +498,11 @@ export class MasterService {
       throw new Error('The distributor is not authenticated');
     }
 
-    // const { settings } = req.distributor;
-    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
-    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
-
-
     const seasons = await prisma.event_season.findMany({
       where: {
         is_deleted: false,
         is_active: true,
         is_current: false,
-        // business_unit_id: { in: allowedBusinessUnitIds },
-        products: {
-          some: {
-            id: { in: allowedProductIds },
-            business_unit_id: { in: allowedBusinessUnitIds },
-            is_deleted: false,
-            status: product_status.PUBLISHED,
-            product_type: product_type.EVENT,
-          },
-        },
       },
       orderBy: { name: 'asc' },
       select: {
