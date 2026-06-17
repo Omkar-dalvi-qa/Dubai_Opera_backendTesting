@@ -2952,8 +2952,9 @@ model booking_record {
   gift_card_amounts         Json?
   gift_card_balances        Json?
 
-  ticket_pdf_url  String?
-  receipt_pdf_url String?
+  ticket_pdf_url            String?
+  addon_pdf_url             String?
+  receipt_pdf_url           String?
 
   @@index([reservation_id])
   @@index([transaction_id])

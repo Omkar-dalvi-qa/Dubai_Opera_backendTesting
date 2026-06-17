@@ -5,10 +5,16 @@ import rateLimit from 'express-rate-limit';
 import { config } from '../config/env';
 import { logger } from '../config/logger';
 
+/** Restrictive Permissions-Policy for API responses (Helmet does not set this header). */
+const PERMISSIONS_POLICY =
+  'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()';
+
 /**
  * Helmet security headers
  */
-export function securityMiddleware(req: Request, _res: Response, next: NextFunction): void {
+export function securityMiddleware(req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+
   helmet({
     contentSecurityPolicy: {
       directives: {
@@ -26,7 +32,7 @@ export function securityMiddleware(req: Request, _res: Response, next: NextFunct
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: "cross-origin" },
     hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
-  })(req, _res, next);
+  })(req, res, next);
 }
 
 /**

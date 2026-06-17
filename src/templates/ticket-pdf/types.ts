@@ -1,5 +1,6 @@
 export type AddonItem = {
     id: number;
+    addon_barcode?: string | null;
     name: string;
     addon_type: string;
     quantity: number;
