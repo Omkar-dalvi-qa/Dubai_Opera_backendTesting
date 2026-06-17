@@ -39,6 +39,14 @@ export function parseBarcodeWithAddon(raw: string): { barcode: string; addonId: 
   return { barcode, addonId };
 }
 
+export const bookingDetailsParamsSchema = Joi.object({
+  barcode: Joi.string().trim().min(1).required().messages({
+    'any.required': 'Barcode is required',
+    'string.base': 'Barcode must be a string',
+    'string.empty': 'Barcode is required',
+  }),
+});
+
 export const bookingDetailsWithAddonParamsSchema = Joi.object({
   barcode: Joi.string()
     .trim()

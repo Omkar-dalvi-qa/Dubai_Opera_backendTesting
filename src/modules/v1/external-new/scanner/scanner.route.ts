@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validateRequest } from '@/middleware/validateRequest';
 import { ScannerController } from './scanner.controller';
 import {
+  bookingDetailsParamsSchema,
   bookingDetailsWithAddonParamsSchema,
   redeemAddonBodySchema,
   redeemBookingsBodySchema,
@@ -15,6 +16,7 @@ router.use(verifyUserToken);
 
 router.get(
   '/booking-details/:barcode',
+  validateRequest({ params: bookingDetailsParamsSchema }),
   scannerController.getBookingDetails.bind(scannerController),
 );
 
