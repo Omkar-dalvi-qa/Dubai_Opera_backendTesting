@@ -6,7 +6,7 @@ import { payment_status, reservation_item_seat_status, reservation_status } from
 import { emailService } from '@/utils/email.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
-import { encryptUpgHash } from './upg-hash';
+// import { encryptUpgHash } from './upg-hash';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
