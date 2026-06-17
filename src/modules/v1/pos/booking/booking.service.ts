@@ -1956,6 +1956,7 @@ export class BookingService {
                       (orgRecord.reservation_expire_duration_mins ?? 0) * 60000,
                   ),
                   user_id: user?.id ?? null,
+                  external_user_id: data.external_user_id ?? null,
                   source: data.source ?? 'DIRECT',
                   external_distributor_id: data.external_distributor_id ?? null,
                   sale_channel_id: saleChannelId,
@@ -2286,6 +2287,9 @@ export class BookingService {
                       ? Number(data.partner_id)
                       : null,
                 }
+              : {}),
+            ...(data.external_user_id !== undefined
+              ? { external_user_id: data.external_user_id ?? null }
               : {}),
           } as Prisma.reservationUncheckedUpdateInput,
         });

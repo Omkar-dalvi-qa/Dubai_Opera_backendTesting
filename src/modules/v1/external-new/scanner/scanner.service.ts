@@ -16,11 +16,6 @@ function parseJsonNumberArray(value: unknown): number[] {
   return value.map(v => Number(v)).filter(n => Number.isFinite(n));
 }
 
-function parseJsonStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.map(v => (v == null ? '' : String(v)));
-}
-
 function bookingRecordIncludesAddon(record: { addon_ids: unknown }, addonId: number): boolean {
   return parseJsonNumberArray(record.addon_ids).includes(addonId);
 }
@@ -58,32 +53,196 @@ function assertAddonRedeemQuantityAllowed(
   }
 }
 
-function extractAddonLineFromRecord(
-  record: {
-    addon_ids: unknown;
-    addon_names: unknown;
-    addon_quantities: unknown;
-    addon_unit_prices: unknown;
-    addon_total_prices: unknown;
-  },
-  addonId: number,
-  fallbackName: string,
-) {
-  const ids = parseJsonNumberArray(record.addon_ids);
-  const index = ids.indexOf(addonId);
-  if (index < 0) return null;
+function formatRedeemedByUser(user: {
+  id: number;
+  username: string | null;
+  first_name: string | null;
+  last_name: string | null;
+} | null) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    name: [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || null,
+  };
+}
 
-  const names = parseJsonStringArray(record.addon_names);
-  const quantities = parseJsonNumberArray(record.addon_quantities);
-  const unitPrices = parseJsonNumberArray(record.addon_unit_prices);
-  const totalPrices = parseJsonNumberArray(record.addon_total_prices);
+function formatTicketBookingRecord(
+  item: {
+    id: number;
+    order_number: string | null;
+    product_id: number;
+    product_name: string;
+    business_unit_id: number | null;
+    schedule_id: number | null;
+    schedule_date: Date | null;
+    schedule_start: Date | null;
+    schedule_end: Date | null;
+    ticket_class_id: number | null;
+    ticket_class_name: string | null;
+    ticket_type_id: number | null;
+    ticket_type_name: string | null;
+    seat_id: string | null;
+    seat_name: string | null;
+    seat_number: string | null;
+    zone_name: string | null;
+    gate_name: string | null;
+    customer_name: string | null;
+    customer_email: string | null;
+    customer_phone: string | null;
+    booking_status: string | null;
+    is_redeemed: boolean;
+    redeemed_at: Date | null;
+  },
+  barcode: string,
+) {
+  return {
+    order_number: item.order_number,
+    barcode,
+    booking_id: item.id,
+    product_id: item.product_id,
+    product_name: item.product_name,
+    business_unit_id: item.business_unit_id,
+    schedule_id: item.schedule_id,
+    schedule_date: item.schedule_date
+      ? DateTime.fromJSDate(item.schedule_date).toFormat('dd-MM-yyyy')
+      : null,
+    schedule_start: item.schedule_start
+      ? DateTime.fromJSDate(item.schedule_start).toFormat('HH:mm')
+      : null,
+    schedule_end: item.schedule_end
+      ? DateTime.fromJSDate(item.schedule_end).toFormat('HH:mm')
+      : null,
+    ticket_class_id: item.ticket_class_id,
+    ticket_class_name: item.ticket_class_name,
+    ticket_type_id: item.ticket_type_id,
+    ticket_type_name: item.ticket_type_name,
+    seat_id: item.seat_id,
+    seat_name: item.seat_name,
+    seat_number: item.seat_number,
+    zone_name: item.zone_name,
+    gate_name: item.gate_name,
+    customer: {
+      name: item.customer_name,
+      email: item.customer_email,
+      phone: item.customer_phone,
+    },
+    booking_status: item.booking_status,
+    is_redeemed: item.is_redeemed,
+    redeemed_at: item.redeemed_at,
+  };
+}
+
+async function buildAddonDetailsFromBarcode(barcode: string) {
+  const normalizedBarcode = String(barcode ?? '').trim();
+
+  const addonRow = await prisma.reservation_item_addons.findFirst({
+    where: {
+      addon_barcode: normalizedBarcode,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: {
+      id: true,
+      addon_id: true,
+      addon_barcode: true,
+      quantity: true,
+      redeemed_quantity: true,
+      is_redeemed: true,
+      redeemed_at: true,
+      unit_price: true,
+      total_price: true,
+      reservation_item_id: true,
+      addon: {
+        select: {
+          id: true,
+          name: true,
+          addon_type: true,
+          image_url: true,
+        },
+      },
+      reservation: {
+        select: {
+          id: true,
+          order_number: true,
+        },
+      },
+      redeemedBy: {
+        select: {
+          id: true,
+          username: true,
+          first_name: true,
+          last_name: true,
+        },
+      },
+      reservation_item: {
+        select: {
+          layout_seat_id: true,
+          ticket_class: { select: { name: true } },
+        },
+      },
+    },
+  });
+
+  if (!addonRow) {
+    throw new AppError('Addon not found for this barcode', 404);
+  }
+
+  const bookingRecord = await prisma.booking_record.findFirst({
+    where: {
+      reservation_item_id: addonRow.reservation_item_id,
+      is_deleted: false,
+      is_active: true,
+    },
+  });
+
+  const item_to_be_redeemed = Math.max(addonRow.quantity - addonRow.redeemed_quantity, 0);
+  const seat =
+    bookingRecord || addonRow.reservation_item
+      ? {
+          seat_id:
+            addonRow.reservation_item?.layout_seat_id ?? bookingRecord?.seat_id ?? null,
+          ticket_class_name:
+            addonRow.reservation_item?.ticket_class?.name ??
+            bookingRecord?.ticket_class_name ??
+            null,
+        }
+      : null;
 
   return {
-    addon_id: addonId,
-    addon_name: names[index] || fallbackName,
-    quantity: quantities[index] ?? 0,
-    unit_price: unitPrices[index] ?? 0,
-    total_price: totalPrices[index] ?? 0,
+    order_number: addonRow.reservation.order_number,
+    barcode: normalizedBarcode,
+    reservation_item_addon_id: addonRow.id,
+    item_quantity: addonRow.quantity,
+    item_redeemed: addonRow.redeemed_quantity,
+    item_to_be_redeemed,
+    event_name: bookingRecord?.product_name ?? null,
+    schedule_date: bookingRecord?.schedule_date
+      ? DateTime.fromJSDate(bookingRecord.schedule_date).toFormat('dd-MM-yyyy')
+      : null,
+    schedule_start: bookingRecord?.schedule_start
+      ? DateTime.fromJSDate(bookingRecord.schedule_start).toFormat('HH:mm')
+      : null,
+    schedule_end: bookingRecord?.schedule_end
+      ? DateTime.fromJSDate(bookingRecord.schedule_end).toFormat('HH:mm')
+      : null,
+    customer: {
+      name: bookingRecord?.customer_name ?? null,
+      email: bookingRecord?.customer_email ?? null,
+      phone: bookingRecord?.customer_phone ?? null,
+    },
+    seats: seat ? [seat] : [],
+    addon: {
+      id: addonRow.addon.id,
+      name: addonRow.addon.name,
+      addon_type: addonRow.addon.addon_type,
+      image_url: addonRow.addon.image_url,
+      unit_price: Number(addonRow.unit_price ?? 0),
+      total_price: Number(addonRow.total_price ?? 0),
+      is_redeemed: addonRow.is_redeemed,
+      redeemed_at: addonRow.redeemed_at,
+      redeemed_by: formatRedeemedByUser(addonRow.redeemedBy),
+    },
   };
 }
 
@@ -367,198 +526,41 @@ export class ScannerService {
     return grouped;
   }
 
-  async getBookingDetailsWithAddon(req: AuthenticatedRequest, barcode: string, addon_id: number) {
+  async getBookingDetailsWithAddon(req: AuthenticatedRequest, barcode: string) {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
 
-    if (!Number.isInteger(addon_id) || addon_id <= 0) {
-      throw new AppError('Invalid addon id', 400);
+    const normalizedBarcode = String(barcode ?? '').trim();
+    if (!normalizedBarcode) {
+      throw new AppError('Barcode is required', 400);
     }
 
-    const order_number = await resolveOrderNumberFromBarcode(barcode, { addonId: addon_id });
-    const normalizedOrderNumber = order_number;
-
-    const reservation = await prisma.reservation.findFirst({
+    const addonRef = await prisma.reservation_item_addons.findFirst({
       where: {
-        order_number: normalizedOrderNumber,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: { id: true, order_number: true },
-    });
-
-    if (!reservation) {
-      throw new AppError('Order not found', 404);
-    }
-
-    await validateAddonRedeemScheduleWindow(reservation.id, normalizedOrderNumber, addon_id);
-
-    const bookingExists = await prisma.booking_record.findFirst({
-      where: {
-        order_number: normalizedOrderNumber,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: { id: true },
-    });
-
-    if (!bookingExists) {
-      throw new AppError('No booking found for this order number', 404);
-    }
-
-    const addon = await prisma.addon.findFirst({
-      where: {
-        id: addon_id,
+        addon_barcode: normalizedBarcode,
         is_deleted: false,
         is_active: true,
       },
       select: {
-        id: true,
-        name: true,
-        addon_type: true,
-        image_url: true,
-      },
-    });
-
-    if (!addon) {
-      throw new AppError('Addon not found', 404);
-    }
-
-    const booking_records = await prisma.booking_record.findMany({
-      where: {
-        order_number: normalizedOrderNumber,
-        reservation_id: reservation.id,
-        is_deleted: false,
-        is_active: true,
-        is_addon_purchased: true,
-        product_type: product_type.EVENT,
-      },
-    });
-
-    const matching_records = booking_records.filter(record =>
-      bookingRecordIncludesAddon(record, addon_id),
-    );
-
-    const primary = matching_records[0];
-    if (!primary) {
-      throw new AppError('Addon not found on this order', 404);
-    }
-
-    let addonQuantity = 0;
-    let addonUnitPrice = 0;
-    let addonTotalPrice = 0;
-
-    for (const record of matching_records) {
-      const line = extractAddonLineFromRecord(record, addon_id, addon.name);
-      if (!line) continue;
-      addonQuantity += line.quantity;
-      addonUnitPrice = line.unit_price;
-      addonTotalPrice += line.total_price;
-    }
-
-    const addonRows = await prisma.reservation_item_addons.findMany({
-      where: {
-        reservation_id: reservation.id,
-        addon_id,
-        is_deleted: false,
-        is_active: true,
-      },
-      select: {
-        reservation_item_id: true,
-        quantity: true,
-        redeemed_quantity: true,
-        is_redeemed: true,
-        redeemed_at: true,
-        redeemed_by: true,
-        redeemedBy: {
-          select: {
-            id: true,
-            username: true,
-            first_name: true,
-            last_name: true,
-          },
-        },
-        reservation_item: {
-          select: {
-            layout_seat_id: true,
-            ticket_class: { select: { name: true } },
-          },
+        addon_id: true,
+        reservation: {
+          select: { id: true, order_number: true },
         },
       },
     });
 
-    const addonRowByReservationItemId = new Map(
-      addonRows.map(row => [row.reservation_item_id, row]),
+    if (!addonRef) {
+      throw new AppError('Addon not found for this barcode', 404);
+    }
+
+    await validateAddonRedeemScheduleWindow(
+      addonRef.reservation.id,
+      addonRef.reservation.order_number,
+      addonRef.addon_id,
     );
 
-    const seats = matching_records
-      .map(record => {
-        const line = extractAddonLineFromRecord(record, addon_id, addon.name);
-        if (!line) return null;
-
-        const addonRow = addonRowByReservationItemId.get(record.reservation_item_id);
-        const item = addonRow?.reservation_item;
-
-        return {
-          seat_id: item?.layout_seat_id ?? record.seat_id ?? null,
-          ticket_class_name: item?.ticket_class?.name ?? record.ticket_class_name ?? null,
-        };
-      })
-      .filter((seat): seat is NonNullable<typeof seat> => seat != null);
-
-    const redeemedQuantity = addonRows.reduce((sum, row) => sum + row.redeemed_quantity, 0);
-    const totalPurchasedQuantity = addonRows.reduce((sum, row) => sum + row.quantity, 0);
-    const item_quantity = totalPurchasedQuantity || addonQuantity;
-    const item_redeemed = redeemedQuantity;
-    const item_to_be_redeemed = Math.max(item_quantity - item_redeemed, 0);
-    const is_redeemed = item_quantity > 0 && item_to_be_redeemed === 0;
-    const redeemedRow = addonRows.find(row => row.redeemed_quantity > 0 && row.redeemed_at) ?? null;
-
-    return {
-      order_number: reservation.order_number ?? normalizedOrderNumber,
-      barcode: barcode,
-      item_quantity,
-      item_to_be_redeemed,
-      item_redeemed,
-      event_name: primary.product_name,
-      schedule_date: primary.schedule_date
-        ? DateTime.fromJSDate(primary.schedule_date).toFormat('dd-MM-yyyy')
-        : null,
-      schedule_start: primary.schedule_start
-        ? DateTime.fromJSDate(primary.schedule_start).toFormat('HH:mm')
-        : null,
-      schedule_end: primary.schedule_end
-        ? DateTime.fromJSDate(primary.schedule_end).toFormat('HH:mm')
-        : null,
-      customer: {
-        name: primary.customer_name,
-        email: primary.customer_email,
-        phone: primary.customer_phone,
-      },
-      seats,
-      addon: {
-        id: addon.id,
-        name: addon.name,
-        addon_type: addon.addon_type,
-        image_url: addon.image_url,
-        unit_price: addonUnitPrice,
-        total_price: addonTotalPrice,
-        is_redeemed,
-        redeemed_at: redeemedRow?.redeemed_at ?? null,
-        redeemed_by: redeemedRow?.redeemedBy
-          ? {
-              id: redeemedRow.redeemedBy.id,
-              username: redeemedRow.redeemedBy.username,
-              name:
-                [redeemedRow.redeemedBy.first_name, redeemedRow.redeemedBy.last_name]
-                  .filter(Boolean)
-                  .join(' ')
-                  .trim() || null,
-            }
-          : null,
-      },
-    };
+    return buildAddonDetailsFromBarcode(normalizedBarcode);
   }
 
   async redeemAddon(req: AuthenticatedRequest) {
@@ -752,7 +754,7 @@ export class ScannerService {
     });
 
     if (ticketRecord) {
-      return this.redeemTicketByBarcode(ticketRecord);
+      return this.redeemTicketByBarcode(barcode, ticketRecord);
     }
 
     const addonRow = await prisma.reservation_item_addons.findFirst({
@@ -761,7 +763,12 @@ export class ScannerService {
         is_deleted: false,
         is_active: true,
       },
-      include: {
+      select: {
+        id: true,
+        addon_id: true,
+        addon_barcode: true,
+        quantity: true,
+        redeemed_quantity: true,
         addon: { select: { id: true, name: true } },
         reservation: { select: { id: true, order_number: true } },
       },
@@ -774,17 +781,34 @@ export class ScannerService {
     throw new AppError('Booking not found for this barcode', 404);
   }
 
-  private async redeemTicketByBarcode(ticketRecord: {
-    id: number;
-    order_number: string | null;
-    is_redeemed: boolean;
-    product_id: number;
-    product_name: string;
-    seat_number: string | null;
-    seat_name: string | null;
-    ticket_class_name: string | null;
-    business_unit_id: number | null;
-  }) {
+  private async redeemTicketByBarcode(
+    barcode: string,
+    ticketRecord: {
+      id: number;
+      order_number: string | null;
+      is_redeemed: boolean;
+      product_id: number;
+      product_name: string;
+      business_unit_id: number | null;
+      schedule_id: number | null;
+      schedule_date: Date | null;
+      schedule_start: Date | null;
+      schedule_end: Date | null;
+      ticket_class_id: number | null;
+      ticket_class_name: string | null;
+      ticket_type_id: number | null;
+      ticket_type_name: string | null;
+      seat_id: string | null;
+      seat_name: string | null;
+      seat_number: string | null;
+      zone_name: string | null;
+      gate_name: string | null;
+      customer_name: string | null;
+      customer_email: string | null;
+      customer_phone: string | null;
+      booking_status: string | null;
+    },
+  ) {
     if (ticketRecord.is_redeemed) {
       throw new AppError('Ticket already redeemed', 400);
     }
@@ -806,6 +830,7 @@ export class ScannerService {
         is_deleted: false,
         is_active: true,
         is_redeemed: false,
+        OR: [{ det_barcode: barcode }, { internal_barcode: barcode }],
       },
       data: { is_redeemed: true, redeemed_at },
     });
@@ -816,142 +841,97 @@ export class ScannerService {
 
     return {
       type: 'ticket' as const,
-      order_number,
-      booking_id: ticketRecord.id,
-      product_id: ticketRecord.product_id,
-      product_name: ticketRecord.product_name,
-      seat_number: ticketRecord.seat_number,
-      seat_name: ticketRecord.seat_name,
-      ticket_class_name: ticketRecord.ticket_class_name,
-      business_unit_id: ticketRecord.business_unit_id,
       is_redeemed: true,
       redeemed_at,
+      details: formatTicketBookingRecord(
+        {
+          ...ticketRecord,
+          is_redeemed: true,
+          redeemed_at,
+        },
+        barcode,
+      ),
     };
   }
 
   private async redeemAddonByBarcode(
     req: AuthenticatedRequest,
     addonRow: {
+      id: number;
       addon_id: number;
       addon_barcode: string | null;
+      quantity: number;
+      redeemed_quantity: number;
       addon: { id: number; name: string };
       reservation: { id: string; order_number: string };
     },
   ) {
     const redeemedByUserId = Number(req.user?.id);
     const order_number = addonRow.reservation.order_number;
-    const addon_id = addonRow.addon_id;
 
-    await validateAddonRedeemScheduleWindow(addonRow.reservation.id, order_number, addon_id);
+    await validateAddonRedeemScheduleWindow(
+      addonRow.reservation.id,
+      order_number,
+      addonRow.addon_id,
+    );
+
+    const redeemQuantity = addonRow.quantity - addonRow.redeemed_quantity;
+
+    assertAddonRedeemQuantityAllowed(
+      redeemQuantity,
+      addonRow.quantity,
+      addonRow.redeemed_quantity,
+    );
 
     const redeemed_at = new Date();
 
-    const redeemResult = await prisma.$transaction(async tx => {
-      const addonRows = await tx.reservation_item_addons.findMany({
+    await prisma.$transaction(async tx => {
+      const updated = await tx.reservation_item_addons.updateMany({
         where: {
-          reservation_id: addonRow.reservation.id,
-          addon_id,
+          id: addonRow.id,
           is_deleted: false,
           is_active: true,
+          redeemed_quantity: { lte: addonRow.quantity - redeemQuantity },
         },
-        orderBy: { id: 'asc' },
-        select: {
-          id: true,
-          quantity: true,
-          redeemed_quantity: true,
+        data: {
+          redeemed_quantity: { increment: redeemQuantity },
+          redeemed_at,
+          redeemed_by: redeemedByUserId,
         },
       });
 
-      if (!addonRows.length) {
-        throw new AppError('Addon not found on this order', 404);
+      if (updated.count === 0) {
+        throw new AppError(
+          'Redeem failed: addon already redeemed or quantity exceeded. Please retry.',
+          409,
+        );
       }
 
-      const item_quantity = addonRows.reduce((sum, row) => sum + row.quantity, 0);
-      const item_redeemed = addonRows.reduce((sum, row) => sum + row.redeemed_quantity, 0);
-      const redeemQuantity = item_quantity - item_redeemed;
+      const updatedRow = await tx.reservation_item_addons.findUnique({
+        where: { id: addonRow.id },
+        select: { quantity: true, redeemed_quantity: true },
+      });
 
-      assertAddonRedeemQuantityAllowed(redeemQuantity, item_quantity, item_redeemed);
+      if (!updatedRow) {
+        throw new AppError('Addon row not found after redeem', 404);
+      }
 
-      let remainingToRedeem = redeemQuantity;
-      let appliedTotal = 0;
-
-      for (const row of addonRows) {
-        if (remainingToRedeem <= 0) break;
-
-        const unredeemedOnRow = row.quantity - row.redeemed_quantity;
-        if (unredeemedOnRow <= 0) continue;
-
-        const redeemOnRow = Math.min(remainingToRedeem, unredeemedOnRow);
-
-        const updated = await tx.reservation_item_addons.updateMany({
-          where: {
-            id: row.id,
-            is_deleted: false,
-            is_active: true,
-            redeemed_quantity: { lte: row.quantity - redeemOnRow },
-          },
-          data: {
-            redeemed_quantity: { increment: redeemOnRow },
-            redeemed_at,
-            redeemed_by: redeemedByUserId,
-          },
+      if (updatedRow.redeemed_quantity >= updatedRow.quantity) {
+        await tx.reservation_item_addons.update({
+          where: { id: addonRow.id },
+          data: { is_redeemed: true },
         });
-
-        if (updated.count === 0) {
-          throw new AppError(
-            'Redeem failed: requested quantity exceeds remaining addon units. Please retry.',
-            409,
-          );
-        }
-
-        const updatedRow = await tx.reservation_item_addons.findUnique({
-          where: { id: row.id },
-          select: { quantity: true, redeemed_quantity: true },
-        });
-
-        if (updatedRow && updatedRow.redeemed_quantity >= updatedRow.quantity) {
-          await tx.reservation_item_addons.update({
-            where: { id: row.id },
-            data: { is_redeemed: true },
-          });
-        }
-
-        remainingToRedeem -= redeemOnRow;
-        appliedTotal += redeemOnRow;
       }
-
-      if (remainingToRedeem > 0 || appliedTotal !== redeemQuantity) {
-        throw new AppError('Redeem failed: could not apply the full requested quantity', 409);
-      }
-
-      const item_redeemed_after = item_redeemed + appliedTotal;
-      const item_to_be_redeemed = item_quantity - item_redeemed_after;
-
-      return {
-        item_quantity,
-        item_redeemed: item_redeemed_after,
-        item_to_be_redeemed,
-        quantity: redeemQuantity,
-      };
     });
+
+    const addonBarcode = String(addonRow.addon_barcode ?? '').trim();
+    const details = await buildAddonDetailsFromBarcode(addonBarcode);
 
     return {
       type: 'addon' as const,
-      order_number,
-      addon_id: addonRow.addon.id,
-      addon_name: addonRow.addon.name,
-      addon_barcode: addonRow.addon_barcode,
-      quantity: redeemResult.quantity,
-      item_quantity: redeemResult.item_quantity,
-      item_redeemed: redeemResult.item_redeemed,
-      item_to_be_redeemed: redeemResult.item_to_be_redeemed,
-      is_redeemed: redeemResult.item_to_be_redeemed === 0,
+      is_redeemed: details.item_to_be_redeemed === 0,
       redeemed_at,
-      redeemed_by: {
-        id: redeemedByUserId,
-        username: req.user?.username ?? null,
-        name: [req.user?.first_name, req.user?.last_name].filter(Boolean).join(' ').trim() || null,
-      },
+      details,
     };
   }
 }

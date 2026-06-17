@@ -73,6 +73,7 @@ export interface ReservePayload {
 export interface ReserveNewPayload {
   /** When set, updates this open reservation (must belong to the same distributor). */
   reservation_id?: string;
+  external_user_id?: string;
   customer_name: string;
   email: string;
   phone: string;

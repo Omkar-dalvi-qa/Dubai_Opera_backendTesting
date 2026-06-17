@@ -48,6 +48,7 @@ export interface CreateTransactionPayload {
 export interface UpsertReservationPayload {
   sale_channel_id: number;
   reservation_id?: string;
+  external_user_id?: string;
   customer_id: string | null;
   customer_name: string;
   email: string;

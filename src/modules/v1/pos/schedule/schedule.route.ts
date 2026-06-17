@@ -18,4 +18,11 @@ router.post('/seat-prices', verifyUserToken,requireActivePosSession, scheduleCon
 
 router.get('/price-card-classes', verifyUserToken,requireActivePosSession, scheduleController.getPriceCardClasses);
 
+router.get(
+  '/ticket-variants',
+  verifyUserToken,
+  requireActivePosSession,
+  scheduleController.getScheduleTicketVariants,
+);
+
 export default router;

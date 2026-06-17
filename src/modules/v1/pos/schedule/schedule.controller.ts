@@ -181,6 +181,25 @@ export class ScheduleController {
     }
   }
 
+  async getScheduleTicketVariants(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const scheduleId = Number((req.query as { schedule_id?: string }).schedule_id);
+      if (!Number.isFinite(scheduleId) || scheduleId <= 0) {
+        throw new Error('Invalid query params: schedule_id');
+      }
+
+      const tickets = await scheduleService.getScheduleTicketVariants(req.user, scheduleId);
+      res.success({ tickets }, 'Schedule ticket variants fetched successfully');
+    } catch (error) {
+      console.log('getScheduleTicketVariants error:', error);
+      next(error);
+    }
+  }
+
   async getPriceCardClasses(
     req: AuthenticatedRequest,
     res: Response,

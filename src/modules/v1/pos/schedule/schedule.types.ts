@@ -19,6 +19,12 @@ export interface ProductTimeSlot {
   label: string | null;
 }
 
+export interface ScheduleTicketVariant {
+  ticket_class: { id: number; name: string; sort_order: number };
+  ticket_type: { id: number; name: string };
+  price: string;
+}
+
 export interface CourseSession {
   id: number;
   time_slot_id: number | null;
