@@ -10,8 +10,8 @@ export async function drawAddonBody(
   addons: AddonItem[],
   ticketQrRef: string,
   bookingRef: string,
-  currencyCode: string,
   pageIndex: number,
+  currencyCode?: string | null,
 ): Promise<number> {
   const pageWidth = doc.page.width;
 
@@ -83,7 +83,7 @@ export async function drawAddonBody(
       const nameX = cardX + 14;
       const nameY = startY + 30;
 
-      const qtyText = `Qty ${addon.quantity} · ${currencyCode} ${addon.total_price.toFixed(2)}`;
+      const qtyText = `Qty ${addon.quantity} · ${currencyCode ?? 'AED'} ${addon.total_price.toFixed(2)}`;
       const codeText = `${bookingRef}-${addon.id}`;
       const qrSize = 105;
 
