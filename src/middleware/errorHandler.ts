@@ -6,12 +6,19 @@ export class AppError extends Error {
   public readonly statusCode: number;
   public readonly isOperational: boolean;
   public readonly timestamp: string;
+  public readonly data?: Record<string, unknown>;
 
-  constructor(message: string, statusCode = 500, isOperational = true) {
+  constructor(
+    message: string,
+    statusCode = 500,
+    isOperational = true,
+    data?: Record<string, unknown>,
+  ) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = isOperational;
     this.timestamp = new Date().toISOString();
+    this.data = data;
     Error.captureStackTrace(this, this.constructor);
   }
 }
@@ -72,6 +79,6 @@ export function errorHandler(
 
   res.fail(message, statusCode, {
     type: 'GENERAL_ERROR',
-    // ...(isDevelopment && { stack: err.stack }),
+    ...(err instanceof AppError && err.data ? err.data : {}),
   });
 }
