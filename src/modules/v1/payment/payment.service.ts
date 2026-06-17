@@ -370,15 +370,14 @@ export class PaymentService {
     }
 
     const providedUpgHash = String(payload['upg_hash'] ?? '').trim();
-    const upgHash =
-      providedUpgHash ||
-      encryptUpgHash({
-        appKey: cfg.appKey,
-        orderId,
-        totalAmount,
-        paymentType,
-        customerIdentifier: customerIdentifier || undefined,
-      });
+    const upgHash = providedUpgHash || '';
+    // encryptUpgHash({
+    //   appKey: cfg.appKey,
+    //   orderId,
+    //   totalAmount,
+    //   paymentType,
+    //   customerIdentifier: customerIdentifier || undefined,
+    // });
     console.log('upgHash===>', upgHash);
     const body: Record<string, unknown> = {
       order_id: payload['order_id'],
@@ -387,7 +386,7 @@ export class PaymentService {
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
       payment_title: paymentTitle,
       payment_description: paymentDescription,
-      upg_hash: upgHash,
+      upg_hash: '',
       payment_summary: paymentSummary,
     };
 
