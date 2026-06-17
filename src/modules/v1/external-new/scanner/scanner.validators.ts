@@ -5,40 +5,6 @@ import { buildScheduleSlotStart, nowInBusinessTimezone } from '@/utils/business-
 
 export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 5;
 
-const orderNumberUuidSchema = Joi.string().uuid({ version: ['uuidv4', 'uuidv7'] });
-
-export function parseBarcodeWithAddon(raw: string): { barcode: string; addonId: number } | null {
-  const trimmed = String(raw ?? '').trim();
-  const match = trimmed.match(/^(.*)[-\u2010-\u2015\u2212](\d+)$/);
-  if (!match) {
-    return null;
-  }
-
-  const barcodePart = match[1];
-  const addonPart = match[2];
-  if (!barcodePart || !addonPart) {
-    return null;
-  }
-
-  const barcode = barcodePart.trim();
-  const addonTrimmed = addonPart.trim();
-
-  if (!barcode || !addonTrimmed) {
-    return null;
-  }
-
-  if (orderNumberUuidSchema.validate(barcode).error) {
-    return null;
-  }
-
-  const addonId = Number(addonTrimmed);
-  if (!Number.isInteger(addonId) || addonId <= 0) {
-    return null;
-  }
-
-  return { barcode, addonId };
-}
-
 export const bookingDetailsParamsSchema = Joi.object({
   barcode: Joi.string().trim().min(1).required().messages({
     'any.required': 'Barcode is required',
@@ -47,25 +13,7 @@ export const bookingDetailsParamsSchema = Joi.object({
   }),
 });
 
-export const bookingDetailsWithAddonParamsSchema = Joi.object({
-  barcode: Joi.string()
-    .trim()
-    .min(1)
-    .required()
-    .custom((value, helpers) => {
-      if (!parseBarcodeWithAddon(value)) {
-        return helpers.error('barcode.addon_suffix');
-      }
-      return value;
-    })
-    .messages({
-      'any.required': 'Barcode is required',
-      'string.base': 'Barcode must be a string',
-      'string.empty': 'Barcode is required',
-      'barcode.addon_suffix':
-        'Barcode must be order number UUID with addon id suffix (e.g. 550e8400-e29b-41d4-a716-446655440000-1)',
-    }),
-});
+export const bookingDetailsWithAddonParamsSchema = bookingDetailsParamsSchema;
 
 export const redeemBookingsBodySchema = Joi.object({
   barcode: Joi.string().trim().min(1).required().messages({
