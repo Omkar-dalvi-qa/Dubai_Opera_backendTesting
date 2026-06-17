@@ -252,10 +252,22 @@ export const getProductsByDistributionChannelQuerySchema = Joi.object({
       'any.only':
         'Product type must be one of: SINGLE, BUNDLE, COURSE, PRIVATE_SESSION, EVENT, CASH_CARD',
     }),
-  status: Joi.string().valid('DRAFT', 'PUBLISHED', 'ARCHIVED', 'PRIVATE').optional().messages({
-    'string.base': 'Status must be a string',
-    'any.only': 'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE',
-  }),
+  status: Joi.string()
+    .valid(
+      'DRAFT',
+      'PUBLISHED',
+      'ARCHIVED',
+      'PRIVATE',
+      'OPEN_TO_SALE',
+      'SALE_OPENING_SOON',
+      'OPEN_TO_REGISTER',
+    )
+    .optional()
+    .messages({
+      'string.base': 'Status must be a string',
+      'any.only':
+        'Status must be one of: DRAFT, PUBLISHED, ARCHIVED, PRIVATE, OPEN_TO_SALE, SALE_OPENING_SOON, OPEN_TO_REGISTER',
+    }),
 }).options({ abortEarly: false });
 
 const bundleItemSchema = Joi.object({
