@@ -105,7 +105,7 @@ export const redeemAddonBodySchema = Joi.object({
   }),
 }).options({ abortEarly: false });
 
-export function assertAddonRedeemableWithinEventScheduleWindow(
+export function assertRedeemableWithinScheduleWindow(
   scheduleDate: Date | null | undefined,
   scheduleStart: Date | null | undefined,
   scheduleEnd: Date | null | undefined,

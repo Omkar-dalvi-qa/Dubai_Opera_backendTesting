@@ -6,7 +6,7 @@ import { AppError } from '@/middleware/errorHandler';
 import { DateTime } from 'luxon';
 import { resolveProductTimezone, buildScheduleSlotStart } from '@/utils/business-timezone.helper';
 import {
-  assertAddonRedeemableWithinEventScheduleWindow,
+  assertRedeemableWithinScheduleWindow,
   resolveEarliestEventScheduleStart,
 } from './scanner.validators';
 
@@ -184,7 +184,86 @@ export async function validateAddonRedeemScheduleWindow(
     return slotStart?.isValid && slotStart.toMillis() === earliestStart.toMillis();
   });
 
-  assertAddonRedeemableWithinEventScheduleWindow(
+  assertRedeemableWithinScheduleWindow(
+    primaryRecord?.schedule_date,
+    primaryRecord?.schedule_start,
+    primaryRecord?.schedule_end,
+    timezone,
+  );
+}
+
+export async function validateBookingRedeemScheduleWindow(
+  orderNumber: string,
+  filters?: {
+    businessUnitId?: number;
+    productId?: number;
+    bookingIds?: number[];
+  },
+): Promise<void> {
+  const bookingRecords = await prisma.booking_record.findMany({
+    where: {
+      order_number: orderNumber,
+      is_deleted: false,
+      is_active: true,
+      product_type: product_type.EVENT,
+      ...(filters?.businessUnitId != null && { business_unit_id: filters.businessUnitId }),
+      ...(filters?.productId != null && { product_id: filters.productId }),
+      ...(filters?.bookingIds?.length && { id: { in: filters.bookingIds } }),
+    },
+    select: {
+      schedule_date: true,
+      schedule_start: true,
+      schedule_end: true,
+      product_id: true,
+    },
+  });
+
+  if (!bookingRecords.length) {
+    throw new AppError('Booking schedule not found for this order', 404);
+  }
+
+  if (filters?.bookingIds?.length && bookingRecords.length !== filters.bookingIds.length) {
+    throw new AppError('Booking schedule not found for one or more booking IDs', 404);
+  }
+
+  if (filters?.bookingIds?.length) {
+    for (const record of bookingRecords) {
+      if (!record.product_id) {
+        throw new AppError('Event schedule start date and time are required to redeem', 400);
+      }
+
+      const timezone = await resolveProductTimezone(record.product_id);
+      assertRedeemableWithinScheduleWindow(
+        record.schedule_date,
+        record.schedule_start,
+        record.schedule_end,
+        timezone,
+      );
+    }
+    return;
+  }
+
+  const productId = bookingRecords[0]?.product_id;
+  if (!productId) {
+    throw new AppError('Event schedule start date and time are required to redeem', 400);
+  }
+
+  const timezone = await resolveProductTimezone(productId);
+  const earliestStart = resolveEarliestEventScheduleStart(bookingRecords, timezone);
+
+  if (!earliestStart) {
+    throw new AppError('Event schedule start date and time are required to redeem', 400);
+  }
+
+  const primaryRecord = bookingRecords.find(record => {
+    if (!record.schedule_date || !record.schedule_start) {
+      return false;
+    }
+    const slotStart = buildScheduleSlotStart(record.schedule_date, record.schedule_start, timezone);
+    return slotStart?.isValid && slotStart.toMillis() === earliestStart.toMillis();
+  });
+
+  assertRedeemableWithinScheduleWindow(
     primaryRecord?.schedule_date,
     primaryRecord?.schedule_start,
     primaryRecord?.schedule_end,
@@ -199,6 +278,8 @@ export class ScannerService {
     }
 
     const order_number = await resolveOrderNumberFromBarcode(barcode);
+
+    await validateBookingRedeemScheduleWindow(order_number);
 
     const booking_record = await prisma.booking_record.findMany({
       where: {
@@ -306,6 +387,7 @@ export class ScannerService {
       throw new AppError('Order not found', 404);
     }
 
+    await validateAddonRedeemScheduleWindow(reservation.id, normalizedOrderNumber, addon_id);
     const bookingExists = await prisma.booking_record.findFirst({
       where: {
         order_number: normalizedOrderNumber,
@@ -673,6 +755,11 @@ export class ScannerService {
     }
 
     const order_number = refRecord.order_number;
+    await validateBookingRedeemScheduleWindow(order_number, {
+      businessUnitId: payload.business_unit_id,
+      productId: payload.product_id,
+      bookingIds: payload.booking_ids,
+    });
 
     const booking_record = await prisma.booking_record.findMany({
       where: {
