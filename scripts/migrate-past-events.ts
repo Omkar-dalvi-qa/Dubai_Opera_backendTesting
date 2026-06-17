@@ -250,32 +250,55 @@ function resolveImageSetSourceUrl(event: DubaiOperaEvent, setName: string): stri
   return '';
 }
 
+function normalizeMasterName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function toImageSetRecord(row: {
+  id: number;
+  name: string;
+  width: number;
+  height: number;
+  is_primary: boolean;
+}): ImageSetRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    width: row.width,
+    height: row.height,
+    is_primary: row.is_primary,
+  };
+}
+
 async function ensureImageSets(): Promise<ImageSetRecord[]> {
+  const existingRows = await prisma.image_set.findMany({
+    select: {
+      id: true,
+      name: true,
+      width: true,
+      height: true,
+      is_primary: true,
+      is_deleted: true,
+    },
+  });
+
+  const byName = new Map(
+    existingRows.map((row) => [normalizeMasterName(row.name), row]),
+  );
+
   const result: ImageSetRecord[] = [];
 
   for (const definition of REQUIRED_IMAGE_SETS) {
-    const existing = await prisma.image_set.findFirst({
-      where: { name: definition.name },
-    });
+    const existing = byName.get(normalizeMasterName(definition.name));
 
     if (existing) {
-      const updated = await prisma.image_set.update({
-        where: { id: existing.id },
-        data: {
-          width: definition.width,
-          height: definition.height,
-          is_active: true,
-          is_deleted: false,
-        },
-        select: {
-          id: true,
-          name: true,
-          width: true,
-          height: true,
-          is_primary: true,
-        },
-      });
-      result.push(updated);
+      if (existing.is_deleted) {
+        await prisma.image_set.update({
+          where: { id: existing.id },
+          data: { is_deleted: false, is_active: true },
+        });
+      }
+      result.push(toImageSetRecord(existing));
       continue;
     }
 
@@ -296,6 +319,7 @@ async function ensureImageSets(): Promise<ImageSetRecord[]> {
         is_primary: true,
       },
     });
+    byName.set(normalizeMasterName(created.name), { ...created, is_deleted: false });
     result.push(created);
   }
 
@@ -326,14 +350,15 @@ function deriveSeasonName(startDate: Date | null): string {
 
   const year = startDate.getFullYear();
   const month = startDate.getMonth() + 1;
-  const shortNext = String((year + 1) % 100).padStart(2, '0');
   const shortYear = String(year % 100).padStart(2, '0');
+  const shortNext = String((year + 1) % 100).padStart(2, '0');
+  const shortPrev = String((year - 1) % 100).padStart(2, '0');
 
   if (month >= 9) {
-    return `${year}-${shortNext} Season`;
+    return `Season ${shortYear}-${shortNext}`;
   }
 
-  return `${year - 1}-${shortYear} Season`;
+  return `Season ${shortPrev}-${shortYear}`;
 }
 
 function parseDurationMinutes(timingsHtml: string | null): number | null {
@@ -366,22 +391,53 @@ function resolveVenueScreenName(summary: string): string {
   return 'Main Auditorium';
 }
 
+function cacheSeasonId(cache: Record<string, number>, seasonName: string, id: number): void {
+  cache[seasonName] = id;
+  cache[normalizeMasterName(seasonName)] = id;
+  cache[slugify(seasonName)] = id;
+}
+
+function resolveCachedSeasonId(cache: Record<string, number>, seasonName: string): number | undefined {
+  return (
+    cache[seasonName] ??
+    cache[normalizeMasterName(seasonName)] ??
+    cache[slugify(seasonName)]
+  );
+}
+
+async function preloadSeasonCache(cache: Record<string, number>): Promise<void> {
+  const seasons = await prisma.event_season.findMany({
+    select: { id: true, name: true, slug: true, is_deleted: true },
+  });
+
+  for (const season of seasons) {
+    if (season.is_deleted) continue;
+    cacheSeasonId(cache, season.name, season.id);
+    cache[season.slug] = season.id;
+  }
+}
+
 async function ensureEventSeason(seasonName: string, cache: Record<string, number>): Promise<number> {
-  if (cache[seasonName]) {
-    return cache[seasonName];
+  const cachedId = resolveCachedSeasonId(cache, seasonName);
+  if (cachedId) {
+    return cachedId;
   }
 
   const slug = slugify(seasonName);
   const existing = await prisma.event_season.findFirst({
-    where: {
-      is_deleted: false,
-      OR: [{ slug }, { name: seasonName }],
-    },
-    select: { id: true },
+    where: { slug },
+    select: { id: true, name: true, slug: true, is_deleted: true },
   });
 
   if (existing) {
-    cache[seasonName] = existing.id;
+    if (existing.is_deleted) {
+      await prisma.event_season.update({
+        where: { id: existing.id },
+        data: { is_deleted: false, is_active: true },
+      });
+    }
+    cacheSeasonId(cache, seasonName, existing.id);
+    cache[existing.slug] = existing.id;
     return existing.id;
   }
 
@@ -398,16 +454,41 @@ async function ensureEventSeason(seasonName: string, cache: Record<string, numbe
     select: { id: true },
   });
 
-  cache[seasonName] = created.id;
+  cacheSeasonId(cache, seasonName, created.id);
   return created.id;
+}
+
+function cacheScreenId(cache: Record<string, number>, screenName: string, id: number): void {
+  cache[screenName] = id;
+  cache[normalizeMasterName(screenName)] = id;
+}
+
+function resolveCachedScreenId(cache: Record<string, number>, screenName: string): number | undefined {
+  return cache[screenName] ?? cache[normalizeMasterName(screenName)];
+}
+
+async function preloadScreenCache(
+  businessUnitId: number,
+  cache: Record<string, number>,
+): Promise<void> {
+  const screens = await prisma.screen.findMany({
+    where: { business_unit_id: businessUnitId },
+    select: { id: true, name: true, is_deleted: true },
+  });
+
+  for (const screen of screens) {
+    if (screen.is_deleted) continue;
+    cacheScreenId(cache, screen.name, screen.id);
+  }
 }
 
 async function ensureScreen(
   screenName: string,
   context: Pick<MigrationContext, 'businessUnitId' | 'locationId' | 'screenIds'>,
 ): Promise<number> {
-  if (context.screenIds[screenName]) {
-    return context.screenIds[screenName];
+  const cachedId = resolveCachedScreenId(context.screenIds, screenName);
+  if (cachedId) {
+    return cachedId;
   }
 
   const definition =
@@ -420,15 +501,20 @@ async function ensureScreen(
 
   const existing = await prisma.screen.findFirst({
     where: {
-      name: definition.name,
       business_unit_id: context.businessUnitId,
-      is_deleted: false,
+      slug: definition.slug,
     },
-    select: { id: true },
+    select: { id: true, name: true, slug: true, is_deleted: true },
   });
 
   if (existing) {
-    context.screenIds[screenName] = existing.id;
+    if (existing.is_deleted) {
+      await prisma.screen.update({
+        where: { id: existing.id },
+        data: { is_deleted: false, is_active: true },
+      });
+    }
+    cacheScreenId(context.screenIds, screenName, existing.id);
     return existing.id;
   }
 
@@ -446,7 +532,7 @@ async function ensureScreen(
     select: { id: true },
   });
 
-  context.screenIds[screenName] = created.id;
+  cacheScreenId(context.screenIds, screenName, created.id);
   return created.id;
 }
 
@@ -475,6 +561,11 @@ async function buildMigrationContext(organizationId: number): Promise<MigrationC
     screenIds,
     seasonIds,
   };
+
+  await Promise.all([
+    preloadSeasonCache(seasonIds),
+    preloadScreenCache(businessUnit.id, screenIds),
+  ]);
 
   for (const screen of VENUE_SCREENS) {
     await ensureScreen(screen.name, baseContext);
@@ -753,17 +844,94 @@ function mapAccordionToFormFields(accordion: Record<string, string>): EventFormC
   };
 }
 
-function buildOccurrenceWindow(startDate: Date | null, endDate: Date | null) {
-  if (!startDate) return null;
-  const start = new Date(startDate);
-  start.setHours(19, 0, 0, 0);
+function startOfDay(date: Date): Date {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  return day;
+}
+
+function buildOccurrenceSchedules(
+  startDate: Date | null,
+  endDate: Date | null,
+  durationMinutes: number | null,
+): Array<{ start_datetime: Date; end_datetime: Date }> {
+  if (!startDate) return [];
+
   const endBase = endDate ? new Date(endDate) : new Date(startDate);
-  const end = new Date(endBase);
-  end.setHours(22, 0, 0, 0);
-  if (end.getTime() < start.getTime()) {
-    end.setTime(start.getTime() + 3 * 60 * 60 * 1000);
+  const startDay = startOfDay(startDate);
+  const endDay = startOfDay(endBase);
+  const schedules: Array<{ start_datetime: Date; end_datetime: Date }> = [];
+  const current = new Date(startDay);
+
+  while (current.getTime() <= endDay.getTime()) {
+    const start = new Date(current);
+    start.setHours(19, 0, 0, 0);
+
+    let end: Date;
+    if (durationMinutes && durationMinutes > 0) {
+      end = new Date(start.getTime() + durationMinutes * 60 * 1000);
+    } else {
+      end = new Date(current);
+      end.setHours(22, 0, 0, 0);
+    }
+
+    schedules.push({ start_datetime: start, end_datetime: end });
+    current.setDate(current.getDate() + 1);
   }
-  return { start_datetime: start, end_datetime: end };
+
+  return schedules;
+}
+
+async function syncEventSchedules(
+  productId: number,
+  event: DubaiOperaEvent,
+  startDate: Date | null,
+  endDate: Date | null,
+  screenId: number,
+  durationMinutes: number | null,
+): Promise<void> {
+  const schedules = buildOccurrenceSchedules(startDate, endDate, durationMinutes);
+  if (!schedules.length) return;
+
+  const existing = await prisma.event_config.findMany({
+    where: { product_id: productId, is_deleted: false },
+    select: { id: true, start_datetime: true },
+  });
+
+  for (const schedule of schedules) {
+    const scheduleDay = startOfDay(schedule.start_datetime).getTime();
+    const match = existing.find((row) => {
+      if (!row.start_datetime) return false;
+      return startOfDay(row.start_datetime).getTime() === scheduleDay;
+    });
+
+    if (match) {
+      await prisma.event_config.update({
+        where: { id: match.id },
+        data: {
+          name: event.title,
+          description: event.summary || null,
+          start_datetime: schedule.start_datetime,
+          end_datetime: schedule.end_datetime,
+          screen_id: screenId,
+        },
+      });
+      continue;
+    }
+
+    await prisma.event_config.create({
+      data: {
+        product_id: productId,
+        name: event.title,
+        description: event.summary || null,
+        start_datetime: schedule.start_datetime,
+        end_datetime: schedule.end_datetime,
+        screen_id: screenId,
+        is_active: false,
+        is_seat_booking_enabled: false,
+      },
+    });
+  }
 }
 
 function parseProductDetailHtml(html: string, listItem: DubaiOperaListItem): DubaiOperaEvent {
@@ -996,31 +1164,14 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
       imagesUploadedCount += imageSetUploads;
     }
 
-    const occurrence = buildOccurrenceWindow(start_date, end_date);
-    if (occurrence) {
-      const existingConfig = await prisma.event_config.findFirst({
-        where: { product_id: product.id, is_deleted: false },
-      });
-      if (!existingConfig) {
-        await prisma.event_config.create({
-          data: {
-            product_id: product.id,
-            name: event.title,
-            description: event.summary || null,
-            start_datetime: occurrence.start_datetime,
-            end_datetime: occurrence.end_datetime,
-            screen_id,
-            is_active: false,
-            is_seat_booking_enabled: false,
-          },
-        });
-      } else if (!existingConfig.screen_id) {
-        await prisma.event_config.update({
-          where: { id: existingConfig.id },
-          data: { screen_id },
-        });
-      }
-    }
+    await syncEventSchedules(
+      product.id,
+      event,
+      start_date,
+      end_date,
+      screen_id,
+      event_default_duration,
+    );
 
     if (event.galleryImages.length > 0) {
       await prisma.event_gallery.updateMany({
