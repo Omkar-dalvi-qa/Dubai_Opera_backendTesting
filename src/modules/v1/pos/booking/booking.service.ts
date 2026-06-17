@@ -3259,6 +3259,7 @@ export class BookingService {
             is_active: true,
           },
           create: {
+            addon_barcode: generateUuidV7(),
             reservation_id: final_reservation_id,
             reservation_item_id: reservationItem.id,
             addon_id: bypassAddonId,
@@ -3345,6 +3346,7 @@ export class BookingService {
               is_active: true,
             },
             create: {
+              addon_barcode: generateUuidV7(),
               reservation_id: final_reservation_id,
               reservation_item_id: reservationItem.id,
               addon_id: addon.id,
@@ -3401,6 +3403,7 @@ export class BookingService {
               is_active: true,
             },
             create: {
+              addon_barcode: generateUuidV7(),
               reservation_id: final_reservation_id,
               reservation_item_id: reservationItem.id,
               addon_id: addon.id,
@@ -3843,6 +3846,7 @@ export class BookingService {
             total_price: addon.price * addon.quantity,
           },
           create: {
+            addon_barcode: generateUuidV7(),
             reservation_id: final_reservation_id,
             reservation_item_id: reservationItem.id,
             addon_id: addon.id,
@@ -4180,6 +4184,7 @@ export class BookingService {
             total_price: addon.price * addon.quantity,
           },
           create: {
+            addon_barcode: generateUuidV7(),
             reservation_id: final_reservation_id,
             reservation_item_id: reservationItem.id,
             addon_id: addon.id,
@@ -4491,6 +4496,7 @@ export class BookingService {
             total_price: addon.price * addon.quantity,
           },
           create: {
+            addon_barcode: generateUuidV7(),
             reservation_id: final_reservation_id,
             reservation_item_id: reservationItem.id,
             addon_id: addon.id,
@@ -4743,6 +4749,7 @@ export class BookingService {
             total_price: addon.price * addon.quantity,
           },
           create: {
+            addon_barcode: generateUuidV7(),
             reservation_id: final_reservation_id,
             reservation_item_id: reservationItem.id,
             addon_id: addon.id,
@@ -8603,7 +8610,7 @@ export class BookingService {
                     include: { addon: true },
                   },
                   event_pricing: {
-                    select: { det_section_code: true, det_section: true},
+                    select: { det_section_code: true, det_section: true },
                   },
                 },
               },
@@ -8878,7 +8885,7 @@ export class BookingService {
         const gc = giftCardApplied
           ? allocateGiftCards(productTotal)
           : { hasAllocation: false as const };
-          
+
         /* ---------------- CREATE BOOKING RECORD ROW ---------------------- */
         let record: Awaited<ReturnType<typeof tx.booking_record.create>> | undefined;
 
@@ -8958,7 +8965,9 @@ export class BookingService {
                   item.schedule?.product_time_slot?.time_slot_range?.start_time ??
                   null,
                 schedule_end:
-                  item.end_time ?? item.schedule?.product_time_slot?.time_slot_range?.end_time ?? null,
+                  item.end_time ??
+                  item.schedule?.product_time_slot?.time_slot_range?.end_time ??
+                  null,
 
                 /* TICKETS */
                 ticket_class_id: item.ticket_class?.id ?? null,
@@ -9049,9 +9058,9 @@ export class BookingService {
                 source: reservation.source ?? null,
 
                 /* ── GIFT CARD — per-item slice ───────────────────────────────
-                * hasAllocation=true  → pool had remaining balance for this item
-                * hasAllocation=false → pool exhausted, no gc fields saved
-                * ------------------------------------------------------------ */
+                 * hasAllocation=true  → pool had remaining balance for this item
+                 * hasAllocation=false → pool exhausted, no gc fields saved
+                 * ------------------------------------------------------------ */
                 ...(gc.hasAllocation
                   ? {
                       gift_card_applied: true,
@@ -9834,6 +9843,7 @@ export class BookingService {
         for (const a of oldAddons) {
           await tx.reservation_item_addons.create({
             data: {
+              addon_barcode: generateUuidV7(),
               reservation_id: reservationId,
               reservation_item_id: created.id,
               addon_id: a.addon_id,
@@ -10708,6 +10718,7 @@ export class BookingService {
               is_active: true,
             },
             create: {
+              addon_barcode: generateUuidV7(),
               reservation_id: reservationId,
               reservation_item_id: dbItem.id,
               addon_id: addon.id,
@@ -11011,16 +11022,12 @@ export class BookingService {
           payment_mode_id: body.payment_mode_id,
           terminal_id: isExternalApi
             ? null
-            : terminal_id != null &&
-                Number.isFinite(Number(terminal_id)) &&
-                Number(terminal_id) > 0
+            : terminal_id != null && Number.isFinite(Number(terminal_id)) && Number(terminal_id) > 0
               ? Number(terminal_id)
               : null,
           currency_id: isExternalApi
             ? null
-            : currency_id != null &&
-                Number.isFinite(Number(currency_id)) &&
-                Number(currency_id) > 0
+            : currency_id != null && Number.isFinite(Number(currency_id)) && Number(currency_id) > 0
               ? Number(currency_id)
               : null,
           partner_id: ctx.partner_id,
@@ -11064,9 +11071,9 @@ export class BookingService {
     });
   }
 
-  async buildPostCheckoutAddonItemsFromReservation(reservationId: string): Promise<
-    PostCheckoutAddonLine[]
-  > {
+  async buildPostCheckoutAddonItemsFromReservation(
+    reservationId: string,
+  ): Promise<PostCheckoutAddonLine[]> {
     const rows = await prisma.reservation_item.findMany({
       where: {
         reservation_id: reservationId,
@@ -11149,9 +11156,7 @@ export class BookingService {
     );
 
     const paidBefore = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
-    const remainingDue = roundMoney(
-      Math.max(totals.grand_total - paidBefore.paid_grand_total, 0),
-    );
+    const remainingDue = roundMoney(Math.max(totals.grand_total - paidBefore.paid_grand_total, 0));
     if (Math.abs(remainingDue - roundMoney(args.expectedAmountDue)) > 0.02) {
       throw new AppError('Add-on totals changed; payment could not be finalized', 409);
     }
@@ -12231,123 +12236,123 @@ export class BookingService {
         return aTime - bTime;
       })
       .map(item => {
-      const scheduleDate = item.schedule?.start_datetime
-        ? new Date(item.schedule.start_datetime)
-        : null;
+        const scheduleDate = item.schedule?.start_datetime
+          ? new Date(item.schedule.start_datetime)
+          : null;
 
-      const startTime = item.schedule?.product_time_slot?.time_slot_range?.start_time;
-      const endTime = item.schedule?.product_time_slot?.time_slot_range?.end_time;
-      const time_slot_label =
-        startTime && endTime
-          ? `${startTime} - ${endTime}`
-          : scheduleDate
-            ? scheduleDate.toISOString().slice(0, 16).replace('T', ' ')
-            : null;
+        const startTime = item.schedule?.product_time_slot?.time_slot_range?.start_time;
+        const endTime = item.schedule?.product_time_slot?.time_slot_range?.end_time;
+        const time_slot_label =
+          startTime && endTime
+            ? `${startTime} - ${endTime}`
+            : scheduleDate
+              ? scheduleDate.toISOString().slice(0, 16).replace('T', ' ')
+              : null;
 
-      // Day of week from schedule date — match DB format (MON, TUE, WED, etc.)
-      const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-      const scheduleDayName = scheduleDate ? dayAbbreviations[scheduleDate.getDay()] : null;
+        // Day of week from schedule date — match DB format (MON, TUE, WED, etc.)
+        const dayAbbreviations = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        const scheduleDayName = scheduleDate ? dayAbbreviations[scheduleDate.getDay()] : null;
 
-      // ── Filter addons by days_of_week and valid_from/valid_to ────────────
-      const validAddons = item.product.product_addon
-        .map(pa => pa.addon)
-        .filter(addon => {
-          // filter by addon_type param if provided
-          if (addon_type && addon.addon_type !== addon_type) {
-            return false;
-          }
-
-          // Check days_of_week — if array is empty, no restriction applies
-          if (
-            addon.days_of_week &&
-            Array.isArray(addon.days_of_week) &&
-            addon.days_of_week.length > 0 &&
-            scheduleDayName
-          ) {
-            const normalizedDays = Array.isArray(addon.days_of_week)
-              ? addon.days_of_week.map((d: any) => String(d).toUpperCase())
-              : [];
-            if (!normalizedDays.includes(scheduleDayName)) {
+        // ── Filter addons by days_of_week and valid_from/valid_to ────────────
+        const validAddons = item.product.product_addon
+          .map(pa => pa.addon)
+          .filter(addon => {
+            // filter by addon_type param if provided
+            if (addon_type && addon.addon_type !== addon_type) {
               return false;
             }
-          }
 
-          // Check valid_from — only runs if valid_from is not null
-          if (addon.valid_from && scheduleDate) {
-            if (scheduleDate < new Date(addon.valid_from)) {
+            // Check days_of_week — if array is empty, no restriction applies
+            if (
+              addon.days_of_week &&
+              Array.isArray(addon.days_of_week) &&
+              addon.days_of_week.length > 0 &&
+              scheduleDayName
+            ) {
+              const normalizedDays = Array.isArray(addon.days_of_week)
+                ? addon.days_of_week.map((d: any) => String(d).toUpperCase())
+                : [];
+              if (!normalizedDays.includes(scheduleDayName)) {
+                return false;
+              }
+            }
+
+            // Check valid_from — only runs if valid_from is not null
+            if (addon.valid_from && scheduleDate) {
+              if (scheduleDate < new Date(addon.valid_from)) {
+                return false;
+              }
+            }
+
+            // Check valid_to — only runs if valid_to is not null
+            if (addon.valid_to && scheduleDate) {
+              if (scheduleDate > new Date(addon.valid_to)) {
+                return false;
+              }
+            }
+
+            // Non-EVENT: hide addons with zero default stock quantity
+            if (
+              item.product.product_type !== product_type.EVENT &&
+              Number(addon.default_stock_quantity ?? 0) <= 0
+            ) {
               return false;
             }
-          }
 
-          // Check valid_to — only runs if valid_to is not null
-          if (addon.valid_to && scheduleDate) {
-            if (scheduleDate > new Date(addon.valid_to)) {
-              return false;
+            // EVENT: schedule stock minus sold qty from reservation_item_addons must be > 0
+            if (item.product.product_type === product_type.EVENT) {
+              const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
+              if ((eventAddonAvailableQtyByKey.get(stockKey) ?? 0) <= 0) {
+                return false;
+              }
             }
-          }
 
-          // Non-EVENT: hide addons with zero default stock quantity
-          if (
-            item.product.product_type !== product_type.EVENT &&
-            Number(addon.default_stock_quantity ?? 0) <= 0
-          ) {
-            return false;
-          }
+            return true;
+          })
+          // Sort addons by sort_order field based on specified direction
+          .sort((a, b) => {
+            const aOrder = Number(a.sort_order ?? 0);
+            const bOrder = Number(b.sort_order ?? 0);
+            return sort_order === 'DESC' ? bOrder - aOrder : aOrder - bOrder;
+          });
+        // ─────────────────────────────────────────────────────────────────────
 
-          // EVENT: schedule stock minus sold qty from reservation_item_addons must be > 0
-          if (item.product.product_type === product_type.EVENT) {
+        const labelMap: Record<string, string> = {
+          FNB: 'Food & Beverages',
+          MERCHANDISE: 'Merchandise',
+        };
+
+        return {
+          schedule_id: item.schedule_id,
+          time_slot_label,
+          product_id: item.product_id,
+          addons: validAddons.map(addon => {
             const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
-            if ((eventAddonAvailableQtyByKey.get(stockKey) ?? 0) <= 0) {
-              return false;
-            }
-          }
-
-          return true;
-        })
-        // Sort addons by sort_order field based on specified direction
-        .sort((a, b) => {
-          const aOrder = Number(a.sort_order ?? 0);
-          const bOrder = Number(b.sort_order ?? 0);
-          return sort_order === 'DESC' ? bOrder - aOrder : aOrder - bOrder;
-        });
-      // ─────────────────────────────────────────────────────────────────────
-
-      const labelMap: Record<string, string> = {
-        FNB: 'Food & Beverages',
-        MERCHANDISE: 'Merchandise',
-      };
-
-      return {
-        schedule_id: item.schedule_id,
-        time_slot_label,
-        product_id: item.product_id,
-        addons: validAddons.map(addon => {
-          const stockKey = `${item.product_id}:${item.schedule_id}:${addon.id}`;
-          return {
-            id: addon.id,
-            name: addon.name,
-            image_url: addon.image_url,
-            addon_type: addon.addon_type,
-            description: addon.description,
-            price: addon.price,
-            is_required: addon.is_required,
-            quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
-            sort_order: addon.sort_order,
-            default_stock_quantity: Number(addon.default_stock_quantity ?? 0),
-            available_quantity:
-              item.product.product_type === product_type.EVENT
-                ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
-                : null,
-          };
-        }),
-        addon_types: [...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean))]
-          .map(type => ({
-            value: type,
-            label: labelMap[type] ?? type,
-          }))
-          .sort((a, b) => a.label.localeCompare(b.label)),
-      };
-    });
+            return {
+              id: addon.id,
+              name: addon.name,
+              image_url: addon.image_url,
+              addon_type: addon.addon_type,
+              description: addon.description,
+              price: addon.price,
+              is_required: addon.is_required,
+              quantity_equals_ticket_count: addon.quantity_equals_ticket_count,
+              sort_order: addon.sort_order,
+              default_stock_quantity: Number(addon.default_stock_quantity ?? 0),
+              available_quantity:
+                item.product.product_type === product_type.EVENT
+                  ? (eventAddonAvailableQtyByKey.get(stockKey) ?? 0)
+                  : null,
+            };
+          }),
+          addon_types: [...new Set(validAddons.map(addon => addon.addon_type).filter(Boolean))]
+            .map(type => ({
+              value: type,
+              label: labelMap[type] ?? type,
+            }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        };
+      });
 
     return transformedAddons;
   }
@@ -12705,10 +12710,7 @@ export class BookingService {
         customer_name: transaction.customer?.name,
         customer_email: transaction.customer?.email,
         customer_phone: transaction.customer?.phone,
-        sales_channel:
-          saleChannel?.name?.trim() ||
-          saleChannel?.code?.trim() ||
-          null,
+        sales_channel: saleChannel?.name?.trim() || saleChannel?.code?.trim() || null,
         status: transaction.payment_status,
         payment_date: formatDate(transaction.payment_date, 'dd-MM-yyyy hh:mm a'),
         currency: transaction.currency?.code,

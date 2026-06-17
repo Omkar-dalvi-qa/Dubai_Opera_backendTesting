@@ -61,7 +61,9 @@ export class ScannerController {
   ): Promise<void> {
     try {
       const data = await scannerService.redeemBookings(req);
-      res.success(data, 'Bookings redeemed successfully');
+      const message =
+        data.type === 'ticket' ? 'Ticket redeemed successfully' : 'Addon redeemed successfully';
+      res.success(data, message);
     } catch (error) {
       next(error);
     }

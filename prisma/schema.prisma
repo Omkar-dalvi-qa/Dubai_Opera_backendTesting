@@ -2761,6 +2761,7 @@ model reservation_item_addons {
   reservation_item_id Int
   product_id          Int
   addon_id            Int
+  addon_barcode       String?          @unique @db.VarChar(36)
   unit_price          Decimal?         @db.Decimal(10, 2)
   quantity            Int
   redeemed_quantity   Int              @default(0)
