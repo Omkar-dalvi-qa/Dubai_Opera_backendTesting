@@ -1,4 +1,5 @@
 import moment from 'moment';
+import sharp from 'sharp';
 import { COLORS } from '../constants';
 import { fetchImageBuffer } from '../utils/fetch-image';
 import { walletLogo, ticketBorder } from '../assets/urls';
@@ -60,25 +61,24 @@ export async function drawTicketBody(
       const thumbnailBuffer = await fetchImageBuffer(thumbnail);
 
       if (thumbnailBuffer) {
-        const bannerWidth = pageWidth - 72;
-        const bannerX = (pageWidth - bannerWidth) / 2;
-
+        const metadata = await sharp(thumbnailBuffer).metadata();
+        const originalWidth = metadata.width ?? 1;
+        const originalHeight = metadata.height ?? 1;
+        const displayWidth = (originalWidth / originalHeight) * bannerHeight;
+        const imageX = (pageWidth - displayWidth) / 2;
         const bannerRadius = 5;
 
         doc.save();
 
         doc
-          .roundedRect(bannerX, bannerTop, bannerWidth, bannerHeight, bannerRadius)
+          .roundedRect(imageX, bannerTop, displayWidth, bannerHeight, bannerRadius)
           .clip();
 
-        doc.image(thumbnailBuffer, bannerX, bannerTop, {
-          cover: [bannerWidth, bannerHeight],
-          align: 'center',
-          valign: 'center',
+        doc.image(thumbnailBuffer, imageX, bannerTop, {
+          height: bannerHeight,
         });
 
         doc.restore();
-        
 
         currentY = bannerTop + bannerHeight;
       }
