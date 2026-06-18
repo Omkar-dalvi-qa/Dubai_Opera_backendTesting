@@ -1,6 +1,12 @@
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import type { GetProductsQuery } from './product.types';
-import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
+import {
+  extractEventPrices,
+  isZeroPricedEvent,
+  productTypeMap,
+  resolveMinPrice,
+  resolveTranslationLanguageId,
+} from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
   eventPricingWithoutVoucherWhere,
@@ -508,6 +514,7 @@ export class ProductService {
 
     const transformedRows = rows
       .filter(p => validateSaleChannel(p))
+      .filter(p => p.product_type !== 'EVENT' || !isZeroPricedEvent((p as any).eventPricings))
       .map((row: any) => {
         let minPrice: number | null = null;
         let startDate: string | null = null;
@@ -517,10 +524,8 @@ export class ProductService {
 
         switch (row.product_type) {
           case 'EVENT': {
-            const eventPrices = (row.eventPricings ?? [])
-              .map((ep: { price?: unknown }) => Number(ep.price))
-              .filter((n: number) => Number.isFinite(n));
-            minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
+            const eventPrices = extractEventPrices(row.eventPricings);
+            minPrice = resolveMinPrice(eventPrices);
 
             const eventDates = (row.eventConfigs || [])
               .map((ec: any) => ec?.start_datetime)
@@ -857,17 +862,17 @@ export class ProductService {
       prisma.product.count({ where: productWhere }),
     ]);
 
-    const transformedRows = rows.map((row: any) => {
+    const transformedRows = rows
+      .filter((row: any) => !isZeroPricedEvent(row.eventPricings))
+      .map((row: any) => {
       let minPrice: number | null = null;
       let startDate: string | null = null;
       let rowEndDate: string | null = null;
       let seasonLabel: string | null = null;
       let isScheduleUpcoming = false;
 
-      const eventPrices = (row.eventPricings ?? [])
-        .map((ep: { price?: unknown }) => Number(ep.price))
-        .filter((n: number) => Number.isFinite(n));
-      minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
+      const eventPrices = extractEventPrices(row.eventPricings);
+      minPrice = resolveMinPrice(eventPrices);
 
       const eventDates = (row.eventConfigs || [])
         .map((ec: any) => ec?.start_datetime)
@@ -1508,13 +1513,11 @@ export class ProductService {
             if (Number.isFinite(n)) prices.push(n);
           }
         }
-        return prices.length > 0 ? Math.min(...prices) : null;
+        return resolveMinPrice(prices);
       }
       const prices = (product as { eventPricings?: { price?: unknown }[] }).eventPricings ?? [];
-      const nums = prices
-        .map((ep: { price?: unknown }) => Number(ep.price))
-        .filter((n: number) => Number.isFinite(n));
-      return nums.length > 0 ? Math.min(...nums) : null;
+      const nums = prices.map((ep: { price?: unknown }) => Number(ep.price));
+      return resolveMinPrice(nums);
     };
 
     const minFromSchedulePriceCards = (): number | null => {
@@ -1536,6 +1539,9 @@ export class ProductService {
     switch (product.product_type) {
       case 'EVENT': {
         minPrice = minFromEventPricings();
+        if (minPrice == null) {
+          throw new AppError('Product not found', 404);
+        }
         break;
       }
       default: {
@@ -1886,6 +1892,7 @@ export class ProductService {
 
     let minPrice: number | null = null;
     let maxPrice: number | null = null;
+    const eventPricesCollected: number[] = [];
 
     let minDuration: number | null = null;
     let maxDuration: number | null = null;
@@ -1949,13 +1956,21 @@ export class ProductService {
               registration_start_date: ec0?.registration_start_date ?? null,
               registration_end_date: ec0?.registration_end_date ?? null,
               chart_id: ec0?.layout?.chart_id ?? null,
-              tickets: mapEventPricingsToTickets(schedulePricings, updatePriceRange),
+              tickets: mapEventPricingsToTickets(schedulePricings, price => {
+                if (Number.isFinite(price)) eventPricesCollected.push(price);
+                updatePriceRange(price);
+              }),
             };
           })
           .filter(schedule => schedule.tickets.length > 0)
           .sort((a, b) => a.date.localeCompare(b.date));
 
         finalSchedules.push(...eventSchedules);
+
+        minPrice = resolveMinPrice(eventPricesCollected);
+        if (minPrice == null) {
+          throw new AppError('Product not available for this distributor', 404);
+        }
 
         break;
       }

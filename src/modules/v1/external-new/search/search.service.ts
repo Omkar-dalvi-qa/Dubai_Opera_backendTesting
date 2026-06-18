@@ -1,5 +1,5 @@
 import { ExternalRequest } from '@/middleware/externalAuth';
-import { resolveTranslationLanguageId } from '../utils/common';
+import { isZeroPricedEvent, resolveMinPrice, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
   eventPricingWithoutVoucherWhere,
@@ -402,6 +402,7 @@ export class SearchService {
 
     const data = rows
       .filter(p => validateSaleChannel(p))
+      .filter(p => p.product_type !== 'EVENT' || !isZeroPricedEvent((p as any).eventPricings))
       .map((p: any) => {
         let minPrice: number | null = null;
         let startDate: string | null = null;
@@ -411,10 +412,10 @@ export class SearchService {
 
         switch (p.product_type) {
           case 'EVENT': {
-            const eventPrices = (p.eventPricings ?? [])
-              .map((ep: { price?: unknown }) => Number(ep.price))
-              .filter((n: number) => Number.isFinite(n));
-            minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
+            const eventPrices = (p.eventPricings ?? []).map((ep: { price?: unknown }) =>
+              Number(ep.price),
+            );
+            minPrice = resolveMinPrice(eventPrices);
 
             const eventDates = (p.eventConfigs || [])
               .map((ec: any) => ec?.start_datetime)
