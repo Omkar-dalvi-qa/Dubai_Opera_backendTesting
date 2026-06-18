@@ -1,5 +1,12 @@
 import { prisma } from '@/config/prisma';
-import { RedeemAddonPayload, RedeemBookingsPayload } from './scanner.types';
+import {
+  AddonRedeemResponse,
+  RedeemAddonPayload,
+  RedeemBookingsPayload,
+  ScannerAddonRedeemError,
+  ScannerTicketRedeemError,
+  TicketRedeemResponse,
+} from './scanner.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
@@ -20,37 +27,75 @@ function bookingRecordIncludesAddon(record: { addon_ids: unknown }, addonId: num
   return parseJsonNumberArray(record.addon_ids).includes(addonId);
 }
 
+function getAddonRedeemQuantityError(
+  redeemQuantity: number,
+  itemQuantity: number,
+  itemRedeemed: number,
+): string | null {
+  const itemToBeRedeemed = Math.max(itemQuantity - itemRedeemed, 0);
+
+  if (itemQuantity <= 0) {
+    return 'No addon quantity found on this order';
+  }
+
+  if (itemToBeRedeemed <= 0) {
+    return `All addon units are already redeemed (item_quantity: ${itemQuantity}, item_redeemed: ${itemRedeemed})`;
+  }
+
+  if (redeemQuantity > itemToBeRedeemed) {
+    return `Cannot redeem ${redeemQuantity} unit(s). Only ${itemToBeRedeemed} remaining (item_quantity: ${itemQuantity}, item_redeemed: ${itemRedeemed}, item_to_be_redeemed: ${itemToBeRedeemed})`;
+  }
+
+  if (itemRedeemed + redeemQuantity > itemQuantity) {
+    return `Redeem quantity exceeds purchased addon units (item_quantity: ${itemQuantity}, item_redeemed: ${itemRedeemed})`;
+  }
+
+  return null;
+}
+
 function assertAddonRedeemQuantityAllowed(
   redeemQuantity: number,
   itemQuantity: number,
   itemRedeemed: number,
 ): void {
-  const itemToBeRedeemed = Math.max(itemQuantity - itemRedeemed, 0);
-
-  if (itemQuantity <= 0) {
-    throw new AppError('No addon quantity found on this order', 400);
+  const error = getAddonRedeemQuantityError(redeemQuantity, itemQuantity, itemRedeemed);
+  if (error) {
+    throw new AppError(error, 400);
   }
+}
 
-  if (itemToBeRedeemed <= 0) {
-    throw new AppError(
-      `All addon units are already redeemed (item_quantity: ${itemQuantity}, item_redeemed: ${itemRedeemed})`,
-      400,
-    );
-  }
+function buildTicketRedeemResponse(
+  ticketRecord: Parameters<typeof formatTicketBookingRecord>[0],
+  barcode: string,
+  redeemed_at?: Date | null,
+): TicketRedeemResponse {
+  const resolvedRedeemedAt = redeemed_at ?? ticketRecord.redeemed_at;
 
-  if (redeemQuantity > itemToBeRedeemed) {
-    throw new AppError(
-      `Cannot redeem ${redeemQuantity} unit(s). Only ${itemToBeRedeemed} remaining (item_quantity: ${itemQuantity}, item_redeemed: ${itemRedeemed}, item_to_be_redeemed: ${itemToBeRedeemed})`,
-      400,
-    );
-  }
+  return {
+    type: 'ticket',
+    is_redeemed: true,
+    redeemed_at: resolvedRedeemedAt,
+    details: formatTicketBookingRecord(
+      {
+        ...ticketRecord,
+        is_redeemed: true,
+        redeemed_at: resolvedRedeemedAt,
+      },
+      barcode,
+    ),
+  };
+}
 
-  if (itemRedeemed + redeemQuantity > itemQuantity) {
-    throw new AppError(
-      `Redeem quantity exceeds purchased addon units (item_quantity: ${itemQuantity}, item_redeemed: ${itemRedeemed})`,
-      400,
-    );
-  }
+function buildAddonRedeemResponse(
+  details: Awaited<ReturnType<typeof buildAddonDetailsFromBarcode>>,
+  redeemed_at?: Date | null,
+): AddonRedeemResponse {
+  return {
+    type: 'addon',
+    is_redeemed: details.item_to_be_redeemed === 0,
+    redeemed_at: redeemed_at ?? details.addon.redeemed_at,
+    details,
+  };
 }
 
 function formatRedeemedByUser(user: {
@@ -131,80 +176,6 @@ function formatTicketBookingRecord(
     is_redeemed: item.is_redeemed,
     redeemed_at: item.redeemed_at,
   };
-}
-
-async function fetchOrderTickets(orderNumber: string) {
-  const records = await prisma.booking_record.findMany({
-    where: {
-      order_number: orderNumber,
-      is_deleted: false,
-      is_active: true,
-      product_type: product_type.EVENT,
-    },
-  });
-
-  return records.map(record =>
-    formatTicketBookingRecord(
-      record,
-      String(record.det_barcode ?? record.internal_barcode ?? '').trim(),
-    ),
-  );
-}
-
-async function fetchOrderAddons(orderNumber: string) {
-  const rows = await prisma.reservation_item_addons.findMany({
-    where: {
-      is_deleted: false,
-      is_active: true,
-      reservation: {
-        order_number: orderNumber,
-        is_deleted: false,
-      },
-    },
-    select: { addon_barcode: true },
-    orderBy: { id: 'asc' },
-  });
-
-  const addons = [];
-  const seenBarcodes = new Set<string>();
-
-  for (const row of rows) {
-    const barcode = String(row.addon_barcode ?? '').trim();
-    if (!barcode || seenBarcodes.has(barcode)) {
-      continue;
-    }
-    seenBarcodes.add(barcode);
-    addons.push(await buildAddonDetailsFromBarcode(barcode));
-  }
-
-  return addons;
-}
-
-function buildScanResponse(
-  type: 'ticket' | 'addon',
-  scannedBarcode: string,
-  scanned: unknown,
-  tickets: Awaited<ReturnType<typeof fetchOrderTickets>>,
-  addons: Awaited<ReturnType<typeof fetchOrderAddons>>,
-  redeemState: { is_redeemed: boolean; redeemed_at: Date | null },
-) {
-  return {
-    type,
-    scanned_barcode: scannedBarcode,
-    is_redeemed: redeemState.is_redeemed,
-    redeemed_at: redeemState.redeemed_at,
-    scanned,
-    tickets,
-    addons,
-  };
-}
-
-function throwScanError(
-  message: string,
-  statusCode: number,
-  payload: ReturnType<typeof buildScanResponse>,
-): never {
-  throw new AppError(message, statusCode, true, payload);
 }
 
 async function buildAddonDetailsFromBarcode(barcode: string) {
@@ -524,38 +495,83 @@ export class ScannerService {
 
     logger.info({ barcode, order_number }, '[scanner] ticket scan resolved order number');
 
-    const tickets = await fetchOrderTickets(order_number);
-    const addons = await fetchOrderAddons(order_number);
-    const scanned =
-      tickets.find(
-        ticket =>
-          ticket.barcode === barcode ||
-          ticket.barcode === String(barcode).trim(),
-      ) ?? null;
+    await validateBookingRedeemScheduleWindow(order_number);
 
-    try {
-      await validateBookingRedeemScheduleWindow(order_number);
+    const booking_record = await prisma.booking_record.findMany({
+      where: {
+        order_number: order_number,
+        is_deleted: false,
+        is_active: true,
+        product_type: product_type.EVENT,
+      },
+    });
 
-      if (tickets.length === 0) {
-        throw new AppError('Booking record not found', 404);
+    if (!booking_record || booking_record.length === 0) {
+      throw new AppError('Booking record not found', 404);
+    }
+
+    const grouped = booking_record.reduce((acc: any[], item) => {
+      // find existing product group
+      let product = acc.find(p => p.product_id === item.product_id);
+
+      if (!product) {
+        product = {
+          product_id: item.product_id,
+          product_name: item.product_name,
+          quantity: 0,
+          tickets: [],
+        };
+        acc.push(product);
       }
 
-      return buildScanResponse('ticket', barcode, scanned, tickets, addons, {
-        is_redeemed: scanned?.is_redeemed ?? false,
-        redeemed_at: scanned?.redeemed_at ?? null,
+      // increment total quantity
+      product.quantity += item.quantity ?? 1;
+
+      // push ticket
+      product.tickets.push({
+        booking_id: item.id,
+        // schedule
+        schedule_id: item.schedule_id,
+        schedule_date: item.schedule_date
+          ? DateTime.fromJSDate(item.schedule_date).toFormat('dd-MM-yyyy')
+          : null,
+
+        schedule_start: item.schedule_start
+          ? DateTime.fromJSDate(item.schedule_start).toFormat('HH:mm')
+          : null,
+
+        schedule_end: item.schedule_end
+          ? DateTime.fromJSDate(item.schedule_end).toFormat('HH:mm')
+          : null,
+
+        // ticket info
+        ticket_class_id: item.ticket_class_id,
+        ticket_class_name: item.ticket_class_name,
+        ticket_type_id: item.ticket_type_id,
+        ticket_type_name: item.ticket_type_name,
+
+        // seat
+        seat_id: item.seat_id,
+        seat_name: item.seat_name,
+        seat_number: item.seat_number,
+        zone_name: item.zone_name,
+        gate_name: item.gate_name,
+
+        // customer info
+        customer_name: item.customer_name,
+        customer_email: item.customer_email,
+        customer_phone: item.customer_phone,
+
+        // booking info
+        booking_status: item.booking_status,
+        is_redeemed: item.is_redeemed,
+        redeemed_at: item.redeemed_at,
       });
-    } catch (error) {
-      const message = error instanceof AppError ? error.message : 'Ticket lookup failed';
-      const statusCode = error instanceof AppError ? error.statusCode : 500;
-      throwScanError(
-        message,
-        statusCode,
-        buildScanResponse('ticket', barcode, scanned, tickets, addons, {
-          is_redeemed: scanned?.is_redeemed ?? false,
-          redeemed_at: scanned?.redeemed_at ?? null,
-        }),
-      );
-    }
+
+      return acc;
+    }, []);
+
+    return grouped;
   }
 
   async getBookingDetailsWithAddon(req: AuthenticatedRequest, barcode: string) {
@@ -586,33 +602,13 @@ export class ScannerService {
       throw new AppError('Addon not found for this barcode', 404);
     }
 
-    const details = await buildAddonDetailsFromBarcode(normalizedBarcode);
-    const tickets = await fetchOrderTickets(addonRef.reservation.order_number);
-    const addons = await fetchOrderAddons(addonRef.reservation.order_number);
+    await validateAddonRedeemScheduleWindow(
+      addonRef.reservation.id,
+      addonRef.reservation.order_number,
+      addonRef.addon_id,
+    );
 
-    try {
-      await validateAddonRedeemScheduleWindow(
-        addonRef.reservation.id,
-        addonRef.reservation.order_number,
-        addonRef.addon_id,
-      );
-
-      return buildScanResponse('addon', normalizedBarcode, details, tickets, addons, {
-        is_redeemed: details.addon.is_redeemed,
-        redeemed_at: details.addon.redeemed_at,
-      });
-    } catch (error) {
-      const message = error instanceof AppError ? error.message : 'Addon validation failed';
-      const statusCode = error instanceof AppError ? error.statusCode : 500;
-      throwScanError(
-        message,
-        statusCode,
-        buildScanResponse('addon', normalizedBarcode, details, tickets, addons, {
-          is_redeemed: details.addon.is_redeemed,
-          redeemed_at: details.addon.redeemed_at,
-        }),
-      );
-    }
+    return buildAddonDetailsFromBarcode(normalizedBarcode);
   }
 
   async redeemAddon(req: AuthenticatedRequest) {
@@ -862,73 +858,64 @@ export class ScannerService {
       booking_status: string | null;
     },
   ) {
+    if (ticketRecord.is_redeemed) {
+      throw new ScannerTicketRedeemError(
+        'Ticket already redeemed',
+        buildTicketRedeemResponse(ticketRecord, barcode),
+      );
+    }
+
     const order_number = String(ticketRecord.order_number ?? '').trim();
     if (!order_number) {
       throw new AppError('Order number not found for this ticket', 404);
     }
 
-    const tickets = await fetchOrderTickets(order_number);
-    const addons = await fetchOrderAddons(order_number);
-    const scanned = formatTicketBookingRecord(ticketRecord, barcode);
+    await validateBookingRedeemScheduleWindow(order_number, {
+      bookingIds: [ticketRecord.id],
+    });
 
-    const buildPayload = (redeemState: { is_redeemed: boolean; redeemed_at: Date | null }) => {
-      const updatedTickets = tickets.map(ticket =>
-        ticket.booking_id === ticketRecord.id
-          ? formatTicketBookingRecord(
-              {
-                ...ticketRecord,
-                is_redeemed: redeemState.is_redeemed,
-                redeemed_at: redeemState.redeemed_at,
-              },
-              barcode,
-            )
-          : ticket,
-      );
-      const updatedScanned =
-        updatedTickets.find(ticket => ticket.booking_id === ticketRecord.id) ?? scanned;
+    const redeemed_at = new Date();
 
-      return buildScanResponse('ticket', barcode, updatedScanned, updatedTickets, addons, redeemState);
-    };
+    const updated = await prisma.booking_record.updateMany({
+      where: {
+        id: ticketRecord.id,
+        is_deleted: false,
+        is_active: true,
+        is_redeemed: false,
+        OR: [{ det_barcode: barcode }, { internal_barcode: barcode }],
+      },
+      data: { is_redeemed: true, redeemed_at },
+    });
 
-    try {
-      if (ticketRecord.is_redeemed) {
-        throw new AppError('Ticket already redeemed', 400);
-      }
-
-      await validateBookingRedeemScheduleWindow(order_number, {
-        bookingIds: [ticketRecord.id],
-      });
-
-      const redeemed_at = new Date();
-
-      const updated = await prisma.booking_record.updateMany({
+    if (updated.count === 0) {
+      const refreshedTicket = await prisma.booking_record.findFirst({
         where: {
           id: ticketRecord.id,
           is_deleted: false,
           is_active: true,
-          is_redeemed: false,
-          OR: [{ det_barcode: barcode }, { internal_barcode: barcode }],
         },
-        data: { is_redeemed: true, redeemed_at },
       });
 
-      if (updated.count === 0) {
-        throw new AppError('Ticket already redeemed', 409);
+      if (refreshedTicket) {
+        throw new ScannerTicketRedeemError(
+          'Ticket already redeemed',
+          buildTicketRedeemResponse(refreshedTicket, barcode),
+          409,
+        );
       }
 
-      return buildPayload({ is_redeemed: true, redeemed_at });
-    } catch (error) {
-      const message = error instanceof AppError ? error.message : 'Ticket redeem failed';
-      const statusCode = error instanceof AppError ? error.statusCode : 500;
-      throwScanError(
-        message,
-        statusCode,
-        buildPayload({
-          is_redeemed: ticketRecord.is_redeemed,
-          redeemed_at: ticketRecord.redeemed_at,
-        }),
-      );
+      throw new AppError('Ticket already redeemed', 409);
     }
+
+    return buildTicketRedeemResponse(
+      {
+        ...ticketRecord,
+        is_redeemed: true,
+        redeemed_at,
+      },
+      barcode,
+      redeemed_at,
+    );
   }
 
   private async redeemAddonByBarcode(
@@ -945,48 +932,31 @@ export class ScannerService {
   ) {
     const redeemedByUserId = Number(req.user?.id);
     const order_number = addonRow.reservation.order_number;
+
+    await validateAddonRedeemScheduleWindow(
+      addonRow.reservation.id,
+      order_number,
+      addonRow.addon_id,
+    );
+
     const addonBarcode = String(addonRow.addon_barcode ?? '').trim();
     const details = await buildAddonDetailsFromBarcode(addonBarcode);
-    const tickets = await fetchOrderTickets(order_number);
-    const addons = await fetchOrderAddons(order_number);
+    const addonRedeemResponse = buildAddonRedeemResponse(details);
 
-    const buildPayload = (
-      scannedDetails: Awaited<ReturnType<typeof buildAddonDetailsFromBarcode>>,
-      redeemState: { is_redeemed: boolean; redeemed_at: Date | null },
-    ) => {
-      const updatedAddons = addons.map(addon =>
-        addon.reservation_item_addon_id === scannedDetails.reservation_item_addon_id
-          ? scannedDetails
-          : addon,
-      );
+    const redeemQuantity = addonRow.quantity - addonRow.redeemed_quantity;
+    const quantityError = getAddonRedeemQuantityError(
+      redeemQuantity,
+      addonRow.quantity,
+      addonRow.redeemed_quantity,
+    );
 
-      return buildScanResponse(
-        'addon',
-        addonBarcode,
-        scannedDetails,
-        tickets,
-        updatedAddons,
-        redeemState,
-      );
-    };
+    if (quantityError) {
+      throw new ScannerAddonRedeemError(quantityError, addonRedeemResponse);
+    }
+
+    const redeemed_at = new Date();
 
     try {
-      await validateAddonRedeemScheduleWindow(
-        addonRow.reservation.id,
-        order_number,
-        addonRow.addon_id,
-      );
-
-      const redeemQuantity = addonRow.quantity - addonRow.redeemed_quantity;
-
-      assertAddonRedeemQuantityAllowed(
-        redeemQuantity,
-        addonRow.quantity,
-        addonRow.redeemed_quantity,
-      );
-
-      const redeemed_at = new Date();
-
       await prisma.$transaction(async tx => {
         const updated = await tx.reservation_item_addons.updateMany({
           where: {
@@ -1025,24 +995,23 @@ export class ScannerService {
           });
         }
       });
-
-      const updatedDetails = await buildAddonDetailsFromBarcode(addonBarcode);
-
-      return buildPayload(updatedDetails, {
-        is_redeemed: updatedDetails.item_to_be_redeemed === 0,
-        redeemed_at,
-      });
     } catch (error) {
-      const message = error instanceof AppError ? error.message : 'Addon redeem failed';
-      const statusCode = error instanceof AppError ? error.statusCode : 500;
-      throwScanError(
-        message,
-        statusCode,
-        buildPayload(details, {
-          is_redeemed: details.addon.is_redeemed,
-          redeemed_at: details.addon.redeemed_at,
-        }),
-      );
+      if (error instanceof ScannerAddonRedeemError) {
+        throw error;
+      }
+
+      const refreshedDetails = await buildAddonDetailsFromBarcode(addonBarcode);
+      const refreshedResponse = buildAddonRedeemResponse(refreshedDetails);
+
+      if (error instanceof AppError) {
+        throw new ScannerAddonRedeemError(error.message, refreshedResponse, error.statusCode);
+      }
+
+      throw error;
     }
+
+    const refreshedDetails = await buildAddonDetailsFromBarcode(addonBarcode);
+
+    return buildAddonRedeemResponse(refreshedDetails, redeemed_at);
   }
 }
