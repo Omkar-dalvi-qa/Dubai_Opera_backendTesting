@@ -12,7 +12,7 @@ export type BuildUpgHashArgs = {
 function normalizeUpgRsaPublicKeyPem(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new AppError('UPG_RSA_PUBLIC_KEY is required to generate upg_hash', 500);
+    throw new AppError('UPG_RSA_PUB_KEY is required to generate upg_hash', 500);
   }
 
   const begin = '-----BEGIN PUBLIC KEY-----';
@@ -48,7 +48,7 @@ export function buildUpgHashPlaintext(args: BuildUpgHashArgs): string {
 }
 
 export function encryptUpgHash(args: BuildUpgHashArgs): string {
-  const rsaKey = normalizeUpgRsaPublicKeyPem(String(process.env['UPG_RSA_PUBLIC_KEY'] ?? ''));
+  const rsaKey = normalizeUpgRsaPublicKeyPem(String(process.env['UPG_RSA_PUB_KEY'] ?? ''));
   const plaintext = buildUpgHashPlaintext(args);
   const publicKey = createPublicKey(rsaKey);
   const encrypted = publicEncrypt(
