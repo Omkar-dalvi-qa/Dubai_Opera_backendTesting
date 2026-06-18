@@ -21,7 +21,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'reserve',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
@@ -45,7 +45,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'extendTime',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
@@ -79,7 +79,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'getBookingDetailsByTransactionId',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
@@ -148,7 +148,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'getBookingDetailsByOrderNumber',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
@@ -163,7 +163,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'redeemBookings',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
@@ -172,7 +172,7 @@ export class BookingController {
   async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     const { order_number } = req.params as { order_number: string };
     const orderNumber = order_number;
-    const partnerId = Number(req.distributor?.id);
+    const distributorId = req.distributor?.id;
 
     try {
       const data = await bookingService.getTicketPdf(req, orderNumber);
@@ -183,7 +183,7 @@ export class BookingController {
           type: 'pdf_generation_failed',
           module: 'external',
           operation: 'getTicketPdf',
-          partnerId,
+          distributorId,
           orderNumber,
           err: error,
         },
@@ -193,7 +193,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'getTicketPdf',
-        partnerId,
+        distributorId,
         orderNumber,
       });
       next(error);
@@ -215,7 +215,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'getReservationDetails',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
@@ -261,7 +261,7 @@ export class BookingController {
             type: 'external_booking_validation_failed',
             module: 'external',
             operation: 'payment',
-            partnerId: req.distributor?.id,
+            distributorId: req.distributor?.id,
             field: 'reservation_id',
           },
           'External booking validation failed',
@@ -302,7 +302,7 @@ export class BookingController {
           type: 'external_booking_failed',
           module: 'external',
           operation: 'payment',
-          partnerId: Number(req.distributor?.id),
+          distributorId: req.distributor?.id,
           reservationId,
           err: error,
         },
@@ -312,7 +312,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'payment',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
         reservationId,
       });
       next(error);
@@ -333,7 +333,7 @@ export class BookingController {
         module: 'external',
         source: 'booking.controller',
         operation: 'releaseReservationSeats',
-        partnerId: Number(req.distributor?.id),
+        distributorId: req.distributor?.id,
       });
       next(error);
     }
