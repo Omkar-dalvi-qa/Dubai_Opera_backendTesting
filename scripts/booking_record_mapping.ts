@@ -72,6 +72,13 @@ export type BookingImportContext = {
   reservation_id: string;
   reservation_item_id?: number;
   transaction_id?: number | null;
+  ticket_class_id?: number | null;
+  ticket_class_name?: string | null;
+  ticket_type_id?: number | null;
+  ticket_type_name?: string | null;
+  event_pricing_id?: number | null;
+  det_section?: string | null;
+  det_section_code?: string | null;
 };
 
 export function parseCsvDecimal(val: string | undefined): number {
@@ -295,6 +302,57 @@ export function parseBookingCsvContent(content: string): CsvRow[] {
   return rows;
 }
 
+export function collectPricingLabels(row: CsvRow): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+
+  for (const value of [
+    row['Section']?.trim(),
+    row['Product Variant']?.trim(),
+    row['Visitor Category']?.trim(),
+  ]) {
+    if (!value) {
+      continue;
+    }
+    const key = value.trim().toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    labels.push(value);
+  }
+
+  return labels;
+}
+
+export function matchesPricingLabel(left: string, right: string): boolean {
+  const a = left.trim().toLowerCase();
+  const b = right.trim().toLowerCase();
+  if (!a || !b) {
+    return false;
+  }
+  if (a === b) {
+    return true;
+  }
+  if (a.includes(b) || b.includes(a)) {
+    return true;
+  }
+
+  for (const word of b.split(/\s+/)) {
+    if (word.length >= 3 && word === a) {
+      return true;
+    }
+  }
+
+  for (const word of a.split(/\s+/)) {
+    if (word.length >= 3 && word === b) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportContext) {
   const firstName = row['First Name (Ticket Holder) (Contact)']?.trim() ?? '';
   const lastName = row['Last Name (Ticket Holder) (Contact)']?.trim() ?? '';
@@ -461,10 +519,15 @@ export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportCont
     seat_name: legacySeat.seat_name,
     seat_number: legacySeat.seat_number,
 
-    ticket_class_id: null,
-    ticket_class_name: row['Visitor Category']?.trim() || null,
-    ticket_type_id: null,
-    ticket_type_name: row['Product Variant']?.trim() || null,
+    ticket_class_id: context.ticket_class_id ?? null,
+    ticket_class_name:
+      context.ticket_class_name ??
+      (row['Section']?.trim() ||
+        row['Product Variant']?.trim() ||
+        row['Visitor Category']?.trim() ||
+        null),
+    ticket_type_id: context.ticket_type_id ?? null,
+    ticket_type_name: context.ticket_type_name ?? (row['Product Variant']?.trim() || null),
 
     total_price: finalPrice,
     unit_price: parseCsvDecimal(row['Ticket Price (Base)']),
@@ -491,7 +554,8 @@ export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportCont
     det_status: 'NON_DET' as const,
     det_order_id: null,
     det_barcode: null,
-    det_section_code: null,
+    det_section_code: context.det_section_code ?? null,
+    det_section: context.det_section ?? (row['Section']?.trim() || null),
 
     seller_code: null,
     event_organiser_id: null,

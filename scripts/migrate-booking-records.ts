@@ -13,7 +13,9 @@ import {
 import { prisma } from '../src/config/prisma';
 import { generateUuidV7 } from '../src/utils/entity-id';
 import {
+  collectPricingLabels,
   mapCsvRowToBookingRecord,
+  matchesPricingLabel,
   parseBookingCsvContent,
   parseCsvDate,
   parseCsvDecimal,
@@ -57,12 +59,23 @@ type MigrationContext = {
   userId: number;
   paymentModeId: number;
   productCache: Map<string, ProductCacheEntry>;
-  ticketClassCache: Map<string, number>;
-  ticketTypeCache: Map<string, number>;
+  ticketClassCache: Map<string, { id: number; name: string }>;
+  ticketTypeCache: Map<string, { id: number; name: string }>;
   saleChannelCache: Map<string, number | null>;
   scheduleCache: Map<string, number | null>;
   layoutSeatCache: Map<string, LayoutSeatResolution | null>;
+  pricingCache: Map<string, ResolvedTicketPricing>;
   dryRun: boolean;
+};
+
+type ResolvedTicketPricing = {
+  ticket_class_id: number;
+  ticket_class_name: string;
+  ticket_type_id: number;
+  ticket_type_name: string;
+  event_pricing_id: number | null;
+  det_section: string | null;
+  det_section_code: string | null;
 };
 
 type LayoutSeatResolution = {
@@ -75,6 +88,8 @@ type LayoutSeatResolution = {
   gate_name: string | null;
   seat_row_name: string;
   seat_number: string;
+  ticket_class_id: number | null;
+  ticket_class_name: string | null;
 };
 
 function parseCliArgs(): CliOptions {
@@ -197,6 +212,8 @@ async function resolveLayoutSeat(
       gate_id: true,
       gate_name: true,
       schedule_id: true,
+      ticket_class_id: true,
+      class: { select: { id: true, name: true } },
     },
   });
 
@@ -245,6 +262,8 @@ async function resolveLayoutSeat(
     gate_name: match.gate_name,
     seat_row_name: row,
     seat_number: number,
+    ticket_class_id: match.ticket_class_id,
+    ticket_class_name: match.class?.name ?? match.zone_name,
   };
 
   cache.set(cacheKey, result);
@@ -408,10 +427,10 @@ async function resolveScheduleId(
 
 async function resolveTicketClassId(
   organizationId: number,
-  visitorCategory: string,
-  cache: Map<string, number>,
-): Promise<number> {
-  const key = normalizeLookupKey(visitorCategory || 'adult');
+  labels: string[],
+  cache: Map<string, { id: number; name: string }>,
+): Promise<{ id: number; name: string }> {
+  const key = normalizeLookupKey(labels.join('|') || 'default');
   const cached = cache.get(key);
   if (cached) {
     return cached;
@@ -423,25 +442,32 @@ async function resolveTicketClassId(
     orderBy: { id: 'asc' },
   });
 
-  const match = visitorCategory
-    ? classes.find((item) => normalizeLookupKey(item.name) === key)
-    : null;
-  const fallback = match ?? classes[0];
+  let match: (typeof classes)[number] | null = null;
+  for (const label of labels) {
+    match =
+      classes.find((item) => matchesPricingLabel(label, item.name)) ??
+      classes.find((item) => normalizeLookupKey(item.name) === normalizeLookupKey(label)) ??
+      null;
+    if (match) {
+      break;
+    }
+  }
 
+  const fallback = match ?? classes[0];
   if (!fallback) {
     throw new Error('No ticket class found for organization');
   }
 
-  cache.set(key, fallback.id);
-  return fallback.id;
+  cache.set(key, fallback);
+  return fallback;
 }
 
 async function resolveTicketTypeId(
   organizationId: number,
-  variantName: string,
-  cache: Map<string, number>,
-): Promise<number> {
-  const key = normalizeLookupKey(variantName || 'standard');
+  labels: string[],
+  cache: Map<string, { id: number; name: string }>,
+): Promise<{ id: number; name: string }> {
+  const key = normalizeLookupKey(labels.join('|') || 'standard');
   const cached = cache.get(key);
   if (cached) {
     return cached;
@@ -453,15 +479,137 @@ async function resolveTicketTypeId(
     orderBy: { id: 'asc' },
   });
 
-  const match = variantName ? types.find((item) => normalizeLookupKey(item.name) === key) : null;
-  const fallback = match ?? types[0];
+  let match: (typeof types)[number] | null = null;
+  for (const label of labels) {
+    match =
+      types.find((item) => matchesPricingLabel(label, item.name)) ??
+      types.find((item) => normalizeLookupKey(item.name) === normalizeLookupKey(label)) ??
+      null;
+    if (match) {
+      break;
+    }
+  }
 
+  const fallback = match ?? types[0];
   if (!fallback) {
     throw new Error('No ticket type found for organization');
   }
 
-  cache.set(key, fallback.id);
-  return fallback.id;
+  cache.set(key, fallback);
+  return fallback;
+}
+
+async function resolveTicketPricing(
+  organizationId: number,
+  productId: number,
+  scheduleId: number,
+  row: CsvRow,
+  layoutSeat: LayoutSeatResolution | null,
+  ticketClassCache: Map<string, { id: number; name: string }>,
+  ticketTypeCache: Map<string, { id: number; name: string }>,
+  pricingCache: Map<string, ResolvedTicketPricing>,
+): Promise<ResolvedTicketPricing> {
+  const labels = collectPricingLabels(row);
+  const unitPrice = parseCsvDecimal(row['Ticket Price (Base)']);
+  const cacheKey = `${productId}:${scheduleId}:${labels.map(normalizeLookupKey).join('|')}:${unitPrice}`;
+  const cached = pricingCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const eventPricings = await prisma.event_pricing.findMany({
+    where: {
+      product_id: productId,
+      is_deleted: false,
+      is_active: true,
+      eventPricingSchedules: {
+        some: {
+          schedule_id: scheduleId,
+          is_deleted: false,
+          is_active: true,
+        },
+      },
+    },
+    select: {
+      id: true,
+      det_section: true,
+      det_section_code: true,
+      class_label: true,
+      price: true,
+      ticket_class: { select: { id: true, name: true } },
+      ticket_type: { select: { id: true, name: true } },
+    },
+  });
+
+  let pricingMatch: (typeof eventPricings)[number] | null = null;
+  for (const label of labels) {
+    pricingMatch =
+      eventPricings.find(
+        (entry) =>
+          matchesPricingLabel(label, entry.det_section ?? '') ||
+          matchesPricingLabel(label, entry.class_label ?? '') ||
+          matchesPricingLabel(label, entry.ticket_class?.name ?? ''),
+      ) ?? pricingMatch;
+    if (pricingMatch) {
+      break;
+    }
+  }
+
+  if (!pricingMatch && unitPrice > 0) {
+    pricingMatch =
+      eventPricings.find((entry) => Math.abs(Number(entry.price) - unitPrice) < 0.01) ?? null;
+  }
+
+  if (pricingMatch?.ticket_class && pricingMatch.ticket_type) {
+    const resolved: ResolvedTicketPricing = {
+      ticket_class_id: pricingMatch.ticket_class.id,
+      ticket_class_name:
+        pricingMatch.det_section ?? pricingMatch.class_label ?? pricingMatch.ticket_class.name,
+      ticket_type_id: pricingMatch.ticket_type.id,
+      ticket_type_name: pricingMatch.ticket_type.name,
+      event_pricing_id: pricingMatch.id,
+      det_section: pricingMatch.det_section,
+      det_section_code: pricingMatch.det_section_code,
+    };
+    pricingCache.set(cacheKey, resolved);
+    return resolved;
+  }
+
+  if (layoutSeat?.ticket_class_id) {
+    const typeLabels = row['Visitor Category']?.trim()
+      ? [row['Visitor Category'].trim()]
+      : labels.slice(1);
+    const ticketType = await resolveTicketTypeId(organizationId, typeLabels, ticketTypeCache);
+    const resolved: ResolvedTicketPricing = {
+      ticket_class_id: layoutSeat.ticket_class_id,
+      ticket_class_name:
+        labels[0] ?? layoutSeat.zone_name ?? layoutSeat.ticket_class_name ?? '',
+      ticket_type_id: ticketType.id,
+      ticket_type_name: ticketType.name,
+      event_pricing_id: null,
+      det_section: row['Section']?.trim() || labels[0] || layoutSeat.zone_name || null,
+      det_section_code: null,
+    };
+    pricingCache.set(cacheKey, resolved);
+    return resolved;
+  }
+
+  const ticketClass = await resolveTicketClassId(organizationId, labels, ticketClassCache);
+  const typeLabels = row['Visitor Category']?.trim()
+    ? [row['Visitor Category'].trim()]
+    : labels.slice(1);
+  const ticketType = await resolveTicketTypeId(organizationId, typeLabels, ticketTypeCache);
+  const resolved: ResolvedTicketPricing = {
+    ticket_class_id: ticketClass.id,
+    ticket_class_name: labels[0] ?? ticketClass.name,
+    ticket_type_id: ticketType.id,
+    ticket_type_name: ticketType.name,
+    event_pricing_id: null,
+    det_section: row['Section']?.trim() || labels[0] || null,
+    det_section_code: null,
+  };
+  pricingCache.set(cacheKey, resolved);
+  return resolved;
 }
 
 async function resolveSaleChannelId(
@@ -659,27 +807,29 @@ async function importOrder(
         continue;
       }
 
-      const ticketClassId = await resolveTicketClassId(
-        ctx.organizationId,
-        row['Visitor Category']?.trim() ?? '',
-        ctx.ticketClassCache,
-      );
-      const ticketTypeId = await resolveTicketTypeId(
-        ctx.organizationId,
-        row['Product Variant']?.trim() ?? '',
-        ctx.ticketTypeCache,
-      );
-      const seat = parseLegacySeatForReservationItem(row['Seat']);
-      const legacyTicketId = row['(Do Not Modify) Ticket']?.trim() || '';
-      const externalTicketNo = row['External Ticket No']?.trim() || '';
-      const legacySeatSlotKey =
-        externalTicketNo || legacyTicketId || `legacy-${row['Ticket No']?.trim() ?? ''}`;
       const layoutSeat = await resolveLayoutSeat(scheduleId, row['Seat'], ctx.layoutSeatCache);
       if (!layoutSeat) {
         console.warn(
           `   Warning: layout seat not found for "${row['Seat']?.trim() ?? ''}" on schedule ${scheduleId}`,
         );
       }
+
+      const ticketPricing = await resolveTicketPricing(
+        ctx.organizationId,
+        product.id,
+        scheduleId,
+        row,
+        layoutSeat,
+        ctx.ticketClassCache,
+        ctx.ticketTypeCache,
+        ctx.pricingCache,
+      );
+
+      const seat = parseLegacySeatForReservationItem(row['Seat']);
+      const legacyTicketId = row['(Do Not Modify) Ticket']?.trim() || '';
+      const externalTicketNo = row['External Ticket No']?.trim() || '';
+      const legacySeatSlotKey =
+        externalTicketNo || legacyTicketId || `legacy-${row['Ticket No']?.trim() ?? ''}`;
       const seatSlotKey = layoutSeat?.seat_slot_key ?? legacySeatSlotKey;
       const unitPrice = parseCsvDecimal(row['Ticket Price (Base)']);
       const totalPrice = parseCsvDecimal(row['Final Price']);
@@ -709,6 +859,13 @@ async function importOrder(
         schedule_id: scheduleId,
         reservation_id: reservation.id,
         transaction_id: transaction.id,
+        ticket_class_id: ticketPricing.ticket_class_id,
+        ticket_class_name: ticketPricing.ticket_class_name,
+        ticket_type_id: ticketPricing.ticket_type_id,
+        ticket_type_name: ticketPricing.ticket_type_name,
+        event_pricing_id: ticketPricing.event_pricing_id,
+        det_section: ticketPricing.det_section,
+        det_section_code: ticketPricing.det_section_code,
       });
 
       const existingBooking = await tx.booking_record.findFirst({
@@ -733,8 +890,9 @@ async function importOrder(
         reservation_id: reservation.id,
         schedule_id: scheduleId,
         product_id: product.id,
-        ticket_class_id: ticketClassId,
-        ticket_type_id: ticketTypeId,
+        ticket_class_id: ticketPricing.ticket_class_id,
+        ticket_type_id: ticketPricing.ticket_type_id,
+        event_pricing_id: ticketPricing.event_pricing_id,
         is_tax_exclusive: false,
         quantity: 1,
         unit_price: unitPrice,
@@ -915,6 +1073,7 @@ async function main() {
     saleChannelCache: new Map(),
     scheduleCache: new Map(),
     layoutSeatCache: new Map(),
+    pricingCache: new Map(),
     dryRun: options.dryRun,
   };
 
