@@ -25,3 +25,32 @@ export const productTypeMap = {
   PRODUCT: [product_type.SINGLE],
   CASH_CARD: [product_type.CASH_CARD],
 };
+
+/** Lowest price from the list; if the minimum is 0, returns the next lowest non-zero price. */
+export function resolveMinPrice(prices: number[]): number | null {
+  const valid = prices.filter(n => Number.isFinite(n));
+  if (valid.length === 0) return null;
+
+  const sortedAsc = [...valid].sort((a, b) => a - b);
+  const lowest = sortedAsc[0];
+  if (lowest == null) return null;
+  if (lowest > 0) return lowest;
+
+  const nonZero = sortedAsc.find(p => p > 0);
+  return nonZero ?? null;
+}
+
+export function extractEventPrices(
+  eventPricings: { price?: unknown }[] | null | undefined,
+): number[] {
+  return (eventPricings ?? []).map(ep => Number(ep.price));
+}
+
+/** True when the event has no valid prices or its lowest price is zero. */
+export function isZeroPricedEvent(
+  eventPricings: { price?: unknown }[] | null | undefined,
+): boolean {
+  const valid = extractEventPrices(eventPricings).filter(n => Number.isFinite(n));
+  if (valid.length === 0) return true;
+  return Math.min(...valid) === 0;
+}
