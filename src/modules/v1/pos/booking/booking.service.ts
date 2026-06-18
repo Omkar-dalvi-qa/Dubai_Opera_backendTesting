@@ -214,6 +214,59 @@ function isBypassProductAddonValidation(addonId: number): boolean {
   return addonId === BYPASS_PRODUCT_ADDON_VALIDATION_ID;
 }
 
+type SaveReservationItemAddonInput = {
+  reservation_id: string;
+  reservation_item_id: number;
+  addon_id: number;
+  product_id: number;
+  unit_price: number;
+  quantity: number;
+  total_price: number;
+};
+
+async function saveReservationItemAddon(
+  tx: Prisma.TransactionClient,
+  input: SaveReservationItemAddonInput,
+): Promise<void> {
+  const existing = await tx.reservation_item_addons.findFirst({
+    where: {
+      reservation_item_id: input.reservation_item_id,
+      addon_id: input.addon_id,
+      is_deleted: false,
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  });
+
+  if (existing) {
+    await tx.reservation_item_addons.update({
+      where: { id: existing.id },
+      data: {
+        reservation_id: input.reservation_id,
+        unit_price: input.unit_price,
+        quantity: input.quantity,
+        total_price: input.total_price,
+        is_deleted: false,
+        is_active: true,
+      },
+    });
+    return;
+  }
+
+  await tx.reservation_item_addons.create({
+    data: {
+      addon_barcode: generateUuidV7(),
+      reservation_id: input.reservation_id,
+      reservation_item_id: input.reservation_item_id,
+      addon_id: input.addon_id,
+      unit_price: input.unit_price,
+      quantity: input.quantity,
+      total_price: input.total_price,
+      product_id: input.product_id,
+    },
+  });
+}
+
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
   const raw =
     seat?.seat_class_id ??
@@ -3245,33 +3298,14 @@ export class BookingService {
           bypassUnitPrice = Number(bypassRow?.price ?? 0);
         }
 
-        await tx.reservation_item_addons.upsert({
-          where: {
-            reservation_item_addons_unique: {
-              reservation_item_id: reservationItem.id,
-              addon_id: bypassAddonId,
-            },
-          },
-          update: {
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: bypassAddonId,
-            unit_price: bypassUnitPrice,
-            quantity: bypassQty,
-            total_price: bypassUnitPrice * bypassQty,
-            is_deleted: false,
-            is_active: true,
-          },
-          create: {
-            addon_barcode: generateUuidV7(),
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: bypassAddonId,
-            unit_price: bypassUnitPrice,
-            quantity: bypassQty,
-            total_price: bypassUnitPrice * bypassQty,
-            product_id: item.product_id,
-          },
+        await saveReservationItemAddon(tx, {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          addon_id: bypassAddonId,
+          product_id: item.product_id,
+          unit_price: bypassUnitPrice,
+          quantity: bypassQty,
+          total_price: bypassUnitPrice * bypassQty,
         });
       } else {
         await tx.reservation_item_addons.updateMany({
@@ -3332,33 +3366,14 @@ export class BookingService {
             continue;
           }
 
-          await tx.reservation_item_addons.upsert({
-            where: {
-              reservation_item_addons_unique: {
-                reservation_item_id: reservationItem.id,
-                addon_id: addon.id,
-              },
-            },
-            update: {
-              reservation_id: final_reservation_id,
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-              unit_price: addon.price,
-              quantity: 1,
-              total_price: addon.price,
-              is_deleted: false,
-              is_active: true,
-            },
-            create: {
-              addon_barcode: generateUuidV7(),
-              reservation_id: final_reservation_id,
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-              unit_price: addon.price,
-              quantity: 1,
-              total_price: addon.price,
-              product_id: item.product_id,
-            },
+          await saveReservationItemAddon(tx, {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: Number(addon.id),
+            product_id: item.product_id,
+            unit_price: addon.price,
+            quantity: 1,
+            total_price: addon.price,
           });
         }
 
@@ -3389,33 +3404,14 @@ export class BookingService {
             });
           }
 
-          await tx.reservation_item_addons.upsert({
-            where: {
-              reservation_item_addons_unique: {
-                reservation_item_id: reservationItem.id,
-                addon_id: addon.id,
-              },
-            },
-            update: {
-              reservation_id: final_reservation_id,
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-              unit_price: addon.price,
-              quantity: addon.quantity,
-              total_price: addon.price * addon.quantity,
-              is_deleted: false,
-              is_active: true,
-            },
-            create: {
-              addon_barcode: generateUuidV7(),
-              reservation_id: final_reservation_id,
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-              unit_price: addon.price,
-              quantity: addon.quantity,
-              total_price: addon.price * addon.quantity,
-              product_id: item.product_id,
-            },
+          await saveReservationItemAddon(tx, {
+            reservation_id: final_reservation_id,
+            reservation_item_id: reservationItem.id,
+            addon_id: Number(addon.id),
+            product_id: item.product_id,
+            unit_price: addon.price,
+            quantity: addon.quantity,
+            total_price: addon.price * addon.quantity,
           });
         }
       }
@@ -3834,31 +3830,14 @@ export class BookingService {
 
     if (item.selected_addons?.length > 0) {
       for (const addon of item.selected_addons) {
-        await tx.reservation_item_addons.upsert({
-          where: {
-            reservation_item_addons_unique: {
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-            },
-          },
-          update: {
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-          },
-          create: {
-            addon_barcode: generateUuidV7(),
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-            product_id: item.product_id,
-          },
+        await saveReservationItemAddon(tx, {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          addon_id: Number(addon.id),
+          product_id: item.product_id,
+          unit_price: addon.price,
+          quantity: addon.quantity,
+          total_price: addon.price * addon.quantity,
         });
       }
     }
@@ -4172,31 +4151,14 @@ export class BookingService {
 
     if (item.selected_addons?.length > 0) {
       for (const addon of item.selected_addons) {
-        await tx.reservation_item_addons.upsert({
-          where: {
-            reservation_item_addons_unique: {
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-            },
-          },
-          update: {
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-          },
-          create: {
-            addon_barcode: generateUuidV7(),
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-            product_id: item.product_id,
-          },
+        await saveReservationItemAddon(tx, {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          addon_id: Number(addon.id),
+          product_id: item.product_id,
+          unit_price: addon.price,
+          quantity: addon.quantity,
+          total_price: addon.price * addon.quantity,
         });
       }
     }
@@ -4484,31 +4446,14 @@ export class BookingService {
 
     if (item.selected_addons?.length > 0) {
       for (const addon of item.selected_addons) {
-        await tx.reservation_item_addons.upsert({
-          where: {
-            reservation_item_addons_unique: {
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-            },
-          },
-          update: {
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-          },
-          create: {
-            addon_barcode: generateUuidV7(),
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-            product_id: item.product_id,
-          },
+        await saveReservationItemAddon(tx, {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          addon_id: Number(addon.id),
+          product_id: item.product_id,
+          unit_price: addon.price,
+          quantity: addon.quantity,
+          total_price: addon.price * addon.quantity,
         });
       }
     }
@@ -4737,31 +4682,14 @@ export class BookingService {
 
     if (item.selected_addons?.length > 0) {
       for (const addon of item.selected_addons) {
-        await tx.reservation_item_addons.upsert({
-          where: {
-            reservation_item_addons_unique: {
-              reservation_item_id: reservationItem.id,
-              addon_id: addon.id,
-            },
-          },
-          update: {
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-          },
-          create: {
-            addon_barcode: generateUuidV7(),
-            reservation_id: final_reservation_id,
-            reservation_item_id: reservationItem.id,
-            addon_id: addon.id,
-            unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
-            product_id: item.product_id,
-          },
+        await saveReservationItemAddon(tx, {
+          reservation_id: final_reservation_id,
+          reservation_item_id: reservationItem.id,
+          addon_id: Number(addon.id),
+          product_id: item.product_id,
+          unit_price: addon.price,
+          quantity: addon.quantity,
+          total_price: addon.price * addon.quantity,
         });
       }
     }
@@ -10704,33 +10632,14 @@ export class BookingService {
           if (isBypassProductAddonValidation(addon.id)) continue;
           const lineTotal = roundMoney(addon.price * addon.quantity);
           addonSum += lineTotal;
-          await tx.reservation_item_addons.upsert({
-            where: {
-              reservation_item_addons_unique: {
-                reservation_item_id: dbItem.id,
-                addon_id: addon.id,
-              },
-            },
-            update: {
-              reservation_id: reservationId,
-              reservation_item_id: dbItem.id,
-              addon_id: addon.id,
-              unit_price: addon.price,
-              quantity: addon.quantity,
-              total_price: lineTotal,
-              is_deleted: false,
-              is_active: true,
-            },
-            create: {
-              addon_barcode: generateUuidV7(),
-              reservation_id: reservationId,
-              reservation_item_id: dbItem.id,
-              addon_id: addon.id,
-              unit_price: addon.price,
-              quantity: addon.quantity,
-              total_price: lineTotal,
-              product_id: productId,
-            },
+          await saveReservationItemAddon(tx, {
+            reservation_id: reservationId,
+            reservation_item_id: dbItem.id,
+            addon_id: addon.id,
+            product_id: productId,
+            unit_price: addon.price,
+            quantity: addon.quantity,
+            total_price: lineTotal,
           });
         }
 

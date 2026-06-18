@@ -2780,7 +2780,6 @@ model reservation_item_addons {
   reservation_item    reservation_item @relation(fields: [reservation_item_id], references: [id])
   redeemedBy          users?           @relation("ReservationItemAddonRedeemedBy", fields: [redeemed_by], references: [id])
 
-  @@unique([reservation_item_id, addon_id], name: "reservation_item_addons_unique")
   @@index([reservation_id])
   @@index([reservation_item_id])
   @@index([addon_id, is_redeemed])
