@@ -59,6 +59,11 @@ router.post(
   commonController.verifySupervisor,
 );
 
+router.get(
+  '/apple-calender-ics/:barcode',
+  commonController.getAppleCalenderIcs,
+);
+
 router.post(
   '/ticket-pdf',
   commonController.getTicketPdf,
