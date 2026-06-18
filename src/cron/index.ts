@@ -13,3 +13,4 @@ export {
 	retryPendingBookingVoidEmails,
 } from './bookingVoidEmail';
 export { startPosSessionExpireCron, expireActivePosSessions } from './posSessionExpire';
+export { startArchivePastEventsCron, archivePastEvents } from './archivePastEvents';

@@ -74,6 +74,7 @@ export class ProductService {
 
     // Season slug — all linked events, ignore schedule dates — comment out block below to disable
     if (seasonSlug) {
+      console.log('[external products] season slug:', seasonSlug);
       return this.getPastSeasonProducts(req);
     }
 
@@ -588,6 +589,11 @@ export class ProductService {
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
+    console.log(
+      '[external products] product slugs:',
+      sortedRows.map(row => row.slug),
+    );
+
     return {
       data: sortedRows,
       total,
@@ -885,6 +891,13 @@ export class ProductService {
       if (!b.start_date) return -1;
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
+
+    console.log(
+      '[external products] season slug:',
+      seasonSlug,
+      'product slugs:',
+      sortedRows.map(row => row.slug),
+    );
 
     return {
       data: sortedRows,
