@@ -208,7 +208,7 @@ async function uploadImageFromUrl(
       buffer,
     } as Express.Multer.File);
 
-    return uploaded.url;
+    return uploaded.path.replace(/^\//, '');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(`   Image upload failed (${imageUrl}): ${message}`);
@@ -246,7 +246,7 @@ async function uploadImageForSet(
       buffer: resized,
     } as Express.Multer.File);
 
-    return uploaded.url;
+    return uploaded.path.replace(/^\//, '');
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(`   Image set upload failed (${imageUrl}): ${message}`);
