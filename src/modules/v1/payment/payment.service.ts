@@ -527,7 +527,7 @@ export class PaymentService {
     }
 
     if (!parsed.paymentUrl?.trim()) {
-      throw new AppError('Payment gateway did not return paymentUrl', 502);
+      throw new AppError('Payment gateway did not return paymentUrl', 400);
     }
 
     return { ...parsed, auth_url: parsed.paymentUrl };
@@ -674,9 +674,9 @@ export class PaymentService {
     const splitLegRaw = body?.split_leg_amount;
     const splitLeg =
       splitLegRaw != null &&
-      String(splitLegRaw).trim() !== '' &&
-      Number.isFinite(Number(splitLegRaw)) &&
-      Number(splitLegRaw) > 0
+        String(splitLegRaw).trim() !== '' &&
+        Number.isFinite(Number(splitLegRaw)) &&
+        Number(splitLegRaw) > 0
         ? roundMoneyPay(Number(splitLegRaw))
         : null;
 
@@ -799,10 +799,10 @@ export class PaymentService {
     const customerWhere =
       email && phone
         ? {
-            OR: [{ email }, { phone }],
-            is_deleted: false,
-            is_active: true,
-          }
+          OR: [{ email }, { phone }],
+          is_deleted: false,
+          is_active: true,
+        }
         : email
           ? { email, is_deleted: false, is_active: true }
           : phone
@@ -868,10 +868,10 @@ export class PaymentService {
         payment_status: payment_status.INITIATED,
         meta: (splitLeg != null
           ? {
-              pos_split_upg_pending: true,
-              split_amount: splitLeg,
-              pg: { order_id, status: payment_status.INITIATED, raw: resp },
-            }
+            pos_split_upg_pending: true,
+            split_amount: splitLeg,
+            pg: { order_id, status: payment_status.INITIATED, raw: resp },
+          }
           : { pg: { order_id, status: payment_status.INITIATED, raw: resp } }) as any,
         request: {
           request: payload as any,
@@ -1069,10 +1069,10 @@ export class PaymentService {
     const customerWhere =
       email && phone
         ? {
-            OR: [{ email }, { phone }],
-            is_deleted: false,
-            is_active: true,
-          }
+          OR: [{ email }, { phone }],
+          is_deleted: false,
+          is_active: true,
+        }
         : email
           ? { email, is_deleted: false, is_active: true }
           : phone
@@ -1162,11 +1162,11 @@ export class PaymentService {
     }
     const businessUnitId = reservation.terminal_id
       ? (
-          await prisma.terminal.findFirst({
-            where: { id: reservation.terminal_id, is_deleted: false, is_active: true },
-            select: { business_unit_id: true },
-          })
-        )?.business_unit_id
+        await prisma.terminal.findFirst({
+          where: { id: reservation.terminal_id, is_deleted: false, is_active: true },
+          select: { business_unit_id: true },
+        })
+      )?.business_unit_id
       : null;
     if (!businessUnitId) {
       throw new AppError('Business unit not found for reservation', 400);
@@ -1612,7 +1612,7 @@ export class PaymentService {
               response: { response: { error: message, callback: q } } as any,
             },
           });
-        } catch {}
+        } catch { }
       }
 
       if (failBase) {
@@ -1892,7 +1892,7 @@ export class PaymentService {
               response: { response: { error: message, callback: q } } as any,
             },
           });
-        } catch {}
+        } catch { }
       }
 
       if (failBase) {
