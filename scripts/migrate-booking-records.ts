@@ -21,7 +21,9 @@ import {
   parseCsvDate,
   parseCsvDecimal,
   parseLegacySeatForReservationItem,
+  parseSeatRowAndNumber,
   resolveTicketClassDisplayName,
+  seatRowNumberMatches,
   isDetSectionCode,
   type CsvRow,
 } from './booking_record_mapping';
@@ -129,25 +131,25 @@ function normalizeLookupKey(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function parseSeatNameToRowNumber(name: string | null | undefined): {
-  row: string;
-  number: string;
-} | null {
-  const raw = String(name ?? '').trim();
-  if (!raw) {
-    return null;
+function layoutSeatRowNumberMatches(
+  layoutSeat: { name: string | null; row: number | null; col: number | null },
+  targetRow: string,
+  targetNumber: string,
+): boolean {
+  const target = { seat_row_name: targetRow, seat_number: targetNumber };
+  const fromName = parseSeatRowAndNumber(layoutSeat.name ?? '');
+  if (fromName && seatRowNumberMatches(fromName, target)) {
+    return true;
   }
 
-  const normalized = raw.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2');
-  const match = normalized.match(/^([A-Za-z]+)(\d+)$/i);
-  if (!match) {
-    return null;
+  if (layoutSeat.row != null && layoutSeat.col != null) {
+    return seatRowNumberMatches(
+      { seat_row_name: String(layoutSeat.row), seat_number: String(layoutSeat.col) },
+      target,
+    );
   }
 
-  return {
-    row: match[1].toUpperCase(),
-    number: match[2],
-  };
+  return false;
 }
 
 function buildLayoutSeatSlotKey(
@@ -163,9 +165,35 @@ function buildLayoutSeatSlotKey(
     : `${chartId}|${zone_id}|${row}|${number}`;
 }
 
+function layoutSeatMatchesSectionHints(
+  layoutSeat: {
+    zone_name: string | null;
+    gate_name: string | null;
+    class: { name: string } | null;
+  },
+  sectionHints: string[],
+): boolean {
+  if (!sectionHints.length) {
+    return false;
+  }
+
+  const candidates = [layoutSeat.zone_name, layoutSeat.gate_name, layoutSeat.class?.name].filter(
+    Boolean,
+  ) as string[];
+
+  if (!candidates.length) {
+    return false;
+  }
+
+  return sectionHints.some((hint) =>
+    candidates.some((candidate) => matchesPricingLabel(hint, candidate)),
+  );
+}
+
 async function resolveLayoutSeat(
   scheduleId: number,
   seatRaw: string,
+  sectionHints: string[],
   cache: Map<string, LayoutSeatResolution | null>,
 ): Promise<LayoutSeatResolution | null> {
   if (!hasAssignedSeat(seatRaw)) {
@@ -173,7 +201,7 @@ async function resolveLayoutSeat(
   }
 
   const seat = parseLegacySeatForReservationItem(seatRaw);
-  const cacheKey = `${scheduleId}:${seat.seat_row_name}:${seat.seat_number}`;
+  const cacheKey = `${scheduleId}:${sectionHints.map(normalizeLookupKey).join('|')}:${seat.seat_row_name}:${seat.seat_number}`;
   if (cache.has(cacheKey)) {
     return cache.get(cacheKey) ?? null;
   }
@@ -238,27 +266,36 @@ async function resolveLayoutSeat(
 
   const targetRow = seat.seat_row_name.toUpperCase();
   const targetNumber = seat.seat_number;
-  const match = Array.from(seatById.values()).find((layoutSeat) => {
-    const parsed = parseSeatNameToRowNumber(layoutSeat.name);
-    if (parsed) {
-      return parsed.row === targetRow && parsed.number === targetNumber;
-    }
+  const rowNumberMatches = Array.from(seatById.values()).filter((layoutSeat) =>
+    layoutSeatRowNumberMatches(layoutSeat, targetRow, targetNumber),
+  );
 
-    if (layoutSeat.row != null && layoutSeat.col != null) {
-      return String(layoutSeat.row).toUpperCase() === targetRow && String(layoutSeat.col) === targetNumber;
+  let match: (typeof layoutSeats)[number] | undefined;
+  if (rowNumberMatches.length === 1) {
+    match = rowNumberMatches[0];
+  } else if (rowNumberMatches.length > 1) {
+    const sectionMatches = rowNumberMatches.filter((layoutSeat) =>
+      layoutSeatMatchesSectionHints(layoutSeat, sectionHints),
+    );
+    if (sectionMatches.length === 1) {
+      match = sectionMatches[0];
+    } else {
+      console.warn(
+        `   Warning: ambiguous layout seat for "${seatRaw}" on schedule ${scheduleId} (${rowNumberMatches.length} row matches${sectionHints.length ? `, section hints: ${sectionHints.join(' / ')}` : ''})`,
+      );
+      cache.set(cacheKey, null);
+      return null;
     }
-
-    return false;
-  });
+  }
 
   if (!match) {
     cache.set(cacheKey, null);
     return null;
   }
 
-  const parsed = parseSeatNameToRowNumber(match.name);
-  const row = parsed?.row ?? targetRow;
-  const number = parsed?.number ?? targetNumber;
+  const parsed = parseSeatRowAndNumber(match.name);
+  const row = parsed?.seat_row_name ?? targetRow;
+  const number = parsed?.seat_number ?? targetNumber;
   const result: LayoutSeatResolution = {
     layout_seat_id: match.seat_id,
     seat_slot_key: buildLayoutSeatSlotKey(chartId, match.zone_id, row, number, match.seat_id),
@@ -824,8 +861,9 @@ async function importOrder(
       }
 
       const seatLabel = row['Seat']?.trim() ?? '';
+      const sectionHints = collectPricingLabels(row);
       const layoutSeat = hasAssignedSeat(seatLabel)
-        ? await resolveLayoutSeat(scheduleId, seatLabel, ctx.layoutSeatCache)
+        ? await resolveLayoutSeat(scheduleId, seatLabel, sectionHints, ctx.layoutSeatCache)
         : null;
       if (hasAssignedSeat(seatLabel) && !layoutSeat) {
         console.warn(
