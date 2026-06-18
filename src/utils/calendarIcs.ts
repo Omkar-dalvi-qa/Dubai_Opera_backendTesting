@@ -54,10 +54,8 @@ export function slugifyIcsFilename(value: string, fallback: string): string {
   return `${slug || fallback}.ics`;
 }
 
-const APPLE_CALENDAR_ICS_PATH = '/endpoint/v1/pos/common/apple-calender-ics';
-
 export function resolveApiBaseUrl(): string {
-  const candidate = process.env['API_BASE_URL'];
+  const candidate = process.env['OPERA_WEBSITE_URL'];
   if (!candidate) {
     return '';
   }
@@ -71,10 +69,10 @@ export function buildAppleCalendarIcsUrl(barcode: string): string | null {
     return null;
   }
 
-  const baseUrl = resolveApiBaseUrl();
-  if (!baseUrl) {
-    return null;
-  }
+    const baseUrl = resolveApiBaseUrl();
+    if (!baseUrl) {
+      return null;
+    }
 
-  return `${baseUrl}${APPLE_CALENDAR_ICS_PATH}/${encodeURIComponent(normalizedBarcode)}`;
-}
+    return `${baseUrl}/apple-calender-ics/${encodeURIComponent(normalizedBarcode)}`;
+  }
