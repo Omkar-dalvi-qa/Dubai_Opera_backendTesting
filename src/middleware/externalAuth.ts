@@ -7,37 +7,10 @@ import {
   SalesChannelSettings,
 } from '@/modules/v1/dashboard/sale-channel/sale-channel.types';
 import moment from 'moment';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import {
   isExternalApiRequestAllowedForReq,
   resolveApiAccessMode,
 } from '@/middleware/external-api-scope';
-
-function logExternalAuthFailed(
-  operation: string,
-  error?: unknown,
-  distributorId?: number,
-): void {
-  logger.warn(
-    {
-      type: 'external_auth_failed',
-      module: 'external',
-      operation,
-      ...(distributorId != null ? { distributorId } : {}),
-      ...(error ? { err: error } : {}),
-    },
-    'External authentication failed',
-  );
-  if (error) {
-    void capturePosthogException(error, {
-      module: 'external',
-      source: 'externalAuth',
-      operation,
-      ...(distributorId != null ? { distributorId } : {}),
-    });
-  }
-}
 
 export interface ExternalRequest extends Request {
   distributor?: {
@@ -106,7 +79,6 @@ export const verifyExternalAccessKey = async (
     // 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXN0cmlidXRvcl9pZCI6MSwiYXBpX2tleSI6InRlc3QiLCJqdGkiOiJiZjRjMWU0Ny0xNzJmLTQ5YmMtOWMwMi1jOTE0YWM2MzE3YzIiLCJpYXQiOjE3NzA3MDMzMDZ9.KRlv39yq8R-oLdda5ykfAi3EV0Twt9iNplOYqbceX90';
 
     if (!accessKeySecret) {
-      logExternalAuthFailed('verifyExternalAccessKey.missingSecret');
       res.unauthorized('Access key secret is required');
       return;
     }
@@ -131,7 +103,6 @@ export const verifyExternalAccessKey = async (
 
     const jwtPayload = parseJwtToken(accessKeySecret);
     if (!jwtPayload) {
-      logExternalAuthFailed('verifyExternalAccessKey.invalidJwt');
       res.unauthorized('Invalid JWT token');
       return;
     }
@@ -150,21 +121,18 @@ export const verifyExternalAccessKey = async (
     });
 
     if (!distributor) {
-      logExternalAuthFailed('verifyExternalAccessKey.invalidDistributor', undefined, jwtPayload.distributor_id);
       res.unauthorized('Invalid access key credentials');
       return;
     }
 
     const storedSecret = distributor.api_secret?.trim();
     if (!storedSecret) {
-      logExternalAuthFailed('verifyExternalAccessKey.missingStoredSecret', undefined, distributor.id);
       res.unauthorized('Invalid access key credentials');
       return;
     }
 
     const presentedSecret = accessKeySecret.trim();
     if (!tokensMatchSecurely(presentedSecret, storedSecret)) {
-      logExternalAuthFailed('verifyExternalAccessKey.secretMismatch', undefined, distributor.id);
       res.unauthorized('Invalid access key credentials');
       return;
     }
@@ -174,7 +142,6 @@ export const verifyExternalAccessKey = async (
         moment(distributor.start_date).isAfter(moment()) ||
         moment(distributor.end_date).isBefore(moment())
       ) {
-        logExternalAuthFailed('verifyExternalAccessKey.inactiveDistributor', undefined, distributor.id);
         res.unauthorized('Distributor is not active');
         return;
       }
@@ -297,14 +264,13 @@ export const verifyExternalAccessKey = async (
     };
 
     if (!isExternalApiRequestAllowedForReq(api_access_mode, req)) {
-      logExternalAuthFailed('verifyExternalAccessKey.forbiddenEndpoint', undefined, distributor.id);
       res.fail('Endpoint not permitted for external API access mode', 403);
       return;
     }
 
     next();
   } catch (error) {
-    logExternalAuthFailed('verifyExternalAccessKey', error);
+    console.error('External authentication error:', error);
     res.fail('Authentication failed', 500);
   }
 };

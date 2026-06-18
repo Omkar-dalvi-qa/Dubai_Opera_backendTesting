@@ -32,10 +32,9 @@ import {
   logBookingFailed,
   logBookingFetched,
   logBookingStarted,
-  logBookingUpdated,
-  logPaymentRefund,
-  logPaymentRefundFailed,
   logPdfGenerationFailed,
+  logReservationFetched,
+  logTransactionFetched,
 } from './booking.logging';
 
 const bookingService = new PosBookingService();
@@ -201,13 +200,6 @@ function buildSelectedSeatsFromEventItems(
 
 export class BookingService {
   async extendTime(req: ExternalRequest, reservationId: string) {
-    const ctx: BookingLogContext = {
-      operation: 'extendTime',
-      distributorId: req.distributor?.id,
-      reservationId,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -282,36 +274,15 @@ export class BookingService {
       },
     });
 
-    const result = {
+    return {
       reservation_id: updatedReservation.id,
       // order_number: updatedReservation.order_number,
       expire_date: updatedReservation.expires_at,
       extended_by_mins: extensionMins,
     };
-
-    logBookingUpdated('booking.service', {
-      ...ctx,
-      reservationId: updatedReservation.id,
-      orderNumber: updatedReservation.order_number ?? undefined,
-    });
-    return result;
-    } catch (error) {
-      logBookingFailed('booking.service', ctx, error);
-      throw error;
-    }
   }
 
   async reserve(req: ExternalRequest, data: ReservePayload) {
-    const ctx: BookingLogContext = {
-      operation: 'reserve',
-      distributorId: req.distributor?.id,
-      reservationId:
-        data.reservation_id != null && String(data.reservation_id).length > 0
-          ? String(data.reservation_id)
-          : undefined,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -481,8 +452,6 @@ export class BookingService {
       throw new Error('Sale channel was not found for this distributor');
     }
 
-    logBookingStarted('booking.service', ctx);
-
     return await bookingService.upsertReservation(null, reservation_payload, {
       sale_channel_id: saleChannelId,
       organization_id: organizationId,
@@ -490,10 +459,6 @@ export class BookingService {
       pos_user_name: req.distributor.name,
       is_pos: false,
     });
-    } catch (error) {
-      logBookingFailed('booking.service', ctx, error);
-      throw error;
-    }
   }
 
   async reserveNew(req: ExternalRequest, data: ReserveNewPayload) {
@@ -1029,7 +994,7 @@ export class BookingService {
     }
 
     const transaction = await bookingService.getBookingDetails(String(orderNumber));
-    logBookingFetched('booking.service', ctx);
+    logTransactionFetched('booking.service', ctx);
     return transaction;
     } catch (error) {
       logBookingFailed('booking.service', ctx, error);
@@ -1039,12 +1004,7 @@ export class BookingService {
 
   async redeemBookings(req: ExternalRequest) {
     const payload = req.body as RedeemBookingsPayload;
-    const ctx: BookingLogContext = {
-      operation: 'redeemBookings',
-      distributorId: req.distributor?.id,
-    };
 
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1075,18 +1035,11 @@ export class BookingService {
       data: { is_redeemed: true, redeemed_at: new Date() },
     });
 
-    const result = {
+    return {
       success: true,
       message: 'Bookings redeemed successfully',
       data: booking_record,
     };
-
-    logBookingUpdated('booking.service', ctx);
-    return result;
-    } catch (error) {
-      logBookingFailed('booking.service', ctx, error);
-      throw error;
-    }
   }
 
   async getTicketPdf(req: ExternalRequest, orderNumber: string) {
@@ -1169,7 +1122,7 @@ export class BookingService {
     }
 
     const details = await bookingService.getReservationById(reservationId);
-    logBookingFetched('booking.service', ctx);
+    logReservationFetched('booking.service', ctx);
     return details;
     } catch (error) {
       logBookingFailed('booking.service', ctx, error);
@@ -1178,13 +1131,6 @@ export class BookingService {
   }
 
   async releaseReservationSeats(req: ExternalRequest, reservationId: string): Promise<any> {
-    const ctx: BookingLogContext = {
-      operation: 'releaseReservationSeats',
-      distributorId: req.distributor?.id,
-      reservationId,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1216,13 +1162,7 @@ export class BookingService {
       throw new Error('Cannot release seats for a converted reservation');
     }
 
-    const released = await bookingService.releaseReservationEventSeats(rid);
-    logBookingUpdated('booking.service', ctx);
-    return released;
-    } catch (error) {
-      logBookingFailed('booking.service', ctx, error);
-      throw error;
-    }
+    return await bookingService.releaseReservationEventSeats(rid);
   }
 
   private async resolveSyntheticPosUser(req: ExternalRequest) {
@@ -1287,13 +1227,7 @@ export class BookingService {
 
   async refundBooking(req: ExternalRequest, orderNumberInput: string) {
     const order_number = String(orderNumberInput ?? '').trim();
-    const ctx: BookingLogContext = {
-      operation: 'refundBooking',
-      distributorId: req.distributor?.id,
-      orderNumber: order_number || undefined,
-    };
 
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1397,102 +1331,90 @@ export class BookingService {
     const syntheticUser = await this.resolveSyntheticPosUser(req);
     const refundAmount = Number(transaction.grand_total ?? 0);
 
-    logPaymentRefund('booking.service', ctx, refundAmount);
-
-    try {
     if (soldSeatLines.length > 0) {
-        await bookingService.partialCancelEventSeats(
-          syntheticUser as any,
-          order_number,
-          {
-            reservation_item_ids: soldSeatLines.map(line => line.id),
+      await bookingService.partialCancelEventSeats(
+        syntheticUser as any,
+        order_number,
+        {
+          reservation_item_ids: soldSeatLines.map(line => line.id),
+        },
+        { requireSupervisorAuth: false },
+      );
+    } else {
+      await prisma.$transaction(async tx => {
+        const activeItems = await tx.reservation_item.findMany({
+          where: {
+            reservation_id: reservation.id,
+            is_deleted: false,
+            is_active: true,
           },
-          { requireSupervisorAuth: false },
-        );
-      } else {
-        await prisma.$transaction(async tx => {
-          const activeItems = await tx.reservation_item.findMany({
-            where: {
-              reservation_id: reservation.id,
-              is_deleted: false,
-              is_active: true,
-            },
-            select: { id: true },
-          });
-
-          if (!activeItems.length) {
-            throw new Error('No refundable items were found for this order');
-          }
-
-          const itemIds = activeItems.map(item => item.id);
-
-          for (const lineId of itemIds) {
-            await tx.reservation_item_tax.updateMany({
-              where: { reservation_item_id: lineId, is_deleted: false },
-              data: { is_deleted: true, is_active: false },
-            });
-            await tx.reservation_item_addons.updateMany({
-              where: { reservation_item_id: lineId, is_deleted: false },
-              data: { is_deleted: true, is_active: false },
-            });
-            await tx.reservation_item.update({
-              where: { id: lineId },
-              data: {
-                seat_status: reservation_item_seat_status.REFUND,
-                is_deleted: true,
-                is_active: false,
-              },
-            });
-          }
-
-          await tx.booking_record.updateMany({
-            where: {
-              transaction_id: transaction.id,
-              is_deleted: false,
-            },
-            data: {
-              payment_status: payment_status.REFUNDED,
-              booking_status: reservation_status.CANCELLED,
-            },
-          });
-
-          await tx.transaction_master.update({
-            where: { id: transaction.id },
-            data: {
-              payment_status: payment_status.REFUNDED,
-              is_refunded: true,
-              refunded_amount: refundAmount,
-            },
-          });
-
-          await tx.reservation.update({
-            where: { id: reservation.id },
-            data: { status: reservation_status.CANCELLED },
-          });
-
-          for (const lineId of itemIds) {
-            await tx.refund_transaction.create({
-              data: {
-                reservation_id: reservation.id,
-                transaction_id: transaction.id,
-                reservation_item_id: lineId,
-                user_id: syntheticUser.id,
-                refund_amount: refundAmount / itemIds.length,
-              },
-            });
-          }
+          select: { id: true },
         });
-      }
 
-    logBookingUpdated('booking.service', ctx);
+        if (!activeItems.length) {
+          throw new Error('No refundable items were found for this order');
+        }
+
+        const itemIds = activeItems.map(item => item.id);
+
+        for (const lineId of itemIds) {
+          await tx.reservation_item_tax.updateMany({
+            where: { reservation_item_id: lineId, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item_addons.updateMany({
+            where: { reservation_item_id: lineId, is_deleted: false },
+            data: { is_deleted: true, is_active: false },
+          });
+          await tx.reservation_item.update({
+            where: { id: lineId },
+            data: {
+              seat_status: reservation_item_seat_status.REFUND,
+              is_deleted: true,
+              is_active: false,
+            },
+          });
+        }
+
+        await tx.booking_record.updateMany({
+          where: {
+            transaction_id: transaction.id,
+            is_deleted: false,
+          },
+          data: {
+            payment_status: payment_status.REFUNDED,
+            booking_status: reservation_status.CANCELLED,
+          },
+        });
+
+        await tx.transaction_master.update({
+          where: { id: transaction.id },
+          data: {
+            payment_status: payment_status.REFUNDED,
+            is_refunded: true,
+            refunded_amount: refundAmount,
+          },
+        });
+
+        await tx.reservation.update({
+          where: { id: reservation.id },
+          data: { status: reservation_status.CANCELLED },
+        });
+
+        for (const lineId of itemIds) {
+          await tx.refund_transaction.create({
+            data: {
+              reservation_id: reservation.id,
+              transaction_id: transaction.id,
+              reservation_item_id: lineId,
+              user_id: syntheticUser.id,
+              refund_amount: refundAmount / itemIds.length,
+            },
+          });
+        }
+      });
+    }
+
     return { order_number };
-    } catch (error) {
-      logPaymentRefundFailed('booking.service', ctx, error);
-      throw error;
-    }
-    } catch (error) {
-      logBookingFailed('booking.service', ctx, error);
-      throw error;
-    }
   }
 }

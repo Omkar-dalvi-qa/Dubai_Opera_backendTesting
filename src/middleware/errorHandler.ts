@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { logger } from '../config/logger';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 // import { config } from '../config/env';
 
 export class AppError extends Error {
@@ -14,6 +15,26 @@ export class AppError extends Error {
     this.timestamp = new Date().toISOString();
     Error.captureStackTrace(this, this.constructor);
   }
+}
+
+function captureAppErrorForPosthog(
+  err: Error | AppError,
+  req: Request,
+  details: { message: string; statusCode: number; errorType: string },
+): void {
+  void capturePosthogException(err, {
+    imp_log: true,
+    imp_log_key: `app.error.${details.statusCode}`,
+    module: 'middleware',
+    source: 'errorHandler',
+    type: details.errorType,
+    error_message: details.message,
+    statusCode: details.statusCode,
+    isOperational: err instanceof AppError ? err.isOperational : false,
+    method: req.method,
+    url: req.originalUrl || req.url,
+    ip: req.ip,
+  });
 }
 
 /**
@@ -69,6 +90,12 @@ export function errorHandler(
     },
     'Application error occurred',
   );
+
+  captureAppErrorForPosthog(err, req, {
+    message,
+    statusCode,
+    errorType: 'GENERAL_ERROR',
+  });
 
   res.fail(message, statusCode, {
     type: 'GENERAL_ERROR',

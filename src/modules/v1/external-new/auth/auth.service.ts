@@ -4,8 +4,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { prisma } from '@/config/prisma';
 import { config } from '@/config/env';
-import { secureLogger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { emailService } from '@/utils/email.service';
 import {
   LoginPayload,
@@ -22,9 +20,6 @@ import { checkUserDataScope } from '@/utils/commonFunctions';
 
 export class AuthService {
   async login(payload: LoginPayload): Promise<LoginResponse> {
-    const identifier = String(payload.username ?? '').trim().toLowerCase();
-
-    try {
     const { username, password } = payload;
 
     const lowerUsername = username.toLowerCase();
@@ -146,17 +141,6 @@ export class AuthService {
     // Remove password_hash from response
     const { password_hash, ...userResponse } = user;
 
-    secureLogger.info(
-      {
-        type: 'auth_login_success',
-        module: 'auth',
-        operation: 'login',
-        userId: user.id,
-        role: user.role.name,
-      },
-      'Login successful',
-    );
-
     return {
       token,
       user: {
@@ -167,28 +151,9 @@ export class AuthService {
       },
       mode: config.NODE_ENV,
     };
-    } catch (error) {
-      secureLogger.warn(
-        {
-          type: 'auth_login_failed',
-          module: 'auth',
-          operation: 'login',
-          identifier,
-        },
-        'Login failed',
-      );
-      void capturePosthogException(error, {
-        module: 'auth',
-        source: 'auth.service',
-        operation: 'login',
-        identifier,
-      });
-      throw error;
-    }
   }
 
   async forgotPassword(payload: ForgotPasswordPayload): Promise<ForgotPasswordResponse> {
-    try {
     const { email_or_username } = payload;
 
     // Find user by email or username
@@ -263,18 +228,9 @@ export class AuthService {
       message:
         'If an account exists with that email or username, a password reset link has been sent.',
     };
-    } catch (error) {
-      void capturePosthogException(error, {
-        module: 'auth',
-        source: 'auth.service',
-        operation: 'forgotPassword',
-      });
-      throw error;
-    }
   }
 
   async resetPassword(payload: ResetPasswordPayload): Promise<ResetPasswordResponse> {
-    try {
     const { token, password } = payload;
 
     // Find the reset token
@@ -343,18 +299,9 @@ export class AuthService {
     return {
       message: 'Password has been reset successfully. You can now login with your new password.',
     };
-    } catch (error) {
-      void capturePosthogException(error, {
-        module: 'auth',
-        source: 'auth.service',
-        operation: 'resetPassword',
-      });
-      throw error;
-    }
   }
 
   async logout(token: string): Promise<{ message: string }> {
-    try {
     await prisma.token.updateMany({
       where: {
         token: token,
@@ -367,21 +314,12 @@ export class AuthService {
     return {
       message: 'Logged out successfully',
     };
-    } catch (error) {
-      void capturePosthogException(error, {
-        module: 'auth',
-        source: 'auth.service',
-        operation: 'logout',
-      });
-      throw error;
-    }
   }
 
   async setUserActiveProperties(
     token: string,
     payload: UserProperty,
   ): Promise<{ message: string }> {
-    try {
 
     const tokenRecord = await prisma.token.findFirst({
       where: {
@@ -503,13 +441,5 @@ export class AuthService {
     return {
       message: 'User active properties set successfully',
     };
-    } catch (error) {
-      void capturePosthogException(error, {
-        module: 'auth',
-        source: 'auth.service',
-        operation: 'setUserActiveProperties',
-      });
-      throw error;
-    }
   }
 }

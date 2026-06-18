@@ -10,8 +10,17 @@ export type BookingLogContext = {
 
 export type BookingLogSource = 'booking.service' | 'booking.controller';
 
+/** Marks booking-flow logs for PostHog filtering (`imp_log_key` is unique per step). */
+const IMP_LOG = true as const;
+
+function impLogKey(operation: string): string {
+  return `external.booking.${operation}`;
+}
+
 function baseFields(ctx: BookingLogContext, extra?: Record<string, unknown>) {
   return {
+    imp_log: IMP_LOG,
+    imp_log_key: impLogKey(ctx.operation),
     module: 'external' as const,
     operation: ctx.operation,
     distributorId: ctx.distributorId,
@@ -25,6 +34,20 @@ export function logBookingFetched(source: BookingLogSource, ctx: BookingLogConte
   logger.info(
     { type: 'external_booking_fetched', source, ...baseFields(ctx) },
     'External booking fetched',
+  );
+}
+
+export function logReservationFetched(source: BookingLogSource, ctx: BookingLogContext): void {
+  logger.info(
+    { type: 'external_reservation_fetched', source, ...baseFields(ctx) },
+    'External reservation fetched',
+  );
+}
+
+export function logTransactionFetched(source: BookingLogSource, ctx: BookingLogContext): void {
+  logger.info(
+    { type: 'external_transaction_fetched', source, ...baseFields(ctx) },
+    'External transaction fetched',
   );
 }
 
@@ -121,6 +144,8 @@ export function logPaymentCallbackFailed(source: BookingLogSource, error: unknow
   secureLogger.error(
     {
       type: 'payment_callback_failed',
+      imp_log: IMP_LOG,
+      imp_log_key: 'external.booking.paymentCallback',
       module: 'external',
       operation: 'paymentCallback',
       err: error,
@@ -128,6 +153,8 @@ export function logPaymentCallbackFailed(source: BookingLogSource, error: unknow
     'Payment callback failed',
   );
   void capturePosthogException(error, {
+    imp_log: IMP_LOG,
+    imp_log_key: 'external.booking.paymentCallback',
     module: 'external',
     source,
     operation: 'paymentCallback',
