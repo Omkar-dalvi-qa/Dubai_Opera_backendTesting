@@ -142,6 +142,44 @@ export function reservationIdFromOrderNumber(orderNumber: string): string {
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
 }
 
+export function normalizeSeatNumber(value: string): string {
+  const trimmed = String(value ?? '').trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return String(Number.parseInt(trimmed, 10));
+}
+
+export function parseSeatRowAndNumber(
+  seatRaw: string | undefined,
+): { seat_row_name: string; seat_number: string } | null {
+  const raw = String(seatRaw ?? '').trim();
+  if (!raw) {
+    return null;
+  }
+
+  const normalized = raw.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2');
+  const match = normalized.match(/^([A-Za-z]+)(\d+)$/i);
+  if (!match?.[1] || !match?.[2]) {
+    return null;
+  }
+
+  return {
+    seat_row_name: match[1].toUpperCase(),
+    seat_number: match[2],
+  };
+}
+
+export function seatRowNumberMatches(
+  left: { seat_row_name: string; seat_number: string },
+  right: { seat_row_name: string; seat_number: string },
+): boolean {
+  return (
+    left.seat_row_name.trim().toUpperCase() === right.seat_row_name.trim().toUpperCase() &&
+    normalizeSeatNumber(left.seat_number) === normalizeSeatNumber(right.seat_number)
+  );
+}
+
 export function parseLegacySeatLabel(seatRaw: string | undefined): {
   seat_name: string | null;
   seat_number: string | null;
@@ -151,19 +189,12 @@ export function parseLegacySeatLabel(seatRaw: string | undefined): {
     return { seat_name: null, seat_number: null };
   }
 
-  const withSeparator = raw.match(/^([A-Za-z]+)[\s_:-]+(\d+)$/i);
-  if (withSeparator) {
+  const parsed = parseSeatRowAndNumber(raw);
+  if (parsed) {
+    const hasSeparator = /^[A-Za-z]+[\s_:-]+\d+$/i.test(raw);
     return {
-      seat_name: `${withSeparator[1].toUpperCase()}:`,
-      seat_number: withSeparator[2],
-    };
-  }
-
-  const compact = raw.match(/^([A-Za-z]+)(\d+)$/i);
-  if (compact) {
-    return {
-      seat_name: compact[1].toUpperCase(),
-      seat_number: compact[2],
+      seat_name: hasSeparator ? `${parsed.seat_row_name}:` : parsed.seat_row_name,
+      seat_number: parsed.seat_number,
     };
   }
 
