@@ -4,6 +4,7 @@ import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
   eventPricingWithoutVoucherWhere,
+  type EventPricingTicketRow,
   loadEventPricingsByScheduleId,
   mapEventPricingsToTickets,
   resolveScheduleAccess,
@@ -73,6 +74,7 @@ export class ProductService {
 
     // Season slug — all linked events, ignore schedule dates — comment out block below to disable
     if (seasonSlug) {
+      console.log('[external products] season slug:', seasonSlug);
       return this.getPastSeasonProducts(req);
     }
 
@@ -587,6 +589,11 @@ export class ProductService {
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
+    console.log(
+      '[external products] product slugs:',
+      sortedRows.map(row => row.slug),
+    );
+
     return {
       data: sortedRows,
       total,
@@ -885,6 +892,13 @@ export class ProductService {
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
+    console.log(
+      '[external products] season slug:',
+      seasonSlug,
+      'product slugs:',
+      sortedRows.map(row => row.slug),
+    );
+
     return {
       data: sortedRows,
       total,
@@ -922,6 +936,7 @@ export class ProductService {
       product_status.OPEN_TO_SALE,
       product_status.SALE_OPENING_SOON,
       product_status.OPEN_TO_REGISTER,
+      product_status.ARCHIVED,
     ];
 
     const product = await prisma.product.findFirst({
@@ -1134,30 +1149,58 @@ export class ProductService {
       null;
 
     if (product.product_type === 'EVENT') {
-      const eventSchedules = await prisma.schedule.findMany({
-        where: {
-          product_id: product.id,
-          is_deleted: false,
-          is_active: true,
-        },
-        select: { id: true },
-      });
-      const scheduleIds = eventSchedules.map(s => s.id);
-      const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
-        scheduleIds,
-        accessCtx,
-      );
+      if (product.status === product_status.ARCHIVED) {
+        const archivedPricings = await prisma.event_pricing.findMany({
+          where: {
+            product_id: product.id,
+            is_deleted: false,
+            is_active: true,
+            ...eventPricingWithoutVoucherWhere,
+          },
+          select: {
+            price: true,
+            ticket_class: {
+              select: { id: true, name: true },
+            },
+            ticket_type: {
+              select: { id: true, name: true },
+            },
+          },
+        });
+        if (archivedPricings.length > 0) {
+          const rows: EventPricingTicketRow[] = archivedPricings.map(pricing => ({
+            ticket_class: pricing.ticket_class,
+            ticket_type: pricing.ticket_type,
+            price: pricing.price,
+          }));
+          eventPricingsForProduct = new Map([[0, rows]]);
+        }
+      } else {
+        const eventSchedules = await prisma.schedule.findMany({
+          where: {
+            product_id: product.id,
+            is_deleted: false,
+            is_active: true,
+          },
+          select: { id: true },
+        });
+        const scheduleIds = eventSchedules.map(s => s.id);
+        const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
+          scheduleIds,
+          accessCtx,
+        );
 
-      if (allowedScheduleIds.size === 0) {
-        throw new AppError('Product not available for this distributor', 404);
+        if (allowedScheduleIds.size === 0) {
+          throw new AppError('Product not available for this distributor', 404);
+        }
+
+        eventPricingsForProduct = await loadEventPricingsByScheduleId(
+          product.id,
+          [...allowedScheduleIds],
+          accessCtx,
+          scheduleIdsUsingOverrides,
+        );
       }
-
-      eventPricingsForProduct = await loadEventPricingsByScheduleId(
-        product.id,
-        [...allowedScheduleIds],
-        accessCtx,
-        scheduleIdsUsingOverrides,
-      );
     } else {
       let saleChannelValidate = true;
       if (!product.schedules || product.schedules.length === 0) {
@@ -1580,6 +1623,7 @@ export class ProductService {
       product_status.OPEN_TO_SALE,
       product_status.SALE_OPENING_SOON,
       product_status.OPEN_TO_REGISTER,
+      product_status.ARCHIVED,
     ];
 
     const now = moment().toDate();
@@ -1751,18 +1795,19 @@ export class ProductService {
 
       // console.log('allowedScheduleIds===>1', allowedScheduleIds, scheduleIdsUsingOverrides);
 
-      if (allowedScheduleIds.size === 0) {
+      if (allowedScheduleIds.size === 0 && product.status !== product_status.ARCHIVED) {
         throw new AppError('Product not available for this distributor', 404);
       }
 
-      schedules = schedules.filter(s => allowedScheduleIds.has(s.id));
-      // console.log('schedules===>1', JSON.stringify(schedules, null, 2));
-      eventPricingsByScheduleId = await loadEventPricingsByScheduleId(
-        product.id,
-        schedules.map(s => s.id),
-        accessCtx,
-        scheduleIdsUsingOverrides,
-      );
+      if (allowedScheduleIds.size > 0) {
+        schedules = schedules.filter(s => allowedScheduleIds.has(s.id));
+        eventPricingsByScheduleId = await loadEventPricingsByScheduleId(
+          product.id,
+          schedules.map(s => s.id),
+          accessCtx,
+          scheduleIdsUsingOverrides,
+        );
+      }
       // console.log('eventPricingsByScheduleId===>1', JSON.stringify(eventPricingsByScheduleId, null, 2));
     } else if (!product.schedules || product.schedules.length === 0) {
       throw new AppError('Product not available for this distributor', 404);
