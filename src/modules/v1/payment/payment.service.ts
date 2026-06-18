@@ -494,11 +494,15 @@ export class PaymentService {
 
     const { jwt_token: _dropToken, ...body } = payload;
 
+    console.log('[UPG PG] initiatePayment', { url, payload: body });
+
     const { status, json } = await fetchJsonWithTimeout(
       url,
       { method: 'POST', headers: await this.upgHeaders(cfg, jwtToken), body: JSON.stringify(body) },
       20_000,
     );
+
+    console.log('[UPG PG] initiatePayment response', { status, body: json });
 
     if (status < 200 || status >= 300) {
       throw new AppError(
@@ -526,6 +530,8 @@ export class PaymentService {
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
 
+    console.log('[UPG PG] initiateRedirectPayment', { url, payload: body });
+
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -535,6 +541,9 @@ export class PaymentService {
       },
       20_000,
     );
+
+    console.log('[UPG PG] initiateRedirectPayment response', { status, body: json });
+
     const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
     if (status < 200 || status >= 300 || String(parsed.status ?? '').toUpperCase() !== 'SUCCESS') {
       throw new AppError(
