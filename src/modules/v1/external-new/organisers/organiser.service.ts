@@ -366,6 +366,7 @@ export class OrganiserService {
           det_order_id: true,
           det_barcode: true,
           det_section_code: true,
+          det_section: true,
           last_printed_at: true,
           is_redeemed: true,
           redeemed_at: true,
@@ -476,6 +477,7 @@ export class OrganiserService {
                 ? record.external_distributor_name ?? '—'
                 : '—',
           external_ticket_no: record.det_barcode,
+          det_section: record.det_section,
           payment_mode: record.payment_mode_name ?? '—',
           wallet_type: record.gift_card_applied ? 'Gift Card' : '—',
           card_number: '—',
