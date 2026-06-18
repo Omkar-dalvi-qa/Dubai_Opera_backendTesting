@@ -14,6 +14,7 @@ import { prisma } from '../src/config/prisma';
 import { generateUuidV7 } from '../src/utils/entity-id';
 import {
   collectPricingLabels,
+  hasAssignedSeat,
   mapCsvRowToBookingRecord,
   matchesPricingLabel,
   parseBookingCsvContent,
@@ -167,6 +168,10 @@ async function resolveLayoutSeat(
   seatRaw: string,
   cache: Map<string, LayoutSeatResolution | null>,
 ): Promise<LayoutSeatResolution | null> {
+  if (!hasAssignedSeat(seatRaw)) {
+    return null;
+  }
+
   const seat = parseLegacySeatForReservationItem(seatRaw);
   const cacheKey = `${scheduleId}:${seat.seat_row_name}:${seat.seat_number}`;
   if (cache.has(cacheKey)) {
@@ -818,10 +823,13 @@ async function importOrder(
         continue;
       }
 
-      const layoutSeat = await resolveLayoutSeat(scheduleId, row['Seat'], ctx.layoutSeatCache);
-      if (!layoutSeat) {
+      const seatLabel = row['Seat']?.trim() ?? '';
+      const layoutSeat = hasAssignedSeat(seatLabel)
+        ? await resolveLayoutSeat(scheduleId, seatLabel, ctx.layoutSeatCache)
+        : null;
+      if (hasAssignedSeat(seatLabel) && !layoutSeat) {
         console.warn(
-          `   Warning: layout seat not found for "${row['Seat']?.trim() ?? ''}" on schedule ${scheduleId}`,
+          `   Warning: layout seat not found for "${seatLabel}" on schedule ${scheduleId}`,
         );
       }
 
