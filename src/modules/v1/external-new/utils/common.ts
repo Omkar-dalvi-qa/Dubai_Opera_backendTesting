@@ -46,11 +46,9 @@ export function extractEventPrices(
   return (eventPricings ?? []).map(ep => Number(ep.price));
 }
 
-/** True when the event has no valid prices or its lowest price is zero. */
+/** True when the event has no listable price (missing, invalid, or only zero prices). */
 export function isZeroPricedEvent(
   eventPricings: { price?: unknown }[] | null | undefined,
 ): boolean {
-  const valid = extractEventPrices(eventPricings).filter(n => Number.isFinite(n));
-  if (valid.length === 0) return true;
-  return Math.min(...valid) === 0;
+  return resolveMinPrice(extractEventPrices(eventPricings)) === null;
 }

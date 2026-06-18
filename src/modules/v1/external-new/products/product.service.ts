@@ -1482,6 +1482,9 @@ export class ProductService {
     switch (product.product_type) {
       case 'EVENT': {
         minPrice = minFromEventPricings();
+        if (minPrice == null) {
+          throw new AppError('Product not found', 404);
+        }
         break;
       }
       default: {
@@ -1820,6 +1823,7 @@ export class ProductService {
 
     let minPrice: number | null = null;
     let maxPrice: number | null = null;
+    const eventPricesCollected: number[] = [];
 
     let minDuration: number | null = null;
     let maxDuration: number | null = null;
@@ -1884,13 +1888,21 @@ export class ProductService {
               registration_start_date: ec0?.registration_start_date ?? null,
               registration_end_date: ec0?.registration_end_date ?? null,
               chart_id: ec0?.layout?.chart_id ?? null,
-              tickets: mapEventPricingsToTickets(schedulePricings, updatePriceRange),
+              tickets: mapEventPricingsToTickets(schedulePricings, price => {
+                if (Number.isFinite(price)) eventPricesCollected.push(price);
+                updatePriceRange(price);
+              }),
             };
           })
           .filter(schedule => schedule.tickets.length > 0)
           .sort((a, b) => a.date.localeCompare(b.date));
 
         finalSchedules.push(...eventSchedules);
+
+        minPrice = resolveMinPrice(eventPricesCollected);
+        if (minPrice == null) {
+          throw new AppError('Product not available for this distributor', 404);
+        }
 
         break;
       }
