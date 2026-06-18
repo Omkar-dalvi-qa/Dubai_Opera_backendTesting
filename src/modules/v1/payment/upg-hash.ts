@@ -1,5 +1,5 @@
 import { AppError } from '@/middleware/errorHandler';
-import { createPublicKey, publicEncrypt, constants } from 'crypto';
+import { createCipheriv, createHash, createPublicKey, publicEncrypt, constants } from 'crypto';
 
 export type BuildUpgHashArgs = {
   appKey: string;
@@ -8,6 +8,26 @@ export type BuildUpgHashArgs = {
   paymentType: string;
   customerIdentifier?: string;
 };
+
+type UpgHashCipher = 'rsa' | 'rsa-oaep' | 'aes';
+
+function resolveUpgHashCipher(): UpgHashCipher {
+  const mode = String(process.env['UPG_HASH_CIPHER'] ?? '').trim().toLowerCase();
+  if (!mode) {
+    return 'rsa';
+  }
+  if (mode === 'aes') {
+    return 'aes';
+  }
+  if (mode === 'rsa-oaep' || mode === 'oaep') {
+    return 'rsa-oaep';
+  }
+  return 'rsa';
+}
+
+function hasUpgRsaPubKey(): boolean {
+  return Boolean(String(process.env['UPG_RSA_PUB_KEY'] ?? '').trim());
+}
 
 function normalizeUpgRsaPublicKeyPem(raw: string): string {
   const trimmed = raw.trim();
@@ -32,28 +52,43 @@ function normalizeUpgRsaPublicKeyPem(raw: string): string {
 }
 
 export function buildUpgHashPlaintext(args: BuildUpgHashArgs): string {
-  const parts = [
+  return [
     String(args.appKey).trim(),
     String(args.orderId).trim(),
     String(args.totalAmount).trim(),
     String(args.paymentType).trim(),
-  ];
+    String(args.customerIdentifier ?? '').trim(),
+  ].join('|');
+}
 
-  const customerIdentifier = String(args.customerIdentifier ?? '').trim();
-  if (customerIdentifier) {
-    parts.push(customerIdentifier);
-  }
-
-  return parts.join('|');
+function encryptUpgHashAes(plaintext: string, appKey: string): string {
+  const key = createHash('sha256').update(appKey, 'utf8').digest();
+  const iv = createHash('md5').update(appKey, 'utf8').digest();
+  const cipher = createCipheriv('aes-256-cbc', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  return encrypted.toString('base64');
 }
 
 export function encryptUpgHash(args: BuildUpgHashArgs): string {
-  const rsaKey = normalizeUpgRsaPublicKeyPem(String(process.env['UPG_RSA_PUB_KEY'] ?? ''));
   const plaintext = buildUpgHashPlaintext(args);
+  let cipher = resolveUpgHashCipher();
+
+  if (cipher === 'aes' && !String(args.appKey ?? '').trim()) {
+    cipher = 'rsa';
+  }
+
+  if (cipher === 'aes') {
+    return encryptUpgHashAes(plaintext, String(args.appKey).trim());
+  }
+
+  if (!hasUpgRsaPubKey()) {
+    return '';
+  }
+
+  const rsaKey = normalizeUpgRsaPublicKeyPem(String(process.env['UPG_RSA_PUB_KEY'] ?? ''));
   const publicKey = createPublicKey(rsaKey);
-  const encrypted = publicEncrypt(
-    { key: publicKey, padding: constants.RSA_PKCS1_PADDING },
-    Buffer.from(plaintext, 'utf8'),
-  );
+  const padding =
+    cipher === 'rsa-oaep' ? constants.RSA_PKCS1_OAEP_PADDING : constants.RSA_PKCS1_PADDING;
+  const encrypted = publicEncrypt({ key: publicKey, padding }, Buffer.from(plaintext, 'utf8'));
   return encrypted.toString('base64');
 }

@@ -223,7 +223,6 @@ export class PaymentService {
     if (!baseUrl) throw new AppError('UPG_BASE_URL is required', 500);
     if (!apiKey) throw new AppError('UPG_API_KEY is required', 500);
     if (!appKey) throw new AppError('UPG_APP_KEY is required', 500);
-    console.log('baseUrl===>', baseUrl);
     return {
       baseUrl,
       apiKey,
@@ -366,27 +365,16 @@ export class PaymentService {
       ];
     }
 
-    const orderId = String(payload['order_id'] ?? '').trim();
-    const paymentType = String(payload['payment_type'] || cfg.payment_type || 'DUBAI OPERA').trim();
     const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
     const providedUpgHash = String(payload['upg_hash'] ?? '').trim();
 
     const body: Record<string, unknown> = {
-      order_id: orderId || payload['order_id'],
-      payment_type: paymentType,
+      order_id: payload['order_id'],
+      payment_type: payload['payment_type'] || 'DUBAI OPERA',
       total_amount: totalAmount,
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
       payment_title: paymentTitle,
       payment_description: paymentDescription,
-      upg_hash:
-        providedUpgHash ||
-        encryptUpgHash({
-          appKey: cfg.appKey,
-          orderId,
-          totalAmount,
-          paymentType,
-          customerIdentifier: customerIdentifier || undefined,
-        }),
       payment_summary: paymentSummary,
     };
 
@@ -410,9 +398,26 @@ export class PaymentService {
       body['customer_identifier'] = customerIdentifier;
     }
 
+    const channel = String(payload['channel'] ?? '').trim();
+    if (channel) {
+      body['channel'] = channel;
+    }
+
     const customerDetails = payload['customer_details'];
     if (customerDetails != null && String(customerDetails).trim() !== '') {
       body['customer_details'] = customerDetails;
+    }
+
+    if (!providedUpgHash) {
+      body['upg_hash'] = encryptUpgHash({
+        appKey: cfg.appKey,
+        orderId: String(body['order_id'] ?? ''),
+        totalAmount: String(body['total_amount'] ?? ''),
+        paymentType: String(body['payment_type'] ?? ''),
+        customerIdentifier: customerIdentifier || undefined,
+      });
+    } else {
+      body['upg_hash'] = providedUpgHash;
     }
 
     return body;
@@ -521,7 +526,6 @@ export class PaymentService {
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
 
-    console.log('payment initiate body===>', body);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
