@@ -14,6 +14,7 @@ import { prisma } from '../src/config/prisma';
 import { generateUuidV7 } from '../src/utils/entity-id';
 import {
   collectPricingLabels,
+  collectSectionHints,
   hasAssignedSeat,
   mapCsvRowToBookingRecord,
   matchesPricingLabel,
@@ -835,7 +836,7 @@ async function importOrder(
       }
 
       const seatLabel = row['Seat']?.trim() ?? '';
-      const sectionHints = collectPricingLabels(row);
+      const sectionHints = collectSectionHints(row);
       const layoutSeat = hasAssignedSeat(seatLabel)
         ? await resolveLayoutSeat(scheduleId, seatLabel, sectionHints, ctx.layoutSeatCache)
         : null;

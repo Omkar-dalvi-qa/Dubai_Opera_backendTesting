@@ -405,6 +405,21 @@ export function collectPricingLabels(row: CsvRow): string[] {
   return labels;
 }
 
+export function collectSectionHints(row: CsvRow): string[] {
+  const section = row['Section']?.trim();
+  if (section) {
+    return [section];
+  }
+
+  const variant = row['Product Variant']?.trim();
+  if (variant) {
+    return [variant];
+  }
+
+  const category = row['Visitor Category']?.trim();
+  return category ? [category] : [];
+}
+
 export function matchesPricingLabel(left: string, right: string): boolean {
   const a = left.trim().toLowerCase();
   const b = right.trim().toLowerCase();
@@ -448,10 +463,12 @@ export function scoreLayoutSeatSectionMatch(
   },
   sectionHints: string[],
 ): number {
+  const primaryHint = sectionHints[0]?.trim() ?? '';
+  const useClassHint = !primaryHint.includes(' ');
   const candidates = [
     { value: layoutSeat.zone_name, weight: 100 },
-    { value: layoutSeat.gate_name, weight: 70 },
-    { value: layoutSeat.class?.name ?? null, weight: 40 },
+    { value: layoutSeat.gate_name, weight: 80 },
+    ...(useClassHint ? [{ value: layoutSeat.class?.name ?? null, weight: 40 }] : []),
   ].filter((entry) => Boolean(String(entry.value ?? '').trim()));
 
   if (!candidates.length || !sectionHints.length) {
@@ -555,6 +572,31 @@ export function pickBestLayoutSeatBySection<T extends {
   const topMatches = scored.filter((entry) => entry.score === topScore);
   if (topMatches.length === 1) {
     return topMatches[0]?.seat ?? null;
+  }
+
+  const primaryHint = sectionHints[0]?.trim().toLowerCase() ?? '';
+  if (primaryHint) {
+    const exactZoneMatches = topMatches.filter((entry) => {
+      const zoneName = String(entry.seat.zone_name ?? '').trim().toLowerCase();
+      const gateName = String(entry.seat.gate_name ?? '').trim().toLowerCase();
+      return (
+        zoneName === primaryHint ||
+        gateName === primaryHint ||
+        zoneName.includes(primaryHint) ||
+        gateName.includes(primaryHint)
+      );
+    });
+    if (exactZoneMatches.length === 1) {
+      return exactZoneMatches[0]?.seat ?? null;
+    }
+    if (exactZoneMatches.length > 1) {
+      const zoneKeys = new Set(
+        exactZoneMatches.map((entry) => String(entry.seat.zone_name ?? '').trim().toLowerCase()),
+      );
+      if (zoneKeys.size === 1) {
+        return exactZoneMatches[0]?.seat ?? null;
+      }
+    }
   }
 
   const zoneKeys = new Set(
