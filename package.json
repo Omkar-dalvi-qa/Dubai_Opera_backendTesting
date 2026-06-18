@@ -28,6 +28,7 @@
     "prisma:import-dubai-events": "tsx scripts/insert-dubai-events.ts",
     "prisma:migrate-past-events": "tsx scripts/migrate-past-events.ts",
     "archive-past-events": "tsx scripts/archive-past-events.ts"
+    "prisma:migrate-bookings": "tsx scripts/migrate-booking-records.ts"
   },
   "keywords": [
     "api",

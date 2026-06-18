@@ -1,0 +1,795 @@
+import 'dotenv/config';
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  payment_status,
+  Prisma,
+  product_type,
+  reservation_item_seat_status,
+  reservation_status,
+  SourceEnum,
+} from '@prisma/client';
+import { prisma } from '../src/config/prisma';
+import { generateUuidV7 } from '../src/utils/entity-id';
+import {
+  mapCsvRowToBookingRecord,
+  parseBookingCsvContent,
+  parseCsvDate,
+  parseCsvDecimal,
+  parseLegacySeatForReservationItem,
+  type CsvRow,
+} from './booking_record_mapping';
+
+const DEFAULT_CSV = path.join(__dirname, 'migrate.csv');
+
+type CliOptions = {
+  csvPath: string;
+  dryRun: boolean;
+  limit: number | null;
+  organizationId: number | null;
+};
+
+type ProductCacheEntry = {
+  id: number;
+  name: string;
+  sku: string | null;
+  product_type: string | null;
+  category_name: string | null;
+  business_unit_id: number | null;
+  business_unit_name: string | null;
+  location_id: number | null;
+  location_name: string | null;
+  event_thumbnail_url: string | null;
+};
+
+type MigrationContext = {
+  organizationId: number;
+  organizationName: string;
+  businessUnitId: number | null;
+  businessUnitName: string | null;
+  locationId: number | null;
+  locationName: string | null;
+  currencyId: number | null;
+  currencyName: string | null;
+  currencyCode: string | null;
+  currencySymbol: string | null;
+  userId: number;
+  paymentModeId: number;
+  productCache: Map<string, ProductCacheEntry>;
+  ticketClassCache: Map<string, number>;
+  ticketTypeCache: Map<string, number>;
+  saleChannelCache: Map<string, number | null>;
+  scheduleCache: Map<string, number | null>;
+  dryRun: boolean;
+};
+
+function parseCliArgs(): CliOptions {
+  const args = process.argv.slice(2);
+  let csvPath = DEFAULT_CSV;
+  let dryRun = false;
+  let limit: number | null = null;
+  let organizationId: number | null = null;
+
+  for (const arg of args) {
+    if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg.startsWith('--file=')) {
+      csvPath = path.resolve(arg.split('=')[1] || DEFAULT_CSV);
+    } else if (arg.startsWith('--limit=')) {
+      limit = Math.max(1, Number.parseInt(arg.split('=')[1] || '0', 10) || 0);
+    } else if (arg.startsWith('--org-id=')) {
+      organizationId = Number.parseInt(arg.split('=')[1] || '0', 10) || null;
+    }
+  }
+
+  return { csvPath, dryRun, limit, organizationId };
+}
+
+function normalizeProductName(name: string): string {
+  return name
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[–—−]/g, '-')
+    .toLowerCase();
+}
+
+function normalizeLookupKey(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function groupRowsByOrder(rows: CsvRow[]): Map<string, CsvRow[]> {
+  const grouped = new Map<string, CsvRow[]>();
+  for (const row of rows) {
+    const orderNumber = row['Booking ID (Booking) (Booking)']?.trim() ?? '';
+    if (!orderNumber) {
+      continue;
+    }
+    const list = grouped.get(orderNumber) ?? [];
+    list.push(row);
+    grouped.set(orderNumber, list);
+  }
+  return grouped;
+}
+
+async function loadProducts(organizationId: number): Promise<Map<string, ProductCacheEntry>> {
+  const products = await prisma.product.findMany({
+    where: {
+      organization_id: organizationId,
+      is_deleted: false,
+    },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      product_type: true,
+      event_thumbnail_url: true,
+      business_unit_id: true,
+      location_id: true,
+      category: { select: { name: true } },
+      business_unit: { select: { name: true } },
+      location: { select: { name: true } },
+    },
+  });
+
+  const cache = new Map<string, ProductCacheEntry>();
+  for (const product of products) {
+    cache.set(normalizeProductName(product.name), {
+      id: product.id,
+      name: product.name,
+      sku: product.sku,
+      product_type: product.product_type,
+      category_name: product.category?.name ?? null,
+      business_unit_id: product.business_unit_id,
+      business_unit_name: product.business_unit?.name ?? null,
+      location_id: product.location_id,
+      location_name: product.location?.name ?? null,
+      event_thumbnail_url: product.event_thumbnail_url,
+    });
+  }
+  return cache;
+}
+
+async function resolveProduct(
+  cache: Map<string, ProductCacheEntry>,
+  productName: string,
+): Promise<ProductCacheEntry | null> {
+  const normalized = normalizeProductName(productName);
+  const exact = cache.get(normalized);
+  if (exact) {
+    return exact;
+  }
+
+  for (const [key, product] of cache.entries()) {
+    if (key.includes(normalized) || normalized.includes(key)) {
+      return product;
+    }
+  }
+
+  const dbMatch = await prisma.product.findFirst({
+    where: {
+      is_deleted: false,
+      OR: [
+        { name: { equals: productName.trim() } },
+        { name: { contains: productName.trim().slice(0, 40) } },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      product_type: true,
+      event_thumbnail_url: true,
+      business_unit_id: true,
+      location_id: true,
+      category: { select: { name: true } },
+      business_unit: { select: { name: true } },
+      location: { select: { name: true } },
+    },
+  });
+
+  if (!dbMatch) {
+    return null;
+  }
+
+  const entry: ProductCacheEntry = {
+    id: dbMatch.id,
+    name: dbMatch.name,
+    sku: dbMatch.sku,
+    product_type: dbMatch.product_type,
+    category_name: dbMatch.category?.name ?? null,
+    business_unit_id: dbMatch.business_unit_id,
+    business_unit_name: dbMatch.business_unit?.name ?? null,
+    location_id: dbMatch.location_id,
+    location_name: dbMatch.location?.name ?? null,
+    event_thumbnail_url: dbMatch.event_thumbnail_url,
+  };
+  cache.set(normalizeProductName(dbMatch.name), entry);
+  return entry;
+}
+
+async function resolveScheduleId(
+  productId: number,
+  startDate: Date | null,
+  cache: Map<string, number | null>,
+): Promise<number | null> {
+  const cacheKey = `${productId}:${startDate?.toISOString() ?? 'none'}`;
+  if (cache.has(cacheKey)) {
+    return cache.get(cacheKey) ?? null;
+  }
+
+  let scheduleId: number | null = null;
+  if (startDate) {
+    const windowStart = new Date(startDate);
+    windowStart.setHours(0, 0, 0, 0);
+    const windowEnd = new Date(startDate);
+    windowEnd.setHours(23, 59, 59, 999);
+
+    const schedule = await prisma.schedule.findFirst({
+      where: {
+        product_id: productId,
+        is_deleted: false,
+        start_datetime: {
+          gte: windowStart,
+          lte: windowEnd,
+        },
+      },
+      orderBy: { start_datetime: 'asc' },
+      select: { id: true },
+    });
+    scheduleId = schedule?.id ?? null;
+  }
+
+  if (!scheduleId) {
+    const fallback = await prisma.schedule.findFirst({
+      where: { product_id: productId, is_deleted: false },
+      orderBy: { start_datetime: 'asc' },
+      select: { id: true },
+    });
+    scheduleId = fallback?.id ?? null;
+  }
+
+  cache.set(cacheKey, scheduleId);
+  return scheduleId;
+}
+
+async function resolveTicketClassId(
+  organizationId: number,
+  visitorCategory: string,
+  cache: Map<string, number>,
+): Promise<number> {
+  const key = normalizeLookupKey(visitorCategory || 'adult');
+  const cached = cache.get(key);
+  if (cached) {
+    return cached;
+  }
+
+  const match = visitorCategory
+    ? await prisma.ticket_class.findFirst({
+        where: {
+          organization_id: organizationId,
+          is_deleted: false,
+          name: { equals: visitorCategory, mode: 'insensitive' },
+        },
+        select: { id: true },
+      })
+    : null;
+
+  const fallback =
+    match ??
+    (await prisma.ticket_class.findFirst({
+      where: { organization_id: organizationId, is_deleted: false },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    }));
+
+  if (!fallback) {
+    throw new Error('No ticket class found for organization');
+  }
+
+  cache.set(key, fallback.id);
+  return fallback.id;
+}
+
+async function resolveTicketTypeId(
+  organizationId: number,
+  variantName: string,
+  cache: Map<string, number>,
+): Promise<number> {
+  const key = normalizeLookupKey(variantName || 'standard');
+  const cached = cache.get(key);
+  if (cached) {
+    return cached;
+  }
+
+  const match = variantName
+    ? await prisma.ticket_type.findFirst({
+        where: {
+          organization_id: organizationId,
+          is_deleted: false,
+          name: { equals: variantName, mode: 'insensitive' },
+        },
+        select: { id: true },
+      })
+    : null;
+
+  const fallback =
+    match ??
+    (await prisma.ticket_type.findFirst({
+      where: { organization_id: organizationId, is_deleted: false },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    }));
+
+  if (!fallback) {
+    throw new Error('No ticket type found for organization');
+  }
+
+  cache.set(key, fallback.id);
+  return fallback.id;
+}
+
+async function resolveSaleChannelId(
+  saleChannelName: string,
+  cache: Map<string, number | null>,
+): Promise<number | null> {
+  const key = normalizeLookupKey(saleChannelName || 'default');
+  if (cache.has(key)) {
+    return cache.get(key) ?? null;
+  }
+
+  const match = saleChannelName
+    ? await prisma.sale_channel.findFirst({
+        where: {
+          is_deleted: false,
+          OR: [
+            { name: { equals: saleChannelName, mode: 'insensitive' } },
+            { code: { equals: saleChannelName, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true },
+      })
+    : null;
+
+  cache.set(key, match?.id ?? null);
+  return match?.id ?? null;
+}
+
+function resolveSource(channel: string): SourceEnum {
+  const normalized = channel.trim().toLowerCase();
+  if (normalized.includes('ota') || normalized.includes('webapi') || normalized.includes('external')) {
+    return SourceEnum.EXTERNAL;
+  }
+  return SourceEnum.DIRECT;
+}
+
+function buildCustomerFields(row: CsvRow) {
+  const firstName = row['First Name (Ticket Holder) (Contact)']?.trim() ?? '';
+  const lastName = row['Last Name (Ticket Holder) (Contact)']?.trim() ?? '';
+  const ticketHolder = row['Ticket Holder']?.trim() ?? '';
+  return {
+    customer_name: [firstName, lastName].filter(Boolean).join(' ') || ticketHolder || null,
+    email: row['Email (Ticket Holder) (Contact)']?.trim() || null,
+    phone: row['Mobile Phone (Ticket Holder) (Contact)']?.trim() || null,
+  };
+}
+
+function aggregateOrderTotals(rows: CsvRow[]) {
+  let subTotal = 0;
+  let taxAmount = 0;
+  let grandTotal = 0;
+
+  for (const row of rows) {
+    subTotal += parseCsvDecimal(row['Final Price Excluding Tax']);
+    const finalPrice = parseCsvDecimal(row['Final Price']);
+    const finalPriceExTax = parseCsvDecimal(row['Final Price Excluding Tax']);
+    taxAmount += parseFloat((finalPrice - finalPriceExTax).toFixed(2));
+    grandTotal += finalPrice;
+  }
+
+  const bookingTotal = parseCsvDecimal(rows[0]['Total Amount (Booking) (Booking)']);
+  const paymentTotal = parseCsvDecimal(rows[0]['Total Payment Amount (Base) (Booking) (Booking)']);
+  if (bookingTotal > 0) {
+    grandTotal = bookingTotal;
+  } else if (paymentTotal > 0) {
+    grandTotal = paymentTotal;
+  }
+
+  return {
+    sub_total: parseFloat(subTotal.toFixed(2)),
+    tax_amount: parseFloat(taxAmount.toFixed(2)),
+    grand_total: parseFloat(grandTotal.toFixed(2)),
+  };
+}
+
+async function importOrder(
+  orderNumber: string,
+  rows: CsvRow[],
+  ctx: MigrationContext,
+): Promise<{ inserted: number; updated: number; skipped: number }> {
+  if (!rows.length) {
+    return { inserted: 0, updated: 0, skipped: 0 };
+  }
+
+  const firstRow = rows[0];
+  const customer = buildCustomerFields(firstRow);
+  const totals = aggregateOrderTotals(rows);
+  const bookingDate = parseCsvDate(firstRow['Created On']) ?? new Date();
+  const paymentDate = parseCsvDate(firstRow['Fulfillment Date (Booking) (Booking)']) ?? bookingDate;
+  const saleChannelName = firstRow['Price List (Booking) (Booking)']?.trim() ?? '';
+  const saleChannelId = await resolveSaleChannelId(saleChannelName, ctx.saleChannelCache);
+  const source = resolveSource(firstRow['Created By Ticket Channel (Booking) (Booking)'] ?? '');
+
+  if (ctx.dryRun) {
+    return { inserted: rows.length, updated: 0, skipped: 0 };
+  }
+
+  let inserted = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  await prisma.$transaction(async (tx) => {
+    let reservation = await tx.reservation.findUnique({
+      where: { order_number: orderNumber },
+      select: { id: true },
+    });
+
+    const reservationData = {
+      order_number: orderNumber,
+      customer_name: customer.customer_name,
+      email: customer.email,
+      phone: customer.phone,
+      status: reservation_status.CONVERTED,
+      expires_at: bookingDate,
+      sub_total: totals.sub_total,
+      tax_amount: totals.tax_amount,
+      discount_amount: 0,
+      grand_total: totals.grand_total,
+      source,
+      sale_channel_id: saleChannelId,
+      is_active: true,
+      is_deleted: false,
+    };
+
+    if (reservation) {
+      await tx.reservation.update({
+        where: { id: reservation.id },
+        data: reservationData,
+      });
+    } else {
+      reservation = await tx.reservation.create({
+        data: {
+          id: generateUuidV7(),
+          ...reservationData,
+        },
+        select: { id: true },
+      });
+    }
+
+    let transaction = await tx.transaction_master.findFirst({
+      where: {
+        reservation_id: reservation.id,
+        is_deleted: false,
+      },
+      select: { id: true },
+    });
+
+    if (!transaction) {
+      transaction = await tx.transaction_master.create({
+        data: {
+          reservation_id: reservation.id,
+          user_id: ctx.userId,
+          payment_mode_id: ctx.paymentModeId,
+          payment_status: payment_status.PAID,
+          currency_id: ctx.currencyId,
+          sub_total: totals.sub_total,
+          tax_amount: totals.tax_amount,
+          discount_amount: 0,
+          grand_total: totals.grand_total,
+          payment_date: paymentDate,
+          meta: { migrated_from: 'legacy_csv' },
+        },
+        select: { id: true },
+      });
+    } else {
+      await tx.transaction_master.update({
+        where: { id: transaction.id },
+        data: {
+          payment_status: payment_status.PAID,
+          sub_total: totals.sub_total,
+          tax_amount: totals.tax_amount,
+          discount_amount: 0,
+          grand_total: totals.grand_total,
+          payment_date: paymentDate,
+        },
+      });
+    }
+
+    for (const row of rows) {
+      const productName = row['Product']?.trim() ?? '';
+      const product = await resolveProduct(ctx.productCache, productName);
+      if (!product) {
+        console.warn(`   Skipped ticket: product not found "${productName}"`);
+        skipped += 1;
+        continue;
+      }
+
+      const startDate = parseCsvDate(row['Start Date']);
+      const endDate = parseCsvDate(row['End Date']);
+      const scheduleId = await resolveScheduleId(product.id, startDate, ctx.scheduleCache);
+      if (!scheduleId) {
+        console.warn(`   Skipped ticket: no schedule found for "${productName}"`);
+        skipped += 1;
+        continue;
+      }
+
+      const ticketClassId = await resolveTicketClassId(
+        ctx.organizationId,
+        row['Visitor Category']?.trim() ?? '',
+        ctx.ticketClassCache,
+      );
+      const ticketTypeId = await resolveTicketTypeId(
+        ctx.organizationId,
+        row['Product Variant']?.trim() ?? '',
+        ctx.ticketTypeCache,
+      );
+      const seat = parseLegacySeatForReservationItem(row['Seat']);
+      const legacyTicketId = row['(Do Not Modify) Ticket']?.trim() || '';
+      const externalTicketNo = row['External Ticket No']?.trim() || '';
+      const seatSlotKey = externalTicketNo || legacyTicketId || `legacy-${row['Ticket No']?.trim() ?? ''}`;
+      const unitPrice = parseCsvDecimal(row['Ticket Price (Base)']);
+      const totalPrice = parseCsvDecimal(row['Final Price']);
+      const taxAmount = parseFloat(
+        (totalPrice - parseCsvDecimal(row['Final Price Excluding Tax'])).toFixed(2),
+      );
+
+      const bookingPayload = mapCsvRowToBookingRecord(row, {
+        organization_id: ctx.organizationId,
+        organization_name: ctx.organizationName,
+        business_unit_id: ctx.businessUnitId,
+        business_unit_name: ctx.businessUnitName,
+        location_id: ctx.locationId,
+        location_name: ctx.locationName,
+        currency_id: ctx.currencyId,
+        currency_name: ctx.currencyName,
+        currency_code: ctx.currencyCode,
+        currency_symbol: ctx.currencySymbol,
+        product_id: product.id,
+        product_type: product.product_type,
+        product_category: product.category_name,
+        product_business_unit_id: product.business_unit_id,
+        product_business_unit_name: product.business_unit_name,
+        product_location_id: product.location_id,
+        product_location_name: product.location_name,
+        event_thumbnail_url: product.event_thumbnail_url,
+        schedule_id: scheduleId,
+        reservation_id: reservation.id,
+        transaction_id: transaction.id,
+      });
+
+      const existingBooking = await tx.booking_record.findFirst({
+        where: {
+          OR: [
+            { internal_barcode: bookingPayload.internal_barcode },
+            legacyTicketId
+              ? {
+                  order_number: orderNumber,
+                  meta: {
+                    path: '$.legacy_ticket_id',
+                    equals: legacyTicketId,
+                  },
+                }
+              : undefined,
+          ].filter(Boolean) as Prisma.booking_recordWhereInput[],
+        },
+        select: { id: true, reservation_item_id: true },
+      });
+
+      let reservationItemId = existingBooking?.reservation_item_id ?? 0;
+      const reservationItemData = {
+        reservation_id: reservation.id,
+        schedule_id: scheduleId,
+        product_id: product.id,
+        ticket_class_id: ticketClassId,
+        ticket_type_id: ticketTypeId,
+        is_tax_exclusive: false,
+        quantity: 1,
+        unit_price: unitPrice,
+        addon_amount: 0,
+        tax_amount: taxAmount,
+        total_price: totalPrice,
+        date: startDate,
+        start_time: startDate,
+        end_time: endDate,
+        course_days: [] as Prisma.InputJsonValue,
+        seat_slot_key: seatSlotKey,
+        product_type: product_type.EVENT,
+        zone_name: row['Section']?.trim() || null,
+        seat_row_name: seat.seat_row_name,
+        seat_number: seat.seat_number,
+        layout_seat_id: externalTicketNo || null,
+        seat_status: reservation_item_seat_status.SOLD,
+        event_organiser_id: [] as Prisma.InputJsonValue,
+        event_organiser_name: [] as Prisma.InputJsonValue,
+        is_active: true,
+        is_deleted: false,
+      };
+
+      if (reservationItemId > 0) {
+        await tx.reservation_item.update({
+          where: { id: reservationItemId },
+          data: reservationItemData,
+        });
+      } else {
+        const existingItem = await tx.reservation_item.findFirst({
+          where: {
+            reservation_id: reservation.id,
+            seat_slot_key: seatSlotKey,
+            is_deleted: false,
+          },
+          select: { id: true },
+        });
+
+        if (existingItem) {
+          reservationItemId = existingItem.id;
+          await tx.reservation_item.update({
+            where: { id: existingItem.id },
+            data: reservationItemData,
+          });
+        } else {
+          const createdItem = await tx.reservation_item.create({
+            data: reservationItemData,
+            select: { id: true },
+          });
+          reservationItemId = createdItem.id;
+        }
+      }
+
+      const bookingData = {
+        ...bookingPayload,
+        reservation_item_id: reservationItemId,
+        transaction_id: transaction.id,
+      };
+
+      if (existingBooking) {
+        await tx.booking_record.update({
+          where: { id: existingBooking.id },
+          data: bookingData,
+        });
+        updated += 1;
+      } else {
+        await tx.booking_record.create({ data: bookingData });
+        inserted += 1;
+      }
+    }
+  });
+
+  return { inserted, updated, skipped };
+}
+
+async function main() {
+  const options = parseCliArgs();
+
+  if (!fs.existsSync(options.csvPath)) {
+    throw new Error(`CSV file not found: ${options.csvPath}`);
+  }
+
+  console.log('==================================================');
+  console.log('Booking Record Migration');
+  console.log('==================================================\n');
+  console.log(`CSV: ${options.csvPath}`);
+  console.log(`Mode: ${options.dryRun ? 'dry-run' : 'import'}\n`);
+
+  const content = fs.readFileSync(options.csvPath, 'utf-8');
+  let rows = parseBookingCsvContent(content);
+  if (options.limit) {
+    rows = rows.slice(0, options.limit);
+  }
+
+  const grouped = groupRowsByOrder(rows);
+  console.log(`Loaded ${rows.length} ticket row(s) across ${grouped.size} order(s)\n`);
+  if (!grouped.size) {
+    return;
+  }
+
+  const organization = options.organizationId
+    ? await prisma.organization.findUnique({ where: { id: options.organizationId } })
+    : await prisma.organization.findFirst();
+
+  if (!organization) {
+    throw new Error('No organization found. Pass --org-id= or seed the database first.');
+  }
+
+  const businessUnit = await prisma.business_unit.findFirst({
+    where: { organization_id: organization.id, is_deleted: false },
+    select: { id: true, name: true },
+  });
+
+  const location = businessUnit
+    ? await prisma.location.findFirst({
+        where: { business_unit_id: businessUnit.id, is_deleted: false },
+        select: { id: true, name: true },
+      })
+    : null;
+
+  const currency = await prisma.currency.findFirst({
+    where: { is_deleted: false },
+    select: { id: true, name: true, code: true, symbol: true },
+  });
+
+  const user = await prisma.users.findFirst({
+    where: { is_deleted: false, is_active: true },
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  });
+
+  const paymentMode = await prisma.payment_mode.findFirst({
+    where: { is_deleted: false, is_active: true },
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  });
+
+  if (!user) {
+    throw new Error('No active user found to attach migrated transactions.');
+  }
+  if (!paymentMode) {
+    throw new Error('No active payment mode found to attach migrated transactions.');
+  }
+
+  const ctx: MigrationContext = {
+    organizationId: organization.id,
+    organizationName: organization.name,
+    businessUnitId: businessUnit?.id ?? null,
+    businessUnitName: businessUnit?.name ?? null,
+    locationId: location?.id ?? null,
+    locationName: location?.name ?? null,
+    currencyId: currency?.id ?? null,
+    currencyName: currency?.name ?? null,
+    currencyCode: currency?.code ?? null,
+    currencySymbol: currency?.symbol ?? null,
+    userId: user.id,
+    paymentModeId: paymentMode.id,
+    productCache: await loadProducts(organization.id),
+    ticketClassCache: new Map(),
+    ticketTypeCache: new Map(),
+    saleChannelCache: new Map(),
+    scheduleCache: new Map(),
+    dryRun: options.dryRun,
+  };
+
+  let inserted = 0;
+  let updated = 0;
+  let skipped = 0;
+  let orderIndex = 0;
+
+  for (const [orderNumber, orderRows] of grouped.entries()) {
+    orderIndex += 1;
+    console.log(`[${orderIndex}/${grouped.size}] ${orderNumber} (${orderRows.length} ticket(s))`);
+    try {
+      const result = await importOrder(orderNumber, orderRows, ctx);
+      inserted += result.inserted;
+      updated += result.updated;
+      skipped += result.skipped;
+    } catch (err: unknown) {
+      skipped += orderRows.length;
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`   Failed order ${orderNumber}: ${message}`);
+    }
+  }
+
+  console.log('\nMigration summary');
+  console.log(`   Orders: ${grouped.size}`);
+  console.log(`   Inserted booking records: ${inserted}`);
+  console.log(`   Updated booking records: ${updated}`);
+  console.log(`   Skipped tickets: ${skipped}`);
+  console.log('\nMigration complete');
+}
+
+main()
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`\nMigration failed: ${message}`);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

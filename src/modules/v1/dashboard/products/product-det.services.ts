@@ -33,7 +33,7 @@ function mergeDetPriceMapperRow(
     (incoming.det_pricing === true && keep.det_pricing !== true) ||
     (incoming.det_pricing === keep.det_pricing &&
       (incoming.schedules?.length ?? 0) + (incoming.channels?.length ?? 0) >
-        (keep.schedules?.length ?? 0) + (keep.channels?.length ?? 0));
+      (keep.schedules?.length ?? 0) + (keep.channels?.length ?? 0));
   const base = preferIncoming ? { ...incoming } : { ...keep };
   const other = preferIncoming ? keep : incoming;
   return {
@@ -83,11 +83,13 @@ function mergeDetPriceMapperClassList(
     const existingHasDet = existing.data.some(row => row.det_pricing === true);
     const groupHasDet = group.data.some(row => row.det_pricing === true);
 
+    console.log(existing, "existing")
+
     mergedByClass.set(mergeKey, {
       ...existing,
       ticket_class_id: classId || existing.ticket_class_id,
       ticket_class_name: className || existing.ticket_class_name,
-      class_label: existing.class_label ?? group.class_label ?? null,
+      class_label: className || existing.ticket_class_name,
       det_ticket_class_id:
         groupHasDet && !existingHasDet
           ? (group.det_ticket_class_id ?? existing.det_ticket_class_id)
@@ -207,6 +209,7 @@ export class ProductService {
     const combinedPerformanceJson = allDetEventPerformances.reduce<Record<string, unknown>>(
       (acc, eventRow) => {
         const performanceJson = eventRow.detEventPerformances[0]?.performance_json;
+        // console.log(performanceJson, "performanceJson")
         if (
           performanceJson &&
           typeof performanceJson === 'object' &&
@@ -234,9 +237,13 @@ export class ProductService {
       return `${cat}::${code}`;
     };
 
+    // console.log(combinedPerformanceJson, "combinedPerformanceJson")
+
     const allTaggedRows = Object.values(combinedPerformanceJson).flatMap(value =>
       Array.isArray(value) ? value : [],
     );
+
+    console.log(allTaggedRows, "allTaggedRows")
 
     const detPairKeys = new Set<string>();
     const sectionMap = new Map<
@@ -262,15 +269,18 @@ export class ProductService {
         }[];
       }
     >();
+
     for (const row of allTaggedRows) {
       if (!row || typeof row !== 'object') continue;
-      const section = (row as Record<string, unknown>)['section'];
+      const section = (row as Record<string, unknown>)['category'];
       if (!section || typeof section !== 'object') continue;
 
+      // console.log("row", row)
       const sectionRecord = section as Record<string, unknown>;
       const sectionIdRaw = sectionRecord['id'];
       const sectionNameRaw = sectionRecord['name'];
       const sectionCategoryIdRaw = sectionRecord['categoryId'];
+
 
       const sectionId =
         typeof sectionIdRaw === 'number'
@@ -290,13 +300,19 @@ export class ProductService {
             : sectionId;
       if (!Number.isFinite(ticketClassId)) continue;
 
+      // console.log("sectionNameRaw", sectionNameRaw, sectionRecord)
       const ticketClassName =
         typeof sectionNameRaw === 'string' && sectionNameRaw.trim() !== ''
           ? sectionNameRaw
           : `Class #${ticketClassId}`;
 
       const rowRecord = row as Record<string, unknown>;
-      const sectionCodeRaw = sectionRecord['code'];
+      console.log("rowRecord", rowRecord)
+      const priceType = rowRecord['priceType'] as any;
+      const newName = String(
+        (priceType && typeof priceType === 'object' ? priceType.name : priceType) || '',
+      );
+      // const sectionCodeRaw = sectionRecord['code'];
       const priceRaw = rowRecord['price'];
       const typeCodeRaw = rowRecord['typeCode'];
       const price =
@@ -309,7 +325,7 @@ export class ProductService {
       const detRowPairKey = pricingPairKey(ticketClassId, ticketClassId, typeCode);
       detPairKeys.add(detRowPairKey);
       const dataItem = {
-        name: typeof sectionCodeRaw === 'string' ? sectionCodeRaw : '',
+        name: newName,
         price: Number.isFinite(price) ? price : 0,
         code: typeCode,
         date: '',
@@ -398,6 +414,8 @@ export class ProductService {
         pricing_tag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
       }
     >();
+    console.log(existingEventPricingRows, "existingEventPricingRows")
+    console.log(sectionMap, "sectionMap")
     const classLabelByTicketClassId = new Map<number, string>();
     for (const row of existingEventPricingRows) {
       if (
@@ -430,8 +448,8 @@ export class ProductService {
         }
         const distributorIds = Array.isArray(channelRow.distributor_ids)
           ? channelRow.distributor_ids.filter(
-              (id): id is number => typeof id === 'number' && Number.isFinite(id),
-            )
+            (id): id is number => typeof id === 'number' && Number.isFinite(id),
+          )
           : [];
         if (distributorIds.length > 0) {
           const channelKey = String(channelRow.sale_channel_id);
@@ -476,6 +494,8 @@ export class ProductService {
         ticket_class_name: sectionName,
         data: [],
       };
+
+      console.log(row, "row")
 
       targetSection.data.push({
         name: row.det_section ?? '',
@@ -1006,27 +1026,27 @@ export class ProductService {
           price,
           category: category
             ? {
-                id: getNum(category['id']),
-                code: getStr(category['code']),
-                name: getStr(category['name']),
-                maxQtyPerTransaction: getNum(category['maxQtyPerTransaction']),
-              }
+              id: getNum(category['id']),
+              code: getStr(category['code']),
+              name: getStr(category['name']),
+              maxQtyPerTransaction: getNum(category['maxQtyPerTransaction']),
+            }
             : null,
           section: section
             ? {
-                id: getNum(section['id']),
-                code: getStr(section['code']),
-                name: getStr(section['name']),
-                categoryId: getNum(section['categoryId']),
-              }
+              id: getNum(section['id']),
+              code: getStr(section['code']),
+              name: getStr(section['name']),
+              categoryId: getNum(section['categoryId']),
+            }
             : null,
           priceType: priceType
             ? {
-                id: getNum(priceType['id']),
-                code: getStr(priceType['code']),
-                name: getStr(priceType['name']),
-                description: getStr(priceType['description']),
-              }
+              id: getNum(priceType['id']),
+              code: getStr(priceType['code']),
+              name: getStr(priceType['name']),
+              description: getStr(priceType['description']),
+            }
             : null,
         };
       });
@@ -1042,6 +1062,7 @@ export class ProductService {
       }
 
       const taggedFinalTicketPrices = finalTicketPrices.map(row => {
+        // console.log("row", row)
         const categoryId = getNum((row as Record<string, unknown>)['categoryId']);
         const price = getNum((row as Record<string, unknown>)['price']);
         const regularPrice = regularPriceByCategoryId.get(categoryId) ?? 0;
@@ -1066,6 +1087,7 @@ export class ProductService {
 
       const groupedTicketPricesByTag: Record<string, typeof taggedFinalTicketPrices> = {};
       for (const row of taggedFinalTicketPrices) {
+        console.log("row", row);
         const record = row as Record<string, unknown>;
         const tag = String(record['tag'] ?? 'Regular');
         if (!groupedTicketPricesByTag[tag]) {
@@ -1130,12 +1152,12 @@ export class ProductService {
 
         const detEventRecord = existingDetEvent
           ? await detTx.det_event.update({
-              where: { id: existingDetEvent.id },
-              data: detEventData,
-            })
+            where: { id: existingDetEvent.id },
+            data: detEventData,
+          })
           : await detTx.det_event.create({
-              data: detEventData,
-            });
+            data: detEventData,
+          });
         const existingDetEventPerformance = await detTx.det_event_performance.findFirst({
           where: {
             event_id: detEventRecord.id,
