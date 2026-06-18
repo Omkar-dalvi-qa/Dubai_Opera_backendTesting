@@ -1,5 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import { generateAddonPDFOpera, generateTicketPDFOpera } from '@/templates/ticket-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
@@ -232,6 +233,8 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
   mergedPdfUrl: string | null;
   addonPdfUrl: string | null;
 }> {
+	let reservationId: string | undefined;
+
 	try {
 	const reservation = await prisma.reservation.findFirst({
 		where: { order_number: orderNumber, is_deleted: false },
@@ -253,7 +256,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 		return { ticketUrls: [], mergedPdfUrl: null, addonPdfUrl: null };
 	}
 
-	const reservationId = reservation.id;
+	reservationId = reservation.id;
 
 	const productTypes = reservation?.reservation_items?.map(
 		item => item.product_type
@@ -470,9 +473,37 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 		});
 	}
 
+	logger.info(
+		{
+			type: 'pdf_generated',
+			module: 'cron',
+			operation: 'generateTicketPdf',
+			orderNumber,
+			reservationId,
+		},
+		'PDF generated',
+	);
+
 	return { ticketUrls: uploadedUrls, mergedPdfUrl: mergedPdfUrl, addonPdfUrl };
 	} catch (error) {
-		logger.error({ orderNumber, err: error }, 'Ticket PDF generation failed');
+		logger.error(
+			{
+				type: 'pdf_generation_failed',
+				module: 'cron',
+				operation: 'generateTicketPdf',
+				orderNumber,
+				reservationId,
+				err: error,
+			},
+			'PDF generation failed',
+		);
+		void capturePosthogException(error, {
+			module: 'cron',
+			source: 'generateTicketPdf',
+			operation: 'generateTicketPdf',
+			orderNumber,
+			reservationId,
+		});
 		throw error;
 	}
 }

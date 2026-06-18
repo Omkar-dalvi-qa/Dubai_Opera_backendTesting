@@ -6,6 +6,49 @@ import {
 } from '../utils/schedule-sale-channel-access';
 import { prisma } from '@/config/prisma';
 import { Prisma, product_status, product_type } from '@prisma/client';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
+
+type SearchLogContext = {
+  operation: string;
+  distributorId?: number;
+  searchQuery?: string;
+};
+
+function logSearchFetched(ctx: SearchLogContext, resultCount?: number): void {
+  logger.info(
+    {
+      type: 'external_search_fetched',
+      module: 'external',
+      operation: ctx.operation,
+      distributorId: ctx.distributorId,
+      ...(ctx.searchQuery ? { searchQuery: ctx.searchQuery } : {}),
+      ...(resultCount != null ? { resultCount } : {}),
+    },
+    'External search fetched',
+  );
+}
+
+function logSearchFailed(ctx: SearchLogContext, error: unknown): void {
+  logger.error(
+    {
+      type: 'external_search_failed',
+      module: 'external',
+      operation: ctx.operation,
+      distributorId: ctx.distributorId,
+      ...(ctx.searchQuery ? { searchQuery: ctx.searchQuery } : {}),
+      err: error,
+    },
+    'External search failed',
+  );
+  void capturePosthogException(error, {
+    module: 'external',
+    source: 'search.service',
+    operation: ctx.operation,
+    distributorId: ctx.distributorId,
+    ...(ctx.searchQuery ? { searchQuery: ctx.searchQuery } : {}),
+  });
+}
 
 const SEARCHABLE_PRODUCT_STATUSES: product_status[] = [
   product_status.PUBLISHED,
@@ -15,11 +58,19 @@ const SEARCHABLE_PRODUCT_STATUSES: product_status[] = [
 
 export class SearchService {
   async search(req: ExternalRequest) {
+    const queryRaw = String((req.query as { search?: string }).search ?? '').trim();
+    const ctx: SearchLogContext = {
+      operation: 'search',
+      distributorId: req.distributor?.id,
+      searchQuery: queryRaw || undefined,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { search, date, page, limit, locale } = req.query as {
+    const { date, page, limit, locale } = req.query as {
       search?: string;
       date?: string;
       page?: string;
@@ -28,11 +79,8 @@ export class SearchService {
       // product_type?: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
     };
 
-    console.log('req.query===>', req.query);
-
     // const productTypeFilter = product_type ? productTypeMap[product_type] : undefined;
 
-    const queryRaw = String(search ?? '').trim();
     if (!queryRaw) {
       throw new Error('search is required');
     }
@@ -54,7 +102,9 @@ export class SearchService {
     );
 
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      return { data: [], total: 0, page: pageNum, limit: limitNum, total_pages: 0 };
+      const emptyResult = { data: [], total: 0, page: pageNum, limit: limitNum, total_pages: 0 };
+      logSearchFetched(ctx, 0);
+      return emptyResult;
     }
 
     const eventConfigWhere: Prisma.event_configWhereInput = {
@@ -480,12 +530,19 @@ export class SearchService {
         };
       });
 
-    return {
+    const result = {
       data,
       total,
       page: pageNum,
       limit: limitNum,
       total_pages: Math.ceil(total / limitNum),
     };
+
+    logSearchFetched(ctx, data.length);
+    return result;
+    } catch (error) {
+      logSearchFailed(ctx, error);
+      throw error;
+    }
   }
 }

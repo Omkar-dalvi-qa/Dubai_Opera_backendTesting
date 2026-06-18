@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import { config } from '@/config/env';
 import { prisma } from '@/config/prisma';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 
 interface EmailOptions {
   to: string;
@@ -145,7 +147,6 @@ class EmailService {
         body: JSON.stringify(payload),
       });
 
-      console.log(response, 'email response');
       const result = (await response.json().catch(() => null)) as {
         request_id?: string;
         data?: {
@@ -184,6 +185,17 @@ class EmailService {
           sent_at: new Date(),
         },
       });
+
+      logger.info(
+        {
+          type: 'email_sent',
+          module: 'cron',
+          operation: 'sendEmail',
+          to: options.to,
+          subject: options.subject,
+        },
+        'Email sent',
+      );
     } catch (error) {
       await prisma.email_log.create({
         data: {
@@ -197,6 +209,25 @@ class EmailService {
           provider: 'SMTP2GO',
           error_message: error instanceof Error ? error.message : 'Unknown error',
         },
+      });
+
+      logger.error(
+        {
+          type: 'email_failed',
+          module: 'cron',
+          operation: 'sendEmail',
+          to: options.to,
+          subject: options.subject,
+          err: error,
+        },
+        'Email failed',
+      );
+      void capturePosthogException(error, {
+        module: 'cron',
+        source: 'email.service',
+        operation: 'sendEmail',
+        to: options.to,
+        subject: options.subject,
       });
 
       throw error;
@@ -269,6 +300,17 @@ class EmailService {
           sent_at: new Date(),
         },
       });
+
+      logger.info(
+        {
+          type: 'email_sent',
+          module: 'cron',
+          operation: 'sendEmailOld',
+          to: options.to,
+          subject: options.subject,
+        },
+        'Email sent',
+      );
     } catch (error) {
       await prisma.email_log.create({
         data: {
@@ -282,6 +324,25 @@ class EmailService {
           provider: 'SMTP',
           error_message: error instanceof Error ? error.message : 'Unknown error',
         },
+      });
+
+      logger.error(
+        {
+          type: 'email_failed',
+          module: 'cron',
+          operation: 'sendEmailOld',
+          to: options.to,
+          subject: options.subject,
+          err: error,
+        },
+        'Email failed',
+      );
+      void capturePosthogException(error, {
+        module: 'cron',
+        source: 'email.service',
+        operation: 'sendEmailOld',
+        to: options.to,
+        subject: options.subject,
       });
 
       throw error;

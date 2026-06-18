@@ -5,47 +5,113 @@ import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
 import { ReserveNewPayload, ReservePayload } from './booking.types';
 import { product_type } from '@prisma/client';
+import {
+  type BookingLogContext,
+  logBookingCreated,
+  logBookingFailed,
+  logBookingFetched,
+  logBookingStarted,
+  logBookingUpdated,
+  logBookingValidationFailed,
+  logPaymentCallbackFailed,
+  logPdfGenerationFailed,
+} from './booking.logging';
 
 const bookingService = new BookingService();
 const paymentService = new PaymentService();
 
 export class BookingController {
   async reserve(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const payload = req.body as ReservePayload;
+    const ctx: BookingLogContext = {
+      operation: 'reserve',
+      distributorId: req.distributor?.id,
+      reservationId:
+        payload.reservation_id != null && String(payload.reservation_id).length > 0
+          ? String(payload.reservation_id)
+          : undefined,
+    };
+
     try {
-      const data = await bookingService.reserve(req, req.body as ReservePayload);
+      const data = await bookingService.reserve(req, payload);
+      if (data?.reservation_id) {
+        ctx.reservationId = String(data.reservation_id);
+      }
+      logBookingStarted('booking.controller', ctx);
       res.success(data, 'Reserve completed');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async reserveNew(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const payload = req.body as ReserveNewPayload;
+    const ctx: BookingLogContext = {
+      operation: 'reserveNew',
+      distributorId: req.distributor?.id,
+      reservationId:
+        payload.reservation_id != null && String(payload.reservation_id).length > 0
+          ? String(payload.reservation_id)
+          : undefined,
+    };
+
     try {
-      const data = await bookingService.reserveNew(req, req.body as ReserveNewPayload);
+      const data = await bookingService.reserveNew(req, payload);
+      if (data?.reservation_id) {
+        ctx.reservationId = String(data.reservation_id);
+      }
+      logBookingStarted('booking.controller', ctx);
       res.success(data, 'Reserve completed');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async extendTime(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const reservationId = String(req.params['reservation_id'] ?? '');
+    const ctx: BookingLogContext = {
+      operation: 'extendTime',
+      distributorId: req.distributor?.id,
+      reservationId: reservationId || undefined,
+    };
+
     try {
-      const data = await bookingService.extendTime(req, String(req.params['reservation_id'] ?? ''));
+      const data = await bookingService.extendTime(req, reservationId);
+      if (data?.reservation_id) {
+        ctx.reservationId = String(data.reservation_id);
+      }
+      logBookingUpdated('booking.controller', ctx);
       res.success(data, 'Extend time completed');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async checkout(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const reservationId = String((req.body as { reservation_id?: string })?.reservation_id ?? '');
+    const ctx: BookingLogContext = {
+      operation: 'checkout',
+      distributorId: req.distributor?.id,
+      reservationId: reservationId || undefined,
+    };
+
     try {
       const data = await bookingService.checkout(req);
-      const transformedData = {
-        order_number: data.reservation.order_number,
-        reservation_id: data.reservation_id,
-      };
-      res.success(transformedData, 'Checkout completed');
+      ctx.orderNumber = data.reservation?.order_number ?? undefined;
+      ctx.reservationId = data.reservation_id ?? ctx.reservationId;
+      logBookingCreated('booking.controller', ctx);
+      res.success(
+        {
+          order_number: data.reservation.order_number,
+          reservation_id: data.reservation_id,
+        },
+        'Checkout completed',
+      );
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
@@ -55,12 +121,25 @@ export class BookingController {
     res: Response,
     next: NextFunction,
   ): Promise<void> {
+    const { transaction_id } = req.params as { transaction_id: string };
+    const ctx: BookingLogContext = {
+      operation: 'getBookingDetailsByTransactionId',
+      distributorId: req.distributor?.id,
+      orderNumber: transaction_id,
+    };
+
     try {
-      const { transaction_id } = req.params as { transaction_id: string };
       const { emaarID } = req.query as { emaarID?: string };
-      const data = await bookingService.getBookingDetailsByTransactionId(req,transaction_id,emaarID);
+      const data = await bookingService.getBookingDetailsByTransactionId(
+        req,
+        transaction_id,
+        emaarID,
+      );
+      ctx.orderNumber = data?.order_number ?? ctx.orderNumber;
+      logBookingFetched('booking.controller', ctx);
       res.success(data, 'Booking details fetched successfully');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
@@ -70,11 +149,15 @@ export class BookingController {
     res: Response,
     next: NextFunction,
   ): Promise<void> {
-    try {
-      const { order_number } = req.params as { order_number: string };
-      const orderNumber = order_number;
-      const data = await bookingService.getBookingDetailsByTransactionId(req, orderNumber);
+    const { order_number } = req.params as { order_number: string };
+    const ctx: BookingLogContext = {
+      operation: 'getBookingDetailsByOrderNumber',
+      distributorId: req.distributor?.id,
+      orderNumber: order_number,
+    };
 
+    try {
+      const data = await bookingService.getBookingDetailsByTransactionId(req, order_number);
       const transformedData = {
         order_number: data.order_number,
         reservation_id: data.reservation_id,
@@ -122,28 +205,44 @@ export class BookingController {
         })),
       };
 
+      logBookingFetched('booking.controller', ctx);
       res.success(transformedData, 'Booking details fetched successfully');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async redeemBookings(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const ctx: BookingLogContext = {
+      operation: 'redeemBookings',
+      distributorId: req.distributor?.id,
+    };
+
     try {
       const data = await bookingService.redeemBookings(req);
+      logBookingUpdated('booking.controller', ctx);
       res.success(data, 'Bookings redeemed successfully');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const { order_number } = req.params as { order_number: string };
+    const ctx: BookingLogContext = {
+      operation: 'getTicketPdf',
+      distributorId: req.distributor?.id,
+      orderNumber: order_number,
+    };
+
     try {
-      const { order_number } = req.params as { order_number: string };
-      const orderNumber = order_number;
-      const data = await bookingService.getTicketPdf(req, orderNumber);
+      const data = await bookingService.getTicketPdf(req, order_number);
+      logBookingFetched('booking.controller', ctx);
       res.success(data, 'Ticket PDF fetched successfully');
     } catch (error) {
+      logPdfGenerationFailed('booking.controller', ctx, error);
       next(error);
     }
   }
@@ -153,28 +252,41 @@ export class BookingController {
     res: Response,
     next: NextFunction,
   ): Promise<void> {
+    const { reservation_id } = req.params as { reservation_id: string };
+    const ctx: BookingLogContext = {
+      operation: 'getReservationDetails',
+      distributorId: req.distributor?.id,
+      reservationId: reservation_id,
+    };
+
     try {
-      const { reservation_id } = req.params as { reservation_id: string };
-      const reservationId = reservation_id;
-      const data = await bookingService.getReservationDetails(req, reservationId);
+      const data = await bookingService.getReservationDetails(req, reservation_id);
+      logBookingFetched('booking.controller', ctx);
       res.success(data, 'Reservation details fetched successfully');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async paymentCallback(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      console.log('paymentCallback===>', req.body);
       await paymentService.handleUpgCallback(req, res);
     } catch (error) {
+      logPaymentCallbackFailed('booking.controller', error);
       next(error);
     }
   }
 
   async payment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const reservationId = String(req.params['reservation_id'] ?? '').trim();
+    const ctx: BookingLogContext = {
+      operation: 'payment',
+      distributorId: req.distributor?.id,
+      reservationId: reservationId || undefined,
+    };
+
     try {
-      const reservationId = String(req.params['reservation_id'] ?? '').trim();
       const isAddonPayment =
         String(req.body?.payment_type ?? '')
           .trim()
@@ -184,6 +296,7 @@ export class BookingController {
         !reservationId ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)
       ) {
+        logBookingValidationFailed('booking.controller', ctx, 'reservation_id');
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
@@ -213,8 +326,10 @@ export class BookingController {
             payment_mode_id: req.body.payment_mode_id as number,
           });
 
+      logBookingStarted('booking.controller', ctx);
       res.success(data, isAddonPayment ? 'Add-on payment initiated' : 'Payment initiated');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
@@ -224,21 +339,37 @@ export class BookingController {
     res: Response,
     next: NextFunction,
   ): Promise<void> {
+    const { reservation_id } = req.body as { reservation_id: string };
+    const ctx: BookingLogContext = {
+      operation: 'releaseReservationSeats',
+      distributorId: req.distributor?.id,
+      reservationId: reservation_id,
+    };
+
     try {
-      const { reservation_id } = req.body as { reservation_id: string };
       const data = await bookingService.releaseReservationSeats(req, reservation_id);
+      logBookingUpdated('booking.controller', ctx);
       res.success(data, 'Reservation seats released successfully');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }
 
   async refundBooking(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const { order_number } = req.body as { order_number: string };
+    const ctx: BookingLogContext = {
+      operation: 'refundBooking',
+      distributorId: req.distributor?.id,
+      orderNumber: String(order_number ?? '').trim() || undefined,
+    };
+
     try {
-      const { order_number } = req.body as { order_number: string };
       const data = await bookingService.refundBooking(req, order_number);
+      logBookingUpdated('booking.controller', ctx);
       res.success(data, 'Refund Successful');
     } catch (error) {
+      logBookingFailed('booking.controller', ctx, error);
       next(error);
     }
   }

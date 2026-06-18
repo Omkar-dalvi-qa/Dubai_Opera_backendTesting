@@ -1,4 +1,6 @@
 import { prisma } from '@/config/prisma';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import {
   Prisma,
   course_schedule_transaction_status,
@@ -1347,18 +1349,10 @@ const getPriceForEvent = async (
   ticketClassId: number,
   ticketTypeId: number,
   saleChannelId: number,
-  tag: EventPricingCompTicket = 'REGULAR',
+  _tag: EventPricingCompTicket = 'REGULAR',
   distributorId?: number | null,
   priceOptions?: GetPriceForEventOptions,
 ) => {
-  console.log('getPriceForEvent', {
-    scheduleId,
-    ticketClassId,
-    ticketTypeId,
-    saleChannelId,
-    tag,
-    distributorId,
-  });
   const emptyPrice = {
     unit_price: null,
     venue_type: null,
@@ -1391,18 +1385,14 @@ const getPriceForEvent = async (
 
   if (usesScheduleSaleChannelOverrides) {
     if (distributorId != null && distributorId > 0) {
-      console.log('distributorId', distributorId);
       const { allowedScheduleIds } = await resolveScheduleAccess([scheduleId], {
         saleChannelId,
         distributorId,
       });
-      console.log('allowedScheduleIds', allowedScheduleIds);
       if (!allowedScheduleIds.has(scheduleId)) {
         return { ...emptyPrice };
       }
-      console.log('allowedScheduleIds 1');
     } else {
-      console.log('distributorId 2');
       const overrideForChannel = await prisma.schedule_sale_channel_override.findFirst({
         where: {
           schedule_id: scheduleId,
@@ -1412,11 +1402,9 @@ const getPriceForEvent = async (
         },
         select: { id: true },
       });
-      console.log('overrideForChannel', overrideForChannel);
       if (!overrideForChannel) {
         return { ...emptyPrice };
       }
-      console.log('overrideForChannel 1');
     }
   }
 
@@ -1967,6 +1955,22 @@ export class BookingService {
 
     if (!Number.isFinite(saleChannelId) || saleChannelId <= 0) {
       throw new Error('Sale channel was not found');
+    }
+
+    const isExternalBooking = data.source === 'EXTERNAL';
+    const partnerId = data.external_distributor_id ?? null;
+
+    if (!isExternalBooking) {
+      logger.info(
+        {
+          type: 'external_booking_started',
+          module: 'pos',
+          operation: 'upsertReservation',
+          reservationId: data.reservation_id,
+          partnerId,
+        },
+        'External booking started',
+      );
     }
 
     return prisma
@@ -2573,6 +2577,26 @@ export class BookingService {
             'Insufficient capacity. The requested quantity exceeds the available seats for this schedule.',
           );
         }
+        if (!isExternalBooking) {
+          logger.error(
+            {
+              type: 'external_booking_failed',
+              module: 'pos',
+              operation: 'upsertReservation',
+              reservationId: data.reservation_id,
+              partnerId,
+              err: error,
+            },
+            'External booking failed',
+          );
+          void capturePosthogException(error, {
+            module: 'pos',
+            source: 'pos.booking.service',
+            operation: 'upsertReservation',
+            reservationId: data.reservation_id,
+            partnerId,
+          });
+        }
         throw error;
       });
   }
@@ -2642,8 +2666,6 @@ export class BookingService {
           tax_name: tax.tax_type.name,
         }));
 
-        console.log('locationTaxes', taxes);
-
         taxDefs = taxes;
 
         break;
@@ -2673,8 +2695,6 @@ export class BookingService {
           tax_value: tax.tax_type.value,
           tax_name: tax.tax_type.name,
         }));
-
-        console.log('subLocationTaxes', taxes);
 
         taxDefs = taxes;
 
@@ -3657,9 +3677,6 @@ export class BookingService {
       const sessionCount = (item as any).course_session_count;
       baseItemPrice = unit_price * sessionCount;
       finalUnitPrice = baseItemPrice;
-      console.log(
-        `Session-based pricing: per_session_price=${unit_price}, session_count=${sessionCount}, total_unit_price=${finalUnitPrice}`,
-      );
     }
 
     let scheduleDate = null;
@@ -3975,9 +3992,6 @@ export class BookingService {
       const sessionCount = (item as any).course_session_count;
       baseItemPrice = unit_price * sessionCount;
       finalUnitPrice = baseItemPrice;
-      console.log(
-        `Session-based pricing: per_session_price=${unit_price}, session_count=${sessionCount}, total_unit_price=${finalUnitPrice}`,
-      );
     }
 
     const privateSlotsForPricing = (item as any).private_session_slots as
@@ -5631,7 +5645,15 @@ export class BookingService {
       throw new Error('No terminal is assigned to the user');
     }
 
-    const transactionResult = await prisma.$transaction(async tx => {
+    const reservationMeta = await prisma.reservation.findFirst({
+      where: { id: reservationId, is_deleted: false },
+      select: { external_distributor_id: true, order_number: true },
+    });
+    const isExternalBooking = reservationMeta?.external_distributor_id != null;
+    const partnerId = reservationMeta?.external_distributor_id ?? null;
+
+    try {
+      const transactionResult = await prisma.$transaction(async tx => {
       let existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
@@ -5885,7 +5907,7 @@ export class BookingService {
       payload.cash_card_recharges,
     );
 
-    return {
+    const result = {
       ...transactionResult.transaction,
       bookingRecord: transactionResult.bookingRecord,
       created_cash_cards: createdCashCards.created_cards,
@@ -5893,6 +5915,47 @@ export class BookingService {
       applied_gift_cards: transactionResult.appliedGiftCards,
       gift_card_amount_deducted: transactionResult.giftCardDeductedAmount,
     };
+
+    if (!isExternalBooking) {
+      logger.info(
+        {
+          type: 'external_booking_created',
+          module: 'pos',
+          operation: 'createTransaction',
+          reservationId,
+          orderNumber:
+            transactionResult.transaction?.reservation?.order_number ?? reservationMeta?.order_number,
+          partnerId,
+        },
+        'External booking created',
+      );
+    }
+
+    return result;
+    } catch (error) {
+      if (!isExternalBooking) {
+        logger.error(
+          {
+            type: 'external_booking_failed',
+            module: 'pos',
+            operation: 'createTransaction',
+            reservationId,
+            orderNumber: reservationMeta?.order_number,
+            partnerId,
+            err: error,
+          },
+          'External booking failed',
+        );
+        void capturePosthogException(error, {
+          module: 'pos',
+          source: 'pos.booking.service',
+          operation: 'createTransaction',
+          reservationId,
+          partnerId,
+        });
+      }
+      throw error;
+    }
   }
 
   async listSplitPaymentsForReservation(
@@ -9097,9 +9160,37 @@ export class BookingService {
         throw new Error('No booking records were created for reservation items');
       }
 
+      logger.info(
+        {
+          module: 'pos',
+          operation: 'createBookingRecord',
+          reservationId,
+          transactionId,
+          partnerId: reservation.external_distributor_id ?? undefined,
+          recordCount: bookingRecords.length,
+        },
+        'Booking records created',
+      );
+
       return bookingRecords;
     } catch (error) {
-      console.error('Error creating per-product booking records:', error);
+      logger.error(
+        {
+          module: 'pos',
+          operation: 'createBookingRecord',
+          reservationId,
+          transactionId,
+          err: error,
+        },
+        'Booking record creation failed',
+      );
+      void capturePosthogException(error, {
+        module: 'pos',
+        source: 'pos.booking.service',
+        operation: 'createBookingRecord',
+        reservationId,
+        transactionId,
+      });
       throw error;
     }
   }
@@ -10166,6 +10257,7 @@ export class BookingService {
       where: { order_number: orderNumber },
       select: {
         id: true,
+        external_distributor_id: true,
       },
     });
 
@@ -10180,6 +10272,7 @@ export class BookingService {
       },
       select: {
         id: true,
+        grand_total: true,
       },
     });
 
@@ -10189,7 +10282,26 @@ export class BookingService {
       throw new Error('Transaction was not found for the given order number');
     }
 
-    return prisma.$transaction(async tx => {
+    const isExternalRefund = reservation?.external_distributor_id != null;
+    const partnerId = reservation?.external_distributor_id ?? null;
+    const refundAmount = Number(transaction.grand_total ?? 0);
+
+    if (!isExternalRefund) {
+      logger.info(
+        {
+          type: 'payment_refund',
+          module: 'pos',
+          operation: 'partialCancelEventSeats',
+          partnerId,
+          orderNumber,
+          refundAmount,
+        },
+        'Payment refund started',
+      );
+    }
+
+    try {
+      return await prisma.$transaction(async tx => {
       const txnRow = await tx.transaction_master.findFirst({
         where: { id: transactionId, is_deleted: false, is_active: true },
         select: {
@@ -10490,6 +10602,29 @@ export class BookingService {
         refund_transactions: refundRows,
       };
     });
+    } catch (error) {
+      if (!isExternalRefund) {
+        logger.error(
+          {
+            type: 'payment_refund_failed',
+            module: 'pos',
+            operation: 'partialCancelEventSeats',
+            partnerId,
+            orderNumber,
+            err: error,
+          },
+          'Payment refund failed',
+        );
+        void capturePosthogException(error, {
+          module: 'pos',
+          source: 'pos.booking.service',
+          operation: 'partialCancelEventSeats',
+          partnerId,
+          orderNumber,
+        });
+      }
+      throw error;
+    }
   }
 
   /** Applicable add-ons for a paid order (reservation may be CONVERTED / expired). */
