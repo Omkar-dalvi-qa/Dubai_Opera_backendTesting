@@ -17,7 +17,6 @@ export class AuthController {
       const result = await authService.login(payload);
       res.success(result, 'Login successful');
     } catch (error) {
-      console.log('error ====>', error);
       next(error);
     }
   }

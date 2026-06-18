@@ -1,6 +1,4 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import {
   CheckoutPayload,
@@ -28,6 +26,17 @@ import {
   fetchAddonsForReservation,
   mapPayloadAddonsToReservationSelected,
 } from '@/utils/booking-addon-bypass.helper';
+import {
+  type BookingLogContext,
+  logBookingCreated,
+  logBookingFailed,
+  logBookingFetched,
+  logBookingStarted,
+  logBookingUpdated,
+  logPaymentRefund,
+  logPaymentRefundFailed,
+  logPdfGenerationFailed,
+} from './booking.logging';
 
 const bookingService = new PosBookingService();
 
@@ -192,6 +201,13 @@ function buildSelectedSeatsFromEventItems(
 
 export class BookingService {
   async extendTime(req: ExternalRequest, reservationId: string) {
+    const ctx: BookingLogContext = {
+      operation: 'extendTime',
+      distributorId: req.distributor?.id,
+      reservationId,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -266,15 +282,36 @@ export class BookingService {
       },
     });
 
-    return {
+    const result = {
       reservation_id: updatedReservation.id,
       // order_number: updatedReservation.order_number,
       expire_date: updatedReservation.expires_at,
       extended_by_mins: extensionMins,
     };
+
+    logBookingUpdated('booking.service', {
+      ...ctx,
+      reservationId: updatedReservation.id,
+      orderNumber: updatedReservation.order_number ?? undefined,
+    });
+    return result;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async reserve(req: ExternalRequest, data: ReservePayload) {
+    const ctx: BookingLogContext = {
+      operation: 'reserve',
+      distributorId: req.distributor?.id,
+      reservationId:
+        data.reservation_id != null && String(data.reservation_id).length > 0
+          ? String(data.reservation_id)
+          : undefined,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -444,18 +481,28 @@ export class BookingService {
       throw new Error('Sale channel was not found for this distributor');
     }
 
-    const reservation = await bookingService.upsertReservation(null, reservation_payload, {
+    logBookingStarted('booking.service', ctx);
+
+    return await bookingService.upsertReservation(null, reservation_payload, {
       sale_channel_id: saleChannelId,
       organization_id: organizationId,
       pos_user_id: null,
       pos_user_name: req.distributor.name,
       is_pos: false,
     });
-
-    return reservation;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async reserveNew(req: ExternalRequest, data: ReserveNewPayload) {
+    const ctx: BookingLogContext = {
+      operation: 'reserveNew',
+      distributorId: req.distributor?.id,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -769,6 +816,7 @@ export class BookingService {
       data.reservation_id.length > 0
     ) {
       reservation_payload.reservation_id = data.reservation_id;
+      ctx.reservationId = data.reservation_id;
     }
 
     const saleChannelId = Number(req.distributor.sale_channel.id);
@@ -776,57 +824,33 @@ export class BookingService {
       throw new Error('Sale channel was not found for this distributor');
     }
 
-    logger.info(
-      {
-        type: 'external_booking_started',
-        module: 'external',
-        operation: 'reserveNew',
-        distributorId,
-        reservationId: reservation_payload.reservation_id,
-      },
-      'External booking started',
-    );
+    logBookingStarted('booking.service', ctx);
 
-    let reservation;
-    try {
-      reservation = await bookingService.upsertReservation(null, reservation_payload, {
-        sale_channel_id: saleChannelId,
-        organization_id: organizationId,
-        pos_user_id: null,
-        pos_user_name: req.distributor.name,
-        is_pos: false,
-      });
+    return await bookingService.upsertReservation(null, reservation_payload, {
+      sale_channel_id: saleChannelId,
+      organization_id: organizationId,
+      pos_user_id: null,
+      pos_user_name: req.distributor.name,
+      is_pos: false,
+    });
     } catch (error) {
-      logger.error(
-        {
-          type: 'external_booking_failed',
-          module: 'external',
-          operation: 'reserveNew',
-          distributorId,
-          reservationId: reservation_payload.reservation_id,
-          err: error,
-        },
-        'External booking failed',
-      );
-      void capturePosthogException(error, {
-        module: 'external',
-        source: 'booking.service',
-        operation: 'reserveNew',
-        distributorId,
-        reservationId: reservation_payload.reservation_id,
-      });
+      logBookingFailed('booking.service', ctx, error);
       throw error;
     }
-
-    return reservation;
   }
 
   async checkout(req: ExternalRequest) {
+    const payload = req.body as CheckoutPayload;
+    const ctx: BookingLogContext = {
+      operation: 'checkout',
+      distributorId: req.distributor?.id,
+      reservationId: payload?.reservation_id,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-
-    const payload = req.body as CheckoutPayload;
 
     const distributorId = Number(req.distributor.id);
     const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
@@ -937,51 +961,32 @@ export class BookingService {
       },
     };
 
-    let transaction;
-    try {
-      transaction = await bookingService.createTransaction(
-        syntheticUser,
-        payload.reservation_id,
-        createTransactionPayload,
-      );
-    } catch (error) {
-      logger.error(
-        {
-          type: 'external_booking_failed',
-          module: 'external',
-          operation: 'checkout',
-          distributorId,
-          reservationId: payload.reservation_id,
-          err: error,
-        },
-        'External booking failed',
-      );
-      void capturePosthogException(error, {
-        module: 'external',
-        source: 'booking.service',
-        operation: 'checkout',
-        distributorId,
-        reservationId: payload.reservation_id,
-      });
-      throw error;
-    }
-
-    logger.info(
-      {
-        type: 'external_booking_created',
-        module: 'external',
-        operation: 'checkout',
-        distributorId,
-        orderNumber: transaction?.reservation?.order_number,
-        reservationId: payload.reservation_id,
-      },
-      'External booking created',
+    const transaction = await bookingService.createTransaction(
+      syntheticUser,
+      payload.reservation_id,
+      createTransactionPayload,
     );
 
+    logBookingCreated('booking.service', {
+      ...ctx,
+      orderNumber: transaction?.reservation?.order_number ?? undefined,
+    });
+
     return transaction;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async getBookingDetailsByTransactionId(req: ExternalRequest,orderNumber: string,emaarId?: string) {
+    const ctx: BookingLogContext = {
+      operation: 'getBookingDetailsByTransactionId',
+      distributorId: req.distributor?.id,
+      orderNumber,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1024,15 +1029,25 @@ export class BookingService {
     }
 
     const transaction = await bookingService.getBookingDetails(String(orderNumber));
+    logBookingFetched('booking.service', ctx);
     return transaction;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async redeemBookings(req: ExternalRequest) {
+    const payload = req.body as RedeemBookingsPayload;
+    const ctx: BookingLogContext = {
+      operation: 'redeemBookings',
+      distributorId: req.distributor?.id,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-
-    const payload = req.body as RedeemBookingsPayload;
 
     const booking_record = await prisma.booking_record.findMany({
       where: {
@@ -1060,14 +1075,28 @@ export class BookingService {
       data: { is_redeemed: true, redeemed_at: new Date() },
     });
 
-    return {
+    const result = {
       success: true,
       message: 'Bookings redeemed successfully',
       data: booking_record,
     };
+
+    logBookingUpdated('booking.service', ctx);
+    return result;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async getTicketPdf(req: ExternalRequest, orderNumber: string) {
+    const ctx: BookingLogContext = {
+      operation: 'getTicketPdf',
+      distributorId: req.distributor?.id,
+      orderNumber,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1095,15 +1124,27 @@ export class BookingService {
     const ticketUrl = reservation?.ticket_pdf_url;
 
     if (reservation.pdf_generated && ticketUrl) {
+      logBookingFetched('booking.service', ctx);
       return { ticket_urls: [ticketUrl] };
     }
 
     const result = await generateTicketPdf(orderNumber);
-
+    logBookingFetched('booking.service', ctx);
     return { ticket_urls: [result.mergedPdfUrl] };
+    } catch (error) {
+      logPdfGenerationFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async getReservationDetails(req: ExternalRequest, reservationId: string): Promise<any> {
+    const ctx: BookingLogContext = {
+      operation: 'getReservationDetails',
+      distributorId: req.distributor?.id,
+      reservationId,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1127,10 +1168,23 @@ export class BookingService {
       );
     }
 
-    return await bookingService.getReservationById(reservationId);
+    const details = await bookingService.getReservationById(reservationId);
+    logBookingFetched('booking.service', ctx);
+    return details;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   async releaseReservationSeats(req: ExternalRequest, reservationId: string): Promise<any> {
+    const ctx: BookingLogContext = {
+      operation: 'releaseReservationSeats',
+      distributorId: req.distributor?.id,
+      reservationId,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1162,7 +1216,13 @@ export class BookingService {
       throw new Error('Cannot release seats for a converted reservation');
     }
 
-    return await bookingService.releaseReservationEventSeats(rid);
+    const released = await bookingService.releaseReservationEventSeats(rid);
+    logBookingUpdated('booking.service', ctx);
+    return released;
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 
   private async resolveSyntheticPosUser(req: ExternalRequest) {
@@ -1226,11 +1286,18 @@ export class BookingService {
   }
 
   async refundBooking(req: ExternalRequest, orderNumberInput: string) {
+    const order_number = String(orderNumberInput ?? '').trim();
+    const ctx: BookingLogContext = {
+      operation: 'refundBooking',
+      distributorId: req.distributor?.id,
+      orderNumber: order_number || undefined,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    const order_number = String(orderNumberInput ?? '').trim();
     if (!order_number) {
       throw new Error('Order number is required');
     }
@@ -1330,20 +1397,10 @@ export class BookingService {
     const syntheticUser = await this.resolveSyntheticPosUser(req);
     const refundAmount = Number(transaction.grand_total ?? 0);
 
-    logger.info(
-      {
-        type: 'payment_refund',
-        module: 'external',
-        operation: 'refundBooking',
-        distributorId,
-        orderNumber: order_number,
-        refundAmount,
-      },
-      'Payment refund started',
-    );
+    logPaymentRefund('booking.service', ctx, refundAmount);
 
     try {
-      if (soldSeatLines.length > 0) {
+    if (soldSeatLines.length > 0) {
         await bookingService.partialCancelEventSeats(
           syntheticUser as any,
           order_number,
@@ -1426,28 +1483,16 @@ export class BookingService {
           }
         });
       }
+
+    logBookingUpdated('booking.service', ctx);
+    return { order_number };
     } catch (error) {
-      logger.error(
-        {
-          type: 'payment_refund_failed',
-          module: 'external',
-          operation: 'refundBooking',
-          distributorId,
-          orderNumber: order_number,
-          err: error,
-        },
-        'Payment refund failed',
-      );
-      void capturePosthogException(error, {
-        module: 'external',
-        source: 'booking.service',
-        operation: 'refundBooking',
-        distributorId,
-        orderNumber: order_number,
-      });
+      logPaymentRefundFailed('booking.service', ctx, error);
       throw error;
     }
-
-    return { order_number };
+    } catch (error) {
+      logBookingFailed('booking.service', ctx, error);
+      throw error;
+    }
   }
 }
