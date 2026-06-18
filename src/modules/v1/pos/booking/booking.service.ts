@@ -12584,6 +12584,11 @@ export class BookingService {
               OR: [
                 { order_number: { contains: searchTrimmed } },
                 { id: { contains: searchTrimmed } },
+                {
+                  external_distributor: {
+                    name: { contains: searchTrimmed },
+                  },
+                },
               ],
             },
           },
@@ -12676,6 +12681,7 @@ export class BookingService {
         },
         select: {
           id: true,
+          user_id: true,
           user: {
             select: {
               first_name: true,
@@ -12722,6 +12728,11 @@ export class BookingService {
                   code: true,
                 },
               },
+              external_distributor: {
+                select: {
+                  name: true,
+                },
+              },
             },
           },
         },
@@ -12731,6 +12742,30 @@ export class BookingService {
       }),
     ]);
 
+    const thirdPartyDistributorIds = [
+      ...new Set(
+        transactions
+          .filter(
+            transaction =>
+              transaction.reservation?.sale_channel?.code?.trim().toUpperCase() === 'THIRD_PARTY' &&
+              !transaction.reservation?.external_distributor?.name?.trim(),
+          )
+          .map(transaction => transaction.user_id),
+      ),
+    ];
+
+    const distributorNameById =
+      thirdPartyDistributorIds.length > 0
+        ? new Map(
+            (
+              await prisma.distributor.findMany({
+                where: { id: { in: thirdPartyDistributorIds }, is_deleted: false },
+                select: { id: true, name: true },
+              })
+            ).map(distributor => [distributor.id, distributor.name]),
+          )
+        : new Map<number, string>();
+
     const transformedTransactions = transactions.map(transaction => {
       const approver = transaction.refund_approved_by_user;
       const approverName = approver
@@ -12739,10 +12774,18 @@ export class BookingService {
           null
         : null;
       const saleChannel = transaction.reservation?.sale_channel;
+      const isThirdParty = saleChannel?.code?.trim().toUpperCase() === 'THIRD_PARTY';
+      const thirdPartyUserName =
+        transaction.reservation?.external_distributor?.name?.trim() ||
+        distributorNameById.get(transaction.user_id) ||
+        null;
+      const posUserName = transaction.user
+        ? `${transaction.user.first_name ?? ''} ${transaction.user.last_name ?? ''}`.trim() || null
+        : null;
       return {
         id: transaction.id,
         order_number: transaction.reservation?.order_number ?? null,
-        user_name: transaction.user.first_name + ' ' + transaction.user.last_name,
+        user_name: isThirdParty ? thirdPartyUserName : posUserName,
         customer_name: transaction.customer?.name,
         customer_email: transaction.customer?.email,
         customer_phone: transaction.customer?.phone,
