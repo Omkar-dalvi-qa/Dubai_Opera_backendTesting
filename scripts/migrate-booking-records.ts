@@ -750,7 +750,7 @@ async function importOrder(
         zone_type: layoutSeat ? reservation_seat_zone_type.SEAT : null,
         zone_id: layoutSeat?.zone_id ?? null,
         product_type: product_type.EVENT,
-        zone_name: layoutSeat?.zone_name ?? row['Section']?.trim() || null,
+        zone_name: layoutSeat?.zone_name ?? (row['Section']?.trim() || null),
         gate_id: layoutSeat?.gate_id ?? null,
         gate_name: layoutSeat?.gate_name ?? null,
         seat_row_name: layoutSeat?.seat_row_name ?? seat.seat_row_name,
