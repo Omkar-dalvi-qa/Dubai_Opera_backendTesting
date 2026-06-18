@@ -24,7 +24,15 @@ export class DETReportService {
     /* ---------------- BUILD SEARCH / FILTER / SORT ---------------- */
     const { where: queryWhere } = buildPrismaQuery({
       query,
-      searchFields: [],
+      searchFields: [
+        { field: 'order_number' },
+        { field: 'customer_name' },
+        { field: 'customer_email' },
+        { field: 'det_order_id' },
+        { field: 'det_barcode' },
+        { field: 'internal_barcode' },
+        { field: 'det_section_code' },
+      ],
       filterFields: [
         { key: 'business_unit_id', field: 'product_business_unit_id', type: 'number' },
         { key: 'user_id', field: 'user_id', type: 'number' },
@@ -50,14 +58,8 @@ export class DETReportService {
       });
     }
 
-    if (searchQuery) {
-      additionalConditions.push({
-        OR: [
-          { customer_name: { contains: searchQuery } },
-          { customer_email: { contains: searchQuery } },
-          ...(numericTransactionId !== null ? [{ transaction_id: numericTransactionId }] : []),
-        ],
-      });
+    if (numericTransactionId !== null) {
+      additionalConditions.push({ transaction_id: numericTransactionId });
     }
 
     if (detStatusFilter === 'PENDING') {
@@ -225,31 +227,6 @@ export class DETReportService {
           transaction_status: record.payment_status ?? 'UNKNOWN',
         };
       });
-
-    /* ---------------- SORTING ---------------- */
-    if (query.sort) {
-      const parts = query.sort.split(':');
-      const sortKey = parts[0];
-      const sortOrder = parts[1];
-      const isDesc = sortOrder === 'desc';
-
-      if (sortKey) {
-        rows.sort((a: any, b: any) => {
-          const valA = a[sortKey];
-          const valB = b[sortKey];
-
-          if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1 : -1;
-          if (valB == null) return isDesc ? -1 : 1;
-
-          if (typeof valA === 'string' && typeof valB === 'string') {
-            return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
-          }
-
-          return isDesc ? valB - valA : valA - valB;
-        });
-      }
-    }
 
     /* ---------------- PAGINATION ---------------- */
     const total = rows.length;

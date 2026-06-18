@@ -11720,7 +11720,10 @@ export class BookingService {
           item.selected_addons,
         );
       } else {
-        groupedItems.set(key, { ...item });
+        groupedItems.set(key, {
+          ...item,
+          selected_addons: mergeBookingReceiptAddonLines(item.selected_addons, []),
+        });
       }
     }
     (transformedTransaction as any).reservation_items = Array.from(groupedItems.values());

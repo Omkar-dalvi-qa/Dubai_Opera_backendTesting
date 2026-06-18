@@ -8,6 +8,7 @@ import { payment_status, reservation_item_seat_status, reservation_status } from
 import { emailService } from '@/utils/email.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
+import { encryptUpgHash } from './upg-hash';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
@@ -400,6 +401,9 @@ export class PaymentService {
       ];
     }
 
+    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
+    const providedUpgHash = String(payload['upg_hash'] ?? '').trim();
+
     const body: Record<string, unknown> = {
       order_id: payload['order_id'],
       payment_type: payload['payment_type'] || 'DUBAI OPERA',
@@ -407,7 +411,6 @@ export class PaymentService {
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
       payment_title: paymentTitle,
       payment_description: paymentDescription,
-      upg_hash: '',
       payment_summary: paymentSummary,
     };
 
@@ -427,14 +430,30 @@ export class PaymentService {
       body['FailureURL'] = failureUrl;
     }
 
-    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
     if (customerIdentifier) {
       body['customer_identifier'] = customerIdentifier;
+    }
+
+    const channel = String(payload['channel'] ?? '').trim();
+    if (channel) {
+      body['channel'] = channel;
     }
 
     const customerDetails = payload['customer_details'];
     if (customerDetails != null && String(customerDetails).trim() !== '') {
       body['customer_details'] = customerDetails;
+    }
+
+    if (!providedUpgHash) {
+      body['upg_hash'] = encryptUpgHash({
+        appKey: cfg.appKey,
+        orderId: String(body['order_id'] ?? ''),
+        totalAmount: String(body['total_amount'] ?? ''),
+        paymentType: String(body['payment_type'] ?? ''),
+        customerIdentifier: customerIdentifier || undefined,
+      });
+    } else {
+      body['upg_hash'] = providedUpgHash;
     }
 
     return body;

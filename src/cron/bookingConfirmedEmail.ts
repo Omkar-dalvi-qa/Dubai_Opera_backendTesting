@@ -101,7 +101,6 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
   isProcessing = true;
 
-
   const smtpCred = await prisma.organization.findFirst({
     where: { id: 1 },
     select: {

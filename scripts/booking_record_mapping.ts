@@ -72,6 +72,13 @@ export type BookingImportContext = {
   reservation_id: string;
   reservation_item_id?: number;
   transaction_id?: number | null;
+  ticket_class_id?: number | null;
+  ticket_class_name?: string | null;
+  ticket_type_id?: number | null;
+  ticket_type_name?: string | null;
+  event_pricing_id?: number | null;
+  det_section?: string | null;
+  det_section_code?: string | null;
 };
 
 export function parseCsvDecimal(val: string | undefined): number {
@@ -246,6 +253,62 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
+export function parseCsvRecords(content: string): string[][] {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  const text = content.replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+
+    if (ch === '"') {
+      if (inQuotes && text[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+
+    if (!inQuotes && (ch === '\r' || ch === '\n')) {
+      if (ch === '\r' && text[i + 1] === '\n') {
+        i += 1;
+      }
+      currentRow.push(current);
+      current = '';
+      if (currentRow.some((value) => value.trim())) {
+        rows.push(currentRow);
+      }
+      currentRow = [];
+      continue;
+    }
+
+    if (ch === ',' && !inQuotes) {
+      currentRow.push(current);
+      current = '';
+      continue;
+    }
+
+    current += ch;
+  }
+
+  if (current || currentRow.length) {
+    currentRow.push(current);
+    if (currentRow.some((value) => value.trim())) {
+      rows.push(currentRow);
+    }
+  }
+
+  return rows;
+}
+
+export function hasAssignedSeat(seatRaw: string | undefined): boolean {
+  return Boolean(String(seatRaw ?? '').trim());
+}
+
 function isHeaderRow(values: string[]): boolean {
   return values[0]?.includes('(Do Not Modify) Ticket') ?? false;
 }
@@ -259,30 +322,23 @@ export function rowValuesToCsvRow(values: string[]): CsvRow {
 }
 
 export function parseBookingCsvContent(content: string): CsvRow[] {
-  const lines = content
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (!lines.length) {
+  const records = parseCsvRecords(content);
+  if (!records.length) {
     return [];
   }
 
-  const firstValues = parseCsvLine(lines[0]);
-  const hasHeader = isHeaderRow(firstValues);
-  const dataLines = hasHeader ? lines.slice(1) : lines;
+  const hasHeader = isHeaderRow(records[0]);
+  const dataRecords = hasHeader ? records.slice(1) : records;
   const rows: CsvRow[] = [];
 
-  for (const line of dataLines) {
-    const values = parseCsvLine(line);
+  for (const values of dataRecords) {
     if (!values.some((value) => value.trim())) {
       continue;
     }
 
     if (hasHeader) {
       const row: CsvRow = {};
-      firstValues.forEach((header, index) => {
+      records[0].forEach((header, index) => {
         row[header.trim()] = values[index]?.trim() ?? '';
       });
       rows.push(row);
@@ -293,6 +349,96 @@ export function parseBookingCsvContent(content: string): CsvRow[] {
   }
 
   return rows;
+}
+
+export function collectPricingLabels(row: CsvRow): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+
+  for (const value of [
+    row['Section']?.trim(),
+    row['Product Variant']?.trim(),
+    row['Visitor Category']?.trim(),
+  ]) {
+    if (!value) {
+      continue;
+    }
+    const key = value.trim().toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    labels.push(value);
+  }
+
+  return labels;
+}
+
+export function matchesPricingLabel(left: string, right: string): boolean {
+  const a = left.trim().toLowerCase();
+  const b = right.trim().toLowerCase();
+  if (!a || !b) {
+    return false;
+  }
+  if (a === b) {
+    return true;
+  }
+  if (a.includes(b) || b.includes(a)) {
+    return true;
+  }
+
+  for (const word of b.split(/\s+/)) {
+    if (word.length >= 3 && word === a) {
+      return true;
+    }
+  }
+
+  for (const word of a.split(/\s+/)) {
+    if (word.length >= 3 && word === b) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isDetSectionCode(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && /^[A-Z0-9]{2,12}$/.test(trimmed) && !/\s/.test(trimmed);
+}
+
+export function resolveTicketClassDisplayName(
+  row: CsvRow,
+  ticketClassName?: string | null,
+  detSection?: string | null,
+  classLabel?: string | null,
+): string {
+  const masterName = ticketClassName?.trim();
+  if (masterName) {
+    return masterName;
+  }
+
+  const variant = row['Product Variant']?.trim();
+  if (variant) {
+    return variant;
+  }
+
+  const label = classLabel?.trim();
+  if (label) {
+    return label;
+  }
+
+  const section = detSection?.trim();
+  if (section && !isDetSectionCode(section)) {
+    return section;
+  }
+
+  const csvSection = row['Section']?.trim();
+  if (csvSection && !isDetSectionCode(csvSection)) {
+    return csvSection;
+  }
+
+  return row['Visitor Category']?.trim() || section || csvSection || '';
 }
 
 export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportContext) {
@@ -461,10 +607,15 @@ export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportCont
     seat_name: legacySeat.seat_name,
     seat_number: legacySeat.seat_number,
 
-    ticket_class_id: null,
-    ticket_class_name: row['Visitor Category']?.trim() || null,
-    ticket_type_id: null,
-    ticket_type_name: row['Product Variant']?.trim() || null,
+    ticket_class_id: context.ticket_class_id ?? null,
+    ticket_class_name:
+      context.ticket_class_name ??
+      (row['Section']?.trim() ||
+        row['Product Variant']?.trim() ||
+        row['Visitor Category']?.trim() ||
+        null),
+    ticket_type_id: context.ticket_type_id ?? null,
+    ticket_type_name: context.ticket_type_name ?? (row['Product Variant']?.trim() || null),
 
     total_price: finalPrice,
     unit_price: parseCsvDecimal(row['Ticket Price (Base)']),
@@ -491,7 +642,8 @@ export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportCont
     det_status: 'NON_DET' as const,
     det_order_id: null,
     det_barcode: null,
-    det_section_code: null,
+    det_section_code: context.det_section_code ?? null,
+    det_section: context.det_section ?? (row['Section']?.trim() || null),
 
     seller_code: null,
     event_organiser_id: null,
