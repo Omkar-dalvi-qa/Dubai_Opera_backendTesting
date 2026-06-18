@@ -153,7 +153,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         logger.error(
           {
             error: error?.message ?? error,
-            orderNumber: reservation.order_number,
+            // orderNumber: reservation.order_number,
           },
           'Email send failed for order',
         );
