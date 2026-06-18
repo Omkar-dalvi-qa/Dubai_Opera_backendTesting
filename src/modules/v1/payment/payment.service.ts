@@ -414,7 +414,6 @@ export class PaymentService {
         orderId: String(body['order_id'] ?? ''),
         totalAmount: String(body['total_amount'] ?? ''),
         paymentType: String(body['payment_type'] ?? ''),
-        customerIdentifier: customerIdentifier || undefined,
       });
     } else {
       body['upg_hash'] = providedUpgHash;
@@ -494,11 +493,15 @@ export class PaymentService {
 
     const { jwt_token: _dropToken, ...body } = payload;
 
+    console.log('[UPG PG] initiatePayment', { url, payload: body });
+
     const { status, json } = await fetchJsonWithTimeout(
       url,
       { method: 'POST', headers: await this.upgHeaders(cfg, jwtToken), body: JSON.stringify(body) },
       20_000,
     );
+
+    console.log('[UPG PG] initiatePayment response', { status, body: json });
 
     if (status < 200 || status >= 300) {
       throw new AppError(
@@ -526,6 +529,8 @@ export class PaymentService {
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
 
+    // console.log('[UPG PG] initiateRedirectPayment', { url, payload: body });
+
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -535,6 +540,9 @@ export class PaymentService {
       },
       20_000,
     );
+
+    // console.log('[UPG PG] initiateRedirectPayment response', { status, body: json });
+
     const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
     if (status < 200 || status >= 300 || String(parsed.status ?? '').toUpperCase() !== 'SUCCESS') {
       throw new AppError(
@@ -691,9 +699,9 @@ export class PaymentService {
     const splitLegRaw = body?.split_leg_amount;
     const splitLeg =
       splitLegRaw != null &&
-        String(splitLegRaw).trim() !== '' &&
-        Number.isFinite(Number(splitLegRaw)) &&
-        Number(splitLegRaw) > 0
+      String(splitLegRaw).trim() !== '' &&
+      Number.isFinite(Number(splitLegRaw)) &&
+      Number(splitLegRaw) > 0
         ? roundMoneyPay(Number(splitLegRaw))
         : null;
 
@@ -816,10 +824,10 @@ export class PaymentService {
     const customerWhere =
       email && phone
         ? {
-          OR: [{ email }, { phone }],
-          is_deleted: false,
-          is_active: true,
-        }
+            OR: [{ email }, { phone }],
+            is_deleted: false,
+            is_active: true,
+          }
         : email
           ? { email, is_deleted: false, is_active: true }
           : phone
@@ -885,10 +893,10 @@ export class PaymentService {
         payment_status: payment_status.INITIATED,
         meta: (splitLeg != null
           ? {
-            pos_split_upg_pending: true,
-            split_amount: splitLeg,
-            pg: { order_id, status: payment_status.INITIATED, raw: resp },
-          }
+              pos_split_upg_pending: true,
+              split_amount: splitLeg,
+              pg: { order_id, status: payment_status.INITIATED, raw: resp },
+            }
           : { pg: { order_id, status: payment_status.INITIATED, raw: resp } }) as any,
         request: {
           request: payload as any,
@@ -1086,10 +1094,10 @@ export class PaymentService {
     const customerWhere =
       email && phone
         ? {
-          OR: [{ email }, { phone }],
-          is_deleted: false,
-          is_active: true,
-        }
+            OR: [{ email }, { phone }],
+            is_deleted: false,
+            is_active: true,
+          }
         : email
           ? { email, is_deleted: false, is_active: true }
           : phone
@@ -1179,11 +1187,11 @@ export class PaymentService {
     }
     const businessUnitId = reservation.terminal_id
       ? (
-        await prisma.terminal.findFirst({
-          where: { id: reservation.terminal_id, is_deleted: false, is_active: true },
-          select: { business_unit_id: true },
-        })
-      )?.business_unit_id
+          await prisma.terminal.findFirst({
+            where: { id: reservation.terminal_id, is_deleted: false, is_active: true },
+            select: { business_unit_id: true },
+          })
+        )?.business_unit_id
       : null;
     if (!businessUnitId) {
       throw new AppError('Business unit not found for reservation', 400);
@@ -1629,7 +1637,7 @@ export class PaymentService {
               response: { response: { error: message, callback: q } } as any,
             },
           });
-        } catch { }
+        } catch {}
       }
 
       if (failBase) {
@@ -1909,7 +1917,7 @@ export class PaymentService {
               response: { response: { error: message, callback: q } } as any,
             },
           });
-        } catch { }
+        } catch {}
       }
 
       if (failBase) {
