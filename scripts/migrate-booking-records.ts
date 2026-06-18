@@ -22,6 +22,7 @@ import {
   parseCsvDecimal,
   parseLegacySeatForReservationItem,
   parseSeatRowAndNumber,
+  pickBestLayoutSeatBySection,
   resolveTicketClassDisplayName,
   seatRowNumberMatches,
   isDetSectionCode,
@@ -165,31 +166,6 @@ function buildLayoutSeatSlotKey(
     : `${chartId}|${zone_id}|${row}|${number}`;
 }
 
-function layoutSeatMatchesSectionHints(
-  layoutSeat: {
-    zone_name: string | null;
-    gate_name: string | null;
-    class: { name: string } | null;
-  },
-  sectionHints: string[],
-): boolean {
-  if (!sectionHints.length) {
-    return false;
-  }
-
-  const candidates = [layoutSeat.zone_name, layoutSeat.gate_name, layoutSeat.class?.name].filter(
-    Boolean,
-  ) as string[];
-
-  if (!candidates.length) {
-    return false;
-  }
-
-  return sectionHints.some((hint) =>
-    candidates.some((candidate) => matchesPricingLabel(hint, candidate)),
-  );
-}
-
 async function resolveLayoutSeat(
   scheduleId: number,
   seatRaw: string,
@@ -274,11 +250,9 @@ async function resolveLayoutSeat(
   if (rowNumberMatches.length === 1) {
     match = rowNumberMatches[0];
   } else if (rowNumberMatches.length > 1) {
-    const sectionMatches = rowNumberMatches.filter((layoutSeat) =>
-      layoutSeatMatchesSectionHints(layoutSeat, sectionHints),
-    );
-    if (sectionMatches.length === 1) {
-      match = sectionMatches[0];
+    const sectionMatch = pickBestLayoutSeatBySection(rowNumberMatches, sectionHints);
+    if (sectionMatch) {
+      match = sectionMatch;
     } else {
       console.warn(
         `   Warning: ambiguous layout seat for "${seatRaw}" on schedule ${scheduleId} (${rowNumberMatches.length} row matches${sectionHints.length ? `, section hints: ${sectionHints.join(' / ')}` : ''})`,
