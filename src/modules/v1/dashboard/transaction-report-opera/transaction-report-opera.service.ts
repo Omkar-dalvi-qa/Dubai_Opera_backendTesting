@@ -530,7 +530,7 @@ export class TransactionReportService {
           product_name: record.product_name || '—',
           event_start_datetime: formatDateTime(record.schedule_start),
           event_end_datetime: formatDateTime(record.schedule_end),
-          product_variant: `${record.ticket_class_name} ${record.det_section ?? '—'}`.trim() || '—',
+          product_variant: `${record.ticket_class_name} ${record.det_section}`.trim() || '—',
 
           sub_total: roundReportMoney(resolveLineSubTotal(pricingLine)),
           discount_amount: roundReportMoney(Number(record.discount_amount ?? 0)),
