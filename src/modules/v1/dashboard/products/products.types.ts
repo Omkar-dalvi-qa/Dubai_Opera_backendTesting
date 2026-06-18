@@ -210,6 +210,7 @@ export interface UpdateProductPayload {
   description?: string | null;
   shortDescription?: string | null;
   // sku cannot be updated - it's auto-generated and immutable
+  // slug cannot be updated - it's set at creation and immutable
   base_price_card_id?: number | null;
   is_tax_inclusive?: boolean;
   enable_courier?: boolean;

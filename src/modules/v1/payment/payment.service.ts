@@ -6,6 +6,7 @@ import { payment_status, reservation_item_seat_status, reservation_status } from
 import { emailService } from '@/utils/email.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
+import { encryptUpgHash } from './upg-hash';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
@@ -222,7 +223,6 @@ export class PaymentService {
     if (!baseUrl) throw new AppError('UPG_BASE_URL is required', 500);
     if (!apiKey) throw new AppError('UPG_API_KEY is required', 500);
     if (!appKey) throw new AppError('UPG_APP_KEY is required', 500);
-    console.log('baseUrl===>', baseUrl);
     return {
       baseUrl,
       apiKey,
@@ -365,6 +365,9 @@ export class PaymentService {
       ];
     }
 
+    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
+    const providedUpgHash = String(payload['upg_hash'] ?? '').trim();
+
     const body: Record<string, unknown> = {
       order_id: payload['order_id'],
       payment_type: payload['payment_type'] || 'DUBAI OPERA',
@@ -372,7 +375,6 @@ export class PaymentService {
       currency: String(payload['currency'] ?? cfg.currency ?? 'AED').trim(),
       payment_title: paymentTitle,
       payment_description: paymentDescription,
-      upg_hash: '',
       payment_summary: paymentSummary,
     };
 
@@ -392,14 +394,30 @@ export class PaymentService {
       body['FailureURL'] = failureUrl;
     }
 
-    const customerIdentifier = String(payload['customer_identifier'] ?? '').trim();
     if (customerIdentifier) {
       body['customer_identifier'] = customerIdentifier;
+    }
+
+    const channel = String(payload['channel'] ?? '').trim();
+    if (channel) {
+      body['channel'] = channel;
     }
 
     const customerDetails = payload['customer_details'];
     if (customerDetails != null && String(customerDetails).trim() !== '') {
       body['customer_details'] = customerDetails;
+    }
+
+    if (!providedUpgHash) {
+      body['upg_hash'] = encryptUpgHash({
+        appKey: cfg.appKey,
+        orderId: String(body['order_id'] ?? ''),
+        totalAmount: String(body['total_amount'] ?? ''),
+        paymentType: String(body['payment_type'] ?? ''),
+        customerIdentifier: customerIdentifier || undefined,
+      });
+    } else {
+      body['upg_hash'] = providedUpgHash;
     }
 
     return body;
@@ -508,7 +526,6 @@ export class PaymentService {
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
 
-    console.log('payment initiate body===>', body);
     const { status, json } = await fetchJsonWithTimeout(
       url,
       {
@@ -527,7 +544,7 @@ export class PaymentService {
     }
 
     if (!parsed.paymentUrl?.trim()) {
-      throw new AppError('Payment gateway did not return paymentUrl', 502);
+      throw new AppError('Payment gateway did not return paymentUrl', 400);
     }
 
     return { ...parsed, auth_url: parsed.paymentUrl };
@@ -674,9 +691,9 @@ export class PaymentService {
     const splitLegRaw = body?.split_leg_amount;
     const splitLeg =
       splitLegRaw != null &&
-      String(splitLegRaw).trim() !== '' &&
-      Number.isFinite(Number(splitLegRaw)) &&
-      Number(splitLegRaw) > 0
+        String(splitLegRaw).trim() !== '' &&
+        Number.isFinite(Number(splitLegRaw)) &&
+        Number(splitLegRaw) > 0
         ? roundMoneyPay(Number(splitLegRaw))
         : null;
 
@@ -799,10 +816,10 @@ export class PaymentService {
     const customerWhere =
       email && phone
         ? {
-            OR: [{ email }, { phone }],
-            is_deleted: false,
-            is_active: true,
-          }
+          OR: [{ email }, { phone }],
+          is_deleted: false,
+          is_active: true,
+        }
         : email
           ? { email, is_deleted: false, is_active: true }
           : phone
@@ -868,10 +885,10 @@ export class PaymentService {
         payment_status: payment_status.INITIATED,
         meta: (splitLeg != null
           ? {
-              pos_split_upg_pending: true,
-              split_amount: splitLeg,
-              pg: { order_id, status: payment_status.INITIATED, raw: resp },
-            }
+            pos_split_upg_pending: true,
+            split_amount: splitLeg,
+            pg: { order_id, status: payment_status.INITIATED, raw: resp },
+          }
           : { pg: { order_id, status: payment_status.INITIATED, raw: resp } }) as any,
         request: {
           request: payload as any,
@@ -1069,10 +1086,10 @@ export class PaymentService {
     const customerWhere =
       email && phone
         ? {
-            OR: [{ email }, { phone }],
-            is_deleted: false,
-            is_active: true,
-          }
+          OR: [{ email }, { phone }],
+          is_deleted: false,
+          is_active: true,
+        }
         : email
           ? { email, is_deleted: false, is_active: true }
           : phone
@@ -1162,11 +1179,11 @@ export class PaymentService {
     }
     const businessUnitId = reservation.terminal_id
       ? (
-          await prisma.terminal.findFirst({
-            where: { id: reservation.terminal_id, is_deleted: false, is_active: true },
-            select: { business_unit_id: true },
-          })
-        )?.business_unit_id
+        await prisma.terminal.findFirst({
+          where: { id: reservation.terminal_id, is_deleted: false, is_active: true },
+          select: { business_unit_id: true },
+        })
+      )?.business_unit_id
       : null;
     if (!businessUnitId) {
       throw new AppError('Business unit not found for reservation', 400);
@@ -1612,7 +1629,7 @@ export class PaymentService {
               response: { response: { error: message, callback: q } } as any,
             },
           });
-        } catch {}
+        } catch { }
       }
 
       if (failBase) {
@@ -1892,7 +1909,7 @@ export class PaymentService {
               response: { response: { error: message, callback: q } } as any,
             },
           });
-        } catch {}
+        } catch { }
       }
 
       if (failBase) {

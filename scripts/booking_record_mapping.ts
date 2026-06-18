@@ -253,6 +253,62 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
+export function parseCsvRecords(content: string): string[][] {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  const text = content.replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+
+    if (ch === '"') {
+      if (inQuotes && text[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+
+    if (!inQuotes && (ch === '\r' || ch === '\n')) {
+      if (ch === '\r' && text[i + 1] === '\n') {
+        i += 1;
+      }
+      currentRow.push(current);
+      current = '';
+      if (currentRow.some((value) => value.trim())) {
+        rows.push(currentRow);
+      }
+      currentRow = [];
+      continue;
+    }
+
+    if (ch === ',' && !inQuotes) {
+      currentRow.push(current);
+      current = '';
+      continue;
+    }
+
+    current += ch;
+  }
+
+  if (current || currentRow.length) {
+    currentRow.push(current);
+    if (currentRow.some((value) => value.trim())) {
+      rows.push(currentRow);
+    }
+  }
+
+  return rows;
+}
+
+export function hasAssignedSeat(seatRaw: string | undefined): boolean {
+  return Boolean(String(seatRaw ?? '').trim());
+}
+
 function isHeaderRow(values: string[]): boolean {
   return values[0]?.includes('(Do Not Modify) Ticket') ?? false;
 }
@@ -266,30 +322,23 @@ export function rowValuesToCsvRow(values: string[]): CsvRow {
 }
 
 export function parseBookingCsvContent(content: string): CsvRow[] {
-  const lines = content
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (!lines.length) {
+  const records = parseCsvRecords(content);
+  if (!records.length) {
     return [];
   }
 
-  const firstValues = parseCsvLine(lines[0]);
-  const hasHeader = isHeaderRow(firstValues);
-  const dataLines = hasHeader ? lines.slice(1) : lines;
+  const hasHeader = isHeaderRow(records[0]);
+  const dataRecords = hasHeader ? records.slice(1) : records;
   const rows: CsvRow[] = [];
 
-  for (const line of dataLines) {
-    const values = parseCsvLine(line);
+  for (const values of dataRecords) {
     if (!values.some((value) => value.trim())) {
       continue;
     }
 
     if (hasHeader) {
       const row: CsvRow = {};
-      firstValues.forEach((header, index) => {
+      records[0].forEach((header, index) => {
         row[header.trim()] = values[index]?.trim() ?? '';
       });
       rows.push(row);
