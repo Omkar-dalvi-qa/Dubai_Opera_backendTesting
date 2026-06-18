@@ -400,7 +400,9 @@ export class CustomerService {
 
     const bookings = groupBookingHistoryRecords(records as CustomerBookingHistoryRecord[]);
 
-    const result = { type: type ?? 'all', bookings };
+    const historyType: CustomerBookingHistoryResponse['type'] =
+      type === 'past' || type === 'upcoming' ? type : 'all';
+    const result: CustomerBookingHistoryResponse = { type: historyType, bookings };
     logCustomerSuccess(ctx, 'external_customer_fetched', bookings.length);
     return result;
     } catch (error) {
