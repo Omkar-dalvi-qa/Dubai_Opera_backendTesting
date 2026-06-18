@@ -1,5 +1,6 @@
 import { NextFunction, Response } from 'express';
 import { ScannerService } from './scanner.service';
+import { ScannerAddonRedeemError, ScannerTicketRedeemError } from './scanner.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 const scannerService = new ScannerService();
@@ -51,6 +52,14 @@ export class ScannerController {
         data.type === 'ticket' ? 'Ticket redeemed successfully' : 'Addon redeemed successfully';
       res.success(data, message);
     } catch (error) {
+      if (error instanceof ScannerAddonRedeemError) {
+        res.fail(error.message, error.statusCode, { ...error.addonData });
+        return;
+      }
+      if (error instanceof ScannerTicketRedeemError) {
+        res.fail(error.message, error.statusCode, { ...error.ticketData });
+        return;
+      }
       next(error);
     }
   }
