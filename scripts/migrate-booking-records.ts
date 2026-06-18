@@ -20,6 +20,8 @@ import {
   parseCsvDate,
   parseCsvDecimal,
   parseLegacySeatForReservationItem,
+  resolveTicketClassDisplayName,
+  isDetSectionCode,
   type CsvRow,
 } from './booking_record_mapping';
 
@@ -563,12 +565,22 @@ async function resolveTicketPricing(
   if (pricingMatch?.ticket_class && pricingMatch.ticket_type) {
     const resolved: ResolvedTicketPricing = {
       ticket_class_id: pricingMatch.ticket_class.id,
-      ticket_class_name:
-        pricingMatch.det_section ?? pricingMatch.class_label ?? pricingMatch.ticket_class.name,
+      ticket_class_name: resolveTicketClassDisplayName(
+        row,
+        pricingMatch.ticket_class.name,
+        pricingMatch.det_section,
+        pricingMatch.class_label,
+      ),
       ticket_type_id: pricingMatch.ticket_type.id,
       ticket_type_name: pricingMatch.ticket_type.name,
       event_pricing_id: pricingMatch.id,
-      det_section: pricingMatch.det_section,
+      det_section:
+        row['Section']?.trim() ||
+        (pricingMatch.det_section && !isDetSectionCode(pricingMatch.det_section)
+          ? pricingMatch.det_section
+          : null) ||
+        pricingMatch.class_label ||
+        null,
       det_section_code: pricingMatch.det_section_code,
     };
     pricingCache.set(cacheKey, resolved);
@@ -582,8 +594,7 @@ async function resolveTicketPricing(
     const ticketType = await resolveTicketTypeId(organizationId, typeLabels, ticketTypeCache);
     const resolved: ResolvedTicketPricing = {
       ticket_class_id: layoutSeat.ticket_class_id,
-      ticket_class_name:
-        labels[0] ?? layoutSeat.zone_name ?? layoutSeat.ticket_class_name ?? '',
+      ticket_class_name: resolveTicketClassDisplayName(row, layoutSeat.ticket_class_name),
       ticket_type_id: ticketType.id,
       ticket_type_name: ticketType.name,
       event_pricing_id: null,
@@ -601,7 +612,7 @@ async function resolveTicketPricing(
   const ticketType = await resolveTicketTypeId(organizationId, typeLabels, ticketTypeCache);
   const resolved: ResolvedTicketPricing = {
     ticket_class_id: ticketClass.id,
-    ticket_class_name: labels[0] ?? ticketClass.name,
+    ticket_class_name: resolveTicketClassDisplayName(row, ticketClass.name),
     ticket_type_id: ticketType.id,
     ticket_type_name: ticketType.name,
     event_pricing_id: null,

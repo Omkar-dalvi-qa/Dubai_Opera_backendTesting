@@ -353,6 +353,45 @@ export function matchesPricingLabel(left: string, right: string): boolean {
   return false;
 }
 
+export function isDetSectionCode(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && /^[A-Z0-9]{2,12}$/.test(trimmed) && !/\s/.test(trimmed);
+}
+
+export function resolveTicketClassDisplayName(
+  row: CsvRow,
+  ticketClassName?: string | null,
+  detSection?: string | null,
+  classLabel?: string | null,
+): string {
+  const masterName = ticketClassName?.trim();
+  if (masterName) {
+    return masterName;
+  }
+
+  const variant = row['Product Variant']?.trim();
+  if (variant) {
+    return variant;
+  }
+
+  const label = classLabel?.trim();
+  if (label) {
+    return label;
+  }
+
+  const section = detSection?.trim();
+  if (section && !isDetSectionCode(section)) {
+    return section;
+  }
+
+  const csvSection = row['Section']?.trim();
+  if (csvSection && !isDetSectionCode(csvSection)) {
+    return csvSection;
+  }
+
+  return row['Visitor Category']?.trim() || section || csvSection || '';
+}
+
 export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportContext) {
   const firstName = row['First Name (Ticket Holder) (Contact)']?.trim() ?? '';
   const lastName = row['Last Name (Ticket Holder) (Contact)']?.trim() ?? '';
