@@ -6,6 +6,7 @@ import {
   Prisma,
   product_type,
   reservation_item_seat_status,
+  reservation_seat_zone_type,
   reservation_status,
   SourceEnum,
 } from '@prisma/client';
@@ -60,7 +61,20 @@ type MigrationContext = {
   ticketTypeCache: Map<string, number>;
   saleChannelCache: Map<string, number | null>;
   scheduleCache: Map<string, number | null>;
+  layoutSeatCache: Map<string, LayoutSeatResolution | null>;
   dryRun: boolean;
+};
+
+type LayoutSeatResolution = {
+  layout_seat_id: string;
+  seat_slot_key: string;
+  seat_chart_id: string;
+  zone_id: string | null;
+  zone_name: string | null;
+  gate_id: string | null;
+  gate_name: string | null;
+  seat_row_name: string;
+  seat_number: string;
 };
 
 function parseCliArgs(): CliOptions {
@@ -95,6 +109,146 @@ function normalizeProductName(name: string): string {
 
 function normalizeLookupKey(value: string): string {
   return value.trim().toLowerCase();
+}
+
+function parseSeatNameToRowNumber(name: string | null | undefined): {
+  row: string;
+  number: string;
+} | null {
+  const raw = String(name ?? '').trim();
+  if (!raw) {
+    return null;
+  }
+
+  const normalized = raw.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2');
+  const match = normalized.match(/^([A-Za-z]+)(\d+)$/i);
+  if (!match) {
+    return null;
+  }
+
+  return {
+    row: match[1].toUpperCase(),
+    number: match[2],
+  };
+}
+
+function buildLayoutSeatSlotKey(
+  chartId: string,
+  zoneId: string | null | undefined,
+  row: string,
+  number: string,
+  layoutSeatId: string,
+): string {
+  const zone_id = String(zoneId ?? '').trim();
+  return layoutSeatId
+    ? `${chartId}|${zone_id}|${row}|${number}|${layoutSeatId}`
+    : `${chartId}|${zone_id}|${row}|${number}`;
+}
+
+async function resolveLayoutSeat(
+  scheduleId: number,
+  seatRaw: string,
+  cache: Map<string, LayoutSeatResolution | null>,
+): Promise<LayoutSeatResolution | null> {
+  const seat = parseLegacySeatForReservationItem(seatRaw);
+  const cacheKey = `${scheduleId}:${seat.seat_row_name}:${seat.seat_number}`;
+  if (cache.has(cacheKey)) {
+    return cache.get(cacheKey) ?? null;
+  }
+
+  const eventConfig = await prisma.event_config.findFirst({
+    where: {
+      schedule_id: scheduleId,
+      is_deleted: false,
+      is_active: true,
+      is_seat_booking_enabled: true,
+    },
+    select: {
+      layout: {
+        select: {
+          id: true,
+          chart_id: true,
+        },
+      },
+    },
+  });
+
+  const chartId = String(eventConfig?.layout?.chart_id ?? '').trim();
+  const layoutId = eventConfig?.layout?.id;
+  if (!chartId || !layoutId) {
+    cache.set(cacheKey, null);
+    return null;
+  }
+
+  const layoutSeats = await prisma.seats.findMany({
+    where: {
+      screen_layout_id: layoutId,
+      is_deleted: false,
+      is_active: true,
+      OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
+    },
+    select: {
+      seat_id: true,
+      name: true,
+      row: true,
+      col: true,
+      zone_id: true,
+      zone_name: true,
+      gate_id: true,
+      gate_name: true,
+      schedule_id: true,
+    },
+  });
+
+  const seatById = new Map<string, (typeof layoutSeats)[number]>();
+  for (const layoutSeat of layoutSeats) {
+    if (layoutSeat.schedule_id == null) {
+      seatById.set(layoutSeat.seat_id, layoutSeat);
+    }
+  }
+  for (const layoutSeat of layoutSeats) {
+    if (layoutSeat.schedule_id === scheduleId) {
+      seatById.set(layoutSeat.seat_id, layoutSeat);
+    }
+  }
+
+  const targetRow = seat.seat_row_name.toUpperCase();
+  const targetNumber = seat.seat_number;
+  const match = Array.from(seatById.values()).find((layoutSeat) => {
+    const parsed = parseSeatNameToRowNumber(layoutSeat.name);
+    if (parsed) {
+      return parsed.row === targetRow && parsed.number === targetNumber;
+    }
+
+    if (layoutSeat.row != null && layoutSeat.col != null) {
+      return String(layoutSeat.row).toUpperCase() === targetRow && String(layoutSeat.col) === targetNumber;
+    }
+
+    return false;
+  });
+
+  if (!match) {
+    cache.set(cacheKey, null);
+    return null;
+  }
+
+  const parsed = parseSeatNameToRowNumber(match.name);
+  const row = parsed?.row ?? targetRow;
+  const number = parsed?.number ?? targetNumber;
+  const result: LayoutSeatResolution = {
+    layout_seat_id: match.seat_id,
+    seat_slot_key: buildLayoutSeatSlotKey(chartId, match.zone_id, row, number, match.seat_id),
+    seat_chart_id: chartId,
+    zone_id: match.zone_id,
+    zone_name: match.zone_name,
+    gate_id: match.gate_id,
+    gate_name: match.gate_name,
+    seat_row_name: row,
+    seat_number: number,
+  };
+
+  cache.set(cacheKey, result);
+  return result;
 }
 
 function groupRowsByOrder(rows: CsvRow[]): Map<string, CsvRow[]> {
@@ -518,7 +672,15 @@ async function importOrder(
       const seat = parseLegacySeatForReservationItem(row['Seat']);
       const legacyTicketId = row['(Do Not Modify) Ticket']?.trim() || '';
       const externalTicketNo = row['External Ticket No']?.trim() || '';
-      const seatSlotKey = externalTicketNo || legacyTicketId || `legacy-${row['Ticket No']?.trim() ?? ''}`;
+      const legacySeatSlotKey =
+        externalTicketNo || legacyTicketId || `legacy-${row['Ticket No']?.trim() ?? ''}`;
+      const layoutSeat = await resolveLayoutSeat(scheduleId, row['Seat'], ctx.layoutSeatCache);
+      if (!layoutSeat) {
+        console.warn(
+          `   Warning: layout seat not found for "${row['Seat']?.trim() ?? ''}" on schedule ${scheduleId}`,
+        );
+      }
+      const seatSlotKey = layoutSeat?.seat_slot_key ?? legacySeatSlotKey;
       const unitPrice = parseCsvDecimal(row['Ticket Price (Base)']);
       const totalPrice = parseCsvDecimal(row['Final Price']);
       const taxAmount = parseFloat(
@@ -584,11 +746,16 @@ async function importOrder(
         end_time: endDate,
         course_days: [] as Prisma.InputJsonValue,
         seat_slot_key: seatSlotKey,
+        seat_chart_id: layoutSeat?.seat_chart_id ?? null,
+        zone_type: layoutSeat ? reservation_seat_zone_type.SEAT : null,
+        zone_id: layoutSeat?.zone_id ?? null,
         product_type: product_type.EVENT,
-        zone_name: row['Section']?.trim() || null,
-        seat_row_name: seat.seat_row_name,
-        seat_number: seat.seat_number,
-        layout_seat_id: externalTicketNo || null,
+        zone_name: layoutSeat?.zone_name ?? row['Section']?.trim() || null,
+        gate_id: layoutSeat?.gate_id ?? null,
+        gate_name: layoutSeat?.gate_name ?? null,
+        seat_row_name: layoutSeat?.seat_row_name ?? seat.seat_row_name,
+        seat_number: layoutSeat?.seat_number ?? seat.seat_number,
+        layout_seat_id: layoutSeat?.layout_seat_id ?? null,
         seat_status: reservation_item_seat_status.SOLD,
         event_organiser_id: [] as Prisma.InputJsonValue,
         event_organiser_name: [] as Prisma.InputJsonValue,
@@ -600,8 +767,19 @@ async function importOrder(
       const existingItem = await tx.reservation_item.findFirst({
         where: {
           reservation_id: reservation.id,
-          seat_slot_key: seatSlotKey,
           is_deleted: false,
+          OR: [
+            { seat_slot_key: seatSlotKey },
+            { seat_slot_key: legacySeatSlotKey },
+            layoutSeat?.layout_seat_id
+              ? { layout_seat_id: layoutSeat.layout_seat_id, schedule_id: scheduleId }
+              : undefined,
+            {
+              schedule_id: scheduleId,
+              seat_row_name: layoutSeat?.seat_row_name ?? seat.seat_row_name,
+              seat_number: layoutSeat?.seat_number ?? seat.seat_number,
+            },
+          ].filter(Boolean) as Prisma.reservation_itemWhereInput[],
         },
         select: { id: true },
       });
@@ -624,6 +802,13 @@ async function importOrder(
         ...bookingPayload,
         reservation_item_id: reservationItemId,
         transaction_id: transaction.id,
+        seat_id: layoutSeat?.layout_seat_id ?? bookingPayload.seat_id,
+        seat_chart_id: layoutSeat?.seat_chart_id ?? bookingPayload.seat_chart_id,
+        seat_name: layoutSeat
+          ? `${layoutSeat.seat_row_name}:`
+          : bookingPayload.seat_name,
+        seat_number: layoutSeat?.seat_number ?? bookingPayload.seat_number,
+        zone_name: layoutSeat?.zone_name ?? bookingPayload.zone_name,
       };
 
       if (existingBooking) {
@@ -729,6 +914,7 @@ async function main() {
     ticketTypeCache: new Map(),
     saleChannelCache: new Map(),
     scheduleCache: new Map(),
+    layoutSeatCache: new Map(),
     dryRun: options.dryRun,
   };
 
