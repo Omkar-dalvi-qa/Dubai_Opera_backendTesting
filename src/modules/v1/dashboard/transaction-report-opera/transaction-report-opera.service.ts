@@ -533,6 +533,7 @@ export class TransactionReportService {
           grand_total: Number(record.total_price ?? 0),
 
           payment_mode: record.payment_mode_name ?? '—',
+          transaction_datetime: formatDateTime(txnDate),
           wallet_type: record.gift_card_applied ? 'Gift Card' : '—',
           card_number: '—',
           offer_name: record.voucher_name ?? '—',
@@ -590,37 +591,6 @@ export class TransactionReportService {
     if (includedStatusReasons.length > 0) {
       const included = new Set(includedStatusReasons);
       rows = rows.filter((row) => included.has(row.status_reason));
-    }
-
-    if (query.sort) {
-      const [sortKey, sortOrder] = query.sort.split(':');
-      const isDesc = sortOrder === 'desc';
-
-      if (sortKey) {
-        const dateSortKeys: Record<string, string> = {
-          fulfillment_datetime: 'fulfillment_datetime_sort',
-          booking_created_at: 'booking_created_at_sort',
-          created_on: 'created_on_sort',
-          event_start_datetime: 'event_start_datetime_sort',
-          event_end_datetime: 'event_end_datetime_sort',
-        };
-
-        rows.sort((a: any, b: any) => {
-          const actualKey = dateSortKeys[sortKey] ?? sortKey;
-          const valA = a[actualKey];
-          const valB = b[actualKey];
-
-          if (valA == null && valB == null) return 0;
-          if (valA == null) return isDesc ? 1 : -1;
-          if (valB == null) return isDesc ? -1 : 1;
-
-          if (typeof valA === 'string' && typeof valB === 'string') {
-            return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
-          }
-
-          return isDesc ? Number(valB) - Number(valA) : Number(valA) - Number(valB);
-        });
-      }
     }
 
     const total = rows.length;
@@ -758,39 +728,40 @@ export class TransactionReportService {
               ],
         },
         tableHeader: [
-          { key: 'ticket_no', title: 'Ticket No', sortable: true },
-          { key: 'order_number', title: 'Order Number', sortable: true },
+          { key: 'ticket_no', title: 'Ticket No', sortable: false },
+          { key: 'order_number', title: 'Order Number', sortable: false },
           { key: 'external_ticket_no', title: 'External Ticket No', sortable: false },
-          { key: 'full_name', title: 'Name (Ticket Holder)', sortable: true },
+          { key: 'full_name', title: 'Name (Ticket Holder)', sortable: false },
           { key: 'email', title: 'Email (Ticket Holder)', sortable: false },
           { key: 'phone', title: 'Contact (Ticket holder)', sortable: false },
-          { key: 'nationality', title: 'Nationality (Ticket Holder)', sortable: true },
+          { key: 'nationality', title: 'Nationality (Ticket Holder)', sortable: false },
           { key: 'dob', title: 'D.O.B (Ticket Holder)', sortable: false },
-          { key: 'product_name', title: 'Product', sortable: true },
-          { key: 'event_start_datetime', title: 'Show Start Date', sortable: true },
-          { key: 'event_end_datetime', title: 'Show End Date', sortable: true },
-          { key: 'product_variant', title: 'Product Category', sortable: true },
-          { key: 'sub_total', title: 'Sub Total', type: 'number', sortable: true },
-          { key: 'discount_amount', title: 'Discount Amount', type: 'number', sortable: true },
-          { key: 'tax_amount', title: 'Tax Amount', type: 'number', sortable: true },
-          { key: 'grand_total', title: 'Grand Total', type: 'number', sortable: true },
-          { key: 'payment_mode', title: 'Payment mode', sortable: true },
-          { key: 'wallet_type', title: 'Wallet type', sortable: true },
+          { key: 'product_name', title: 'Product', sortable: false },
+          { key: 'event_start_datetime', title: 'Show Start Date', sortable: false },
+          { key: 'event_end_datetime', title: 'Show End Date', sortable: false },
+          { key: 'product_variant', title: 'Product Category', sortable: false },
+          { key: 'sub_total', title: 'Sub Total', type: 'number', sortable: false },
+          { key: 'discount_amount', title: 'Discount Amount', type: 'number', sortable: false },
+          { key: 'tax_amount', title: 'Tax Amount', type: 'number', sortable: false },
+          { key: 'grand_total', title: 'Grand Total', type: 'number', sortable: false },
+          { key: 'payment_mode', title: 'Payment mode', sortable: false },
+          { key: 'transaction_datetime', title: 'Transaction Date', sortable: false },
+          { key: 'wallet_type', title: 'Wallet type', sortable: false },
           { key: 'card_number', title: 'Card Number', sortable: false },
-          { key: 'offer_name', title: 'Offer Name', sortable: true },
-          { key: 'screen_type', title: 'Screen Type', sortable: true },
-          { key: 'zone_name', title: 'Area', sortable: true },
+          { key: 'offer_name', title: 'Offer Name', sortable: false },
+          { key: 'screen_type', title: 'Screen Type', sortable: false },
+          { key: 'zone_name', title: 'Area', sortable: false },
           { key: 'seats', title: 'Seats', sortable: false },
-          { key: 'status_reason', title: 'Ticket Status Reason', type: 'badge', width: 120, sortable: true },
-          { key: 'booking_status', title: 'Booking Status', type: 'badge', width: 120, sortable: true },
+          { key: 'status_reason', title: 'Ticket Status Reason', type: 'badge', width: 120, sortable: false },
+          { key: 'booking_status', title: 'Booking Status', type: 'badge', width: 120, sortable: false },
           { key: 'last_printed_on', title: 'Last Printed On', sortable: false },
           { key: 'last_valid_scan', title: 'Last Valid Ticket Scan', sortable: false },
-          { key: 'partner', title: 'Partner', sortable: true },
-          { key: 'sales_channel', title: 'Sales Channel', sortable: true },
+          { key: 'partner', title: 'Partner', sortable: false },
+          { key: 'sales_channel', title: 'Sales Channel', sortable: false },
           { key: 'address', title: 'Address (Ticket Holder)', sortable: false },
-          { key: 'city', title: 'City (Ticket Holder)', sortable: true },
-          { key: 'country', title: 'Country (Ticket Holder)', sortable: true },
-          { key: 'postal_code', title: 'Postal Code (Ticket Holder)', sortable: true },
+          { key: 'city', title: 'City (Ticket Holder)', sortable: false },
+          { key: 'country', title: 'Country (Ticket Holder)', sortable: false },
+          { key: 'postal_code', title: 'Postal Code (Ticket Holder)', sortable: false },
         ],
         data: paginatedRows,
       },
