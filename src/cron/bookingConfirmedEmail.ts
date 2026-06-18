@@ -6,7 +6,7 @@ import { sendBookingConfirmedEmail } from '@/utils/booking-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
-const EMAIL_BATCH_SIZE = 25;
+const EMAIL_BATCH_SIZE = 10;
 const EMAIL_JOB_TIMEOUT_MS = 120_000;
 let isProcessing = false;
 
@@ -99,6 +99,24 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   }
 
   isProcessing = true;
+
+
+  const smtpCred = await prisma.organization.findFirst({
+    where: { id: 1 },
+    select: {
+      smtp_host: true,
+      smtp_password: true,
+      smtp_from_email: true,
+      smtp_from_name: true,
+    },
+  });
+
+  const senderEmail = smtpCred?.smtp_from_email;
+
+  if (!senderEmail) {
+    // logger.info('SMTP host not configured. Cannot send email.');
+    return;
+  }
 
   try {
     const pendingReservations = await claimPendingReservations(EMAIL_BATCH_SIZE);
