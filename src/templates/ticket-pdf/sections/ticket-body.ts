@@ -4,6 +4,7 @@ import { COLORS } from '../constants';
 import { fetchImageBuffer } from '../utils/fetch-image';
 import { walletLogo, ticketBorder } from '../assets/urls';
 import { TicketProductInfo } from '../types';
+import { buildAppleCalendarIcsUrl } from '@/utils/calendarIcs';
 
 const { maroon } = COLORS;
 
@@ -396,6 +397,14 @@ export async function drawTicketBody(
       lineBreak: false,
       ellipsis: true,
     });
+
+  const appleCalendarUrl = buildAppleCalendarIcsUrl(
+    product.ticket_qr_ref?.trim() ?? '',
+  );
+
+  if (appleCalendarUrl) {
+    doc.link(walletX, walletY, walletW, walletH, appleCalendarUrl);
+  }
 
   doc.restore();
 
