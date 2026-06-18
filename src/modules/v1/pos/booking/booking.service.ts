@@ -267,6 +267,70 @@ async function saveReservationItemAddon(
   });
 }
 
+async function syncReservationItemAddonUnitRows(
+  tx: Prisma.TransactionClient,
+  input: {
+    reservation_id: string;
+    reservation_item_id: number;
+    addon_id: number;
+    product_id: number;
+    unit_price: number;
+    rowCount: number;
+  },
+): Promise<void> {
+  const rowCount = Math.max(0, Math.floor(input.rowCount));
+  const unitPrice = input.unit_price;
+
+  const existing = await tx.reservation_item_addons.findMany({
+    where: {
+      reservation_item_id: input.reservation_item_id,
+      addon_id: input.addon_id,
+      is_deleted: false,
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  });
+
+  for (let i = 0; i < rowCount; i++) {
+    const row = existing[i];
+    if (row) {
+      await tx.reservation_item_addons.update({
+        where: { id: row.id },
+        data: {
+          reservation_id: input.reservation_id,
+          unit_price: unitPrice,
+          quantity: 1,
+          total_price: unitPrice,
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+      continue;
+    }
+
+    await tx.reservation_item_addons.create({
+      data: {
+        addon_barcode: generateUuidV7(),
+        reservation_id: input.reservation_id,
+        reservation_item_id: input.reservation_item_id,
+        addon_id: input.addon_id,
+        unit_price: unitPrice,
+        quantity: 1,
+        total_price: unitPrice,
+        product_id: input.product_id,
+      },
+    });
+  }
+
+  const extraRowIds = existing.slice(rowCount).map(row => row.id);
+  if (extraRowIds.length > 0) {
+    await tx.reservation_item_addons.updateMany({
+      where: { id: { in: extraRowIds } },
+      data: { is_deleted: true, is_active: false },
+    });
+  }
+}
+
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
   const raw =
     seat?.seat_class_id ??
@@ -3404,14 +3468,13 @@ export class BookingService {
             });
           }
 
-          await saveReservationItemAddon(tx, {
+          await syncReservationItemAddonUnitRows(tx, {
             reservation_id: final_reservation_id,
             reservation_item_id: reservationItem.id,
             addon_id: Number(addon.id),
             product_id: item.product_id,
             unit_price: addon.price,
-            quantity: addon.quantity,
-            total_price: addon.price * addon.quantity,
+            rowCount: qty,
           });
         }
       }
