@@ -182,4 +182,21 @@ export class CommonController {
       next(error);
     }
   }
+
+  async getAppleCalenderIcs(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const barcode = String(req.params['barcode'] ?? '').trim();
+      const { ics, filename } = await commonService.getAppleCalenderIcs(barcode);
+      res.set('Content-Type', 'text/calendar; charset=utf-8');
+      res.set('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(ics);
+    } catch (error) {
+      console.log('getAppleCalenderIcs error:', error);
+      next(error);
+    }
+  }
 }

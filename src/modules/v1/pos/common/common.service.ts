@@ -1,10 +1,18 @@
 import { prisma } from '@/config/prisma';
-import {  product_type } from '@prisma/client';
+import { product_type, reservation_status } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { AppError } from '@/middleware/errorHandler';
 import {
   resolveBusinessUnitTimezone,
   utcBoundsForCalendarDayYmd,
+  buildScheduleSlotStart,
+  resolveProductTimezone,
 } from '@/utils/business-timezone.helper';
+import {
+  buildBookingCalendarIcs,
+  slugifyIcsFilename,
+} from '@/utils/calendarIcs';
+import { AppleCalendarIcsResult } from './common.types';
 import {
   SupervisorCredentials,
   verifyPosSupervisorCredentials,
@@ -443,5 +451,99 @@ export class CommonService {
     }
 
     return reservation.order_number;
+  }
+  
+  async getAppleCalenderIcs(barcode: string): Promise<AppleCalendarIcsResult> {
+    const normalizedBarcode = String(barcode ?? '').trim();
+    if (!normalizedBarcode) {
+      throw new AppError('Barcode is required', 400);
+    }
+
+    const bookingRecord = await prisma.booking_record.findFirst({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        booking_status: reservation_status.CONVERTED,
+        product_type: product_type.EVENT,
+        OR: [{ internal_barcode: normalizedBarcode }, { det_barcode: normalizedBarcode }],
+      },
+      select: {
+        id: true,
+        order_number: true,
+        internal_barcode: true,
+        det_barcode: true,
+        product_id: true,
+        product_name: true,
+        seat_name: true,
+        seat_number: true,
+        gate_name: true,
+        zone_name: true,
+        ticket_class_name: true,
+        det_section: true,
+        schedule_date: true,
+        schedule_start: true,
+        schedule_end: true,
+      },
+    });
+
+    if (!bookingRecord) {
+      throw new AppError('Booking not found for this barcode', 404);
+    }
+
+    if (!bookingRecord.schedule_date || !bookingRecord.schedule_start || !bookingRecord.schedule_end) {
+      throw new AppError('Event schedule is not available for this booking', 400);
+    }
+
+    const timezone = await resolveProductTimezone(bookingRecord.product_id);
+    const eventStart = buildScheduleSlotStart(
+      bookingRecord.schedule_date,
+      bookingRecord.schedule_start,
+      timezone,
+    );
+    const eventEnd = buildScheduleSlotStart(
+      bookingRecord.schedule_date,
+      bookingRecord.schedule_end,
+      timezone,
+    );
+
+    if (!eventStart?.isValid || !eventEnd?.isValid) {
+      throw new AppError('Event schedule is not available for this booking', 400);
+    }
+
+    const seatName = bookingRecord.seat_name?.trim() || null;
+    const seatNumber = bookingRecord.seat_number?.trim() || null;
+    const seatLabel =
+      seatName && seatNumber
+        ? `${seatName}:${seatNumber}`
+        : seatName ?? seatNumber;
+
+    const ticketLabel = [bookingRecord.ticket_class_name, bookingRecord.det_section]
+      .filter((part): part is string => Boolean(part?.trim()))
+      .join(' ');
+
+    const descriptionParts = [
+      bookingRecord.order_number ? `Booking Ref: ${bookingRecord.order_number}` : null,
+      ticketLabel ? `Ticket: ${ticketLabel}` : null,
+      seatLabel ? `Seat: ${seatLabel}` : null,
+      bookingRecord.gate_name?.trim() || null,
+      bookingRecord.zone_name?.trim() || null,
+    ].filter((part): part is string => Boolean(part));
+
+    const eventUid =
+      bookingRecord.det_barcode ?? bookingRecord.internal_barcode ?? normalizedBarcode;
+
+    const ics = buildBookingCalendarIcs({
+      uid: eventUid,
+      summary: bookingRecord.product_name,
+      description: descriptionParts.join('\n'),
+      location: 'Dubai Opera, Downtown Dubai',
+      startAt: eventStart,
+      endAt: eventEnd,
+    });
+
+    return {
+      ics,
+      filename: slugifyIcsFilename(bookingRecord.product_name, `booking-${bookingRecord.id}`),
+    };
   }
 }
