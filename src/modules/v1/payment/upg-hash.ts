@@ -6,7 +6,6 @@ export type BuildUpgHashArgs = {
   orderId: string;
   totalAmount: string;
   paymentType: string;
-  customerIdentifier?: string;
 };
 
 type UpgHashCipher = 'rsa' | 'rsa-oaep' | 'aes';
@@ -57,7 +56,6 @@ export function buildUpgHashPlaintext(args: BuildUpgHashArgs): string {
     String(args.orderId).trim(),
     String(args.totalAmount).trim(),
     String(args.paymentType).trim(),
-    String(args.customerIdentifier ?? '').trim(),
   ].join('|');
 }
 

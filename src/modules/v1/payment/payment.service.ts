@@ -414,7 +414,6 @@ export class PaymentService {
         orderId: String(body['order_id'] ?? ''),
         totalAmount: String(body['total_amount'] ?? ''),
         paymentType: String(body['payment_type'] ?? ''),
-        customerIdentifier: customerIdentifier || undefined,
       });
     } else {
       body['upg_hash'] = providedUpgHash;
