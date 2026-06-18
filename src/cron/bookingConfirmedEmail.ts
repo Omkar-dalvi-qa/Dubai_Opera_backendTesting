@@ -9,7 +9,19 @@ import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
 
 const EMAIL_BATCH_SIZE = 10;
 const EMAIL_JOB_TIMEOUT_MS = 120_000;
+const IMP_LOG = true as const;
+const EMAIL_CRON_OPERATION = 'retryPendingBookingConfirmationEmails';
 let isProcessing = false;
+
+function impEmailFields(impLogKey: string, extra?: Record<string, unknown>) {
+  return {
+    imp_log: IMP_LOG,
+    imp_log_key: impLogKey,
+    module: 'external' as const,
+    operation: EMAIL_CRON_OPERATION,
+    ...extra,
+  };
+}
 
 interface ClaimedReservation {
   id: number;
@@ -145,9 +157,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
                 logger.info(
                   {
                     type: 'pdf_generated',
-                    module: 'cron',
-                    operation: 'retryPendingBookingConfirmationEmails',
-                    orderNumber,
+                    ...impEmailFields('external.email.pdf_generated', { orderNumber }),
                   },
                   'PDF generated',
                 );
@@ -157,18 +167,14 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
                 logger.error(
                   {
                     type: 'pdf_generation_failed',
-                    module: 'cron',
-                    operation: 'retryPendingBookingConfirmationEmails',
-                    orderNumber,
+                    ...impEmailFields('external.email.pdf_generation_failed', { orderNumber }),
                     err: error,
                   },
                   'PDF generation failed',
                 );
                 void capturePosthogException(error, {
-                  module: 'cron',
+                  ...impEmailFields('external.email.pdf_generation_failed', { orderNumber }),
                   source: 'bookingConfirmedEmail',
-                  operation: 'generatePdf',
-                  orderNumber,
                 });
                 throw error;
               }
@@ -177,9 +183,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
                 logger.info(
                   {
                     type: 'pdf_generated',
-                    module: 'cron',
-                    operation: 'retryPendingBookingConfirmationEmails',
-                    orderNumber,
+                    ...impEmailFields('external.email.pdf_generated', { orderNumber }),
                   },
                   'PDF generated',
                 );
@@ -189,18 +193,14 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
                 logger.error(
                   {
                     type: 'pdf_generation_failed',
-                    module: 'cron',
-                    operation: 'retryPendingBookingConfirmationEmails',
-                    orderNumber,
+                    ...impEmailFields('external.email.pdf_generation_failed', { orderNumber }),
                     err: error,
                   },
                   'PDF generation failed',
                 );
                 void capturePosthogException(error, {
-                  module: 'cron',
+                  ...impEmailFields('external.email.pdf_generation_failed', { orderNumber }),
                   source: 'bookingConfirmedEmail',
-                  operation: 'generatePdf',
-                  orderNumber,
                 });
                 throw error;
               }
@@ -215,12 +215,10 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 
             logger.info(
               {
-                type: 'email_sent',
-                module: 'cron',
-                operation: 'retryPendingBookingConfirmationEmails',
-                orderNumber,
+                type: 'external_transaction_email_sent',
+                ...impEmailFields('external.email.transaction_email_sent', { orderNumber }),
               },
-              'Email sent',
+              'Transaction confirmation email sent',
             );
 
             await prisma.reservation.update({
@@ -240,19 +238,19 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
         if (!pdfFailureLogged) {
           logger.error(
             {
-              type: 'email_failed',
-              module: 'cron',
-              operation: 'retryPendingBookingConfirmationEmails',
-              orderNumber: reservation.order_number,
+              type: 'external_transaction_email_failed',
+              ...impEmailFields('external.email.transaction_email_failed', {
+                orderNumber: reservation.order_number,
+              }),
               err: error,
             },
-            'Email failed',
+            'Transaction confirmation email failed',
           );
           void capturePosthogException(error, {
-            module: 'cron',
+            ...impEmailFields('external.email.transaction_email_failed', {
+              orderNumber: reservation.order_number,
+            }),
             source: 'bookingConfirmedEmail',
-            operation: 'sendEmail',
-            orderNumber: reservation.order_number,
           });
         }
 
@@ -262,17 +260,15 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   } catch (error) {
     logger.error(
       {
-        type: 'email_cron_batch_failed',
-        module: 'cron',
-        operation: 'retryPendingBookingConfirmationEmails',
+        type: 'external_transaction_email_batch_failed',
+        ...impEmailFields('external.email.transaction_email_batch_failed'),
         err: error,
       },
-      'Email cron batch failed',
+      'Transaction confirmation email batch failed',
     );
     void capturePosthogException(error, {
-      module: 'cron',
+      ...impEmailFields('external.email.transaction_email_batch_failed'),
       source: 'bookingConfirmedEmail',
-      operation: 'retryPendingBookingConfirmationEmails',
     });
   } finally {
     isProcessing = false;

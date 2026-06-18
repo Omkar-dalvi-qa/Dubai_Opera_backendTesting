@@ -1,63 +1,12 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { product_status } from '@prisma/client';
 import { productTypeMap } from '../utils/common';
 
-type MasterLogContext = {
-  operation: string;
-  distributorId?: number;
-  productType?: string;
-};
-
-function logMasterFetched(ctx: MasterLogContext, resultCount: number): void {
-  logger.info(
-    {
-      type: 'external_master_fetched',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.productType ? { productType: ctx.productType } : {}),
-      resultCount,
-    },
-    'External master fetched',
-  );
-}
-
-function logMasterFailed(ctx: MasterLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'external_master_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.productType ? { productType: ctx.productType } : {}),
-      err: error,
-    },
-    'External master failed',
-  );
-  void capturePosthogException(error, {
-    module: 'external',
-    source: 'master.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.productType ? { productType: ctx.productType } : {}),
-  });
-}
 
 export class MasterService {
-  async getAllEventCategories(req: ExternalRequest) {
-    const { product_type } = req.query as {
-      product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
-    };
-    const ctx: MasterLogContext = {
-      operation: 'getAllEventCategories',
-      distributorId: req.distributor?.id,
-      productType: product_type,
-    };
 
-    try {
+  async getAllEventCategories(req: ExternalRequest) {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -65,6 +14,10 @@ export class MasterService {
     // const { settings } = req.distributor;
     const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
     const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
+
+    const { product_type } = req.query as {
+      product_type: 'EVENT' | 'COURSE' | 'PRODUCT' | 'CASH_CARD';
+    };
 
     const categories = await prisma.category.findMany({
       where: {
@@ -87,21 +40,10 @@ export class MasterService {
       },
     });
 
-    logMasterFetched(ctx, categories.length);
     return categories;
-    } catch (error) {
-      logMasterFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getAllEventScreens(req: ExternalRequest) {
-    const ctx: MasterLogContext = {
-      operation: 'getAllEventScreens',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -127,28 +69,17 @@ export class MasterService {
       },
     });
 
-    logMasterFetched(ctx, screens.length);
     return screens;
-    } catch (error) {
-      logMasterFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getAllPaymentModes(req: ExternalRequest) {
-    const ctx: MasterLogContext = {
-      operation: 'getAllPaymentModes',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    const allowedPaymentModeIds = [2, 3];
+    const allowedPaymentModeIds = [2,3];
 
-    const paymentModes = await prisma.payment_mode.findMany({
+    return await prisma.payment_mode.findMany({
       where: {
         is_deleted: false,
         is_active: true,
@@ -161,12 +92,5 @@ export class MasterService {
       },
       orderBy: { name: 'asc' },
     });
-
-    logMasterFetched(ctx, paymentModes.length);
-    return paymentModes;
-    } catch (error) {
-      logMasterFailed(ctx, error);
-      throw error;
-    }
   }
 }

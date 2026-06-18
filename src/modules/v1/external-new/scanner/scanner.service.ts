@@ -11,103 +11,12 @@ import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { DateTime } from 'luxon';
 import { resolveProductTimezone, buildScheduleSlotStart } from '@/utils/business-timezone.helper';
 import {
   assertRedeemableWithinScheduleWindow,
   resolveEarliestEventScheduleStart,
 } from './scanner.validators';
-
-type ScannerLogContext = {
-  operation: string;
-  userId?: number;
-  barcode?: string;
-  orderNumber?: string;
-  redeemType?: 'ticket' | 'addon';
-};
-
-function logScannerBookingFetched(ctx: ScannerLogContext, resultCount?: number): void {
-  logger.info(
-    {
-      type: 'scanner_booking_fetched',
-      module: 'scanner',
-      operation: ctx.operation,
-      userId: ctx.userId,
-      ...(ctx.barcode ? { barcode: ctx.barcode } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-      ...(resultCount != null ? { resultCount } : {}),
-    },
-    'Scanner booking fetched',
-  );
-}
-
-function logScannerBookingFailed(ctx: ScannerLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'scanner_booking_failed',
-      module: 'scanner',
-      operation: ctx.operation,
-      userId: ctx.userId,
-      ...(ctx.barcode ? { barcode: ctx.barcode } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-      err: error,
-    },
-    'Scanner booking failed',
-  );
-  void capturePosthogException(error, {
-    module: 'scanner',
-    source: 'scanner.service',
-    operation: ctx.operation,
-    userId: ctx.userId,
-    ...(ctx.barcode ? { barcode: ctx.barcode } : {}),
-    ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-  });
-}
-
-function logScannerRedeemSuccess(ctx: ScannerLogContext): void {
-  logger.info(
-    {
-      type: 'scanner_redeem_success',
-      module: 'scanner',
-      operation: ctx.operation,
-      userId: ctx.userId,
-      redeemType: ctx.redeemType,
-      ...(ctx.barcode ? { barcode: ctx.barcode } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-    },
-    'Scanner redeem successful',
-  );
-}
-
-function logScannerRedeemFailed(ctx: ScannerLogContext, error: unknown, warnOnly = false): void {
-  const payload = {
-    type: 'scanner_redeem_failed',
-    module: 'scanner',
-    operation: ctx.operation,
-    userId: ctx.userId,
-    redeemType: ctx.redeemType,
-    ...(ctx.barcode ? { barcode: ctx.barcode } : {}),
-    ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-    ...(warnOnly ? {} : { err: error }),
-  };
-
-  if (warnOnly) {
-    logger.warn(payload, 'Scanner redeem failed');
-    return;
-  }
-
-  logger.error({ ...payload, err: error }, 'Scanner redeem failed');
-  void capturePosthogException(error, {
-    module: 'scanner',
-    source: 'scanner.service',
-    operation: ctx.operation,
-    userId: ctx.userId,
-    redeemType: ctx.redeemType,
-    ...(ctx.barcode ? { barcode: ctx.barcode } : {}),
-    ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-  });
-}
 
 function parseJsonNumberArray(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
@@ -576,19 +485,15 @@ export async function validateBookingRedeemScheduleWindow(
 
 export class ScannerService {
   async getBookingDetails(req: AuthenticatedRequest, barcode: string) {
-    const ctx: ScannerLogContext = {
-      operation: 'getBookingDetails',
-      userId: req.user?.id,
-      barcode,
-    };
-
-    try {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
 
+    logger.info({ barcode }, '[scanner] ticket scan barcode');
+
     const order_number = await resolveOrderNumberFromBarcode(barcode);
-    ctx.orderNumber = order_number;
+
+    logger.info({ barcode, order_number }, '[scanner] ticket scan resolved order number');
 
     await validateBookingRedeemScheduleWindow(order_number);
 
@@ -666,22 +571,10 @@ export class ScannerService {
       return acc;
     }, []);
 
-    logScannerBookingFetched(ctx, grouped.length);
     return grouped;
-    } catch (error) {
-      logScannerBookingFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getBookingDetailsWithAddon(req: AuthenticatedRequest, barcode: string) {
-    const ctx: ScannerLogContext = {
-      operation: 'getBookingDetailsWithAddon',
-      userId: req.user?.id,
-      barcode,
-    };
-
-    try {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
@@ -715,32 +608,15 @@ export class ScannerService {
       addonRef.addon_id,
     );
 
-    ctx.orderNumber = addonRef.reservation.order_number;
-
-    const details = await buildAddonDetailsFromBarcode(normalizedBarcode);
-    logScannerBookingFetched(ctx, 1);
-    return details;
-    } catch (error) {
-      logScannerBookingFailed(ctx, error);
-      throw error;
-    }
+    return buildAddonDetailsFromBarcode(normalizedBarcode);
   }
 
   async redeemAddon(req: AuthenticatedRequest) {
-    const payload = req.body as RedeemAddonPayload;
-    const barcode = payload.barcode;
-    const ctx: ScannerLogContext = {
-      operation: 'redeemAddon',
-      userId: req.user?.id,
-      barcode,
-      redeemType: 'addon',
-    };
-
-    try {
     // if (!req.user) {
     //   throw new Error('User not authenticated');
     // }
 
+    const payload = req.body as RedeemAddonPayload;
     const addon_id = Number(payload.addon_id);
     const redeemQuantity = Number(payload.quantity);
     const redeemedByUserId = Number(req?.user?.id);
@@ -751,6 +627,8 @@ export class ScannerService {
     if (!Number.isInteger(redeemQuantity) || redeemQuantity <= 0) {
       throw new AppError('Quantity must be a positive integer', 400);
     }
+
+    const barcode = payload.barcode;
 
     const refRecord = await prisma.booking_record.findFirst({
       where: {
@@ -765,7 +643,6 @@ export class ScannerService {
     }
 
     const order_number = refRecord.order_number;
-    ctx.orderNumber = order_number;
 
     const addon = await prisma.addon.findFirst({
       where: { id: addon_id, is_deleted: false, is_active: true },
@@ -885,7 +762,6 @@ export class ScannerService {
       };
     });
 
-    logScannerRedeemSuccess(ctx);
     return {
       order_number: reservation.order_number,
       addon_id: addon.id,
@@ -903,25 +779,15 @@ export class ScannerService {
           [req?.user?.first_name, req?.user?.last_name].filter(Boolean).join(' ').trim() || null,
       },
     };
-    } catch (error) {
-      logScannerRedeemFailed(ctx, error);
-      throw error;
-    }
   }
 
   async redeemBookings(req: AuthenticatedRequest) {
-    const payload = req.body as RedeemBookingsPayload;
-    const barcode = String(payload.barcode ?? '').trim();
-    const ctx: ScannerLogContext = {
-      operation: 'redeemBookings',
-      userId: req.user?.id,
-      barcode,
-    };
-
-    try {
     if (!req.user) {
       throw new Error('User not authenticated');
     }
+
+    const payload = req.body as RedeemBookingsPayload;
+    const barcode = String(payload.barcode ?? '').trim();
 
     if (!barcode) {
       throw new AppError('Barcode is required', 400);
@@ -936,9 +802,7 @@ export class ScannerService {
     });
 
     if (ticketRecord) {
-      ctx.redeemType = 'ticket';
-      ctx.orderNumber = ticketRecord.order_number ?? undefined;
-      return this.redeemTicketByBarcode(barcode, ticketRecord, ctx);
+      return this.redeemTicketByBarcode(barcode, ticketRecord);
     }
 
     const addonRow = await prisma.reservation_item_addons.findFirst({
@@ -959,24 +823,10 @@ export class ScannerService {
     });
 
     if (addonRow) {
-      ctx.redeemType = 'addon';
-      ctx.orderNumber = addonRow.reservation.order_number;
-      return this.redeemAddonByBarcode(req, addonRow, ctx);
+      return this.redeemAddonByBarcode(req, addonRow);
     }
 
     throw new AppError('Booking not found for this barcode', 404);
-    } catch (error) {
-      if (error instanceof ScannerTicketRedeemError || error instanceof ScannerAddonRedeemError) {
-        logScannerRedeemFailed(ctx, error, true);
-        throw error;
-      }
-      if (ctx.redeemType) {
-        logScannerRedeemFailed(ctx, error);
-      } else {
-        logScannerBookingFailed(ctx, error);
-      }
-      throw error;
-    }
   }
 
   private async redeemTicketByBarcode(
@@ -1007,7 +857,6 @@ export class ScannerService {
       customer_phone: string | null;
       booking_status: string | null;
     },
-    ctx: ScannerLogContext,
   ) {
     if (ticketRecord.is_redeemed) {
       throw new ScannerTicketRedeemError(
@@ -1058,7 +907,6 @@ export class ScannerService {
       throw new AppError('Ticket already redeemed', 409);
     }
 
-    logScannerRedeemSuccess(ctx);
     return buildTicketRedeemResponse(
       {
         ...ticketRecord,
@@ -1081,7 +929,6 @@ export class ScannerService {
       addon: { id: number; name: string };
       reservation: { id: string; order_number: string };
     },
-    ctx: ScannerLogContext,
   ) {
     const redeemedByUserId = Number(req.user?.id);
     const order_number = addonRow.reservation.order_number;
@@ -1165,7 +1012,6 @@ export class ScannerService {
 
     const refreshedDetails = await buildAddonDetailsFromBarcode(addonBarcode);
 
-    logScannerRedeemSuccess(ctx);
     return buildAddonRedeemResponse(refreshedDetails, redeemed_at);
   }
 }

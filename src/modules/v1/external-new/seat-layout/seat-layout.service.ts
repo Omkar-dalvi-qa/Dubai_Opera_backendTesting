@@ -6,61 +6,6 @@ import { resolveScheduleAccess } from '@/modules/v1/external-new/utils/schedule-
 import { reservation_item_seat_status, seat_status, seat_type } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 import moment from 'moment';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
-
-type SeatLayoutLogContext = {
-  operation: string;
-  distributorId?: number;
-  scheduleId?: number;
-  eventConfigId?: number;
-  layoutChartId?: string;
-  businessUnitId?: number;
-};
-
-function logSeatLayoutFetched(ctx: SeatLayoutLogContext, resultCount?: number): void {
-  logger.info(
-    {
-      type: 'external_seat_layout_fetched',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.scheduleId != null ? { scheduleId: ctx.scheduleId } : {}),
-      ...(ctx.eventConfigId != null ? { eventConfigId: ctx.eventConfigId } : {}),
-      ...(ctx.layoutChartId ? { layoutChartId: ctx.layoutChartId } : {}),
-      ...(ctx.businessUnitId != null ? { businessUnitId: ctx.businessUnitId } : {}),
-      ...(resultCount != null ? { resultCount } : {}),
-    },
-    'External seat layout fetched',
-  );
-}
-
-function logSeatLayoutFailed(ctx: SeatLayoutLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'external_seat_layout_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.scheduleId != null ? { scheduleId: ctx.scheduleId } : {}),
-      ...(ctx.eventConfigId != null ? { eventConfigId: ctx.eventConfigId } : {}),
-      ...(ctx.layoutChartId ? { layoutChartId: ctx.layoutChartId } : {}),
-      ...(ctx.businessUnitId != null ? { businessUnitId: ctx.businessUnitId } : {}),
-      err: error,
-    },
-    'External seat layout failed',
-  );
-  void capturePosthogException(error, {
-    module: 'external',
-    source: 'seat-layout.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.scheduleId != null ? { scheduleId: ctx.scheduleId } : {}),
-    ...(ctx.eventConfigId != null ? { eventConfigId: ctx.eventConfigId } : {}),
-    ...(ctx.layoutChartId ? { layoutChartId: ctx.layoutChartId } : {}),
-    ...(ctx.businessUnitId != null ? { businessUnitId: ctx.businessUnitId } : {}),
-  });
-}
 
 const scheduleService = new ScheduleService();
 
@@ -421,13 +366,6 @@ const layoutSeatSelect = {
 
 export class SeatLayoutService {
   async getSeatLayoutPublicNew(req: ExternalRequest, scheduleId: number): Promise<any> {
-    const ctx: SeatLayoutLogContext = {
-      operation: 'getSeatLayoutPublicNew',
-      distributorId: req.distributor?.id,
-      scheduleId,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -515,8 +453,6 @@ export class SeatLayoutService {
     }
 
     const layoutChartId = String(eventConfigRecord.layout?.chart_id ?? '').trim();
-    ctx.layoutChartId = layoutChartId || undefined;
-    ctx.eventConfigId = eventConfigRecord.id;
     // const eventConfigId = eventConfigRecord.id;
 
     const layoutRecord = await prisma.screen_layout.findFirst({
@@ -747,22 +683,10 @@ export class SeatLayoutService {
       blocked_seats: blocked_seats,
     };
 
-    logSeatLayoutFetched(ctx, seatsForResponse.length);
     return dataToSend;
-    } catch (error) {
-      logSeatLayoutFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getSeatLayoutPublicNewByScheduleId(req: ExternalRequest, scheduleId: number): Promise<any> {
-    const ctx: SeatLayoutLogContext = {
-      operation: 'getSeatLayoutPublicNewByScheduleId',
-      distributorId: req.distributor?.id,
-      scheduleId,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -850,8 +774,6 @@ export class SeatLayoutService {
     }
 
     const layoutChartId = String(eventConfigRecord.layout?.chart_id ?? '').trim();
-    ctx.layoutChartId = layoutChartId || undefined;
-    ctx.eventConfigId = eventConfigRecord.id;
     // const eventConfigId = eventConfigRecord.id;
 
     const layoutRecord = await prisma.screen_layout.findFirst({
@@ -1077,21 +999,10 @@ export class SeatLayoutService {
       blocked_seats: blocked_seats,
     };
 
-    logSeatLayoutFetched(ctx, seatsForResponse.length);
     return dataToSend;
-    } catch (error) {
-      logSeatLayoutFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getSeatPrice(req: ExternalRequest) {
-    const ctx: SeatLayoutLogContext = {
-      operation: 'getSeatPrice',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1146,22 +1057,10 @@ export class SeatLayoutService {
       normalizedTicketClassIds,
     );
 
-    logSeatLayoutFetched(ctx, Array.isArray(rows) ? rows.length : undefined);
     return rows;
-    } catch (error) {
-      logSeatLayoutFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getSeatLayoutBasic(req: ExternalRequest, scheduleId: number) {
-    const ctx: SeatLayoutLogContext = {
-      operation: 'getSeatLayoutBasic',
-      distributorId: req.distributor?.id,
-      scheduleId,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1236,7 +1135,6 @@ export class SeatLayoutService {
     }
 
     const layoutChartId = String(eventConfig.layout?.chart_id ?? '').trim();
-    ctx.layoutChartId = layoutChartId || undefined;
 
     const layoutRecord = await prisma.screen_layout.findFirst({
       where: {
@@ -1444,18 +1342,11 @@ export class SeatLayoutService {
       });
     }
 
-    const result = {
+    return {
       schedule_id: scheduleId,
       seats,
       seat_classes,
       blocked_seats: Array.from(blockedSeatById.values()).map(shapeBasicBlockedSeatResponse),
     };
-
-    logSeatLayoutFetched(ctx, seats.length);
-    return result;
-    } catch (error) {
-      logSeatLayoutFailed(ctx, error);
-      throw error;
-    }
   }
 }

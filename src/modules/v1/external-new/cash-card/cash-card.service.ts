@@ -1,58 +1,9 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { Prisma, product_status } from '@prisma/client';
 
-type CashCardLogContext = {
-  operation: string;
-  distributorId?: number;
-  reservationId?: string;
-};
-
-function logCashCardSuccess(ctx: CashCardLogContext, resultCount?: number): void {
-  logger.info(
-    {
-      type: 'external_cash_card_fetched',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      ...(resultCount != null ? { resultCount } : {}),
-    },
-    'External cash card fetched',
-  );
-}
-
-function logCashCardFailed(ctx: CashCardLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'external_cash_card_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      err: error,
-    },
-    'External cash card failed',
-  );
-  void capturePosthogException(error, {
-    module: 'external',
-    source: 'cash-card.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-  });
-}
-
 export class CashCardService {
   async getAllCashCards(req: ExternalRequest): Promise<any[]> {
-    const ctx: CashCardLogContext = {
-      operation: 'getAllCashCards',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -74,12 +25,10 @@ export class CashCardService {
       !allowedBusinessUnitIds.length ||
       !allowedProductIds.length
     ) {
-      logCashCardSuccess(ctx, 0);
       return [];
     }
 
     if (hasProductIdFilter && !allowedProductIds.includes(filterProductId)) {
-      logCashCardSuccess(ctx, 0);
       return [];
     }
 
@@ -218,7 +167,7 @@ export class CashCardService {
       if (min !== null) minPriceByCardId.set(pc.id, min);
     }
 
-    const result = products.map(product => {
+    return products.map(product => {
       const { cashCardConfig, base_price_card, schedules, ...productData } = product;
       return {
         ...productData,
@@ -242,12 +191,5 @@ export class CashCardService {
             : 0,
       };
     });
-
-    logCashCardSuccess(ctx, result.length);
-    return result;
-    } catch (error) {
-      logCashCardFailed(ctx, error);
-      throw error;
-    }
   }
 }
