@@ -22,7 +22,7 @@ export type TicketProductInfo = {
     event_organiser_name: string;
     ticket_count: number;
     event_thumbnail_url?: string | null;
-
+    ticket_qr_ref?: string | null;
     addons?: AddonItem[];
 };
 
