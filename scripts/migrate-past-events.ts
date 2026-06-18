@@ -1285,7 +1285,6 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
 
     let thumbnail_url = event.image || '';
     let event_thumbnail_url = event.image || '';
-    let event_media_url = event.heroImage || '';
     let event_seo_image_url = event.heroImage || '';
 
     if (!skipImages) {
@@ -1302,7 +1301,6 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
         imagesUploadedCount += 1;
       }
       if (heroUrl) {
-        event_media_url = heroUrl;
         event_seo_image_url = heroUrl;
         imagesUploadedCount += 1;
       }
@@ -1319,7 +1317,6 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
       end_date,
       thumbnail_url,
       event_thumbnail_url,
-      event_media_url,
       event_seo_image_url,
       event_seo_title: event.title,
       event_seo_description: event.summary || '',
