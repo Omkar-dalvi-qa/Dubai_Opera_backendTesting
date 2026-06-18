@@ -3,10 +3,9 @@ import { DateTime } from 'luxon';
 import { AppError } from '@/middleware/errorHandler';
 import { buildScheduleSlotStart, nowInBusinessTimezone } from '@/utils/business-timezone.helper';
 
-export const ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 5060;
-export const TICKET_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 5060;
+export const REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START = 2160;
 
-type RedeemScheduleKind = 'ticket' | 'addon';
+export type RedeemScheduleContext = 'ticket' | 'addon';
 
 export const bookingDetailsParamsSchema = Joi.object({
   barcode: Joi.string().trim().min(1).required().messages({
@@ -51,17 +50,14 @@ export function assertRedeemableWithinScheduleWindow(
   scheduleStart: Date | null | undefined,
   scheduleEnd: Date | null | undefined,
   timezone: string,
-  kind: RedeemScheduleKind = 'addon',
+  context: RedeemScheduleContext = 'addon',
 ): void {
-  const label = kind === 'ticket' ? 'Ticket' : 'Addon';
-  const minutesBefore =
-    kind === 'ticket'
-      ? TICKET_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START
-      : ADDON_REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START;
+  const redeemLabel = context === 'ticket' ? 'Ticket' : 'Addon';
+  const redeemSubject = context === 'ticket' ? 'ticket' : 'addon';
 
   if (!scheduleDate || !scheduleStart || !scheduleEnd) {
     throw new AppError(
-      `Event schedule start and end date/time are required to redeem this ${kind}`,
+      `Event schedule start and end date/time are required to redeem this ${redeemSubject}`,
       400,
     );
   }
@@ -70,25 +66,26 @@ export function assertRedeemableWithinScheduleWindow(
   const eventEnd = buildScheduleSlotStart(scheduleDate, scheduleEnd, timezone);
   if (!eventStart?.isValid || !eventEnd?.isValid) {
     throw new AppError(
-      `Event schedule start and end date/time are required to redeem this ${kind}`,
+      `Event schedule start and end date/time are required to redeem this ${redeemSubject}`,
       400,
     );
   }
 
-  const windowOpens = eventStart.minus({ minutes: minutesBefore });
+  const windowOpens = eventStart.minus({
+    minutes: REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START,
+  });
   const now = nowInBusinessTimezone(timezone);
 
   if (now < windowOpens) {
-    const earlyMessage =
-      minutesBefore > 0
-        ? `${label} redemption opens at ${windowOpens.toFormat('dd-MM-yyyy HH:mm')} (${minutesBefore} minutes before event schedule start)`
-        : `${label} redemption opens at ${windowOpens.toFormat('dd-MM-yyyy HH:mm')} (event schedule start)`;
-    throw new AppError(earlyMessage, 400);
+    throw new AppError(
+      `${redeemLabel} redemption opens at ${windowOpens.toFormat('dd-MM-yyyy HH:mm')} (${REDEEM_WINDOW_MINUTES_BEFORE_EVENT_START} minutes before event schedule start)`,
+      400,
+    );
   }
 
   if (now >= eventEnd) {
     throw new AppError(
-      `${label} redemption is closed: event schedule ended at ${eventEnd.toFormat('dd-MM-yyyy HH:mm')}`,
+      `${redeemLabel} redemption is closed: event schedule ended at ${eventEnd.toFormat('dd-MM-yyyy HH:mm')}`,
       400,
     );
   }
