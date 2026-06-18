@@ -52,3 +52,17 @@ export function isZeroPricedEvent(
 ): boolean {
   return resolveMinPrice(extractEventPrices(eventPricings)) === null;
 }
+
+/** Min price for product listings; includes zero-priced and unpriced events. */
+export function resolveListingMinPrice(
+  eventPricings: { price?: unknown }[] | null | undefined,
+): number {
+  const prices = extractEventPrices(eventPricings);
+  const valid = prices.filter(n => Number.isFinite(n));
+  if (valid.length === 0) return 0;
+
+  const positivePrices = valid.filter(p => p > 0);
+  if (positivePrices.length > 0) return Math.min(...positivePrices);
+
+  return 0;
+}

@@ -4,6 +4,7 @@ import {
   extractEventPrices,
   isZeroPricedEvent,
   productTypeMap,
+  resolveListingMinPrice,
   resolveMinPrice,
   resolveTranslationLanguageId,
 } from '../utils/common';
@@ -805,17 +806,14 @@ export class ProductService {
       prisma.product.count({ where: productWhere }),
     ]);
 
-    const transformedRows = rows
-      .filter((row: any) => !isZeroPricedEvent(row.eventPricings))
-      .map((row: any) => {
+    const transformedRows = rows.map((row: any) => {
       let minPrice: number | null = null;
       let startDate: string | null = null;
       let rowEndDate: string | null = null;
       let seasonLabel: string | null = null;
       let isScheduleUpcoming = false;
 
-      const eventPrices = extractEventPrices(row.eventPricings);
-      minPrice = resolveMinPrice(eventPrices);
+      minPrice = resolveListingMinPrice(row.eventPricings);
 
       const eventDates = (row.eventConfigs || [])
         .map((ec: any) => ec?.start_datetime)
