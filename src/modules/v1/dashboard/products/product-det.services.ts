@@ -5,6 +5,7 @@ import { detService } from '@/utils/det.service';
 import { ProductDetPriceMapperResponse, VoucherEventProductIdsResponse } from './products.types';
 import { Prisma, product_type } from '@prisma/client';
 
+
 type DetPriceMapperRow = ProductDetPriceMapperResponse['class_list'][number]['data'][number];
 type DetPriceMapperClassGroup = ProductDetPriceMapperResponse['class_list'][number] & {
   det_ticket_class_id?: number | null;
@@ -83,7 +84,7 @@ function mergeDetPriceMapperClassList(
     const existingHasDet = existing.data.some(row => row.det_pricing === true);
     const groupHasDet = group.data.some(row => row.det_pricing === true);
 
-    console.log(existing, "existing")
+    // console.log(existing, "existing")
 
     mergedByClass.set(mergeKey, {
       ...existing,
@@ -243,7 +244,7 @@ export class ProductService {
       Array.isArray(value) ? value : [],
     );
 
-    console.log(allTaggedRows, "allTaggedRows")
+    // console.log(allTaggedRows, "allTaggedRows")
 
     const detPairKeys = new Set<string>();
     const sectionMap = new Map<
@@ -307,7 +308,7 @@ export class ProductService {
           : `Class #${ticketClassId}`;
 
       const rowRecord = row as Record<string, unknown>;
-      console.log("rowRecord", rowRecord)
+      // console.log("rowRecord", rowRecord)
       const priceType = rowRecord['priceType'] as any;
       const newName = String(
         (priceType && typeof priceType === 'object' ? priceType.name : priceType) || '',
@@ -414,8 +415,9 @@ export class ProductService {
         pricing_tag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
       }
     >();
-    console.log(existingEventPricingRows, "existingEventPricingRows")
-    console.log(sectionMap, "sectionMap")
+    // console.log(existingEventPricingRows, "existingEventPricingRows")
+    // console.log(sectionMap, "sectionMap")
+    // console.log("existingEventPricingRows", existingEventPricingRows)
     const classLabelByTicketClassId = new Map<number, string>();
     for (const row of existingEventPricingRows) {
       if (
@@ -495,7 +497,7 @@ export class ProductService {
         data: [],
       };
 
-      console.log(row, "row")
+      // console.log(row, "row")
 
       targetSection.data.push({
         name: row.det_section ?? '',
@@ -557,11 +559,21 @@ export class ProductService {
       }
     }
 
+    // console.log("class_list", class_list)
+
     const mergedClassList = mergeDetPriceMapperClassList(class_list);
+
+    console.log("mergedClassList", mergedClassList)
+
+    const cleanClassList = this.removeDuplicateCodes(mergedClassList);
+
+
+    console.log(JSON.stringify(mergedClassList))
+
 
     const response: ProductDetPriceMapperResponse = {
       product_id: productId,
-      class_list: mergedClassList,
+      class_list: cleanClassList,
       // combined_performance_json: combinedPerformanceJson,
     };
 
@@ -572,6 +584,46 @@ export class ProductService {
     }
 
     return response;
+  }
+
+
+  removeDuplicateCodes(items: DetPriceMapperClassGroup[]): DetPriceMapperClassGroup[] {
+    return items.map((ticketClass) => {
+      const codeMap = new Map<string, DetPriceMapperRow[]>();
+
+      // Group by code
+      ticketClass.data.forEach((item) => {
+        const existing = codeMap.get(item.code) || [];
+        existing.push(item);
+        codeMap.set(item.code, existing);
+      });
+
+      const filteredData: DetPriceMapperRow[] = [];
+
+      codeMap.forEach((group) => {
+        if (group.length === 1) {
+          // No duplicate, keep it
+          filteredData.push(group[0]!);
+        } else {
+          // Duplicate found, prefer det_pricing === true
+          const detPricingItem = group.find(
+            (item) => item.det_pricing === true
+          );
+
+          if (detPricingItem) {
+            filteredData.push(detPricingItem);
+          } else {
+            // Fallback: keep first item if none has det_pricing=true
+            filteredData.push(group[0]!);
+          }
+        }
+      });
+
+      return {
+        ...ticketClass,
+        data: filteredData,
+      };
+    });
   }
 
   async updateProductDetPriceMapperByProductId(
@@ -1087,7 +1139,7 @@ export class ProductService {
 
       const groupedTicketPricesByTag: Record<string, typeof taggedFinalTicketPrices> = {};
       for (const row of taggedFinalTicketPrices) {
-        console.log("row", row);
+        // console.log("row", row);
         const record = row as Record<string, unknown>;
         const tag = String(record['tag'] ?? 'Regular');
         if (!groupedTicketPricesByTag[tag]) {
@@ -1278,11 +1330,11 @@ export class ProductService {
             const detSectionId = getNum(item['id']);
             const sectionCode = String(item['code'] ?? '');
 
-            console.log('sectionCode', {
-              event_id: detEventRecord.id,
-              det_section_id: detSectionId,
-              code: sectionCode,
-            });
+            // console.log('sectionCode', {
+            //   event_id: detEventRecord.id,
+            //   det_section_id: detSectionId,
+            //   code: sectionCode,
+            // });
 
             const existingSection = await detTx.det_event_section.findFirst({
               where: {
