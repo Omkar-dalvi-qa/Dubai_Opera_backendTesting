@@ -263,24 +263,16 @@ async function resolveTicketClassId(
     return cached;
   }
 
-  const match = visitorCategory
-    ? await prisma.ticket_class.findFirst({
-        where: {
-          organization_id: organizationId,
-          is_deleted: false,
-          name: { equals: visitorCategory, mode: 'insensitive' },
-        },
-        select: { id: true },
-      })
-    : null;
+  const classes = await prisma.ticket_class.findMany({
+    where: { organization_id: organizationId, is_deleted: false },
+    select: { id: true, name: true },
+    orderBy: { id: 'asc' },
+  });
 
-  const fallback =
-    match ??
-    (await prisma.ticket_class.findFirst({
-      where: { organization_id: organizationId, is_deleted: false },
-      orderBy: { id: 'asc' },
-      select: { id: true },
-    }));
+  const match = visitorCategory
+    ? classes.find((item) => normalizeLookupKey(item.name) === key)
+    : null;
+  const fallback = match ?? classes[0];
 
   if (!fallback) {
     throw new Error('No ticket class found for organization');
@@ -301,24 +293,14 @@ async function resolveTicketTypeId(
     return cached;
   }
 
-  const match = variantName
-    ? await prisma.ticket_type.findFirst({
-        where: {
-          organization_id: organizationId,
-          is_deleted: false,
-          name: { equals: variantName, mode: 'insensitive' },
-        },
-        select: { id: true },
-      })
-    : null;
+  const types = await prisma.ticket_type.findMany({
+    where: { organization_id: organizationId, is_deleted: false },
+    select: { id: true, name: true },
+    orderBy: { id: 'asc' },
+  });
 
-  const fallback =
-    match ??
-    (await prisma.ticket_type.findFirst({
-      where: { organization_id: organizationId, is_deleted: false },
-      orderBy: { id: 'asc' },
-      select: { id: true },
-    }));
+  const match = variantName ? types.find((item) => normalizeLookupKey(item.name) === key) : null;
+  const fallback = match ?? types[0];
 
   if (!fallback) {
     throw new Error('No ticket type found for organization');
@@ -337,17 +319,17 @@ async function resolveSaleChannelId(
     return cache.get(key) ?? null;
   }
 
+  const channels = await prisma.sale_channel.findMany({
+    where: { is_deleted: false },
+    select: { id: true, name: true, code: true },
+    orderBy: { id: 'asc' },
+  });
+
   const match = saleChannelName
-    ? await prisma.sale_channel.findFirst({
-        where: {
-          is_deleted: false,
-          OR: [
-            { name: { equals: saleChannelName, mode: 'insensitive' } },
-            { code: { equals: saleChannelName, mode: 'insensitive' } },
-          ],
-        },
-        select: { id: true },
-      })
+    ? channels.find(
+        (item) =>
+          normalizeLookupKey(item.name) === key || normalizeLookupKey(item.code) === key,
+      )
     : null;
 
   cache.set(key, match?.id ?? null);
@@ -448,6 +430,7 @@ async function importOrder(
       sale_channel_id: saleChannelId,
       is_active: true,
       is_deleted: false,
+      email_sent: true,
     };
 
     if (reservation) {
@@ -581,10 +564,9 @@ async function importOrder(
               : undefined,
           ].filter(Boolean) as Prisma.booking_recordWhereInput[],
         },
-        select: { id: true, reservation_item_id: true },
+        select: { id: true },
       });
 
-      let reservationItemId = existingBooking?.reservation_item_id ?? 0;
       const reservationItemData = {
         reservation_id: reservation.id,
         schedule_id: scheduleId,
@@ -614,34 +596,28 @@ async function importOrder(
         is_deleted: false,
       };
 
-      if (reservationItemId > 0) {
+      let reservationItemId = 0;
+      const existingItem = await tx.reservation_item.findFirst({
+        where: {
+          reservation_id: reservation.id,
+          seat_slot_key: seatSlotKey,
+          is_deleted: false,
+        },
+        select: { id: true },
+      });
+
+      if (existingItem) {
+        reservationItemId = existingItem.id;
         await tx.reservation_item.update({
-          where: { id: reservationItemId },
+          where: { id: existingItem.id },
           data: reservationItemData,
         });
       } else {
-        const existingItem = await tx.reservation_item.findFirst({
-          where: {
-            reservation_id: reservation.id,
-            seat_slot_key: seatSlotKey,
-            is_deleted: false,
-          },
+        const createdItem = await tx.reservation_item.create({
+          data: reservationItemData,
           select: { id: true },
         });
-
-        if (existingItem) {
-          reservationItemId = existingItem.id;
-          await tx.reservation_item.update({
-            where: { id: existingItem.id },
-            data: reservationItemData,
-          });
-        } else {
-          const createdItem = await tx.reservation_item.create({
-            data: reservationItemData,
-            select: { id: true },
-          });
-          reservationItemId = createdItem.id;
-        }
+        reservationItemId = createdItem.id;
       }
 
       const bookingData = {
