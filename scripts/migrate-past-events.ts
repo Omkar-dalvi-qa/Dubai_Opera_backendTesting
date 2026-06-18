@@ -338,6 +338,34 @@ async function processDescriptionImages(html: string, slug: string): Promise<str
   return processed;
 }
 
+function cleanDescriptionHtml(html: string): string {
+  if (!html?.trim()) {
+    return html;
+  }
+
+  let cleaned = html;
+
+  cleaned = cleaned.replace(
+    /<div class="mb-0">\s*<div class="row">[\s\S]*?(?:Get Directions|Accessibility)[\s\S]*?<\/div>\s*<\/div>/gi,
+    '',
+  );
+
+  cleaned = cleaned.replace(
+    /<a[^>]+href=["']\/en-US\/direction["'][^>]*>[\s\S]*?<\/a>/gi,
+    '',
+  );
+  cleaned = cleaned.replace(
+    /<a[^>]+href=["']\/en-US\/accessibility["'][^>]*>[\s\S]*?<\/a>/gi,
+    '',
+  );
+
+  cleaned = cleaned.replace(/<div class="col-12 col-lg-auto pt-2 pb-2">\s*<\/div>/gi, '');
+  cleaned = cleaned.replace(/<div class="row">\s*<\/div>/gi, '');
+  cleaned = cleaned.replace(/<div class="mb-0">\s*<\/div>/gi, '');
+
+  return cleaned.trim();
+}
+
 const REQUIRED_IMAGE_SETS = [
   { name: 'Hero Banner', width: 1920, height: 620, is_primary: false },
   { name: 'Event Poster', width: 302, height: 380, is_primary: false },
@@ -948,8 +976,7 @@ function mapAccordionToFormFields(accordion: Record<string, string>): EventFormC
     }
   } else if (timingsBody) {
     event_timeline_heading = 'TIMINGS';
-    event_timeline_subheading = 'Event Timings';
-    event_timeline_programme = timingsBody;
+    event_timeline_subheading = timingsBody;
   }
 
   return {
@@ -1390,7 +1417,7 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
       }
     }
 
-    let description = event.description || '';
+    let description = cleanDescriptionHtml(event.description || '');
     if (!skipImages && description) {
       description = await processDescriptionImages(description, event.slug);
     }
