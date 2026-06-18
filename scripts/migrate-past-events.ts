@@ -254,6 +254,90 @@ async function uploadImageForSet(
   }
 }
 
+function isExternalDescriptionImageSource(raw: string): boolean {
+  if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) {
+    return false;
+  }
+  if (raw.startsWith('uploads/') || raw.includes('/uploads/images/')) {
+    return false;
+  }
+  return /^https?:\/\//i.test(raw) || raw.startsWith('/media/');
+}
+
+function collectDescriptionImageSources(html: string): string[] {
+  const sources = new Set<string>();
+  const attrRegex = /(?:src|data-src)=["']([^"']+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = attrRegex.exec(html)) !== null) {
+    const raw = (match[1] || '').trim();
+    if (isExternalDescriptionImageSource(raw)) {
+      sources.add(raw);
+    }
+  }
+  return Array.from(sources);
+}
+
+function toStoredDescriptionImageSrc(uploadedPath: string): string {
+  const path = uploadedPath.replace(/^\//, '');
+  const imageBase = (process.env['NEXT_PUBLIC_IMAGE_BASE_URL'] || process.env['IMAGE_BASE_URL'] || '')
+    .trim()
+    .replace(/\/+$/, '');
+
+  if (imageBase) {
+    return `${imageBase}/${path}`;
+  }
+
+  const bucketHost = (process.env['BUCKET_HOST'] || '').trim().replace(/\/+$/, '');
+  const bucketName = (process.env['BUCKET_NAME'] || '').trim();
+  if (bucketHost && bucketName) {
+    return `${bucketHost}/${bucketName}/${path}`;
+  }
+
+  return `/${path}`;
+}
+
+function replaceAllDescriptionImageRefs(html: string, from: string, to: string): string {
+  if (!from || from === to) {
+    return html;
+  }
+
+  let processed = html.split(from).join(to);
+  const absoluteFrom = /^https?:\/\//i.test(from) ? from : toAbsoluteUrl(from);
+  if (absoluteFrom !== from) {
+    processed = processed.split(absoluteFrom).join(to);
+  }
+
+  const wwwVariant = absoluteFrom.replace('://dubaiopera.com', '://www.dubaiopera.com');
+  if (wwwVariant !== absoluteFrom) {
+    processed = processed.split(wwwVariant).join(to);
+  }
+
+  return processed;
+}
+
+async function processDescriptionImages(html: string, slug: string): Promise<string> {
+  const sources = collectDescriptionImageSources(html);
+  if (!sources.length) {
+    return html;
+  }
+
+  let processed = html;
+  for (let i = 0; i < sources.length; i += 1) {
+    const raw = sources[i];
+    const absoluteUrl = /^https?:\/\//i.test(raw) ? raw : toAbsoluteUrl(raw);
+    const uploadedPath = await uploadImageFromUrl(absoluteUrl, `${slug}-desc-${i + 1}`);
+    if (!uploadedPath) {
+      continue;
+    }
+
+    const replacement = toStoredDescriptionImageSrc(uploadedPath);
+    processed = replaceAllDescriptionImageRefs(processed, raw, replacement);
+    await sleep(200);
+  }
+
+  return processed;
+}
+
 const REQUIRED_IMAGE_SETS = [
   { name: 'Hero Banner', width: 1920, height: 620, is_primary: false },
   { name: 'Event Poster', width: 302, height: 380, is_primary: false },
@@ -1306,10 +1390,15 @@ async function upsertEventsToDb(events: DubaiOperaEvent[], skipImages: boolean) 
       }
     }
 
+    let description = event.description || '';
+    if (!skipImages && description) {
+      description = await processDescriptionImages(description, event.slug);
+    }
+
     const productData = {
       product_type: 'EVENT' as const,
       name: event.title,
-      description: event.description || '',
+      description,
       short_description: event.summary || '',
       status: status as const,
       slug: event.slug,
