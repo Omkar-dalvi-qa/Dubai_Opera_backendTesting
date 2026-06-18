@@ -1,5 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import type { ExternalRequest } from '@/middleware/externalAuth';
+import { logger, secureLogger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import { BookingService } from './booking.service';
 import { PaymentService } from '@/modules/v1/payment/payment.service';
 import { AppError } from '@/middleware/errorHandler';
@@ -15,6 +17,12 @@ export class BookingController {
       const data = await bookingService.reserve(req, req.body as ReservePayload);
       res.success(data, 'Reserve completed');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'reserve',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }
@@ -33,6 +41,12 @@ export class BookingController {
       const data = await bookingService.extendTime(req, String(req.params['reservation_id'] ?? ''));
       res.success(data, 'Extend time completed');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'extendTime',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }
@@ -61,6 +75,12 @@ export class BookingController {
       const data = await bookingService.getBookingDetailsByTransactionId(req,transaction_id,emaarID);
       res.success(data, 'Booking details fetched successfully');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'getBookingDetailsByTransactionId',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }
@@ -124,6 +144,12 @@ export class BookingController {
 
       res.success(transformedData, 'Booking details fetched successfully');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'getBookingDetailsByOrderNumber',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }
@@ -133,17 +159,43 @@ export class BookingController {
       const data = await bookingService.redeemBookings(req);
       res.success(data, 'Bookings redeemed successfully');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'redeemBookings',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }
 
   async getTicketPdf(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const { order_number } = req.params as { order_number: string };
+    const orderNumber = order_number;
+    const partnerId = Number(req.distributor?.id);
+
     try {
-      const { order_number } = req.params as { order_number: string };
-      const orderNumber = order_number;
       const data = await bookingService.getTicketPdf(req, orderNumber);
       res.success(data, 'Ticket PDF fetched successfully');
     } catch (error) {
+      logger.error(
+        {
+          type: 'pdf_generation_failed',
+          module: 'external',
+          operation: 'getTicketPdf',
+          partnerId,
+          orderNumber,
+          err: error,
+        },
+        'PDF generation failed',
+      );
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'getTicketPdf',
+        partnerId,
+        orderNumber,
+      });
       next(error);
     }
   }
@@ -159,22 +211,42 @@ export class BookingController {
       const data = await bookingService.getReservationDetails(req, reservationId);
       res.success(data, 'Reservation details fetched successfully');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'getReservationDetails',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }
 
   async paymentCallback(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      console.log('paymentCallback===>', req.body);
       await paymentService.handleUpgCallback(req, res);
     } catch (error) {
+      secureLogger.error(
+        {
+          type: 'external_booking_failed',
+          module: 'external',
+          operation: 'paymentCallback',
+          err: error,
+        },
+        'External booking failed',
+      );
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'paymentCallback',
+      });
       next(error);
     }
   }
 
   async payment(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    const reservationId = String(req.params['reservation_id'] ?? '').trim();
+
     try {
-      const reservationId = String(req.params['reservation_id'] ?? '').trim();
       const isAddonPayment =
         String(req.body?.payment_type ?? '')
           .trim()
@@ -184,6 +256,16 @@ export class BookingController {
         !reservationId ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId)
       ) {
+        logger.warn(
+          {
+            type: 'external_booking_validation_failed',
+            module: 'external',
+            operation: 'payment',
+            partnerId: req.distributor?.id,
+            field: 'reservation_id',
+          },
+          'External booking validation failed',
+        );
         res.fail('reservation_id must be a valid UUID', 400);
         return;
       }
@@ -215,6 +297,24 @@ export class BookingController {
 
       res.success(data, isAddonPayment ? 'Add-on payment initiated' : 'Payment initiated');
     } catch (error) {
+      secureLogger.error(
+        {
+          type: 'external_booking_failed',
+          module: 'external',
+          operation: 'payment',
+          partnerId: Number(req.distributor?.id),
+          reservationId,
+          err: error,
+        },
+        'External booking failed',
+      );
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'payment',
+        partnerId: Number(req.distributor?.id),
+        reservationId,
+      });
       next(error);
     }
   }
@@ -229,6 +329,12 @@ export class BookingController {
       const data = await bookingService.releaseReservationSeats(req, reservation_id);
       res.success(data, 'Reservation seats released successfully');
     } catch (error) {
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.controller',
+        operation: 'releaseReservationSeats',
+        partnerId: Number(req.distributor?.id),
+      });
       next(error);
     }
   }

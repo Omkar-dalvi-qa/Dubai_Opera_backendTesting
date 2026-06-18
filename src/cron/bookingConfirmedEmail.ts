@@ -2,6 +2,7 @@ import * as cron from 'node-cron';
 import { Prisma, reservation_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
@@ -104,28 +105,87 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
     const pendingReservations = await claimPendingReservations(EMAIL_BATCH_SIZE);
 
     if (pendingReservations.length === 0) {
-      // logger.info('No pending reservation to send emails');
       return;
     }
 
     logger.info(`Processing ${pendingReservations.length} reservations`);
 
     for (const reservation of pendingReservations) {
+      let pdfFailureLogged = false;
+
       try {
         await withTimeout(
           (async () => {
+            const orderNumber = reservation.order_number;
+
             if (!reservation.pdf_generated) {
               const [ticketResult, receiptResult] = await Promise.allSettled([
-                generateTicketPdf(reservation.order_number),
-                generateReceiptPdf(reservation.order_number),
+                generateTicketPdf(orderNumber),
+                generateReceiptPdf(orderNumber),
               ]);
 
-              const anyPdfError =
-                ticketResult.status === 'rejected' ||
-                receiptResult.status === 'rejected';
+              if (ticketResult.status === 'fulfilled') {
+                logger.info(
+                  {
+                    type: 'pdf_generated',
+                    module: 'cron',
+                    operation: 'retryPendingBookingConfirmationEmails',
+                    orderNumber,
+                  },
+                  'PDF generated',
+                );
+              } else {
+                const error = ticketResult.reason;
+                pdfFailureLogged = true;
+                logger.error(
+                  {
+                    type: 'pdf_generation_failed',
+                    module: 'cron',
+                    operation: 'retryPendingBookingConfirmationEmails',
+                    orderNumber,
+                    err: error,
+                  },
+                  'PDF generation failed',
+                );
+                void capturePosthogException(error, {
+                  module: 'cron',
+                  source: 'bookingConfirmedEmail',
+                  operation: 'generatePdf',
+                  orderNumber,
+                });
+                throw error;
+              }
 
-              if (anyPdfError) {
-                throw new Error(`PDF generation failed for ${reservation.order_number}`);
+              if (receiptResult.status === 'fulfilled') {
+                logger.info(
+                  {
+                    type: 'pdf_generated',
+                    module: 'cron',
+                    operation: 'retryPendingBookingConfirmationEmails',
+                    orderNumber,
+                  },
+                  'PDF generated',
+                );
+              } else {
+                const error = receiptResult.reason;
+                pdfFailureLogged = true;
+                logger.error(
+                  {
+                    type: 'pdf_generation_failed',
+                    module: 'cron',
+                    operation: 'retryPendingBookingConfirmationEmails',
+                    orderNumber,
+                    err: error,
+                  },
+                  'PDF generation failed',
+                );
+                void capturePosthogException(error, {
+                  module: 'cron',
+                  source: 'bookingConfirmedEmail',
+                  operation: 'generatePdf',
+                  orderNumber,
+                });
+                throw error;
               }
 
               await prisma.reservation.update({
@@ -134,7 +194,17 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
               });
             }
 
-            await sendBookingConfirmedEmail(reservation.order_number);
+            await sendBookingConfirmedEmail(orderNumber);
+
+            logger.info(
+              {
+                type: 'email_sent',
+                module: 'cron',
+                operation: 'retryPendingBookingConfirmationEmails',
+                orderNumber,
+              },
+              'Email sent',
+            );
 
             await prisma.reservation.update({
               where: { id: String(reservation.id) },
@@ -149,20 +219,44 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
           EMAIL_JOB_TIMEOUT_MS,
           `Booking confirmation email for order ${reservation.order_number}`,
         );
-      } catch (error: any) {
-        logger.error(
-          {
-            error: error?.message ?? error,
+      } catch (error) {
+        if (!pdfFailureLogged) {
+          logger.error(
+            {
+              type: 'email_failed',
+              module: 'cron',
+              operation: 'retryPendingBookingConfirmationEmails',
+              orderNumber: reservation.order_number,
+              err: error,
+            },
+            'Email failed',
+          );
+          void capturePosthogException(error, {
+            module: 'cron',
+            source: 'bookingConfirmedEmail',
+            operation: 'sendEmail',
             orderNumber: reservation.order_number,
-          },
-          'Email send failed for order',
-        );
+          });
+        }
 
         await releaseClaim(reservation.id);
       }
     }
-  } catch (error: any) {
-    logger.error({ error: error.message }, 'Cron batch failed');
+  } catch (error) {
+    logger.error(
+      {
+        type: 'email_cron_batch_failed',
+        module: 'cron',
+        operation: 'retryPendingBookingConfirmationEmails',
+        err: error,
+      },
+      'Email cron batch failed',
+    );
+    void capturePosthogException(error, {
+      module: 'cron',
+      source: 'bookingConfirmedEmail',
+      operation: 'retryPendingBookingConfirmationEmails',
+    });
   } finally {
     isProcessing = false;
   }

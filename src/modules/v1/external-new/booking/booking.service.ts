@@ -1,4 +1,6 @@
 import { prisma } from '@/config/prisma';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import {
   CheckoutPayload,
@@ -286,10 +288,6 @@ export class BookingService {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
 
-    // console.log('allowedBusinessUnitIds===>', allowedBusinessUnitIds);
-    console.log('allowedProductIds===>', allowedProductIds);
-    console.log('data===>', data);
-
     const filtereditems = data.items?.filter(item => {
       const pid = Number(item.product_id);
       return allowedProductIds.includes(pid);
@@ -332,19 +330,14 @@ export class BookingService {
 
     const rawAddonRows = items.flatMap(i => {
       const addonFromPayload = i.selected_addons || i.addons || [];
-      console.log('addonFromPayload===>', addonFromPayload);
       const list =
         Array.isArray(addonFromPayload) && addonFromPayload.length ? addonFromPayload : [];
       return list;
     });
 
-    console.log('rawAddonRows===>', rawAddonRows);
-
     const addonIds = [
       ...new Set(rawAddonRows.map(a => Number(a.id)).filter(id => Number.isFinite(id) && id > 0)),
     ];
-
-    console.log('addonIds===>', addonIds);
 
     const productIds = [...new Set(items.map(i => Number(i.product_id)).filter(id => id > 0))];
 
@@ -451,10 +444,6 @@ export class BookingService {
       throw new Error('Sale channel was not found for this distributor');
     }
 
-    // console.log('saleChannelId===>', saleChannelId);
-    // console.log('organizationId===>', organizationId);
-    console.log('reservation_payload===>', reservation_payload);
-
     const reservation = await bookingService.upsertReservation(null, reservation_payload, {
       sale_channel_id: saleChannelId,
       organization_id: organizationId,
@@ -463,19 +452,13 @@ export class BookingService {
       is_pos: false,
     });
 
-    console.log('reservation===>', reservation);
-
     return reservation;
   }
 
   async reserveNew(req: ExternalRequest, data: ReserveNewPayload) {
-    // console.log('reserveNew===>', req.distributor);
-
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
-
-    // console.log('req.distributor===>', JSON.stringify(req.distributor, null, 2));
 
     const distributorId = Number(req.distributor.id);
 
@@ -485,10 +468,6 @@ export class BookingService {
     if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
-
-    // console.log('allowedBusinessUnitIds===>', allowedBusinessUnitIds);
-    console.log('allowedProductIds===>', allowedProductIds);
-    console.log('data===>', data);
 
     const filtereditems = data.items?.filter(item => {
       const pid = Number(item.product_id);
@@ -797,19 +776,47 @@ export class BookingService {
       throw new Error('Sale channel was not found for this distributor');
     }
 
-    // console.log('saleChannelId===>', saleChannelId);
-    // console.log('organizationId===>', organizationId);
-    console.log('reservation_payload===>', JSON.stringify(reservation_payload, null, 2));
+    logger.info(
+      {
+        type: 'external_booking_started',
+        module: 'external',
+        operation: 'reserveNew',
+        partnerId: distributorId,
+        reservationId: reservation_payload.reservation_id,
+      },
+      'External booking started',
+    );
 
-    const reservation = await bookingService.upsertReservation(null, reservation_payload, {
-      sale_channel_id: saleChannelId,
-      organization_id: organizationId,
-      pos_user_id: null,
-      pos_user_name: req.distributor.name,
-      is_pos: false,
-    });
-
-    console.log('reservation===>', reservation);
+    let reservation;
+    try {
+      reservation = await bookingService.upsertReservation(null, reservation_payload, {
+        sale_channel_id: saleChannelId,
+        organization_id: organizationId,
+        pos_user_id: null,
+        pos_user_name: req.distributor.name,
+        is_pos: false,
+      });
+    } catch (error) {
+      logger.error(
+        {
+          type: 'external_booking_failed',
+          module: 'external',
+          operation: 'reserveNew',
+          partnerId: distributorId,
+          reservationId: reservation_payload.reservation_id,
+          err: error,
+        },
+        'External booking failed',
+      );
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.service',
+        operation: 'reserveNew',
+        partnerId: distributorId,
+        reservationId: reservation_payload.reservation_id,
+      });
+      throw error;
+    }
 
     return reservation;
   }
@@ -930,10 +937,45 @@ export class BookingService {
       },
     };
 
-    const transaction = await bookingService.createTransaction(
-      syntheticUser,
-      payload.reservation_id,
-      createTransactionPayload,
+    let transaction;
+    try {
+      transaction = await bookingService.createTransaction(
+        syntheticUser,
+        payload.reservation_id,
+        createTransactionPayload,
+      );
+    } catch (error) {
+      logger.error(
+        {
+          type: 'external_booking_failed',
+          module: 'external',
+          operation: 'checkout',
+          partnerId: distributorId,
+          reservationId: payload.reservation_id,
+          err: error,
+        },
+        'External booking failed',
+      );
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.service',
+        operation: 'checkout',
+        partnerId: distributorId,
+        reservationId: payload.reservation_id,
+      });
+      throw error;
+    }
+
+    logger.info(
+      {
+        type: 'external_booking_created',
+        module: 'external',
+        operation: 'checkout',
+        partnerId: distributorId,
+        orderNumber: transaction?.reservation?.order_number,
+        reservationId: payload.reservation_id,
+      },
+      'External booking created',
     );
 
     return transaction;
@@ -946,8 +988,6 @@ export class BookingService {
 
     const distributorId = Number(req.distributor.id);
     const trimmedEmaarId = emaarId != null ? String(emaarId).trim() : '';
-    console.log('distributorId===>', distributorId);
-    console.log('trimmedEmaarId===>', trimmedEmaarId);
     if (trimmedEmaarId) {
       const reservation = await prisma.reservation.findFirst({
         where: {
@@ -1288,91 +1328,124 @@ export class BookingService {
     });
 
     const syntheticUser = await this.resolveSyntheticPosUser(req);
+    const refundAmount = Number(transaction.grand_total ?? 0);
 
-    if (soldSeatLines.length > 0) {
-      await bookingService.partialCancelEventSeats(
-        syntheticUser as any,
-        order_number,
-        {
-          reservation_item_ids: soldSeatLines.map(line => line.id),
-        },
-        { requireSupervisorAuth: false },
-      );
-    } else {
-      await prisma.$transaction(async tx => {
-        const activeItems = await tx.reservation_item.findMany({
-          where: {
-            reservation_id: reservation.id,
-            is_deleted: false,
-            is_active: true,
+    logger.info(
+      {
+        type: 'payment_refund',
+        module: 'external',
+        operation: 'refundBooking',
+        partnerId: distributorId,
+        orderNumber: order_number,
+        refundAmount,
+      },
+      'Payment refund started',
+    );
+
+    try {
+      if (soldSeatLines.length > 0) {
+        await bookingService.partialCancelEventSeats(
+          syntheticUser as any,
+          order_number,
+          {
+            reservation_item_ids: soldSeatLines.map(line => line.id),
           },
-          select: { id: true },
-        });
-
-        if (!activeItems.length) {
-          throw new Error('No refundable items were found for this order');
-        }
-
-        const itemIds = activeItems.map(item => item.id);
-
-        for (const lineId of itemIds) {
-          await tx.reservation_item_tax.updateMany({
-            where: { reservation_item_id: lineId, is_deleted: false },
-            data: { is_deleted: true, is_active: false },
-          });
-          await tx.reservation_item_addons.updateMany({
-            where: { reservation_item_id: lineId, is_deleted: false },
-            data: { is_deleted: true, is_active: false },
-          });
-          await tx.reservation_item.update({
-            where: { id: lineId },
-            data: {
-              seat_status: reservation_item_seat_status.REFUND,
-              is_deleted: true,
-              is_active: false,
-            },
-          });
-        }
-
-        await tx.booking_record.updateMany({
-          where: {
-            transaction_id: transaction.id,
-            is_deleted: false,
-          },
-          data: {
-            payment_status: payment_status.REFUNDED,
-            booking_status: reservation_status.CANCELLED,
-          },
-        });
-
-        const refundAmount = Number(transaction.grand_total ?? 0);
-
-        await tx.transaction_master.update({
-          where: { id: transaction.id },
-          data: {
-            payment_status: payment_status.REFUNDED,
-            is_refunded: true,
-            refunded_amount: refundAmount,
-          },
-        });
-
-        await tx.reservation.update({
-          where: { id: reservation.id },
-          data: { status: reservation_status.CANCELLED },
-        });
-
-        for (const lineId of itemIds) {
-          await tx.refund_transaction.create({
-            data: {
+          { requireSupervisorAuth: false },
+        );
+      } else {
+        await prisma.$transaction(async tx => {
+          const activeItems = await tx.reservation_item.findMany({
+            where: {
               reservation_id: reservation.id,
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { id: true },
+          });
+
+          if (!activeItems.length) {
+            throw new Error('No refundable items were found for this order');
+          }
+
+          const itemIds = activeItems.map(item => item.id);
+
+          for (const lineId of itemIds) {
+            await tx.reservation_item_tax.updateMany({
+              where: { reservation_item_id: lineId, is_deleted: false },
+              data: { is_deleted: true, is_active: false },
+            });
+            await tx.reservation_item_addons.updateMany({
+              where: { reservation_item_id: lineId, is_deleted: false },
+              data: { is_deleted: true, is_active: false },
+            });
+            await tx.reservation_item.update({
+              where: { id: lineId },
+              data: {
+                seat_status: reservation_item_seat_status.REFUND,
+                is_deleted: true,
+                is_active: false,
+              },
+            });
+          }
+
+          await tx.booking_record.updateMany({
+            where: {
               transaction_id: transaction.id,
-              reservation_item_id: lineId,
-              user_id: syntheticUser.id,
-              refund_amount: refundAmount / itemIds.length,
+              is_deleted: false,
+            },
+            data: {
+              payment_status: payment_status.REFUNDED,
+              booking_status: reservation_status.CANCELLED,
             },
           });
-        }
+
+          await tx.transaction_master.update({
+            where: { id: transaction.id },
+            data: {
+              payment_status: payment_status.REFUNDED,
+              is_refunded: true,
+              refunded_amount: refundAmount,
+            },
+          });
+
+          await tx.reservation.update({
+            where: { id: reservation.id },
+            data: { status: reservation_status.CANCELLED },
+          });
+
+          for (const lineId of itemIds) {
+            await tx.refund_transaction.create({
+              data: {
+                reservation_id: reservation.id,
+                transaction_id: transaction.id,
+                reservation_item_id: lineId,
+                user_id: syntheticUser.id,
+                refund_amount: refundAmount / itemIds.length,
+              },
+            });
+          }
+        });
+      }
+    } catch (error) {
+      logger.error(
+        {
+          type: 'payment_refund_failed',
+          module: 'external',
+          operation: 'refundBooking',
+          partnerId: distributorId,
+          orderNumber: order_number,
+          err: error,
+        },
+        'Payment refund failed',
+      );
+      void capturePosthogException(error, {
+        module: 'external',
+        source: 'booking.service',
+        operation: 'refundBooking',
+        partnerId: distributorId,
+        orderNumber: order_number,
       });
+      throw error;
     }
 
     return { order_number };

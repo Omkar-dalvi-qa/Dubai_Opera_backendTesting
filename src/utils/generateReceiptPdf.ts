@@ -1,4 +1,6 @@
 import { prisma } from '@/config/prisma';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import { generateReceiptPDF } from '@/templates/receipt-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import { reservation_status } from '@prisma/client';
@@ -236,6 +238,10 @@ function buildTaxBreakdown(bookingRecords: BookingRecordRow[]): Array<{
 }
 
 export async function generateReceiptPdf(orderNumber: string): Promise<string[]> {
+	let reservationId: string | undefined;
+	let transactionId: number | undefined;
+
+	try {
 	const reservation = await prisma.reservation.findFirst({
 		where: { order_number: orderNumber, is_deleted: false },
 		select: {
@@ -253,7 +259,7 @@ export async function generateReceiptPdf(orderNumber: string): Promise<string[]>
 		return [];
 	}
 
-	const reservationId = reservation.id;
+	reservationId = reservation.id;
 
 	const bookingRecords = await prisma.booking_record.findMany({
 		where: {
@@ -292,6 +298,8 @@ export async function generateReceiptPdf(orderNumber: string): Promise<string[]>
 	if (bookingRecords.length === 0) {
 		return [];
 	}
+
+	transactionId = bookingRecords[0]?.transaction_id ?? undefined;
 
 	const bookingRef = String(reservation?.order_number).trim();
 	const customerName = String(bookingRecords[0]?.customer_name ?? '').trim() || 'Customer';
@@ -345,5 +353,36 @@ export async function generateReceiptPdf(orderNumber: string): Promise<string[]>
 		},
 	});
 
+	logger.info(
+		{
+			type: 'pdf_generated',
+			module: 'cron',
+			operation: 'generateReceiptPdf',
+			orderNumber,
+			reservationId,
+			transactionId,
+		},
+		'PDF generated',
+	);
+
 	return [uploadedReceipt.path];
+	} catch (error) {
+		logger.error(
+			{
+				type: 'pdf_generation_failed',
+				module: 'cron',
+				operation: 'generateReceiptPdf',
+				orderNumber,
+				err: error,
+			},
+			'PDF generation failed',
+		);
+		void capturePosthogException(error, {
+			module: 'cron',
+			source: 'generateReceiptPdf',
+			operation: 'generateReceiptPdf',
+			orderNumber,
+		});
+		throw error;
+	}
 }
