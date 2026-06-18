@@ -95,7 +95,7 @@ async function releaseClaim(id: number) {
 
 export async function retryPendingBookingConfirmationEmails(): Promise<void> {
   if (isProcessing) {
-    logger.info('Skipped: previous booking confirmation email cron still running');
+    // logger.info('Skipped: previous booking confirmation email cron still running');
     return;
   }
 
@@ -125,7 +125,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
       return;
     }
 
-    logger.info(`Processing ${pendingReservations.length} reservations`);
+    // logger.info(`Processing ${pendingReservations.length} reservations`);
 
     for (const reservation of pendingReservations) {
       let pdfFailureLogged = false;
@@ -280,7 +280,7 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
 }
 
 export function startBookingConfirmedEmailCron(): cron.ScheduledTask | null {
-  logger.info('Starting booking confirmation email cron (every 10 seconds)');
+  // logger.info('Starting booking confirmation email cron (every 10 seconds)');
 
   retryPendingBookingConfirmationEmails().catch(error => {
     logger.error(
@@ -306,7 +306,7 @@ export function startBookingConfirmedEmailCron(): cron.ScheduledTask | null {
     },
   );
 
-  logger.info('Booking confirmation email cron scheduled successfully');
+  // logger.info('Booking confirmation email cron scheduled successfully');
 
   (global as any).bookingConfirmedEmailCronTask = task;
 
