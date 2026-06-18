@@ -5,8 +5,6 @@ import { MasterService } from './event.service';
 const masterService = new MasterService();
 
 export class MasterController {
- 
-
   async getAllEventSeries(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await masterService.getAllEventSeries(req);

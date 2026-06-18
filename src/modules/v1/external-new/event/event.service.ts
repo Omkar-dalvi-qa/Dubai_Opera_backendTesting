@@ -1,13 +1,62 @@
 import { prisma } from '@/config/prisma';
+import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { Prisma, product_status, product_type } from '@prisma/client';
 import {  resolveTranslationLanguageId } from '../utils/common';
 import { AppError } from '@/middleware/errorHandler';
 
+type EventLogContext = {
+  operation: string;
+  distributorId?: number;
+  slug?: string;
+};
+
+function logEventFetched(ctx: EventLogContext, resultCount: number): void {
+  logger.info(
+    {
+      type: 'external_event_fetched',
+      module: 'external',
+      operation: ctx.operation,
+      distributorId: ctx.distributorId,
+      ...(ctx.slug ? { slug: ctx.slug } : {}),
+      resultCount,
+    },
+    'External event fetched',
+  );
+}
+
+function logEventFailed(ctx: EventLogContext, error: unknown): void {
+  logger.error(
+    {
+      type: 'external_event_failed',
+      module: 'external',
+      operation: ctx.operation,
+      distributorId: ctx.distributorId,
+      ...(ctx.slug ? { slug: ctx.slug } : {}),
+      err: error,
+    },
+    'External event fetch failed',
+  );
+  void capturePosthogException(error, {
+    module: 'external',
+    source: 'event.service',
+    operation: ctx.operation,
+    distributorId: ctx.distributorId,
+    ...(ctx.slug ? { slug: ctx.slug } : {}),
+  });
+}
+
 export class MasterService {
  
 
   async getAllEventSeries(req: ExternalRequest) {
+    const ctx: EventLogContext = {
+      operation: 'getAllEventSeries',
+      distributorId: req.distributor?.id,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -45,6 +94,7 @@ export class MasterService {
 
     const seriesIds = rows.map(row => row.id);
     if (!seriesIds.length) {
+      logEventFetched(ctx, 0);
       return [];
     }
 
@@ -75,18 +125,32 @@ export class MasterService {
         .filter((eventSeriesId): eventSeriesId is number => eventSeriesId != null),
     );
 
-    return rows.map(({ id, ...row }) => ({
+    const result = rows.map(({ id, ...row }) => ({
       ...row,
       is_upcoming_booking: upcomingSeriesSet.has(id),
     }));
+
+    logEventFetched(ctx, result.length);
+    return result;
+    } catch (error) {
+      logEventFailed(ctx, error);
+      throw error;
+    }
   }
 
   async getSeriesBySlug(req: ExternalRequest, _slug: string) {
+    const { slug } = req.params as { slug: string };
+    const ctx: EventLogContext = {
+      operation: 'getSeriesBySlug',
+      distributorId: req.distributor?.id,
+      slug,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { slug } = req.params as { slug: string };
     const { locale } = req.query as { locale?: string };
     const translationLanguageId = await resolveTranslationLanguageId(locale);
 
@@ -281,18 +345,32 @@ export class MasterService {
       };
     });
 
-    return {
+    const result = {
       data: transformedRows,
       total: transformedRows.length,
     };
+
+    logEventFetched(ctx, result.total);
+    return result;
+    } catch (error) {
+      logEventFailed(ctx, error);
+      throw error;
+    }
   }
 
   async getSeasonBySlug(req: ExternalRequest, _slug: string) {
+    const { slug } = req.params as { slug: string };
+    const ctx: EventLogContext = {
+      operation: 'getSeasonBySlug',
+      distributorId: req.distributor?.id,
+      slug,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { slug } = req.params as { slug: string };
     const { locale } = req.query as { locale?: string };
     const translationLanguageId = await resolveTranslationLanguageId(locale);
 
@@ -487,13 +565,26 @@ export class MasterService {
       };
     });
 
-    return {
+    const result = {
       data: transformedRows,
       total: transformedRows.length,
     };
+
+    logEventFetched(ctx, result.total);
+    return result;
+    } catch (error) {
+      logEventFailed(ctx, error);
+      throw error;
+    }
   }
 
   async getAllEventSeasons(req: ExternalRequest) {
+    const ctx: EventLogContext = {
+      operation: 'getAllEventSeasons',
+      distributorId: req.distributor?.id,
+    };
+
+    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -513,7 +604,12 @@ export class MasterService {
       },
     });
 
+    logEventFetched(ctx, seasons.length);
     return seasons;
+    } catch (error) {
+      logEventFailed(ctx, error);
+      throw error;
+    }
 
     // const schedule = await prisma.schedule.findMany({
     //   where: {
