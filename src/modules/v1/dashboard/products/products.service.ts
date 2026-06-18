@@ -4023,8 +4023,14 @@ export class ProductService {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         product = await prisma.$transaction(async tx => {
-          // Generate SKU inside transaction
+          // Generate SKU inside transaction, scoped to this org + business unit prefix
+          const skuPrefix = `${businessUnit.code}-`;
           const lastProduct = await tx.product.findFirst({
+            where: {
+              organization_id,
+              is_deleted: false,
+              sku: { startsWith: skuPrefix },
+            },
             orderBy: { created_at: 'desc' },
             select: { sku: true },
           });
@@ -4036,6 +4042,7 @@ export class ProductService {
               nextNumber = parseInt(match[1], 10) + 1;
             }
           }
+          nextNumber += attempt;
 
           const sku = `${businessUnit.code}-${nextNumber.toString().padStart(3, '0')}`;
 
@@ -4398,16 +4405,7 @@ export class ProductService {
 
     if (payload.name !== undefined) {
       updateData.name = payload.name;
-      const baseSlug = slugify(payload.name);
-      if (baseSlug) {
-        updateData.slug = await resolveUniqueSlug(baseSlug, async candidate => {
-          const existing = await prisma.product.findFirst({
-            where: { slug: candidate, is_deleted: false, id: { not: productId } },
-            select: { id: true },
-          });
-          return existing != null;
-        });
-      }
+      // Slug is set once at creation and is immutable on update.
     }
     if (payload.description !== undefined) {
       updateData.description = payload.description ?? null;
