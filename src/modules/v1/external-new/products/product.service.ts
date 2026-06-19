@@ -123,15 +123,28 @@ export class ProductService {
           }
         : isPast
           ? {
-              eventConfigs: {
-                some: {
-                  is_deleted: false,
-                  is_active: true,
-                  start_datetime: {
-                    lt: now,
+              // Past = the event's last occurrence is before now: it has at least one
+              // dated occurrence in the past AND no occurrence that is null or upcoming.
+              AND: [
+                {
+                  eventConfigs: {
+                    some: {
+                      is_deleted: false,
+                      is_active: true,
+                      start_datetime: { lt: now, not: null },
+                    },
                   },
                 },
-              },
+                {
+                  eventConfigs: {
+                    none: {
+                      is_deleted: false,
+                      is_active: true,
+                      OR: [{ start_datetime: null }, { start_datetime: { gte: now } }],
+                    },
+                  },
+                },
+              ],
             }
           : {
               eventConfigs: {
@@ -216,6 +229,7 @@ export class ProductService {
                   ? {
                       start_datetime: {
                         lt: now,
+                        not: null,
                       },
                     }
                   : {
