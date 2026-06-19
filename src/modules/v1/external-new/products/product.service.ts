@@ -31,36 +31,58 @@ const PUBLISHED_PRODUCT_STATUSES: product_status[] = [
   product_status.SALE_OPENING_SOON,
 ];
 
+const ACTIVE_SCHEDULE_WHERE: Prisma.scheduleWhereInput = {
+  is_deleted: false,
+  is_active: true,
+};
+
+function buildUpcomingScheduleWhere(todayStart: Date, now: Date): Prisma.scheduleWhereInput {
+  return {
+    ...ACTIVE_SCHEDULE_WHERE,
+    OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
+  };
+}
+
 function buildEventPastProductWhere(params: {
-  scheduleAccessWhere: Prisma.scheduleWhereInput;
   todayStart: Date;
   now: Date;
   endDate?: Date | null;
 }): Prisma.productWhereInput {
-  const { scheduleAccessWhere, todayStart, now, endDate } = params;
+  const { todayStart, now, endDate } = params;
+  const pastScheduleWhere: Prisma.scheduleWhereInput = {
+    ...ACTIVE_SCHEDULE_WHERE,
+    OR: [
+      {
+        end_datetime: {
+          lt: todayStart,
+          ...(endDate && {
+            lte: endDate,
+          }),
+        },
+      },
+      {
+        end_datetime: null,
+        start_datetime: {
+          lt: now,
+          ...(endDate && {
+            lte: endDate,
+          }),
+        },
+      },
+    ],
+  };
 
   return {
     AND: [
       {
         schedules: {
-          some: {
-            ...scheduleAccessWhere,
-            end_datetime: {
-              lt: todayStart,
-              ...(endDate && {
-                lte: endDate,
-              }),
-            },
-          },
+          some: pastScheduleWhere,
         },
       },
       {
         NOT: {
           schedules: {
-            some: {
-              ...scheduleAccessWhere,
-              OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
-            },
+            some: buildUpcomingScheduleWhere(todayStart, now),
           },
         },
       },
@@ -104,7 +126,6 @@ function buildNonEventPastProductWhere(params: {
 
 function buildPastProductWhere(params: {
   product_type: GetProductsQuery['product_type'];
-  scheduleAccessWhere: Prisma.scheduleWhereInput;
   todayStart: Date;
   now: Date;
   endDate?: Date | null;
@@ -213,6 +234,7 @@ export class ProductService {
       ...(seasonSlug && {
         event_season: {
           slug: seasonSlug,
+          is_deleted: false,
         },
       }),
       ...(screenSlug && {
@@ -226,7 +248,6 @@ export class ProductService {
       ...(type === 'past'
         ? buildPastProductWhere({
             product_type,
-            scheduleAccessWhere,
             todayStart,
             now,
             endDate,
@@ -702,10 +723,6 @@ export class ProductService {
     const endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
     const todayStart = moment().startOf('day').toDate();
-    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
-      req.distributor.sale_channel.id,
-      req.distributor.id,
-    );
     const activeFutureOccurrenceWhere: Prisma.event_configWhereInput = {
       is_deleted: false,
       is_active: true,
@@ -750,6 +767,7 @@ export class ProductService {
       ...(seasonSlug && {
         event_season: {
           slug: seasonSlug,
+          is_deleted: false,
         },
       }),
       ...(screenSlug && {
@@ -763,7 +781,6 @@ export class ProductService {
       ...(filterPastEvents
         ? buildPastProductWhere({
             product_type,
-            scheduleAccessWhere,
             todayStart,
             now,
             endDate,
