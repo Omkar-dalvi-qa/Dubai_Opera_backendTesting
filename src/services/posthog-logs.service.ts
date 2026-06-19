@@ -1,4 +1,4 @@
-// import { config } from '@/config/env';
+import { config } from '@/config/env';
 import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
@@ -7,8 +7,8 @@ import { SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { PostHog } from 'posthog-node';
 
 function isPosthogEnabled(): boolean {
-  // return config.IS_PRODUCTION;
-  return true;
+  return config.IS_PRODUCTION;
+  // return true;
 }
 
 function isPosthogDebug(): boolean {
