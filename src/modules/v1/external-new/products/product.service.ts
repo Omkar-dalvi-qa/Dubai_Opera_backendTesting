@@ -31,6 +31,92 @@ const PUBLISHED_PRODUCT_STATUSES: product_status[] = [
   product_status.SALE_OPENING_SOON,
 ];
 
+function buildEventPastProductWhere(params: {
+  scheduleAccessWhere: Prisma.scheduleWhereInput;
+  todayStart: Date;
+  now: Date;
+  endDate?: Date | null;
+}): Prisma.productWhereInput {
+  const { scheduleAccessWhere, todayStart, now, endDate } = params;
+
+  return {
+    AND: [
+      {
+        schedules: {
+          some: {
+            ...scheduleAccessWhere,
+            end_datetime: {
+              lt: todayStart,
+              ...(endDate && {
+                lte: endDate,
+              }),
+            },
+          },
+        },
+      },
+      {
+        NOT: {
+          schedules: {
+            some: {
+              ...scheduleAccessWhere,
+              OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
+function buildNonEventPastProductWhere(params: {
+  todayStart: Date;
+  endDate?: Date | null;
+  activeFutureOccurrenceWhere: Prisma.event_configWhereInput;
+}): Prisma.productWhereInput {
+  const { todayStart, endDate, activeFutureOccurrenceWhere } = params;
+
+  return {
+    AND: [
+      {
+        eventConfigs: {
+          some: {
+            is_deleted: false,
+            is_active: true,
+            end_datetime: {
+              lt: todayStart,
+              ...(endDate && {
+                lte: endDate,
+              }),
+            },
+          },
+        },
+      },
+      {
+        NOT: {
+          eventConfigs: {
+            some: activeFutureOccurrenceWhere,
+          },
+        },
+      },
+    ],
+  };
+}
+
+function buildPastProductWhere(params: {
+  product_type: GetProductsQuery['product_type'];
+  scheduleAccessWhere: Prisma.scheduleWhereInput;
+  todayStart: Date;
+  now: Date;
+  endDate?: Date | null;
+  activeFutureOccurrenceWhere: Prisma.event_configWhereInput;
+}): Prisma.productWhereInput {
+  const { product_type = 'EVENT', ...rest } = params;
+
+  return product_type === 'EVENT'
+    ? buildEventPastProductWhere(rest)
+    : buildNonEventPastProductWhere(rest);
+}
+
 export class ProductService {
   async getAllProducts(req: ExternalRequest) {
     if (!req.distributor) {
@@ -79,7 +165,7 @@ export class ProductService {
     const seasonSlug = normalizeSlug(season);
     const screenSlug = normalizeSlug(screen);
 
-    // Season slug — all linked events; with type=past, only events without upcoming schedules
+    // Season slug — past-only when type=past or season is not current; otherwise all linked events
     if (seasonSlug) {
       console.log('[external products] season slug:', seasonSlug);
       return this.getPastSeasonProducts(req);
@@ -138,61 +224,14 @@ export class ProductService {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
       ...(type === 'past'
-        ? {
-            AND: [
-              {
-                eventConfigs: {
-                  some: {
-                    is_deleted: false,
-                    is_active: true,
-                    end_datetime: {
-                      lt: todayStart,
-                      ...(endDate && {
-                        lte: endDate,
-                      }),
-                    },
-                  },
-                },
-              },
-              {
-                NOT: {
-                  eventConfigs: {
-                    some: activeFutureOccurrenceWhere,
-                  },
-                },
-              },
-              ...(product_type === 'EVENT'
-                ? [
-                    {
-                      schedules: {
-                        some: {
-                          ...scheduleAccessWhere,
-                          end_datetime: {
-                            lt: todayStart,
-                            ...(endDate && {
-                              lte: endDate,
-                            }),
-                          },
-                        },
-                      },
-                    },
-                    {
-                      NOT: {
-                        schedules: {
-                          some: {
-                            ...scheduleAccessWhere,
-                            OR: [
-                              { end_datetime: { gte: todayStart } },
-                              { start_datetime: { gte: now } },
-                            ],
-                          },
-                        },
-                      },
-                    },
-                  ]
-                : []),
-            ],
-          }
+        ? buildPastProductWhere({
+            product_type,
+            scheduleAccessWhere,
+            todayStart,
+            now,
+            endDate,
+            activeFutureOccurrenceWhere,
+          })
         : startDate
           ? {
               eventConfigs: {
@@ -285,7 +324,7 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
-              ...(type === 'past'
+              ...(type === 'past' && product_type !== 'EVENT'
                 ? {
                     end_datetime: {
                       lt: todayStart,
@@ -673,6 +712,23 @@ export class ProductService {
       OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
     };
 
+    let filterPastEvents = type === 'past';
+    if (!type && seasonSlug) {
+      const eventSeason = await prisma.event_season.findFirst({
+        where: {
+          slug: seasonSlug,
+          is_deleted: false,
+        },
+        select: {
+          is_current: true,
+        },
+      });
+
+      if (eventSeason && !eventSeason.is_current) {
+        filterPastEvents = true;
+      }
+    }
+
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
       status: {
@@ -704,62 +760,15 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(type === 'past'
-        ? {
-            AND: [
-              {
-                eventConfigs: {
-                  some: {
-                    is_deleted: false,
-                    is_active: true,
-                    end_datetime: {
-                      lt: todayStart,
-                      ...(endDate && {
-                        lte: endDate,
-                      }),
-                    },
-                  },
-                },
-              },
-              {
-                NOT: {
-                  eventConfigs: {
-                    some: activeFutureOccurrenceWhere,
-                  },
-                },
-              },
-              ...(product_type === 'EVENT'
-                ? [
-                    {
-                      schedules: {
-                        some: {
-                          ...scheduleAccessWhere,
-                          end_datetime: {
-                            lt: todayStart,
-                            ...(endDate && {
-                              lte: endDate,
-                            }),
-                          },
-                        },
-                      },
-                    },
-                    {
-                      NOT: {
-                        schedules: {
-                          some: {
-                            ...scheduleAccessWhere,
-                            OR: [
-                              { end_datetime: { gte: todayStart } },
-                              { start_datetime: { gte: now } },
-                            ],
-                          },
-                        },
-                      },
-                    },
-                  ]
-                : []),
-            ],
-          }
+      ...(filterPastEvents
+        ? buildPastProductWhere({
+            product_type,
+            scheduleAccessWhere,
+            todayStart,
+            now,
+            endDate,
+            activeFutureOccurrenceWhere,
+          })
         : {}),
     };
 
@@ -799,7 +808,7 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
-              ...(type === 'past'
+              ...(filterPastEvents && product_type !== 'EVENT'
                 ? {
                     end_datetime: {
                       lt: todayStart,
@@ -900,7 +909,9 @@ export class ProductService {
         .map((d: any) => new Date(d))
         .filter((d: Date) => !Number.isNaN(d.getTime()));
 
-      isScheduleUpcoming = eventDates.some((d: Date) => d > now);
+      isScheduleUpcoming = filterPastEvents
+        ? false
+        : eventDates.some((d: Date) => d > now);
 
       startDate =
         eventDates.length > 0
