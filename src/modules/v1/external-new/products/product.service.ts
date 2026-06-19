@@ -123,11 +123,12 @@ export class ProductService {
           }
         : isPast
           ? {
-              // Past = none of the event's occurrences are after now. It must have at least
-              // one dated occurrence in the past, and no occurrence with start_datetime >= now.
+              // Past = ALL of the event's shows/schedules have ended. The event must have at
+              // least one dated schedule in the past, and no schedule whose start_datetime is
+              // still in the future (full datetime comparison against now).
               AND: [
                 {
-                  eventConfigs: {
+                  schedules: {
                     some: {
                       is_deleted: false,
                       is_active: true,
@@ -136,11 +137,11 @@ export class ProductService {
                   },
                 },
                 {
-                  eventConfigs: {
+                  schedules: {
                     none: {
                       is_deleted: false,
                       is_active: true,
-                      start_datetime: { gte: now },
+                      start_datetime: { gt: now },
                     },
                   },
                 },
