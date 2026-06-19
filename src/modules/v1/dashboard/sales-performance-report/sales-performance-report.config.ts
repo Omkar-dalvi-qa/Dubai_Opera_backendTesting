@@ -1,6 +1,29 @@
-import { format, subDays } from 'date-fns';
+import { addDays, endOfDay, format, startOfDay, subDays } from 'date-fns';
 import { Prisma } from '@prisma/client';
-import { ListingTableHeaderItem } from './sales-performance-report.types';
+import { ListingTableHeaderItem, ReportDateRange } from './sales-performance-report.types';
+
+export type CalendarDayRange = {
+  key: string;
+  start: Date;
+  end: Date;
+};
+
+export function buildCalendarDayRanges(rangeStart: Date, rangeEnd: Date): CalendarDayRange[] {
+  const ranges: CalendarDayRange[] = [];
+  let current = startOfDay(rangeStart);
+  const end = startOfDay(rangeEnd);
+
+  while (current <= end) {
+    ranges.push({
+      key: `day_${format(current, 'dd_MMM').toLowerCase()}`,
+      start: startOfDay(current),
+      end: endOfDay(current),
+    });
+    current = addDays(current, 1);
+  }
+
+  return ranges;
+}
 
 export const SALES_PERFORMANCE_REPORT_COLORS = {
   tickets: '#fce4d6',
@@ -184,7 +207,7 @@ export type SalesPerformanceReportDefinition = {
   includeProfit: boolean;
   includeAvgDailyTargets: boolean;
   extraProductWhere: Prisma.productWhereInput;
-  buildTableHeader: (today: Date) => ListingTableHeaderItem[];
+  buildTableHeader: (dateRange: ReportDateRange) => ListingTableHeaderItem[];
   getExcelTotalRowLabel: (year: number) => string;
 };
 
@@ -209,11 +232,23 @@ export function buildLastSevenDayHeaders(today: Date): ListingTableHeaderItem[] 
   });
 }
 
-function buildCategoryWiseHeaders(today: Date): ListingTableHeaderItem[] {
+function buildDayRangeHeaders(rangeStart: Date, rangeEnd: Date): ListingTableHeaderItem[] {
+  return buildCalendarDayRanges(rangeStart, rangeEnd).map((range) => ({
+    key: range.key,
+    title: format(range.start, 'dd-MMM'),
+    sortable: false,
+  }));
+}
+
+function buildCategoryWiseHeaders(dateRange: ReportDateRange): ListingTableHeaderItem[] {
+  const dayHeaders = dateRange.isCustomRange
+    ? buildDayRangeHeaders(dateRange.rangeStart, dateRange.rangeEnd)
+    : buildLastSevenDayHeaders(dateRange.asOfDate);
+
   return [
     { key: 'event', title: 'Event', sortable: false },
     { key: 'product_variant', title: 'Product Variant', sortable: false },
-    ...buildLastSevenDayHeaders(today),
+    ...dayHeaders,
     { key: 'total', title: 'Total', sortable: false },
   ];
 }
@@ -232,8 +267,8 @@ export const SALES_PERFORMANCE_REPORTS = {
     getExcelTotalRowLabel(year: number) {
       return `Total Live Shows ${year}`;
     },
-    buildTableHeader(today: Date) {
-      return buildProductTableHeaders(today, { includeForecast: true, includeBreakEven: true }, [
+    buildTableHeader(dateRange: ReportDateRange) {
+      return buildProductTableHeaders(dateRange.asOfDate, { includeForecast: true, includeBreakEven: true }, [
         {
           key: 'avg_daily_to_achieve_forecast',
           title: 'Average daily to be sold to achieve Forecast',
@@ -265,9 +300,9 @@ export const SALES_PERFORMANCE_REPORTS = {
     getExcelTotalRowLabel(year: number) {
       return `Total ${year} Shows`;
     },
-    buildTableHeader(today: Date) {
+    buildTableHeader(dateRange: ReportDateRange) {
       return buildProductTableHeaders(
-        today,
+        dateRange.asOfDate,
         { includeForecast: true, includeBreakEven: false },
         buildChannelHeaders(),
       );
@@ -287,9 +322,9 @@ export const SALES_PERFORMANCE_REPORTS = {
     getExcelTotalRowLabel(year: number) {
       return `Total ${year} Shows`;
     },
-    buildTableHeader(today: Date) {
+    buildTableHeader(dateRange: ReportDateRange) {
       return buildProductTableHeaders(
-        today,
+        dateRange.asOfDate,
         { includeForecast: false, includeBreakEven: false },
         buildChannelHeaders(),
       );
@@ -309,7 +344,7 @@ export const SALES_PERFORMANCE_REPORTS = {
     getExcelTotalRowLabel(year: number) {
       return `Total ${year} Shows`;
     },
-    buildTableHeader() {
+    buildTableHeader(_dateRange: ReportDateRange) {
       return buildPerformanceWiseHeaders();
     },
   },
@@ -327,8 +362,8 @@ export const SALES_PERFORMANCE_REPORTS = {
     getExcelTotalRowLabel(year: number) {
       return `Total ${year} Shows`;
     },
-    buildTableHeader(today: Date) {
-      return buildCategoryWiseHeaders(today);
+    buildTableHeader(dateRange: ReportDateRange) {
+      return buildCategoryWiseHeaders(dateRange);
     },
   },
 } as const satisfies Record<string, SalesPerformanceReportDefinition>;

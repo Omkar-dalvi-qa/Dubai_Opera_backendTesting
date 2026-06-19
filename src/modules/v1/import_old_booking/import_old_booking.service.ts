@@ -391,15 +391,29 @@ async function resolveTicketTypeId(
   return fallback;
 }
 
+/**
+ * Derives the zone name from the CSV Section column.
+ * e.g. "STALLS GOLD" → "STALLS", "GOLD CIRCLE" → "GOLD", "STALLS" → "STALLS"
+ */
+function sectionToZoneName(section: string | null | undefined): string | null {
+  const raw = section?.trim();
+  if (!raw) return null;
+  const parts = raw.split(/\s+/);
+  if (parts.length <= 1) return raw.toUpperCase();
+  return parts.slice(0, -1).join(' ').toUpperCase();
+}
+
 async function resolveLayoutSeat(
   scheduleId: number,
   seatRaw: string,
   cache: Map<string, LayoutSeatResolution | null>,
+  sectionRaw?: string | null,
 ): Promise<LayoutSeatResolution | null> {
   if (!hasAssignedSeat(seatRaw)) return null;
 
   const seat = parseLegacySeatForReservationItem(seatRaw);
-  const cacheKey = `${scheduleId}:${seat.seat_row_name}:${seat.seat_number}`;
+  const zoneName = sectionToZoneName(sectionRaw);
+  const cacheKey = `${scheduleId}:${seat.seat_row_name}:${seat.seat_number}:${zoneName ?? ''}`;
   if (cache.has(cacheKey)) return cache.get(cacheKey) ?? null;
 
   const eventConfig = await prisma.event_config.findFirst({
@@ -424,6 +438,7 @@ async function resolveLayoutSeat(
       screen_layout_id: layoutId,
       is_deleted: false,
       is_active: true,
+      status: { not: 'HIDDEN' },
       OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
     },
     select: {
@@ -451,7 +466,8 @@ async function resolveLayoutSeat(
 
   const targetRow = seat.seat_row_name.toUpperCase();
   const targetNumber = seat.seat_number;
-  const match = Array.from(seatById.values()).find((layoutSeat) => {
+
+  const rowMatches = Array.from(seatById.values()).filter((layoutSeat) => {
     const parsed = parseSeatNameToRowNumber(layoutSeat.name);
     if (parsed) return parsed.row === targetRow && parsed.number === targetNumber;
     if (layoutSeat.row != null && layoutSeat.col != null) {
@@ -462,6 +478,19 @@ async function resolveLayoutSeat(
     }
     return false;
   });
+
+  // If we have a zone name from the Section column, prefer the seat whose zone_name
+  // matches. Fall back to the first row match if none match the zone.
+  let match = rowMatches[0] ?? null;
+  if (zoneName && rowMatches.length > 1) {
+    const zoneMatch = rowMatches.find(
+      (s) => s.zone_name?.toUpperCase() === zoneName,
+    );
+    if (zoneMatch) match = zoneMatch;
+  } else if (zoneName && rowMatches.length === 1) {
+    // Single match — still verify zone for warning purposes (handled by caller).
+    match = rowMatches[0] ?? null;
+  }
 
   if (!match) {
     cache.set(cacheKey, null);
@@ -618,9 +647,9 @@ async function resolveSaleChannelId(
 
   const match = saleChannelName
     ? channels.find(
-        (item) =>
-          normalizeLookupKey(item.name) === key || normalizeLookupKey(item.code) === key,
-      )
+      (item) =>
+        normalizeLookupKey(item.name) === key || normalizeLookupKey(item.code) === key,
+    )
     : null;
 
   cache.set(key, match?.id ?? null);
@@ -725,6 +754,8 @@ async function importOrder(
       });
     }
 
+
+
     for (const row of rows) {
       const productName = row['Product']?.trim() ?? '';
       const product = await resolveProduct(ctx.productCache, productName);
@@ -745,7 +776,7 @@ async function importOrder(
 
       const seatLabel = row['Seat']?.trim() ?? '';
       const layoutSeat = hasAssignedSeat(seatLabel)
-        ? await resolveLayoutSeat(scheduleId, seatLabel, ctx.layoutSeatCache)
+        ? await resolveLayoutSeat(scheduleId, seatLabel, ctx.layoutSeatCache, row['Section'])
         : null;
       if (hasAssignedSeat(seatLabel) && !layoutSeat) {
         console.warn(
@@ -813,9 +844,9 @@ async function importOrder(
             { internal_barcode: bookingPayload.internal_barcode },
             legacyTicketId
               ? {
-                  order_number: orderNumber,
-                  meta: { path: '$.legacy_ticket_id', equals: legacyTicketId },
-                }
+                order_number: orderNumber,
+                meta: { path: '$.legacy_ticket_id', equals: legacyTicketId },
+              }
               : undefined,
           ].filter(Boolean) as Prisma.booking_recordWhereInput[],
         },
@@ -944,9 +975,9 @@ export async function runBookingImport(options: ImportOptions): Promise<ImportRe
 
   const location = businessUnit
     ? await prisma.location.findFirst({
-        where: { business_unit_id: businessUnit.id, is_deleted: false },
-        select: { id: true, name: true },
-      })
+      where: { business_unit_id: businessUnit.id, is_deleted: false },
+      select: { id: true, name: true },
+    })
     : null;
 
   const currency = await prisma.currency.findFirst({
@@ -1165,6 +1196,9 @@ export type VerifyRowResult = {
   orderNumber: string;
   rowIndex: number;
   seat: string;
+  resolvedSeat: string | null;   // e.g. "A12" as resolved from layout
+  zone: string | null;           // zone_name from the layout seat
+  seatClass: string | null;      // ticket_class name resolved for this row
   product: string;
   status: 'ok' | 'warning' | 'error';
   issues: string[];
@@ -1215,6 +1249,9 @@ export async function verifyBookingCsv(options: ImportOptions): Promise<VerifyRe
       const productName = row['Product']?.trim() ?? '';
       const seat = row['Seat']?.trim() ?? '';
       let rowStatus: RowStatus = 'ok';
+      let resolvedSeat: string | null = null;
+      let zone: string | null = null;
+      let seatClass: string | null = null;
 
       const product = await resolveProduct(productCache, productName).catch(() => null);
       if (!product) {
@@ -1228,10 +1265,24 @@ export async function verifyBookingCsv(options: ImportOptions): Promise<VerifyRe
           rowStatus = bump(rowStatus, 'warning');
         } else {
           if (hasAssignedSeat(seat)) {
-            const layoutSeat = await resolveLayoutSeat(scheduleId, seat, layoutSeatCache).catch(() => null);
+            const layoutSeat = await resolveLayoutSeat(scheduleId, seat, layoutSeatCache, row['Section']).catch(() => null);
             if (!layoutSeat) {
               issues.push(`Seat not found in layout: "${seat}"`);
               rowStatus = bump(rowStatus, 'warning');
+            } else {
+              resolvedSeat = `${layoutSeat.seat_row_name}${layoutSeat.seat_number}`;
+              zone = layoutSeat.zone_name ?? null;
+              const expectedZone = sectionToZoneName(row['Section']);
+              if (
+                expectedZone &&
+                zone &&
+                zone.toUpperCase() !== expectedZone.toUpperCase()
+              ) {
+                issues.push(
+                  `Zone mismatch: CSV section implies zone "${expectedZone}" but seat is in "${zone}" — please correct the zone name`,
+                );
+                rowStatus = bump(rowStatus, 'error');
+              }
             }
           }
 
@@ -1249,11 +1300,13 @@ export async function verifyBookingCsv(options: ImportOptions): Promise<VerifyRe
               issues.push('Could not resolve ticket class / pricing');
               rowStatus = bump(rowStatus, 'warning');
             }
+          } else {
+            seatClass = pricing.ticket_class_name ?? null;
           }
         }
       }
 
-      results.push({ orderNumber, rowIndex, seat, product: productName, status: rowStatus, issues });
+      results.push({ orderNumber, rowIndex, seat, resolvedSeat, zone, seatClass, product: productName, status: rowStatus, issues });
       rowIndex += 1;
     }
   }

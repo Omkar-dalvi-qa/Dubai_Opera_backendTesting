@@ -24,4 +24,6 @@ export const getSalesPerformanceReportQuerySchema = Joi.object({
   report_type: Joi.string().valid(...reportTypeValues).default('dsr').messages({
     'any.only': `Report type must be one of: ${reportTypeValues.join(', ')}`,
   }),
+  created_at_min: Joi.date().optional(),
+  created_at_max: Joi.date().optional(),
 });
