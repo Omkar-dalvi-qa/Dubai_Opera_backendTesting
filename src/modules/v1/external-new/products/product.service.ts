@@ -80,7 +80,7 @@ export class ProductService {
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
       status: 'PUBLISHED',
-      product_type: { in: productTypeMap[product_type] },
+      product_type: { in: productTypeMap[product_type as keyof typeof productTypeMap] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       // id: { in: allowedProductIds },
       ...(categorySlugs.length > 0 && {
@@ -1030,14 +1030,9 @@ export class ProductService {
     const tr = translationLanguageId != null ? product.productTranslations?.[0] : null;
     const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
       localized != null && String(localized).trim() !== '' ? localized : (en ?? null);
-    const pickKeywords = (
-      localized: string[] | string | null | undefined,
-      en: string[] | string | null | undefined,
-    ) => {
-      const loc = Array.isArray(localized)
-        ? localized
-        : deserializeStringArray(localized ?? undefined);
-      const eng = Array.isArray(en) ? en : deserializeStringArray(en ?? undefined);
+    const pickKeywords = (localized: unknown, en: unknown) => {
+      const loc = deserializeStringArray(localized);
+      const eng = deserializeStringArray(en);
       return loc.length > 0 ? loc : eng;
     };
 
