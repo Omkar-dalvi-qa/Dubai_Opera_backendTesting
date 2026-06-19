@@ -936,15 +936,17 @@ async function mapSelectedSeatToReservationFields(seat: any, chartFallback: stri
 
   const layoutId = layout?.id;
 
-  const dbSeat = await prisma.seats.findFirst({
-    where: {
-      screen_layout_id: layoutId,
-      seat_id: layout_seat_id,
-      is_deleted: false,
-      is_active: true,
-      OR: [{ schedule_id: scheduleId }, { schedule_id: null }],
-    },
-  });
+  // Prefer schedule-specific override; fall back to master (schedule_id = null).
+  // Using OR without orderBy is non-deterministic when both rows share the same seat_id.
+  const dbSeat =
+    (scheduleId != null
+      ? await prisma.seats.findFirst({
+          where: { screen_layout_id: layoutId, seat_id: layout_seat_id, schedule_id: scheduleId, is_deleted: false, is_active: true },
+        })
+      : null) ??
+    (await prisma.seats.findFirst({
+      where: { screen_layout_id: layoutId, seat_id: layout_seat_id, schedule_id: null, is_deleted: false, is_active: true },
+    }));
 
   if (!dbSeat) {
     throw new Error(`Seat not found for layout_seat_id: ${layout_seat_id}`);

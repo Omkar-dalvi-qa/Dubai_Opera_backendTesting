@@ -149,8 +149,44 @@ function assertUniqueLayoutSeatIds(seatsIn: SbLayoutSeatPayload[]): void {
   }
   if (duplicates.size > 0) {
     throw new AppError(
-      `Duplicate seat_id for this layout: ${[...duplicates].join(', ')}. Each seat must have a unique seat_id per screen_layout.`,
+      `Duplicate seat_id in payload: ${[...duplicates].join(', ')}. Each seat must have a unique seat_id per screen_layout.`,
       400,
+    );
+  }
+}
+
+/**
+ * Checks that the DB has no duplicate active (seat_id, schedule_id) rows for this layout.
+ * Both master rows (schedule_id = null) and schedule-override rows must be unique within
+ * their own "lane". Runs before the save transaction so the error is surfaced before any
+ * writes touch the DB.
+ */
+async function assertNoDuplicateDbSeatIds(
+  layoutId: number,
+  scheduleId: number | null,
+): Promise<void> {
+  const rows = await prisma.seats.findMany({
+    where: {
+      screen_layout_id: layoutId,
+      schedule_id: scheduleId,
+      is_deleted: false,
+      is_active: true,
+    },
+    select: { seat_id: true },
+  });
+
+  const seen = new Map<string, number>();
+  for (const row of rows) {
+    const id = String(row.seat_id ?? '').trim();
+    if (!id) continue;
+    seen.set(id, (seen.get(id) ?? 0) + 1);
+  }
+  const duplicates = [...seen.entries()].filter(([, n]) => n > 1).map(([id]) => id);
+  if (duplicates.length > 0) {
+    const lane = scheduleId != null ? `schedule ${scheduleId}` : 'master';
+    throw new AppError(
+      `Data integrity error: layout ${layoutId} (${lane}) has duplicate active seat_id(s) in the database: ${duplicates.join(', ')}. Resolve these before saving.`,
+      409,
     );
   }
 }
@@ -1237,6 +1273,8 @@ export class SbLayoutService {
     seatsIn: SbLayoutSeatPayload[],
   ): Promise<void> {
     assertUniqueLayoutSeatIds(seatsIn);
+    await assertNoDuplicateDbSeatIds(layoutId, scheduleId);
+    await assertNoDuplicateDbSeatIds(layoutId, null);
     const seatIds = seatsIn.map(s => String(s.seat_id ?? '').trim()).filter(Boolean);
 
     // Fetch availability, existing overlay row IDs, and master rows in parallel.
@@ -1839,6 +1877,10 @@ export class SbLayoutService {
 
     // Validate before opening a transaction (avoids P2028 after partial work).
     assertUniqueLayoutSeatIds(seatsIn);
+    await assertNoDuplicateDbSeatIds(layoutId, scheduleId);
+    if (scheduleId != null) {
+      await assertNoDuplicateDbSeatIds(layoutId, null); // master lane must also be clean
+    }
     for (const seat of seatsForMaster) {
       apiSeatToCreateData(seat, layoutId, scheduleId);
     }
