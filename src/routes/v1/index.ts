@@ -13,6 +13,7 @@ import cashCardRoutes from '@/modules/v1/cashcard/cashcard.route';
 import { createPerMinuteRateLimiter } from '@/middleware/security';
 import externalV1Routes from '@/modules/v1/external-new/index';
 import internalDataRoutes from '@/modules/v1/internalData/internal-data.route';
+import importOldBookingRoutes from '@/modules/v1/import_old_booking/import_old_booking.route';
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.use('/courses', courseRoutes);
 router.use('/payment', paymentRateLimit, paymentRoutes);
 router.use('/internal-data', internalDataRateLimit, internalDataRoutes);
 router.use('/cashcard', cashCardRoutes);
+router.use('/import_old_booking', importOldBookingRoutes);
 router.use('/', loyaltyRateLimit, loyaltyRoutes);
 
 export default router;
