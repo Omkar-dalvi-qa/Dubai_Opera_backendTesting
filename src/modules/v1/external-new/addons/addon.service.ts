@@ -20,16 +20,30 @@ type AddonLogContext = {
   orderNumber?: string;
 };
 
+const IMP_LOG = true as const;
+
+function impLogKey(operation: string): string {
+  return `external.addon.${operation}`;
+}
+
+function addonBaseFields(ctx: AddonLogContext, extra?: Record<string, unknown>) {
+  return {
+    imp_log: IMP_LOG,
+    imp_log_key: impLogKey(ctx.operation),
+    module: 'external' as const,
+    operation: ctx.operation,
+    distributorId: ctx.distributorId,
+    ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
+    ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
+    ...extra,
+  };
+}
+
 function logAddonFetched(ctx: AddonLogContext, resultCount?: number): void {
   logger.info(
     {
       type: 'external_addon_fetched',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
-      ...(resultCount != null ? { resultCount } : {}),
+      ...addonBaseFields(ctx, resultCount != null ? { resultCount } : {}),
     },
     'External addon fetched',
   );
@@ -39,22 +53,14 @@ function logAddonFailed(ctx: AddonLogContext, error: unknown): void {
   logger.error(
     {
       type: 'external_addon_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
+      ...addonBaseFields(ctx),
       err: error,
     },
     'External addon failed',
   );
   void capturePosthogException(error, {
-    module: 'external',
+    ...addonBaseFields(ctx),
     source: 'addon.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-    ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
   });
 }
 
@@ -62,11 +68,7 @@ function logAddonBookingStarted(ctx: AddonLogContext): void {
   logger.info(
     {
       type: 'external_booking_started',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
+      ...addonBaseFields(ctx),
     },
     'External booking started',
   );
@@ -76,11 +78,7 @@ function logAddonBookingCreated(ctx: AddonLogContext): void {
   logger.info(
     {
       type: 'external_booking_created',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
+      ...addonBaseFields(ctx),
     },
     'External booking created',
   );
@@ -90,22 +88,14 @@ function logAddonBookingFailed(ctx: AddonLogContext, error: unknown): void {
   logger.error(
     {
       type: 'external_booking_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-      ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
+      ...addonBaseFields(ctx),
       err: error,
     },
     'External booking failed',
   );
   void capturePosthogException(error, {
-    module: 'external',
+    ...addonBaseFields(ctx),
     source: 'addon.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
-    ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),
   });
 }
 

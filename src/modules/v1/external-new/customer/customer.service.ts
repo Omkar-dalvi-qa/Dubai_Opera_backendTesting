@@ -1,6 +1,4 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
 import { generateUuidV7 } from '@/utils/entity-id';
@@ -15,47 +13,6 @@ import { resolveTranslationLanguageId } from '../utils/common';
 
 const bookingService = new BookingService();
 const BOOKING_HISTORY_TIMEZONE = 'Asia/Dubai';
-
-type CustomerLogContext = {
-  operation: string;
-  distributorId?: number;
-};
-
-function logCustomerSuccess(
-  ctx: CustomerLogContext,
-  type: 'external_customer_fetched' | 'external_customer_updated',
-  resultCount?: number,
-): void {
-  logger.info(
-    {
-      type,
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(resultCount != null ? { resultCount } : {}),
-    },
-    type === 'external_customer_updated' ? 'External customer updated' : 'External customer fetched',
-  );
-}
-
-function logCustomerFailed(ctx: CustomerLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'external_customer_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      err: error,
-    },
-    'External customer failed',
-  );
-  void capturePosthogException(error, {
-    module: 'external',
-    source: 'customer.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-  });
-}
 
 function getBookingGroupKey(record: CustomerBookingHistoryRecord): string {
   return record.order_number?.trim() || record.reservation_id;
@@ -154,7 +111,7 @@ function groupBookingHistoryRecords(
 
 export class CustomerService {
   async upsertCustomer(
-    req: ExternalRequest,
+    _req: ExternalRequest,
     payload: {
       first_name: string;
       last_name: string;
@@ -163,12 +120,6 @@ export class CustomerService {
       emaar_id: string;
     },
   ): Promise<{ customer_id: string; emaar_pass_auth_id: number }> {
-    const ctx: CustomerLogContext = {
-      operation: 'upsertCustomer',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     const email = String(payload.email ?? '')
       .trim()
       .toLowerCase();
@@ -237,12 +188,7 @@ export class CustomerService {
       return { customer_id: customer.id, emaar_pass_auth_id: auth.id };
     });
 
-    logCustomerSuccess(ctx, 'external_customer_updated');
     return result;
-    } catch (error) {
-      logCustomerFailed(ctx, error);
-      throw error;
-    }
   }
 
   private async resolveCustomerIdByEmaarIdentity(q: {
@@ -300,13 +246,7 @@ export class CustomerService {
     return { customer_email: email };
   }
 
-  async getCart(req: ExternalRequest, q: { emaar_id?: string; email?: string }): Promise<any> {
-    const ctx: CustomerLogContext = {
-      operation: 'getCart',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
+  async getCart(_req: ExternalRequest, q: { emaar_id?: string; email?: string }): Promise<any> {
     const customerId = await this.resolveCustomerIdByEmaarIdentity(q);
     const now = new Date();
     const reservation = await prisma.reservation.findFirst({
@@ -321,28 +261,15 @@ export class CustomerService {
       orderBy: { updated_at: 'desc' },
     });
     if (!reservation) {
-      logCustomerSuccess(ctx, 'external_customer_fetched', 0);
       return null;
     }
-    const cart = await bookingService.getReservationById(reservation.id);
-    logCustomerSuccess(ctx, 'external_customer_fetched', 1);
-    return cart;
-    } catch (error) {
-      logCustomerFailed(ctx, error);
-      throw error;
-    }
+    return await bookingService.getReservationById(reservation.id);
   }
 
   async getBookingHistory(
     req: ExternalRequest,
     q: { emaar_id?: string; email?: string; type?: 'past' | 'upcoming' },
   ): Promise<CustomerBookingHistoryResponse> {
-    const ctx: CustomerLogContext = {
-      operation: 'getBookingHistory',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -402,13 +329,7 @@ export class CustomerService {
 
     const historyType: CustomerBookingHistoryResponse['type'] =
       type === 'past' || type === 'upcoming' ? type : 'all';
-    const result: CustomerBookingHistoryResponse = { type: historyType, bookings };
-    logCustomerSuccess(ctx, 'external_customer_fetched', bookings.length);
-    return result;
-    } catch (error) {
-      logCustomerFailed(ctx, error);
-      throw error;
-    }
+    return { type: historyType, bookings };
   }
 
   async getEventsByProductIdsForDistributor(req: ExternalRequest): Promise<{
@@ -418,12 +339,6 @@ export class CustomerService {
     limit: number;
     total_pages: number;
   }> {
-    const ctx: CustomerLogContext = {
-      operation: 'getEventsByProductIds',
-      distributorId: req.distributor?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -453,15 +368,13 @@ export class CustomerService {
 
     const filteredProductIds = requestedProductIds.filter(id => allowedProductIds.includes(id));
     if (!filteredProductIds.length) {
-      const emptyResult = {
+      return {
         data: [],
         total: 0,
         page: 1,
         limit: 0,
         total_pages: 0,
       };
-      logCustomerSuccess(ctx, 'external_customer_fetched', 0);
-      return emptyResult;
     }
 
     const eventConfigWhere: Prisma.event_configWhereInput = {
@@ -658,19 +571,12 @@ export class CustomerService {
       };
     });
 
-    const result = {
+    return {
       data: transformedRows,
       total,
       page: 1,
       limit: transformedRows.length,
       total_pages: total > 0 ? 1 : 0,
     };
-
-    logCustomerSuccess(ctx, 'external_customer_fetched', result.total);
-    return result;
-    } catch (error) {
-      logCustomerFailed(ctx, error);
-      throw error;
-    }
   }
 }

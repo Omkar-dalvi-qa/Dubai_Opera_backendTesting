@@ -22,53 +22,6 @@ import { Prisma, product_status, product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 import { JsonValue } from '@prisma/client/runtime/client';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
-
-type ProductLogContext = {
-  operation: string;
-  distributorId?: number;
-  productType?: string;
-  slug?: string;
-};
-
-function logProductFetched(ctx: ProductLogContext, resultCount?: number): void {
-  logger.info(
-    {
-      type: 'external_product_fetched',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.productType ? { productType: ctx.productType } : {}),
-      ...(ctx.slug ? { slug: ctx.slug } : {}),
-      ...(resultCount != null ? { resultCount } : {}),
-    },
-    'External product fetched',
-  );
-}
-
-function logProductFailed(ctx: ProductLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'external_product_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.productType ? { productType: ctx.productType } : {}),
-      ...(ctx.slug ? { slug: ctx.slug } : {}),
-      err: error,
-    },
-    'External product failed',
-  );
-  void capturePosthogException(error, {
-    module: 'external',
-    source: 'product.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.productType ? { productType: ctx.productType } : {}),
-    ...(ctx.slug ? { slug: ctx.slug } : {}),
-  });
-}
 
 const PUBLISHED_PRODUCT_STATUSES: product_status[] = [
   product_status.PUBLISHED,
@@ -79,14 +32,6 @@ const PUBLISHED_PRODUCT_STATUSES: product_status[] = [
 
 export class ProductService {
   async getAllProducts(req: ExternalRequest) {
-    const { product_type = 'EVENT' } = req.query as unknown as Partial<GetProductsQuery>;
-    const ctx: ProductLogContext = {
-      operation: 'getAllProducts',
-      distributorId: req.distributor?.id,
-      productType: product_type,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -102,6 +47,7 @@ export class ProductService {
       start_date,
       end_date,
       type,
+      product_type = 'EVENT',
       locale,
     } = req.query as unknown as GetProductsQuery;
 
@@ -134,9 +80,8 @@ export class ProductService {
 
     // Season slug — all linked events, ignore schedule dates — comment out block below to disable
     if (seasonSlug) {
-      const seasonResult = await this.getPastSeasonProducts(req);
-      logProductFetched(ctx, seasonResult.data.length);
-      return seasonResult;
+      console.log('[external products] season slug:', seasonSlug);
+      return this.getPastSeasonProducts(req);
     }
 
     const productIds = product_ids
@@ -649,20 +594,18 @@ export class ProductService {
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
-    const result = {
+    console.log(
+      '[external products] product slugs:',
+      sortedRows.map(row => row.slug),
+    );
+
+    return {
       data: sortedRows,
       total,
       page: pageNum,
       limit: limitNum,
       total_pages: Math.ceil(total / limitNum),
     };
-
-    logProductFetched(ctx, sortedRows.length);
-    return result;
-    } catch (error) {
-      logProductFailed(ctx, error);
-      throw error;
-    }
   }
 
   private async getPastSeasonProducts(req: ExternalRequest) {
@@ -954,6 +897,13 @@ export class ProductService {
       return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
     });
 
+    console.log(
+      '[external products] season slug:',
+      seasonSlug,
+      'product slugs:',
+      sortedRows.map(row => row.slug),
+    );
+
     return {
       data: sortedRows,
       total,
@@ -964,13 +914,6 @@ export class ProductService {
   }
 
   async getProductBySlug(req: ExternalRequest, slug: string) {
-    const ctx: ProductLogContext = {
-      operation: 'getProductBySlug',
-      distributorId: req.distributor?.id,
-      slug,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1664,22 +1607,10 @@ export class ProductService {
         })) ?? [],
     };
 
-    logProductFetched(ctx, 1);
     return transformedProduct;
-    } catch (error) {
-      logProductFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getschedulesBySlug(req: ExternalRequest, slug: string) {
-    const ctx: ProductLogContext = {
-      operation: 'getschedulesBySlug',
-      distributorId: req.distributor?.id,
-      slug,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -1926,6 +1857,7 @@ export class ProductService {
 
     switch (product.product_type) {
       case 'EVENT': {
+        console.log('eventPricingsByScheduleId===>', eventPricingsByScheduleId);
         if (!eventPricingsByScheduleId) {
           break;
         }
@@ -2025,7 +1957,7 @@ export class ProductService {
       finalSchedules.map(schedule => schedule.schedule_id),
     );
 
-    const schedulesResult = {
+    return {
       product_id: product.id,
       slug: product.slug,
       status: product.status,
@@ -2042,23 +1974,9 @@ export class ProductService {
       min_duration: minDuration,
       max_duration: maxDuration,
     };
-
-    logProductFetched(ctx, schedulesResult.schedules.length);
-    return schedulesResult;
-    } catch (error) {
-      logProductFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getAllEvents(req: ExternalRequest) {
-    const ctx: ProductLogContext = {
-      operation: 'getAllEvents',
-      distributorId: req.distributor?.id,
-      productType: 'EVENT',
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -2124,11 +2042,6 @@ export class ProductService {
       },
     });
 
-    logProductFetched(ctx, event.length);
     return event;
-    } catch (error) {
-      logProductFailed(ctx, error);
-      throw error;
-    }
   }
 }
