@@ -504,12 +504,13 @@ export class MasterService {
         is_active: true,
         is_current: false,
       },
-      orderBy: { name: 'asc' },
+      orderBy: [{ sort_order: 'desc' }, { name: 'asc' }],
       select: {
         id: true,
         name: true,
         slug: true,
         image_url: true,
+        sort_order: true,
       },
     });
 
