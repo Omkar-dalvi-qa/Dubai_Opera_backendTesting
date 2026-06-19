@@ -3,8 +3,8 @@ import { differenceInCalendarDays, endOfDay, endOfYear, format, startOfDay, star
 import { isBusinessUnitUser } from '@/utils/commonFunctions';
 import { UserDataScope } from '@/types';
 import { Prisma, product_type } from '@prisma/client';
-import { SalesPerformanceReportDefinition } from './sales-performance-report.config';
-import { ListingTableHeaderItem, SalesPerformanceReportQuery, SalesPerformanceReportRow, SalesPerformancePerformanceWiseRow, SalesPerformanceCategoryWiseRow } from './sales-performance-report.types';
+import { buildCalendarDayRanges, SalesPerformanceReportDefinition } from './sales-performance-report.config';
+import { ListingTableHeaderItem, ReportDateRange, SalesPerformanceReportQuery, SalesPerformanceReportRow, SalesPerformancePerformanceWiseRow, SalesPerformanceCategoryWiseRow } from './sales-performance-report.types';
 
 type ProductScheduleSummary = {
   upcomingScheduleDate: Date | null;
@@ -76,26 +76,59 @@ function calcAvgDailyToAchieve(
   return formatAvgDaily(remaining / sellingDays);
 }
 
-function getReportYearRange(today: Date) {
-  const yearStart = startOfYear(today);
-  const yearEnd = endOfDay(today);
-  return { yearStart, yearEnd };
+export function resolveReportDateRange(
+  query: SalesPerformanceReportQuery,
+  today = new Date(),
+): ReportDateRange {
+  const minRaw = query.created_at_min;
+  const maxRaw = query.created_at_max;
+  const hasMin = minRaw != null && String(minRaw).trim() !== '';
+  const hasMax = maxRaw != null && String(maxRaw).trim() !== '';
+  const isCustomRange = hasMin || hasMax;
+
+  let rangeStart = hasMin
+    ? startOfDay(new Date(minRaw as string | Date))
+    : startOfYear(today);
+  let rangeEnd = hasMax
+    ? endOfDay(new Date(maxRaw as string | Date))
+    : endOfDay(today);
+
+  if (Number.isNaN(rangeStart.getTime())) {
+    rangeStart = startOfYear(today);
+  }
+  if (Number.isNaN(rangeEnd.getTime())) {
+    rangeEnd = endOfDay(today);
+  }
+  if (rangeStart > rangeEnd) {
+    const swappedStart = startOfDay(rangeEnd);
+    const swappedEnd = endOfDay(rangeStart);
+    rangeStart = swappedStart;
+    rangeEnd = swappedEnd;
+  }
+
+  return {
+    rangeStart,
+    rangeEnd,
+    asOfDate: rangeEnd,
+    isCustomRange,
+  };
 }
 
 function getReportYearScheduleRange(today: Date) {
-  const yearStart = startOfYear(today);
-  const yearEnd = endOfYear(today);
-  return { yearStart, yearEnd };
+  const start = startOfYear(today);
+  const end = endOfYear(today);
+  return { start, end };
 }
 
-function buildCurrentYearScheduleFilter(today: Date): Prisma.scheduleWhereInput {
-  const { yearStart, yearEnd } = getReportYearScheduleRange(today);
+function buildScheduleDateFilter(today: Date): Prisma.scheduleWhereInput {
+  const scheduleBounds = getReportYearScheduleRange(today);
+
   return {
     is_deleted: false,
     is_active: true,
     start_datetime: {
-      gte: yearStart,
-      lte: yearEnd,
+      gte: scheduleBounds.start,
+      lte: scheduleBounds.end,
     },
   };
 }
@@ -114,7 +147,7 @@ export function buildProductWhere(
     report.extraProductWhere,
     {
       schedules: {
-        some: buildCurrentYearScheduleFilter(today),
+        some: buildScheduleDateFilter(today),
       },
     },
   ];
@@ -133,16 +166,15 @@ export function buildProductWhere(
 function buildBookingWhere(
   dataScope: UserDataScope,
   productIds: number[],
-  today: Date,
+  dateRange: ReportDateRange,
 ): Prisma.booking_recordWhereInput {
   const { organization, business_unit } = dataScope;
-  const { yearStart, yearEnd } = getReportYearRange(today);
   const conditions: Prisma.booking_recordWhereInput[] = [
     { organization_id: organization },
     { product_id: { in: productIds } },
     { is_deleted: false },
     { booking_status: 'CONVERTED' },
-    { booking_date: { gte: yearStart, lte: yearEnd } },
+    { booking_date: { gte: dateRange.rangeStart, lte: dateRange.rangeEnd } },
   ];
 
   if (isBusinessUnitUser(dataScope)) {
@@ -154,14 +186,15 @@ function buildBookingWhere(
 
 async function fetchProductScheduleSummaries(
   productIds: number[],
+  dateRange: ReportDateRange,
   today: Date,
 ): Promise<Map<number, ProductScheduleSummary>> {
-  const todayStart = startOfDay(today);
+  const asOfStart = startOfDay(dateRange.asOfDate);
 
   const schedules = await prisma.schedule.findMany({
     where: {
       product_id: { in: productIds },
-      ...buildCurrentYearScheduleFilter(today),
+      ...buildScheduleDateFilter(today),
     },
     select: {
       id: true,
@@ -188,7 +221,7 @@ async function fetchProductScheduleSummaries(
         existing.lastScheduleDate = schedule.start_datetime;
       }
 
-      if (schedule.start_datetime >= todayStart) {
+      if (schedule.start_datetime >= asOfStart) {
         if (
           !existing.upcomingScheduleDate
           || schedule.start_datetime < existing.upcomingScheduleDate
@@ -249,7 +282,7 @@ async function fetchMaximumCapacities(
 
 async function fetchBookingMetrics(
   bookingWhere: Prisma.booking_recordWhereInput,
-  today: Date,
+  asOfDate: Date,
   trackProfit: boolean,
 ): Promise<BookingMetrics> {
   const actualExclCompsMap = new Map<number, number>();
@@ -258,8 +291,9 @@ async function fetchBookingMetrics(
   const dailyTrendMap = new Map<number, Record<string, number>>();
   const programmingProfitMap = new Map<number, number>();
 
+  const trendReference = startOfDay(asOfDate);
   const trendRanges = [2, 1, 0].map((offset) => {
-    const date = subDays(today, offset);
+    const date = subDays(trendReference, offset);
     return {
       key: `day_${format(date, 'dd_MMM').toLowerCase()}`,
       start: startOfDay(date),
@@ -332,13 +366,20 @@ async function fetchBookingMetrics(
   };
 }
 
-async function fetchFnbProfitMap(productIds: number[]): Promise<Map<number, number>> {
+async function fetchFnbProfitMap(
+  productIds: number[],
+  dateRange: ReportDateRange,
+): Promise<Map<number, number>> {
   const rows = await prisma.reservation_item_addons.findMany({
     where: {
       product_id: { in: productIds },
       is_deleted: false,
       addon: { addon_type: 'FNB' },
-      reservation: { status: 'CONVERTED', is_deleted: false },
+      reservation: {
+        status: 'CONVERTED',
+        is_deleted: false,
+        created_at: { gte: dateRange.rangeStart, lte: dateRange.rangeEnd },
+      },
     },
     select: {
       product_id: true,
@@ -357,7 +398,7 @@ async function fetchFnbProfitMap(productIds: number[]): Promise<Map<number, numb
 function mapProductToRow(
   product: { id: number; name: string; default_layout_id: number | null } & ProductSalesTargets,
   context: {
-    today: Date;
+    asOfDate: Date;
     report: SalesPerformanceReportDefinition;
     dailyTrendHeaders: ListingTableHeaderItem[];
     scheduleMap: Map<number, ProductScheduleSummary>;
@@ -367,7 +408,7 @@ function mapProductToRow(
   },
 ): SalesPerformanceReportRow {
   const {
-    today,
+    asOfDate,
     report,
     dailyTrendHeaders,
     scheduleMap,
@@ -381,10 +422,10 @@ function mapProductToRow(
   const lastScheduleDate = schedule?.lastScheduleDate ?? null;
   const showCount = schedule?.showCount ?? 0;
   const daysToLive = upcomingScheduleDate
-    ? differenceInCalendarDays(startOfDay(upcomingScheduleDate), startOfDay(today))
+    ? differenceInCalendarDays(startOfDay(upcomingScheduleDate), startOfDay(asOfDate))
     : '';
   const daysTillLastSchedule = lastScheduleDate
-    ? differenceInCalendarDays(startOfDay(lastScheduleDate), startOfDay(today))
+    ? differenceInCalendarDays(startOfDay(lastScheduleDate), startOfDay(asOfDate))
     : '';
 
   const channel = bookingMetrics.channelMap.get(product.id) ?? {
@@ -483,17 +524,16 @@ function formatShowTime(
 function buildScheduleBookingWhere(
   dataScope: UserDataScope,
   scheduleIds: number[],
-  today: Date,
+  dateRange: ReportDateRange,
 ): Prisma.booking_recordWhereInput {
   const { organization, business_unit } = dataScope;
-  const { yearStart, yearEnd } = getReportYearRange(today);
   const conditions: Prisma.booking_recordWhereInput[] = [
     { organization_id: organization },
     { schedule_id: { in: scheduleIds } },
     { is_deleted: false },
     { booking_status: 'CONVERTED' },
     { payment_mode_code: { not: 'COMPLIMENTARY' } },
-    { booking_date: { gte: yearStart, lte: yearEnd } },
+    { booking_date: { gte: dateRange.rangeStart, lte: dateRange.rangeEnd } },
   ];
 
   if (isBusinessUnitUser(dataScope)) {
@@ -506,14 +546,14 @@ function buildScheduleBookingWhere(
 async function fetchScheduleSeatsSold(
   dataScope: UserDataScope,
   scheduleIds: number[],
-  today: Date,
+  dateRange: ReportDateRange,
 ): Promise<Map<number, number>> {
   if (!scheduleIds.length) {
     return new Map();
   }
 
   const records = await prisma.booking_record.findMany({
-    where: buildScheduleBookingWhere(dataScope, scheduleIds, today),
+    where: buildScheduleBookingWhere(dataScope, scheduleIds, dateRange),
     select: {
       schedule_id: true,
       quantity: true,
@@ -591,13 +631,14 @@ export async function fetchPerformanceWiseReportRows(
   query: SalesPerformanceReportQuery,
   dataScope: UserDataScope,
   report: SalesPerformanceReportDefinition,
-  today: Date,
+  dateRange: ReportDateRange,
   includeProductTotalRows = false,
 ): Promise<{ data: SalesPerformancePerformanceWiseRow[]; total: number }> {
   const search = query.search ?? '';
   const page = Number(query.page ?? 1);
   const limit = Number(query.limit ?? 10);
   const isAll = String(query.is_all) === 'true';
+  const today = new Date();
   const productWhere = buildProductWhere(dataScope, search, report, today);
 
   const total = await prisma.product.count({ where: productWhere });
@@ -622,7 +663,7 @@ export async function fetchPerformanceWiseReportRows(
   const schedules = await prisma.schedule.findMany({
     where: {
       product_id: { in: productIds },
-      ...buildCurrentYearScheduleFilter(today),
+      ...buildScheduleDateFilter(today),
     },
     select: {
       id: true,
@@ -649,7 +690,7 @@ export async function fetchPerformanceWiseReportRows(
   }
 
   const [seatsSoldMap, layoutCapacityMap] = await Promise.all([
-    fetchScheduleSeatsSold(dataScope, scheduleIds, today),
+    fetchScheduleSeatsSold(dataScope, scheduleIds, dateRange),
     fetchMaximumCapacities(products),
   ]);
 
@@ -673,13 +714,14 @@ export async function fetchSalesPerformanceReportRows(
   query: SalesPerformanceReportQuery,
   dataScope: UserDataScope,
   report: SalesPerformanceReportDefinition,
-  today: Date,
+  dateRange: ReportDateRange,
   dailyTrendHeaders: ListingTableHeaderItem[],
 ): Promise<{ data: SalesPerformanceReportRow[]; total: number }> {
   const search = query.search ?? '';
   const page = Number(query.page ?? 1);
   const limit = Number(query.limit ?? 10);
   const isAll = String(query.is_all) === 'true';
+  const today = new Date();
   const productWhere = buildProductWhere(dataScope, search, report, today);
 
   const total = await prisma.product.count({ where: productWhere });
@@ -703,20 +745,20 @@ export async function fetchSalesPerformanceReportRows(
 
   const productIds = products.map((product) => product.id);
 
-  const scheduleMap = await fetchProductScheduleSummaries(productIds, today);
+  const scheduleMap = await fetchProductScheduleSummaries(productIds, dateRange, today);
 
   const [capacityMap, bookingMetrics, fnbProfitMap] = await Promise.all([
     fetchMaximumCapacities(products),
     fetchBookingMetrics(
-      buildBookingWhere(dataScope, productIds, today),
-      today,
+      buildBookingWhere(dataScope, productIds, dateRange),
+      dateRange.asOfDate,
       report.includeProfit,
     ),
-    report.includeProfit ? fetchFnbProfitMap(productIds) : Promise.resolve(new Map<number, number>()),
+    report.includeProfit ? fetchFnbProfitMap(productIds, dateRange) : Promise.resolve(new Map<number, number>()),
   ]);
 
   const data = products.map((product) => mapProductToRow(product, {
-    today,
+    asOfDate: dateRange.asOfDate,
     report,
     dailyTrendHeaders,
     scheduleMap,
@@ -728,21 +770,29 @@ export async function fetchSalesPerformanceReportRows(
   return { data, total };
 }
 
-type LastSevenDayRange = {
+type DayRange = {
   key: string;
   start: Date;
   end: Date;
 };
 
-function buildLastSevenDayRanges(today: Date): LastSevenDayRange[] {
+function buildLastSevenDayRanges(asOfDate: Date): DayRange[] {
   return [6, 5, 4, 3, 2, 1, 0].map((offset) => {
-    const date = subDays(today, offset);
+    const date = subDays(asOfDate, offset);
     return {
       key: `day_${format(date, 'dd_MMM').toLowerCase()}`,
       start: startOfDay(date),
       end: endOfDay(date),
     };
   });
+}
+
+function getCategoryDayRanges(dateRange: ReportDateRange): DayRange[] {
+  if (dateRange.isCustomRange) {
+    return buildCalendarDayRanges(dateRange.rangeStart, dateRange.rangeEnd);
+  }
+
+  return buildLastSevenDayRanges(dateRange.asOfDate);
 }
 
 function formatProductVariant(
@@ -760,11 +810,11 @@ function formatProductVariant(
 function buildCategoryWiseBookingWhere(
   dataScope: UserDataScope,
   search: string,
-  today: Date,
+  dateRange: ReportDateRange,
 ): Prisma.booking_recordWhereInput {
-  const dayRanges = buildLastSevenDayRanges(today);
-  const rangeStart = dayRanges[0]?.start ?? startOfDay(subDays(today, 6));
-  const rangeEnd = dayRanges[dayRanges.length - 1]?.end ?? endOfDay(today);
+  const dayRanges = getCategoryDayRanges(dateRange);
+  const rangeStart = dayRanges[0]?.start ?? dateRange.rangeStart;
+  const rangeEnd = dayRanges[dayRanges.length - 1]?.end ?? dateRange.rangeEnd;
   const { organization, business_unit } = dataScope;
 
   const conditions: Prisma.booking_recordWhereInput[] = [
@@ -789,16 +839,16 @@ function buildCategoryWiseBookingWhere(
 export async function fetchCategoryWiseReportRows(
   query: SalesPerformanceReportQuery,
   dataScope: UserDataScope,
-  today: Date,
+  dateRange: ReportDateRange,
 ): Promise<{ data: SalesPerformanceCategoryWiseRow[]; total: number }> {
   const search = query.search ?? '';
   const page = Number(query.page ?? 1);
   const limit = Number(query.limit ?? 10);
   const isAll = String(query.is_all) === 'true';
-  const dayRanges = buildLastSevenDayRanges(today);
+  const dayRanges = getCategoryDayRanges(dateRange);
 
   const records = await prisma.booking_record.findMany({
-    where: buildCategoryWiseBookingWhere(dataScope, search, today),
+    where: buildCategoryWiseBookingWhere(dataScope, search, dateRange),
     select: {
       product_id: true,
       product_name: true,
