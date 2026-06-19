@@ -26,6 +26,13 @@ export const productTypeMap = {
   CASH_CARD: [product_type.CASH_CARD],
 };
 
+/** External API price: null when missing, invalid, or zero. */
+export function toExternalPrice(value: unknown): number | null {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return null;
+  return n;
+}
+
 /** Lowest price from the list; if the minimum is 0, returns the next lowest non-zero price. */
 export function resolveMinPrice(prices: number[]): number | null {
   const valid = prices.filter(n => Number.isFinite(n));
@@ -56,13 +63,13 @@ export function isZeroPricedEvent(
 /** Min price for product listings; includes zero-priced and unpriced events. */
 export function resolveListingMinPrice(
   eventPricings: { price?: unknown }[] | null | undefined,
-): number {
+): number | null {
   const prices = extractEventPrices(eventPricings);
   const valid = prices.filter(n => Number.isFinite(n));
-  if (valid.length === 0) return 0;
+  if (valid.length === 0) return null;
 
   const positivePrices = valid.filter(p => p > 0);
   if (positivePrices.length > 0) return Math.min(...positivePrices);
 
-  return 0;
+  return null;
 }

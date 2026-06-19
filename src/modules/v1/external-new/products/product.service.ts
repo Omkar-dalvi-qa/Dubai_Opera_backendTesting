@@ -2,11 +2,11 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import type { GetProductsQuery } from './product.types';
 import {
   extractEventPrices,
-  isZeroPricedEvent,
   productTypeMap,
   resolveListingMinPrice,
   resolveMinPrice,
   resolveTranslationLanguageId,
+  toExternalPrice,
 } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
@@ -460,7 +460,6 @@ export class ProductService {
 
     const transformedRows = rows
       .filter(p => validateSaleChannel(p))
-      .filter(p => p.product_type !== 'EVENT' || !isZeroPricedEvent((p as any).eventPricings))
       .map((row: any) => {
         let minPrice: number | null = null;
         let startDate: string | null = null;
@@ -518,7 +517,7 @@ export class ProductService {
                 }
               }
             }
-            minPrice = schedulePrices.length > 0 ? Math.min(...schedulePrices) : null;
+            minPrice = schedulePrices.length > 0 ? resolveMinPrice(schedulePrices) : null;
 
             const schedules = row.schedules || [];
             startDate =
@@ -568,7 +567,7 @@ export class ProductService {
           short_description,
           status: row.status,
           category: row.category,
-          min_price: minPrice,
+          min_price: toExternalPrice(minPrice),
           currency: row.business_unit?.country?.currency ?? null,
           start_date: startDate,
           end_date: endDate,
@@ -871,7 +870,7 @@ export class ProductService {
         short_description,
         status: row.status,
         category: row.category,
-        min_price: minPrice,
+        min_price: toExternalPrice(minPrice),
         currency: row.business_unit?.country?.currency ?? null,
         start_date: startDate,
         end_date: rowEndDate,
@@ -1474,15 +1473,12 @@ export class ProductService {
           }
         }
       }
-      return prices.length > 0 ? Math.min(...prices) : null;
+      return resolveMinPrice(prices);
     };
 
     switch (product.product_type) {
       case 'EVENT': {
         minPrice = minFromEventPricings();
-        if (minPrice == null) {
-          throw new AppError('Product not found', 404);
-        }
         break;
       }
       default: {
@@ -1595,7 +1591,7 @@ export class ProductService {
       media_url,
       has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       // schedules: finalSchedules,
-      min_price: minPrice,
+      min_price: toExternalPrice(minPrice),
       images:
         product.images.map((image: any) => ({
           imageUrl: image.imageUrl,
@@ -1898,9 +1894,6 @@ export class ProductService {
         finalSchedules.push(...eventSchedules);
 
         minPrice = resolveMinPrice(eventPricesCollected);
-        if (minPrice == null) {
-          throw new AppError('Product not available for this distributor', 404);
-        }
 
         break;
       }
@@ -1937,7 +1930,7 @@ export class ProductService {
                       return {
                         type_id: ptt.ticket_type.id,
                         type_name: ptt.ticket_type.name,
-                        price,
+                        price: toExternalPrice(price),
                       };
                     }),
                   })),
@@ -1967,8 +1960,8 @@ export class ProductService {
           available_seats: availability?.available_seats ?? null,
         };
       }),
-      min_price: minPrice,
-      max_price: maxPrice,
+      min_price: toExternalPrice(minPrice),
+      max_price: toExternalPrice(maxPrice),
       min_duration: minDuration,
       max_duration: maxDuration,
     };
