@@ -9,15 +9,21 @@ import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { slugify } from '@/utils/commonFunctions';
 
 export class EventSeasonService {
-  private async clearOtherCurrentSeasons(excludeId?: number) {
-    await prisma.event_season.updateMany({
+  private async assertNoOtherCurrentSeason(excludeId?: number) {
+    const existingCurrent = await prisma.event_season.findFirst({
       where: {
         is_deleted: false,
         is_current: true,
         ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
       },
-      data: { is_current: false },
+      select: { name: true },
     });
+
+    if (existingCurrent) {
+      throw new Error(
+        `"${existingCurrent.name}" is currently the active season. Deactivate it before setting another season as current.`,
+      );
+    }
   }
 
   async getAllEventSeasons(params: GetAllEventSeasonParams) {
@@ -31,10 +37,11 @@ export class EventSeasonService {
       sortFields: [
         { key: 'id', field: 'id' },
         { key: 'name', field: 'name' },
+        { key: 'sort_order', field: 'sort_order' },
         { key: 'created_at', field: 'created_at' },
         { key: 'updated_at', field: 'updated_at' },
       ],
-      defaultSort: { key: 'created_at', sortOrder: 'desc' },
+      defaultSort: { key: 'sort_order', sortOrder: 'asc' },
       modelWhereType: prisma.event_season,
     });
 
@@ -57,6 +64,7 @@ export class EventSeasonService {
           name: true,
           description: true,
           image_url: true,
+          sort_order: true,
           is_active: true,
           is_current: true,
           created_at: true,
@@ -96,6 +104,7 @@ export class EventSeasonService {
       },
       tableHeader: [
         { key: 'name', title: 'Name', type: 'text', width: 250, sortable: true },
+        { key: 'sort_order', title: 'Sort order', type: 'number', width: 100, sortable: true },
         { key: 'is_active', title: 'Active', type: 'boolean', width: 100, sortable: true },
         { key: 'is_current', title: 'Current', type: 'boolean', width: 100, sortable: true },
         { key: 'created_at', title: 'Created at', type: 'date', width: 150, sortable: true },
@@ -134,7 +143,7 @@ export class EventSeasonService {
 
     const isCurrent = payload.is_current ?? false;
     if (isCurrent) {
-      await this.clearOtherCurrentSeasons();
+      await this.assertNoOtherCurrentSeason();
     }
 
     return prisma.event_season.create({
@@ -143,6 +152,7 @@ export class EventSeasonService {
         name: payload.name.trim(),
         description: payload.description ?? '',
         image_url: payload.image_url ?? null,
+        sort_order: payload.sort_order ?? 0,
         is_active: payload.is_active ?? true,
         is_current: isCurrent,
       },
@@ -150,10 +160,10 @@ export class EventSeasonService {
   }
 
   async updateEventSeason(id: number, payload: UpdateEventSeasonPayload) {
-    await this.getEventSeasonById(id);
+    const existing = await this.getEventSeasonById(id);
 
-    if (payload.is_current === true) {
-      await this.clearOtherCurrentSeasons(id);
+    if (payload.is_current === true && !existing.is_current) {
+      await this.assertNoOtherCurrentSeason(id);
     }
 
     return prisma.event_season.update({
@@ -162,6 +172,7 @@ export class EventSeasonService {
         ...(payload.name !== undefined ? { name: payload.name.trim() } : {}),
         ...(payload.description !== undefined ? { description: payload.description } : {}),
         ...(payload.image_url !== undefined ? { image_url: payload.image_url ?? null } : {}),
+        ...(payload.sort_order !== undefined ? { sort_order: payload.sort_order } : {}),
         ...(payload.is_active !== undefined ? { is_active: payload.is_active } : {}),
         ...(payload.is_current !== undefined ? { is_current: payload.is_current } : {}),
       },
