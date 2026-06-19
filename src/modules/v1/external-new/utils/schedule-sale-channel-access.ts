@@ -1,6 +1,7 @@
 import { prisma } from '@/config/prisma';
 import type { Prisma } from '@prisma/client';
 import type { Decimal } from '@prisma/client/runtime/client';
+import { toExternalPrice } from './common';
 
 export type ScheduleAccessContext = {
   saleChannelId: number;
@@ -504,8 +505,10 @@ export function mapEventPricingsToTickets(
   onPrice?: (price: number) => void,
 ) {
   return pricings.map(pricing => {
-    const price = Number(pricing.price ?? 0);
-    onPrice?.(price);
+    const rawPrice = Number(pricing.price ?? 0);
+    if (Number.isFinite(rawPrice)) {
+      onPrice?.(rawPrice);
+    }
     return {
       class_id: pricing.ticket_class?.id,
       class_name: pricing.ticket_class?.name,
@@ -514,7 +517,7 @@ export function mapEventPricingsToTickets(
             {
               type_id: pricing.ticket_type.id,
               type_name: pricing.ticket_type.name,
-              price,
+              price: toExternalPrice(rawPrice),
             },
           ]
         : [],

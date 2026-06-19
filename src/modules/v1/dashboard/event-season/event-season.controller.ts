@@ -29,7 +29,7 @@ export class EventSeasonController {
         limit,
         search,
         is_all,
-        sort = 'created_at:desc',
+        sort = 'sort_order:desc',
         is_limited,
         is_active,
       } = req.query;

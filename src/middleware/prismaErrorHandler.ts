@@ -3,6 +3,37 @@ import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import { logger } from '@/config/logger';
 import { config } from '@/config/env';
+import { capturePosthogException } from '@/services/posthog-logs.service';
+
+function capturePrismaErrorForPosthog(
+  err: unknown,
+  req: Request,
+  details: {
+    code: string;
+    message: string;
+    type: string;
+    target?: string;
+    constraintName?: string;
+    statusCode: number;
+  },
+): void {
+  void capturePosthogException(err, {
+    imp_log: true,
+    imp_log_key: `prisma.${details.code}`,
+    module: 'middleware',
+    source: 'prismaErrorHandler',
+    type: 'PRISMA_ERROR',
+    prisma_code: details.code,
+    prisma_type: details.type,
+    prisma_message: details.message,
+    statusCode: details.statusCode,
+    ...(details.target ? { target: details.target } : {}),
+    ...(details.constraintName ? { constraint: details.constraintName } : {}),
+    method: req.method,
+    url: req.originalUrl || req.url,
+    ip: req.ip,
+  });
+}
 
 /**
  * Prisma error handler middleware
@@ -53,6 +84,14 @@ export function prismaErrorHandler(
       type: 'PRISMA_ERROR',
       code: err.errorCode,
       target: 'database',
+    });
+
+    capturePrismaErrorForPosthog(err, req, {
+      code: err.errorCode ?? 'INIT_ERROR',
+      message,
+      type: 'PRISMA_INIT_ERROR',
+      target: 'database',
+      statusCode: 500,
     });
     return;
   }
@@ -289,6 +328,16 @@ export function prismaErrorHandler(
             : err.code === 'P2011'
               ? 400 // Null constraint
               : 400; // Default to 400 for other Prisma errors
+
+    capturePrismaErrorForPosthog(err, req, {
+      code: err.code,
+      message,
+      type: 'PRISMA_ERROR',
+      target,
+      ...(constraintName ? { constraintName } : {}),
+      statusCode,
+    });
+
     res.fail(message, statusCode, {
       type: 'PRISMA_ERROR',
       code: err.code,

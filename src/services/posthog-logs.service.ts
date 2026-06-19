@@ -1,4 +1,4 @@
-// import { config } from '@/config/env';
+import { config } from '@/config/env';
 import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
@@ -7,9 +7,31 @@ import { SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { PostHog } from 'posthog-node';
 
 function isPosthogEnabled(): boolean {
-  // return config.IS_PRODUCTION;
-  return true;
+  return config.IS_PRODUCTION;
 }
+
+function isPosthogDebug(): boolean {
+  return (process.env['POSTHOG_DEBUG'] ?? '').trim().toLowerCase() === 'true';
+}
+
+/** Avoid importing `@/config/logger` — it forwards to this service (circular). */
+function logPosthog(
+  level: 'info' | 'warn' | 'error' | 'debug',
+  message: string,
+  meta?: Record<string, unknown>,
+): void {
+  if (level === 'debug' && !isPosthogDebug()) return;
+  const line = meta ? `${message} ${JSON.stringify(meta)}` : message;
+  const prefixed = `[posthog] ${line}`;
+  if (level === 'error') {
+    console.error(prefixed);
+  } else if (level === 'warn') {
+    console.warn(prefixed);
+  } else {
+    console.log(prefixed);
+  }
+}
+
 type PosthogConfig = {
   host: string;
   token: string;
@@ -20,9 +42,14 @@ let sdk: NodeSDK | null = null;
 let posthogLogger: ReturnType<typeof logs.getLogger> | null = null;
 let posthogClient: PostHog | null = null;
 let projectId = '';
+let configSource: 'db' | 'env' | null = null;
 let initDone = false;
 let initPromise: Promise<void> | null = null;
 let exceptionHandlersInstalled = false;
+
+function stripEnvQuotes(value: string): string {
+  return value.trim().replace(/^['"]|['"]$/g, '');
+}
 
 function getStringSetting(settings: Record<string, unknown>, key: string): string {
   const value = settings[key];
@@ -38,9 +65,9 @@ function toLogsUrl(host: string): string {
 }
 
 function loadPosthogConfigFromEnv(): PosthogConfig | null {
-  const host = (process.env['POSTHOG_HOST'] ?? 'https://us.i.posthog.com').trim();
-  const token = (process.env['POSTHOG_TOKEN'] ?? '').trim();
-  const projectIdSetting = (process.env['POSTHOG_PROJECT_ID'] ?? 'nuvio-backend').trim();
+  const host = stripEnvQuotes(process.env['POSTHOG_HOST'] ?? 'https://us.i.posthog.com');
+  const token = stripEnvQuotes(process.env['POSTHOG_TOKEN'] ?? '');
+  const projectIdSetting = stripEnvQuotes(process.env['POSTHOG_PROJECT_ID'] ?? 'nuvio-backend');
   if (!token) return null;
   return { host, token, projectId: projectIdSetting };
 }
@@ -83,7 +110,20 @@ async function loadPosthogConfigFromDb(): Promise<PosthogConfig | null> {
 }
 
 async function resolvePosthogConfig(): Promise<PosthogConfig | null> {
-  return (await loadPosthogConfigFromDb()) ?? loadPosthogConfigFromEnv();
+  const fromDb = await loadPosthogConfigFromDb();
+  if (fromDb) {
+    configSource = 'db';
+    return fromDb;
+  }
+
+  const fromEnv = loadPosthogConfigFromEnv();
+  if (fromEnv) {
+    configSource = 'env';
+    return fromEnv;
+  }
+
+  configSource = null;
+  return null;
 }
 
 async function ensureInitialized(): Promise<void> {
@@ -98,6 +138,10 @@ async function ensureInitialized(): Promise<void> {
     const cfg = await resolvePosthogConfig();
     if (!cfg) {
       initDone = true;
+      logPosthog(
+        'warn',
+        'PostHog not sending — missing config (set POSTHOG_TOKEN or active DB integration)',
+      );
       return;
     }
 
@@ -126,6 +170,11 @@ async function ensureInitialized(): Promise<void> {
       flushInterval: 0,
     });
     initDone = true;
+    logPosthog('info', 'PostHog ready to send', {
+      host: cfg.host,
+      projectId: cfg.projectId,
+      configSource,
+    });
   })();
 
   await initPromise;
@@ -133,49 +182,26 @@ async function ensureInitialized(): Promise<void> {
 
 /** Call after database is connected so integration settings can be loaded. */
 export async function initPosthogLogs(): Promise<void> {
-  if (!isPosthogEnabled()) return;
+  if (!isPosthogEnabled()) {
+    logPosthog('info', 'PostHog disabled — not sending');
+    return;
+  }
   await ensureInitialized();
   if (posthogLogger) {
     emitPosthogLogSync('info', { source: 'server' }, 'PostHog logs initialized');
+    logPosthog('info', 'PostHog OTLP logs channel ready');
+  } else if (!posthogClient) {
+    logPosthog('warn', 'PostHog not sending — client failed to initialize');
   }
 }
 
-type ExceptionLike =
-  | Error
-  | {
-      message?: unknown;
-      name?: unknown;
-      stack?: unknown;
-      type?: unknown;
-    };
-
-function normalizeException(input: unknown): {
-  type: string;
-  message: string;
-  stack?: string;
-} {
-  if (input && typeof input === 'object') {
-    const e = input as ExceptionLike;
-    const anyE = e as unknown as Record<string, unknown>;
-
-    const typeCandidate =
-      typeof anyE['name'] === 'string'
-        ? (anyE['name'] as string)
-        : typeof anyE['type'] === 'string'
-          ? (anyE['type'] as string)
-          : '';
-    const messageCandidate = typeof anyE['message'] === 'string' ? (anyE['message'] as string) : '';
-    const stackCandidate =
-      typeof anyE['stack'] === 'string' ? (anyE['stack'] as string) : undefined;
-
-    return {
-      type: typeCandidate || 'Error',
-      message: messageCandidate || String(input),
-      stack: stackCandidate,
-    };
-  }
-
-  return { type: 'Error', message: String(input) };
+function summarizeExceptionMeta(properties: Record<string, unknown>): Record<string, unknown> {
+  return {
+    source: properties['source'],
+    module: properties['module'],
+    imp_log_key: properties['imp_log_key'],
+    operation: properties['operation'],
+  };
 }
 
 export async function capturePosthogException(
@@ -183,27 +209,32 @@ export async function capturePosthogException(
   properties: Record<string, unknown> = {},
   distinctId = 'server',
 ): Promise<void> {
-  if (!isPosthogEnabled()) return;
+  const meta = summarizeExceptionMeta(properties);
+
+  if (!isPosthogEnabled()) {
+    logPosthog('debug', 'Exception not sent — PostHog disabled', meta);
+    return;
+  }
+
   try {
     await ensureInitialized();
-    if (!posthogClient) return;
+    if (!posthogClient) {
+      logPosthog('warn', 'Exception not sent — PostHog client unavailable', meta);
+      return;
+    }
 
-    const normalized = normalizeException(error);
-    posthogClient.capture({
-      distinctId,
-      event: '$exception',
-      properties: {
-        project_id: projectId,
-        $exception_type: normalized.type,
-        $exception_message: normalized.message,
-        ...(normalized.stack ? { $exception_stack_trace: normalized.stack } : {}),
-        ...properties,
-      },
+    await posthogClient.captureExceptionImmediate(error, distinctId, {
+      project_id: projectId,
+      ...properties,
     });
 
-    await Promise.resolve((posthogClient as unknown as { flush?: () => unknown }).flush?.());
-  } catch {
-    // Never block app flow on telemetry issues.
+    logPosthog('info', 'Exception sent to PostHog', { distinctId, ...meta });
+  } catch (err) {
+    logPosthog('error', 'Exception not sent — PostHog request failed', {
+      distinctId,
+      ...meta,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 
@@ -281,12 +312,26 @@ export async function emitPosthogLog(
   payload: Record<string, unknown>,
   message?: string,
 ): Promise<void> {
-  if (!isPosthogEnabled()) return;
+  if (!isPosthogEnabled()) {
+    logPosthog('debug', 'Log not sent — PostHog disabled', { level, message });
+    return;
+  }
+
   try {
     await ensureInitialized();
+    if (!posthogLogger) {
+      logPosthog('warn', 'Log not sent — PostHog OTLP logger unavailable', { level, message });
+      return;
+    }
+
     emitPosthogLogSync(level, payload, message);
-  } catch {
-    // Never block app logging flow on telemetry issues.
+    logPosthog('debug', 'Log sent to PostHog', { level, message });
+  } catch (err) {
+    logPosthog('error', 'Log not sent — PostHog OTLP emit failed', {
+      level,
+      message,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 

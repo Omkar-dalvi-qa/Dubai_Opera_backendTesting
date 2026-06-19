@@ -142,6 +142,44 @@ export function reservationIdFromOrderNumber(orderNumber: string): string {
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
 }
 
+export function normalizeSeatNumber(value: string): string {
+  const trimmed = String(value ?? '').trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return String(Number.parseInt(trimmed, 10));
+}
+
+export function parseSeatRowAndNumber(
+  seatRaw: string | undefined,
+): { seat_row_name: string; seat_number: string } | null {
+  const raw = String(seatRaw ?? '').trim();
+  if (!raw) {
+    return null;
+  }
+
+  const normalized = raw.replace(/^([A-Za-z]+)[\s_:-]+(\d+)$/i, '$1$2');
+  const match = normalized.match(/^([A-Za-z]+)(\d+)$/i);
+  if (!match?.[1] || !match?.[2]) {
+    return null;
+  }
+
+  return {
+    seat_row_name: match[1].toUpperCase(),
+    seat_number: match[2],
+  };
+}
+
+export function seatRowNumberMatches(
+  left: { seat_row_name: string; seat_number: string },
+  right: { seat_row_name: string; seat_number: string },
+): boolean {
+  return (
+    left.seat_row_name.trim().toUpperCase() === right.seat_row_name.trim().toUpperCase() &&
+    normalizeSeatNumber(left.seat_number) === normalizeSeatNumber(right.seat_number)
+  );
+}
+
 export function parseLegacySeatLabel(seatRaw: string | undefined): {
   seat_name: string | null;
   seat_number: string | null;
@@ -151,19 +189,12 @@ export function parseLegacySeatLabel(seatRaw: string | undefined): {
     return { seat_name: null, seat_number: null };
   }
 
-  const withSeparator = raw.match(/^([A-Za-z]+)[\s_:-]+(\d+)$/i);
-  if (withSeparator) {
+  const parsed = parseSeatRowAndNumber(raw);
+  if (parsed) {
+    const hasSeparator = /^[A-Za-z]+[\s_:-]+\d+$/i.test(raw);
     return {
-      seat_name: `${withSeparator[1].toUpperCase()}:`,
-      seat_number: withSeparator[2],
-    };
-  }
-
-  const compact = raw.match(/^([A-Za-z]+)(\d+)$/i);
-  if (compact) {
-    return {
-      seat_name: compact[1].toUpperCase(),
-      seat_number: compact[2],
+      seat_name: hasSeparator ? `${parsed.seat_row_name}:` : parsed.seat_row_name,
+      seat_number: parsed.seat_number,
     };
   }
 
@@ -374,6 +405,21 @@ export function collectPricingLabels(row: CsvRow): string[] {
   return labels;
 }
 
+export function collectSectionHints(row: CsvRow): string[] {
+  const section = row['Section']?.trim();
+  if (section) {
+    return [section];
+  }
+
+  const variant = row['Product Variant']?.trim();
+  if (variant) {
+    return [variant];
+  }
+
+  const category = row['Visitor Category']?.trim();
+  return category ? [category] : [];
+}
+
 export function matchesPricingLabel(left: string, right: string): boolean {
   const a = left.trim().toLowerCase();
   const b = right.trim().toLowerCase();
@@ -400,6 +446,167 @@ export function matchesPricingLabel(left: string, right: string): boolean {
   }
 
   return false;
+}
+
+function tokenizeSectionLabel(value: string): string[] {
+  return value
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 0);
+}
+
+export function scoreLayoutSeatSectionMatch(
+  layoutSeat: {
+    zone_name: string | null;
+    gate_name: string | null;
+    class: { name: string } | null;
+  },
+  sectionHints: string[],
+): number {
+  const primaryHint = sectionHints[0]?.trim() ?? '';
+  const useClassHint = !primaryHint.includes(' ');
+  const candidates = [
+    { value: layoutSeat.zone_name, weight: 100 },
+    { value: layoutSeat.gate_name, weight: 80 },
+    ...(useClassHint ? [{ value: layoutSeat.class?.name ?? null, weight: 40 }] : []),
+  ].filter((entry) => Boolean(String(entry.value ?? '').trim()));
+
+  if (!candidates.length || !sectionHints.length) {
+    return 0;
+  }
+
+  const orderedHints = [...sectionHints].sort((left, right) => right.length - left.length);
+  let bestScore = 0;
+
+  for (let hintIndex = 0; hintIndex < orderedHints.length; hintIndex += 1) {
+    const hint = orderedHints[hintIndex]?.trim() ?? '';
+    if (!hint) {
+      continue;
+    }
+
+    const hintLower = hint.toLowerCase();
+    const hintTokens = tokenizeSectionLabel(hint);
+    const hintNumbers = hintTokens.filter((token) => /^\d+$/.test(token));
+    const hintWeight = Math.max(1, orderedHints.length - hintIndex);
+
+    for (const candidate of candidates) {
+      const candidateValue = String(candidate.value ?? '').trim();
+      const candidateLower = candidateValue.toLowerCase();
+      const candidateTokens = tokenizeSectionLabel(candidateLower);
+      let score = 0;
+
+      if (candidateLower === hintLower) {
+        score = 10_000;
+      } else if (candidateLower.includes(hintLower)) {
+        score = 8_000 + hint.length;
+      } else if (hintLower.includes(candidateLower) && candidateLower.length >= 4) {
+        score = 6_000 + candidateLower.length;
+      } else {
+        if (hintNumbers.length > 0 && !hintNumbers.every((number) => candidateTokens.includes(number))) {
+          continue;
+        }
+
+        let matchedTokens = 0;
+        for (const token of hintTokens) {
+          if (token.length < 2 && !/^\d+$/.test(token)) {
+            continue;
+          }
+          if (
+            candidateTokens.some(
+              (candidateToken) =>
+                candidateToken === token ||
+                (token.length >= 4 && candidateToken.includes(token)) ||
+                (candidateToken.length >= 4 && token.includes(candidateToken)),
+            )
+          ) {
+            matchedTokens += 1;
+          }
+        }
+
+        if (matchedTokens === 0) {
+          continue;
+        }
+
+        score = matchedTokens * 400 * hintWeight + hint.length;
+      }
+
+      score = Math.round(score * (candidate.weight / 100));
+      bestScore = Math.max(bestScore, score);
+    }
+  }
+
+  return bestScore;
+}
+
+export function pickBestLayoutSeatBySection<T extends {
+  zone_name: string | null;
+  gate_name: string | null;
+  class: { name: string } | null;
+  seat_id: string;
+}>(candidates: T[], sectionHints: string[]): T | null {
+  if (!candidates.length) {
+    return null;
+  }
+  if (candidates.length === 1) {
+    return candidates[0] ?? null;
+  }
+
+  const scored = candidates
+    .map((seat) => ({
+      seat,
+      score: scoreLayoutSeatSectionMatch(seat, sectionHints),
+    }))
+    .filter((entry) => entry.score > 0)
+    .sort((left, right) => {
+      if (right.score !== left.score) {
+        return right.score - left.score;
+      }
+      return left.seat.seat_id.localeCompare(right.seat.seat_id);
+    });
+
+  if (!scored.length) {
+    return null;
+  }
+
+  const topScore = scored[0]?.score ?? 0;
+  const topMatches = scored.filter((entry) => entry.score === topScore);
+  if (topMatches.length === 1) {
+    return topMatches[0]?.seat ?? null;
+  }
+
+  const primaryHint = sectionHints[0]?.trim().toLowerCase() ?? '';
+  if (primaryHint) {
+    const exactZoneMatches = topMatches.filter((entry) => {
+      const zoneName = String(entry.seat.zone_name ?? '').trim().toLowerCase();
+      const gateName = String(entry.seat.gate_name ?? '').trim().toLowerCase();
+      return (
+        zoneName === primaryHint ||
+        gateName === primaryHint ||
+        zoneName.includes(primaryHint) ||
+        gateName.includes(primaryHint)
+      );
+    });
+    if (exactZoneMatches.length === 1) {
+      return exactZoneMatches[0]?.seat ?? null;
+    }
+    if (exactZoneMatches.length > 1) {
+      const zoneKeys = new Set(
+        exactZoneMatches.map((entry) => String(entry.seat.zone_name ?? '').trim().toLowerCase()),
+      );
+      if (zoneKeys.size === 1) {
+        return exactZoneMatches[0]?.seat ?? null;
+      }
+    }
+  }
+
+  const zoneKeys = new Set(
+    topMatches.map((entry) => String(entry.seat.zone_name ?? '').trim().toLowerCase()),
+  );
+  if (zoneKeys.size === 1) {
+    return topMatches[0]?.seat ?? null;
+  }
+
+  return null;
 }
 
 export function isDetSectionCode(value: string): boolean {

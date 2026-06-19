@@ -56,6 +56,10 @@ function resolveLineSubTotal(record: {
     : base - Number(record.tax_amount ?? 0);
 }
 
+function roundReportMoney(value: number): number {
+  return Number(Number(value).toFixed(2));
+}
+
 function resolveTicketStatusReason(input: {
   is_redeemed: boolean;
   schedule_end: Date | null;
@@ -298,6 +302,7 @@ export class TransactionReportService {
         redeemed_at: true,
         last_printed_at: true,
         det_barcode: true,
+        det_section: true,
         order_number: true,
       },
       orderBy: { booking_created_at: 'desc' },
@@ -525,12 +530,12 @@ export class TransactionReportService {
           product_name: record.product_name || '—',
           event_start_datetime: formatDateTime(record.schedule_start),
           event_end_datetime: formatDateTime(record.schedule_end),
-          product_variant: record.ticket_class_name || '—',
+          product_variant: `${record.ticket_class_name} ${record.det_section}`.trim() || '—',
 
-          sub_total: resolveLineSubTotal(pricingLine),
-          discount_amount: Number(record.discount_amount ?? 0),
-          tax_amount: Number(pricingLine.tax_amount ?? 0),
-          grand_total: Number(record.total_price ?? 0),
+          sub_total: roundReportMoney(resolveLineSubTotal(pricingLine)),
+          discount_amount: roundReportMoney(Number(record.discount_amount ?? 0)),
+          tax_amount: roundReportMoney(Number(pricingLine.tax_amount ?? 0)),
+          grand_total: roundReportMoney(Number(record.total_price ?? 0)),
 
           payment_mode: record.payment_mode_name ?? '—',
           transaction_datetime: formatDateTime(txnDate),
@@ -739,7 +744,9 @@ export class TransactionReportService {
           { key: 'product_name', title: 'Product', sortable: false },
           { key: 'event_start_datetime', title: 'Show Start Date', sortable: false },
           { key: 'event_end_datetime', title: 'Show End Date', sortable: false },
+          { key: 'zone_name', title: 'Area', sortable: false },
           { key: 'product_variant', title: 'Product Category', sortable: false },
+          { key: 'seats', title: 'Seats', sortable: false },
           { key: 'sub_total', title: 'Sub Total', type: 'number', sortable: false },
           { key: 'discount_amount', title: 'Discount Amount', type: 'number', sortable: false },
           { key: 'tax_amount', title: 'Tax Amount', type: 'number', sortable: false },
@@ -750,8 +757,6 @@ export class TransactionReportService {
           { key: 'card_number', title: 'Card Number', sortable: false },
           { key: 'offer_name', title: 'Offer Name', sortable: false },
           { key: 'screen_type', title: 'Screen Type', sortable: false },
-          { key: 'zone_name', title: 'Area', sortable: false },
-          { key: 'seats', title: 'Seats', sortable: false },
           { key: 'status_reason', title: 'Ticket Status Reason', type: 'badge', width: 120, sortable: false },
           { key: 'booking_status', title: 'Booking Status', type: 'badge', width: 120, sortable: false },
           { key: 'last_printed_on', title: 'Last Printed On', sortable: false },

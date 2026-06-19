@@ -1,7 +1,5 @@
 import { config } from '@/config/env';
 import { prisma } from '@/config/prisma';
-import { logger, secureLogger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
@@ -38,67 +36,13 @@ function resolveTicketStatusReason(input: {
   return 'Available';
 }
 
-type OrganiserLogContext = {
-  operation: string;
-  distributorId?: number;
-  organiserId?: number;
-  productId?: number;
-  identifier?: string;
-};
-
-function logOrganiserFetched(ctx: OrganiserLogContext, resultCount?: number): void {
-  logger.info(
-    {
-      type: 'external_organiser_fetched',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.organiserId != null ? { organiserId: ctx.organiserId } : {}),
-      ...(ctx.productId != null ? { productId: ctx.productId } : {}),
-      ...(resultCount != null ? { resultCount } : {}),
-    },
-    'External organiser fetched',
-  );
-}
-
-function logOrganiserFailed(ctx: OrganiserLogContext, error: unknown): void {
-  logger.error(
-    {
-      type: 'external_organiser_failed',
-      module: 'external',
-      operation: ctx.operation,
-      distributorId: ctx.distributorId,
-      ...(ctx.organiserId != null ? { organiserId: ctx.organiserId } : {}),
-      ...(ctx.productId != null ? { productId: ctx.productId } : {}),
-      err: error,
-    },
-    'External organiser failed',
-  );
-  void capturePosthogException(error, {
-    module: 'external',
-    source: 'organiser.service',
-    operation: ctx.operation,
-    distributorId: ctx.distributorId,
-    ...(ctx.organiserId != null ? { organiserId: ctx.organiserId } : {}),
-    ...(ctx.productId != null ? { productId: ctx.productId } : {}),
-  });
-}
-
 export class OrganiserService {
   async loginOrganiser(req: ExternalRequest) {
-    const { username } = req.body as { username: string; password: string };
-    const ctx: OrganiserLogContext = {
-      operation: 'loginOrganiser',
-      distributorId: req.distributor?.id,
-      identifier: String(username ?? '').trim().toLowerCase() || undefined,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
 
-    const { password } = req.body as { username: string; password: string };
+    const { username, password } = req.body as { username: string; password: string };
 
     const user = await prisma.users.findFirst({
       where: {
@@ -151,49 +95,10 @@ export class OrganiserService {
       role: user.role,
     };
 
-    secureLogger.info(
-      {
-        type: 'auth_login_success',
-        module: 'external',
-        operation: 'loginOrganiser',
-        distributorId: ctx.distributorId,
-        userId: user.id,
-        role: user.role?.name,
-      },
-      'Login successful',
-    );
-
     return { token, user: transformedUser };
-    } catch (error) {
-      secureLogger.warn(
-        {
-          type: 'auth_login_failed',
-          module: 'external',
-          operation: 'loginOrganiser',
-          distributorId: ctx.distributorId,
-          identifier: ctx.identifier,
-        },
-        'Login failed',
-      );
-      void capturePosthogException(error, {
-        module: 'external',
-        source: 'organiser.service',
-        operation: 'loginOrganiser',
-        distributorId: ctx.distributorId,
-        identifier: ctx.identifier,
-      });
-      throw error;
-    }
   }
 
   async getOrganiserProducts(req: ExternalRequest) {
-    const ctx: OrganiserLogContext = {
-      operation: 'getOrganiserProducts',
-      distributorId: req.distributor?.id,
-      organiserId: req.organiser?.id,
-    };
-
-    try {
     if (!req.distributor) {
       throw new Error('The distributor is not authenticated');
     }
@@ -259,7 +164,7 @@ export class OrganiserService {
       }),
     ]);
 
-    const result = {
+    return {
       page: safePage,
       limit: safeLimit,
       sort: sortOrder,
@@ -267,24 +172,9 @@ export class OrganiserService {
       total_pages: Math.ceil(total / safeLimit),
       data: events,
     };
-
-    logOrganiserFetched(ctx, events.length);
-    return result;
-    } catch (error) {
-      logOrganiserFailed(ctx, error);
-      throw error;
-    }
   }
 
   async getOrganiserAnalytics(req: ExternalRequest, productId: number) {
-    const ctx: OrganiserLogContext = {
-      operation: 'getOrganiserAnalytics',
-      distributorId: req.distributor?.id,
-      organiserId: req.organiser?.id,
-      productId,
-    };
-
-    try {
     const { date_from, date_to, limit, page, sort, search, schedule_id } = req.query as {
       date_from?: string;
       date_to?: string;
@@ -476,6 +366,7 @@ export class OrganiserService {
           det_order_id: true,
           det_barcode: true,
           det_section_code: true,
+          det_section: true,
           last_printed_at: true,
           is_redeemed: true,
           redeemed_at: true,
@@ -586,6 +477,7 @@ export class OrganiserService {
                 ? record.external_distributor_name ?? '—'
                 : '—',
           external_ticket_no: record.det_barcode,
+          det_section: record.det_section,
           payment_mode: record.payment_mode_name ?? '—',
           wallet_type: record.gift_card_applied ? 'Gift Card' : '—',
           card_number: '—',
@@ -697,7 +589,7 @@ export class OrganiserService {
       };
     });
 
-    const result = {
+    return {
       event: {
         id: event.id,
         name: event.name,
@@ -716,12 +608,5 @@ export class OrganiserService {
       total,
       data,
     };
-
-    logOrganiserFetched(ctx, data.length);
-    return result;
-    } catch (error) {
-      logOrganiserFailed(ctx, error);
-      throw error;
-    }
   }
 }
