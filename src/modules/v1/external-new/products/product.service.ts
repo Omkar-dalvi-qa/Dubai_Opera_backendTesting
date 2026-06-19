@@ -79,7 +79,7 @@ export class ProductService {
     const seasonSlug = normalizeSlug(season);
     const screenSlug = normalizeSlug(screen);
 
-    // Season slug — all linked events, ignore schedule dates — comment out block below to disable
+    // Season slug — all linked events; with type=past, only events without upcoming schedules
     if (seasonSlug) {
       console.log('[external products] season slug:', seasonSlug);
       return this.getPastSeasonProducts(req);
@@ -621,6 +621,9 @@ export class ProductService {
       series,
       season,
       screen,
+      start_date,
+      end_date,
+      type,
       product_type = 'EVENT',
       locale,
     } = req.query as unknown as GetProductsQuery;
@@ -658,7 +661,18 @@ export class ProductService {
           .filter(id => Number.isFinite(id) && id > 0 && allowedProductIds.includes(id))
       : [];
 
+    const endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
+    const todayStart = moment().startOf('day').toDate();
+    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
+      req.distributor.sale_channel.id,
+      req.distributor.id,
+    );
+    const activeFutureOccurrenceWhere: Prisma.event_configWhereInput = {
+      is_deleted: false,
+      is_active: true,
+      OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
+    };
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
@@ -691,6 +705,63 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
+      ...(type === 'past'
+        ? {
+            AND: [
+              {
+                eventConfigs: {
+                  some: {
+                    is_deleted: false,
+                    is_active: true,
+                    end_datetime: {
+                      lt: todayStart,
+                      ...(endDate && {
+                        lte: endDate,
+                      }),
+                    },
+                  },
+                },
+              },
+              {
+                NOT: {
+                  eventConfigs: {
+                    some: activeFutureOccurrenceWhere,
+                  },
+                },
+              },
+              ...(product_type === 'EVENT'
+                ? [
+                    {
+                      schedules: {
+                        some: {
+                          ...scheduleAccessWhere,
+                          end_datetime: {
+                            lt: todayStart,
+                            ...(endDate && {
+                              lte: endDate,
+                            }),
+                          },
+                        },
+                      },
+                    },
+                    {
+                      NOT: {
+                        schedules: {
+                          some: {
+                            ...scheduleAccessWhere,
+                            OR: [
+                              { end_datetime: { gte: todayStart } },
+                              { start_datetime: { gte: now } },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          }
+        : {}),
     };
 
     const [rows, total] = await Promise.all([
@@ -729,6 +800,16 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
+              ...(type === 'past'
+                ? {
+                    end_datetime: {
+                      lt: todayStart,
+                      ...(endDate && {
+                        lte: endDate,
+                      }),
+                    },
+                  }
+                : {}),
             },
             select: {
               id: true,
