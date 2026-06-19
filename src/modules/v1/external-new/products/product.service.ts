@@ -1,143 +1,18 @@
 import type { ExternalRequest } from '@/middleware/externalAuth';
 import type { GetProductsQuery } from './product.types';
-import {
-  extractEventPrices,
-  productTypeMap,
-  resolveListingMinPrice,
-  resolveMinPrice,
-  resolveTranslationLanguageId,
-  toExternalPrice,
-} from '../utils/common';
+import { productTypeMap, resolveTranslationLanguageId } from '../utils/common';
 import {
   buildScheduleDistributorAccessWhere,
-  eventPricingWithoutVoucherWhere,
-  type EventPricingTicketRow,
   loadEventPricingsByScheduleId,
   mapEventPricingsToTickets,
   resolveScheduleAccess,
 } from '../utils/schedule-sale-channel-access';
-import { getSchedulesSoldOutMap } from '../utils/schedule-sold-out';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
+import { deserializeStringArray } from '@/utils/prisma-array-fields';
 import { Prisma, product_status, product_type } from '@prisma/client';
 import { AppError } from '@/middleware/errorHandler';
 import bcrypt from 'bcryptjs';
-import { JsonValue } from '@prisma/client/runtime/client';
-
-const PUBLISHED_PRODUCT_STATUSES: product_status[] = [
-  product_status.PUBLISHED,
-  product_status.OPEN_TO_REGISTER,
-  product_status.OPEN_TO_SALE,
-  product_status.SALE_OPENING_SOON,
-];
-
-const ACTIVE_SCHEDULE_WHERE: Prisma.scheduleWhereInput = {
-  is_deleted: false,
-  is_active: true,
-};
-
-function buildUpcomingScheduleWhere(todayStart: Date, now: Date): Prisma.scheduleWhereInput {
-  return {
-    ...ACTIVE_SCHEDULE_WHERE,
-    OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
-  };
-}
-
-function buildEventPastProductWhere(params: {
-  todayStart: Date;
-  now: Date;
-  endDate?: Date | null;
-}): Prisma.productWhereInput {
-  const { todayStart, now, endDate } = params;
-  const pastScheduleWhere: Prisma.scheduleWhereInput = {
-    ...ACTIVE_SCHEDULE_WHERE,
-    OR: [
-      {
-        end_datetime: {
-          lt: todayStart,
-          ...(endDate && {
-            lte: endDate,
-          }),
-        },
-      },
-      {
-        end_datetime: null,
-        start_datetime: {
-          lt: now,
-          ...(endDate && {
-            lte: endDate,
-          }),
-        },
-      },
-    ],
-  };
-
-  return {
-    AND: [
-      {
-        schedules: {
-          some: pastScheduleWhere,
-        },
-      },
-      {
-        NOT: {
-          schedules: {
-            some: buildUpcomingScheduleWhere(todayStart, now),
-          },
-        },
-      },
-    ],
-  };
-}
-
-function buildNonEventPastProductWhere(params: {
-  todayStart: Date;
-  endDate?: Date | null;
-  activeFutureOccurrenceWhere: Prisma.event_configWhereInput;
-}): Prisma.productWhereInput {
-  const { todayStart, endDate, activeFutureOccurrenceWhere } = params;
-
-  return {
-    AND: [
-      {
-        eventConfigs: {
-          some: {
-            is_deleted: false,
-            is_active: true,
-            end_datetime: {
-              lt: todayStart,
-              ...(endDate && {
-                lte: endDate,
-              }),
-            },
-          },
-        },
-      },
-      {
-        NOT: {
-          eventConfigs: {
-            some: activeFutureOccurrenceWhere,
-          },
-        },
-      },
-    ],
-  };
-}
-
-function buildPastProductWhere(params: {
-  product_type: GetProductsQuery['product_type'];
-  todayStart: Date;
-  now: Date;
-  endDate?: Date | null;
-  activeFutureOccurrenceWhere: Prisma.event_configWhereInput;
-}): Prisma.productWhereInput {
-  const { product_type = 'EVENT', ...rest } = params;
-
-  return product_type === 'EVENT'
-    ? buildEventPastProductWhere(rest)
-    : buildNonEventPastProductWhere(rest);
-}
-
 export class ProductService {
   async getAllProducts(req: ExternalRequest) {
     if (!req.distributor) {
@@ -154,8 +29,7 @@ export class ProductService {
       screen,
       start_date,
       end_date,
-      type,
-      product_type = 'EVENT',
+      product_type,
       locale,
     } = req.query as unknown as GetProductsQuery;
 
@@ -181,17 +55,17 @@ export class ProductService {
       const trimmed = value.trim();
       return trimmed.length > 0 ? trimmed : undefined;
     };
-    const categorySlug = normalizeSlug(category);
+    const categorySlugs = typeof category === 'string'
+      ? [...new Set(
+          category
+            .split(',')
+            .map(slug => normalizeSlug(slug))
+            .filter((slug): slug is string => Boolean(slug)),
+        )]
+      : [];
     const seriesSlug = normalizeSlug(series);
     const seasonSlug = normalizeSlug(season);
     const screenSlug = normalizeSlug(screen);
-
-    // Season slug — past-only when type=past or season is not current; otherwise all linked events
-    if (seasonSlug) {
-      console.log('[external products] season slug:', seasonSlug);
-      return this.getPastSeasonProducts(req);
-    }
-
     const productIds = product_ids
       ? product_ids
           .split(',')
@@ -202,28 +76,16 @@ export class ProductService {
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
-    const todayStart = moment().startOf('day').toDate();
-    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
-      req.distributor.sale_channel.id,
-      req.distributor.id,
-    );
-    const activeFutureOccurrenceWhere: Prisma.event_configWhereInput = {
-      is_deleted: false,
-      is_active: true,
-      OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
-    };
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: {
-        in: PUBLISHED_PRODUCT_STATUSES,
-      },
+      status: 'PUBLISHED',
       product_type: { in: productTypeMap[product_type] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
-      id: { in: allowedProductIds },
-      ...(categorySlug && {
+      // id: { in: allowedProductIds },
+      ...(categorySlugs.length > 0 && {
         category: {
-          slug: categorySlug,
+          slug: { in: categorySlugs },
         },
       }),
       ...(seriesSlug && {
@@ -234,7 +96,6 @@ export class ProductService {
       ...(seasonSlug && {
         event_season: {
           slug: seasonSlug,
-          is_deleted: false,
         },
       }),
       ...(screenSlug && {
@@ -245,68 +106,53 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(type === 'past'
-        ? buildPastProductWhere({
-            product_type,
-            todayStart,
-            now,
-            endDate,
-            activeFutureOccurrenceWhere,
-          })
-        : startDate
-          ? {
-              eventConfigs: {
-                some: {
-                  is_deleted: false,
-                  is_active: true,
-                  start_datetime: {
-                    gte: startDate,
-                  },
-                  ...(endDate && {
-                    end_datetime: {
-                      lte: endDate,
-                    },
-                  }),
-                },
-              },
-            }
-          : {
-              eventConfigs: {
-                some: {
-                  is_deleted: false,
-                  is_active: true,
-                  start_datetime: {
-                    gte: now,
-                  },
-                  ...(endDate && {
-                    end_datetime: {
-                      lte: endDate,
-                    },
-                  }),
-                },
-              },
-            }),
-      ...(product_type === 'EVENT' && type !== 'past'
+      ...(startDate
         ? {
-            schedules: {
-              some: scheduleAccessWhere,
+            eventConfigs: {
+              some: {
+                is_deleted: false,
+                is_active: true,
+                start_datetime: {
+                  gte: startDate,
+                  ...(endDate && { lte: endDate }),
+                },
+              },
             },
           }
-        : product_type !== 'EVENT'
-          ? {
-              schedules: {
-                some: {
-                  schedulePriceCards: {
-                    some: {
-                      sale_channel_id: req.distributor.sale_channel.id,
-                      is_deleted: false,
-                      is_active: true,
-                    },
+        : {
+            eventConfigs: {
+              some: {
+                is_deleted: false,
+                is_active: true,
+                start_datetime: {
+                  gte: now,
+                  ...(endDate && { lte: endDate }),
+                },
+              },
+            },
+          }),
+      ...(product_type === 'EVENT'
+        ? {
+            schedules: {
+              some: buildScheduleDistributorAccessWhere(
+                req.distributor.sale_channel.id,
+                req.distributor.id,
+              ),
+            },
+          }
+        : {
+            schedules: {
+              some: {
+                schedulePriceCards: {
+                  some: {
+                    sale_channel_id: req.distributor.sale_channel.id,
+                    is_deleted: false,
+                    is_active: true,
                   },
                 },
               },
-            }
-          : {}),
+            },
+          }),
     };
 
     const [rows, total] = await Promise.all([
@@ -345,31 +191,18 @@ export class ProductService {
             where: {
               is_deleted: false,
               is_active: true,
-              ...(type === 'past' && product_type !== 'EVENT'
+              ...(startDate
                 ? {
-                    end_datetime: {
-                      lt: todayStart,
-                      ...(endDate && {
-                        lte: endDate,
-                      }),
+                    start_datetime: {
+                      gte: startDate,
+                      ...(endDate && { lte: endDate }),
                     },
                   }
-                : startDate
-                  ? {
-                      start_datetime: {
-                        gte: startDate,
-                      },
-                      ...(endDate && {
-                        end_datetime: {
-                          lte: endDate,
-                        },
-                      }),
-                    }
-                  : {
-                      start_datetime: {
-                        gte: now,
-                      },
-                    }),
+                : {
+                    start_datetime: {
+                      gte: now,
+                    },
+                  }),
             },
             select: {
               id: true,
@@ -397,7 +230,6 @@ export class ProductService {
                   where: {
                     is_deleted: false,
                     is_active: true,
-                    ...eventPricingWithoutVoucherWhere,
                     eventPricingSchedules: {
                       some: {
                         is_deleted: false,
@@ -529,8 +361,10 @@ export class ProductService {
 
         switch (row.product_type) {
           case 'EVENT': {
-            const eventPrices = extractEventPrices(row.eventPricings);
-            minPrice = resolveMinPrice(eventPrices);
+            const eventPrices = (row.eventPricings ?? [])
+              .map((ep: { price?: unknown }) => Number(ep.price))
+              .filter((n: number) => Number.isFinite(n));
+            minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
 
             const eventDates = (row.eventConfigs || [])
               .map((ec: any) => ec?.start_datetime)
@@ -577,7 +411,7 @@ export class ProductService {
                 }
               }
             }
-            minPrice = schedulePrices.length > 0 ? resolveMinPrice(schedulePrices) : null;
+            minPrice = schedulePrices.length > 0 ? Math.min(...schedulePrices) : null;
 
             const schedules = row.schedules || [];
             startDate =
@@ -627,7 +461,7 @@ export class ProductService {
           short_description,
           status: row.status,
           category: row.category,
-          min_price: toExternalPrice(minPrice),
+          min_price: minPrice,
           currency: row.business_unit?.country?.currency ?? null,
           start_date: startDate,
           end_date: endDate,
@@ -647,370 +481,8 @@ export class ProductService {
         };
       });
 
-    const sortedRows = transformedRows.sort((a, b) => {
-      if (!a.start_date) return 1;
-      if (!b.start_date) return -1;
-
-      return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
-    });
-
-    console.log(
-      '[external products] product slugs:',
-      sortedRows.map(row => row.slug),
-    );
-
     return {
-      data: sortedRows,
-      total,
-      page: pageNum,
-      limit: limitNum,
-      total_pages: Math.ceil(total / limitNum),
-    };
-  }
-
-  private async getPastSeasonProducts(req: ExternalRequest) {
-    if (!req.distributor) {
-      throw new Error('The distributor is not authenticated');
-    }
-
-    const {
-      page = 1,
-      limit = 10,
-      product_ids,
-      category,
-      series,
-      season,
-      screen,
-      end_date,
-      type,
-      product_type = 'EVENT',
-      locale,
-    } = req.query as unknown as GetProductsQuery;
-
-    const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
-    const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
-
-    if (!allowedBusinessUnitIds.length || !allowedProductIds.length) {
-      throw new Error('No allowed business units or products are configured for this distributor');
-    }
-
-    const translationLanguageId = await resolveTranslationLanguageId(locale);
-
-    const parsedPage = Number(page);
-    const parsedLimit = Number(limit);
-    const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
-    const limitNum =
-      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 8;
-    const skip = (pageNum - 1) * limitNum;
-
-    const normalizeSlug = (value?: string) => {
-      if (typeof value !== 'string') return undefined;
-      const trimmed = value.trim();
-      return trimmed.length > 0 ? trimmed : undefined;
-    };
-
-    const categorySlug = normalizeSlug(category);
-    const seriesSlug = normalizeSlug(series);
-    const seasonSlug = normalizeSlug(season);
-    const screenSlug = normalizeSlug(screen);
-    const productIds = product_ids
-      ? product_ids
-          .split(',')
-          .map(id => Number(id))
-          .filter(id => Number.isFinite(id) && id > 0 && allowedProductIds.includes(id))
-      : [];
-
-    const endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
-    const now = moment().toDate();
-    const todayStart = moment().startOf('day').toDate();
-    const activeFutureOccurrenceWhere: Prisma.event_configWhereInput = {
-      is_deleted: false,
-      is_active: true,
-      OR: [{ end_datetime: { gte: todayStart } }, { start_datetime: { gte: now } }],
-    };
-
-    let filterPastEvents = type === 'past';
-    if (!type && seasonSlug) {
-      const eventSeason = await prisma.event_season.findFirst({
-        where: {
-          slug: seasonSlug,
-          is_deleted: false,
-        },
-        select: {
-          is_current: true,
-        },
-      });
-
-      if (eventSeason && !eventSeason.is_current) {
-        filterPastEvents = true;
-      }
-    }
-
-    const productWhere: Prisma.productWhereInput = {
-      is_deleted: false,
-      status: {
-        in: [...PUBLISHED_PRODUCT_STATUSES, product_status.ARCHIVED],
-      },
-      product_type: { in: productTypeMap[product_type] },
-      ...(productIds.length > 0 && { id: { in: productIds } }),
-      id: { in: allowedProductIds },
-      ...(categorySlug && {
-        category: {
-          slug: categorySlug,
-        },
-      }),
-      ...(seriesSlug && {
-        event_series: {
-          slug: seriesSlug,
-        },
-      }),
-      ...(seasonSlug && {
-        event_season: {
-          slug: seasonSlug,
-          is_deleted: false,
-        },
-      }),
-      ...(screenSlug && {
-        screen: {
-          slug: screenSlug,
-        },
-      }),
-      ...(allowedBusinessUnitIds.length > 0 && {
-        business_unit_id: { in: allowedBusinessUnitIds },
-      }),
-      ...(filterPastEvents
-        ? buildPastProductWhere({
-            product_type,
-            todayStart,
-            now,
-            endDate,
-            activeFutureOccurrenceWhere,
-          })
-        : {}),
-    };
-
-    const [rows, total] = await Promise.all([
-      prisma.product.findMany({
-        where: productWhere,
-        skip,
-        take: limitNum,
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          description: true,
-          short_description: true,
-          status: true,
-          event_thumbnail_url: true,
-          product_type: true,
-          images: {
-            select: {
-              imageUrl: true,
-              image_set: {
-                select: {
-                  name: true,
-                  height: true,
-                  width: true,
-                },
-              },
-            },
-          },
-          screen: {
-            select: {
-              slug: true,
-              name: true,
-            },
-          },
-          eventConfigs: {
-            where: {
-              is_deleted: false,
-              is_active: true,
-              ...(filterPastEvents && product_type !== 'EVENT'
-                ? {
-                    end_datetime: {
-                      lt: todayStart,
-                      ...(endDate && {
-                        lte: endDate,
-                      }),
-                    },
-                  }
-                : {}),
-            },
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              start_datetime: true,
-              end_datetime: true,
-              screen: {
-                select: {
-                  id: true,
-                  name: true,
-                },
-              },
-              layout: {
-                select: {
-                  id: true,
-                  label: true,
-                },
-              },
-            },
-          },
-          ...(product_type === 'EVENT'
-            ? {
-                eventPricings: {
-                  where: {
-                    is_deleted: false,
-                    is_active: true,
-                    ...eventPricingWithoutVoucherWhere,
-                  },
-                  select: {
-                    price: true,
-                  },
-                  orderBy: {
-                    price: 'asc',
-                  },
-                },
-              }
-            : {}),
-          category: {
-            select: {
-              name: true,
-              slug: true,
-            },
-          },
-          business_unit: {
-            select: {
-              country: {
-                select: {
-                  currency: {
-                    select: {
-                      name: true,
-                      code: true,
-                      symbol: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-          ...(translationLanguageId != null && {
-            productTranslations: {
-              where: { language_id: translationLanguageId },
-              take: 1,
-              select: {
-                name: true,
-                description: true,
-                short_description: true,
-                event_thumbnail_url: true,
-              },
-            },
-          }),
-        },
-      }),
-      prisma.product.count({ where: productWhere }),
-    ]);
-
-    const transformedRows = rows.map((row: any) => {
-      let minPrice: number | null = null;
-      let startDate: string | null = null;
-      let rowEndDate: string | null = null;
-      let seasonLabel: string | null = null;
-      let isScheduleUpcoming = false;
-
-      minPrice = resolveListingMinPrice(row.eventPricings);
-
-      const eventDates = (row.eventConfigs || [])
-        .map((ec: any) => ec?.start_datetime)
-        .filter((d: any) => d != null)
-        .map((d: any) => new Date(d))
-        .filter((d: Date) => !Number.isNaN(d.getTime()));
-
-      isScheduleUpcoming = filterPastEvents
-        ? false
-        : eventDates.some((d: Date) => d > now);
-
-      startDate =
-        eventDates.length > 0
-          ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
-          : null;
-      rowEndDate =
-        eventDates.length > 0
-          ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
-          : null;
-      seasonLabel =
-        eventDates.length > 0
-          ? (() => {
-              const firstEventDate = new Date(Math.min(...eventDates.map((d: Date) => d.getTime())));
-              const month = firstEventDate.getUTCMonth();
-              const year = firstEventDate.getUTCFullYear();
-              const startYear = month >= 3 ? year : year - 1;
-              const endYearShort = String(startYear + 1).slice(-2);
-              return `${startYear}-${endYearShort}`;
-            })()
-          : null;
-
-      const tr = translationLanguageId != null ? row.productTranslations?.[0] : null;
-      const nameEn = row.name;
-      const descEn = row.description;
-      const shortEn = row.short_description;
-      const thumbEn = row.event_thumbnail_url;
-
-      const name =
-        tr?.name != null && String(tr.name).trim() !== '' ? String(tr.name).trim() : nameEn;
-      const description =
-        tr?.description != null && String(tr.description).trim() !== '' ? tr.description : descEn;
-      const short_description =
-        tr?.short_description != null && String(tr.short_description).trim() !== ''
-          ? tr.short_description
-          : shortEn;
-      const thumbnail_url =
-        tr?.event_thumbnail_url != null && String(tr.event_thumbnail_url).trim() !== ''
-          ? tr.event_thumbnail_url
-          : thumbEn;
-
-      return {
-        id: row.id,
-        name,
-        slug: row.slug,
-        product_type: row.product_type,
-        description,
-        short_description,
-        status: row.status,
-        category: row.category,
-        min_price: toExternalPrice(minPrice),
-        currency: row.business_unit?.country?.currency ?? null,
-        start_date: startDate,
-        end_date: rowEndDate,
-        has_upcoming_schedule: isScheduleUpcoming,
-        images:
-          row.images.map((image: any) => ({
-            imageUrl: image.imageUrl,
-            name: image.image_set.name,
-            height: image.image_set.height,
-            width: image.image_set.width,
-          })) ?? [],
-        thumbnail_url,
-        screen: row.screen ?? null,
-        season_label: seasonLabel,
-      };
-    });
-
-    const sortedRows = transformedRows.sort((a, b) => {
-      if (!a.start_date) return 1;
-      if (!b.start_date) return -1;
-      return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
-    });
-
-    console.log(
-      '[external products] season slug:',
-      seasonSlug,
-      'product slugs:',
-      sortedRows.map(row => row.slug),
-    );
-
-    return {
-      data: sortedRows,
+      data: transformedRows,
       total,
       page: pageNum,
       limit: limitNum,
@@ -1039,15 +511,7 @@ export class ProductService {
         : '';
     const hasDraftPassword = passwordFromQuery.length > 0;
 
-    const statusFilter = [
-      product_status.PUBLISHED,
-      product_status.PRIVATE,
-      product_status.DRAFT,
-      product_status.OPEN_TO_SALE,
-      product_status.SALE_OPENING_SOON,
-      product_status.OPEN_TO_REGISTER,
-      product_status.ARCHIVED,
-    ];
+    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE, product_status.DRAFT];
 
     const product = await prisma.product.findFirst({
       where: {
@@ -1106,8 +570,6 @@ export class ProductService {
           },
         },
         eventCastAndCrews: {
-          where: { is_deleted: false, cast_and_crew: { is_deleted: false } },
-          orderBy: { sort_order: 'asc' },
           select: {
             id: true,
             cast_and_crew_id: true,
@@ -1125,8 +587,6 @@ export class ProductService {
           },
         },
         eventTimelines: {
-          where: { is_deleted: false },
-          orderBy: { sort_order: 'asc' },
           select: {
             // id: true,
             title: true,
@@ -1136,8 +596,6 @@ export class ProductService {
           },
         },
         eventGalleries: {
-          where: { is_deleted: false },
-          orderBy: { sort_order: 'asc' },
           select: {
             // id: true,
             image_url: true,
@@ -1259,58 +717,30 @@ export class ProductService {
       null;
 
     if (product.product_type === 'EVENT') {
-      if (product.status === product_status.ARCHIVED) {
-        const archivedPricings = await prisma.event_pricing.findMany({
-          where: {
-            product_id: product.id,
-            is_deleted: false,
-            is_active: true,
-            ...eventPricingWithoutVoucherWhere,
-          },
-          select: {
-            price: true,
-            ticket_class: {
-              select: { id: true, name: true },
-            },
-            ticket_type: {
-              select: { id: true, name: true },
-            },
-          },
-        });
-        if (archivedPricings.length > 0) {
-          const rows: EventPricingTicketRow[] = archivedPricings.map(pricing => ({
-            ticket_class: pricing.ticket_class,
-            ticket_type: pricing.ticket_type,
-            price: pricing.price,
-          }));
-          eventPricingsForProduct = new Map([[0, rows]]);
-        }
-      } else {
-        const eventSchedules = await prisma.schedule.findMany({
-          where: {
-            product_id: product.id,
-            is_deleted: false,
-            is_active: true,
-          },
-          select: { id: true },
-        });
-        const scheduleIds = eventSchedules.map(s => s.id);
-        const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
-          scheduleIds,
-          accessCtx,
-        );
+      const eventSchedules = await prisma.schedule.findMany({
+        where: {
+          product_id: product.id,
+          is_deleted: false,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      const scheduleIds = eventSchedules.map(s => s.id);
+      const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
+        scheduleIds,
+        accessCtx,
+      );
 
-        if (allowedScheduleIds.size === 0) {
-          throw new AppError('Product not available for this distributor', 404);
-        }
-
-        eventPricingsForProduct = await loadEventPricingsByScheduleId(
-          product.id,
-          [...allowedScheduleIds],
-          accessCtx,
-          scheduleIdsUsingOverrides,
-        );
+      if (allowedScheduleIds.size === 0) {
+        throw new AppError('Product not available for this distributor', 404);
       }
+
+      eventPricingsForProduct = await loadEventPricingsByScheduleId(
+        product.id,
+        [...allowedScheduleIds],
+        accessCtx,
+        scheduleIdsUsingOverrides,
+      );
     } else {
       let saleChannelValidate = true;
       if (!product.schedules || product.schedules.length === 0) {
@@ -1561,11 +991,13 @@ export class ProductService {
             if (Number.isFinite(n)) prices.push(n);
           }
         }
-        return resolveMinPrice(prices);
+        return prices.length > 0 ? Math.min(...prices) : null;
       }
       const prices = (product as { eventPricings?: { price?: unknown }[] }).eventPricings ?? [];
-      const nums = prices.map((ep: { price?: unknown }) => Number(ep.price));
-      return resolveMinPrice(nums);
+      const nums = prices
+        .map((ep: { price?: unknown }) => Number(ep.price))
+        .filter((n: number) => Number.isFinite(n));
+      return nums.length > 0 ? Math.min(...nums) : null;
     };
 
     const minFromSchedulePriceCards = (): number | null => {
@@ -1581,7 +1013,7 @@ export class ProductService {
           }
         }
       }
-      return resolveMinPrice(prices);
+      return prices.length > 0 ? Math.min(...prices) : null;
     };
 
     switch (product.product_type) {
@@ -1599,10 +1031,15 @@ export class ProductService {
     const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
       localized != null && String(localized).trim() !== '' ? localized : (en ?? null);
     const pickKeywords = (
-      localized: JsonValue | string[] | null | undefined,
-      en: JsonValue | string[] | null | undefined,
-    ) =>
-      Array.isArray(localized) && localized.length > 0 ? localized : Array.isArray(en) ? en : [];
+      localized: string[] | string | null | undefined,
+      en: string[] | string | null | undefined,
+    ) => {
+      const loc = Array.isArray(localized)
+        ? localized
+        : deserializeStringArray(localized ?? undefined);
+      const eng = Array.isArray(en) ? en : deserializeStringArray(en ?? undefined);
+      return loc.length > 0 ? loc : eng;
+    };
 
     const name = pickStr(tr?.name, product.name);
     const description = pickStr(tr?.description, product.description);
@@ -1648,9 +1085,9 @@ export class ProductService {
       // business_unit: product.business_unit,
       currency: product.business_unit?.country?.currency ?? null,
       timeline: {
-        event_default_duration: product.event_default_duration ?? null,
         heading: timelineHeading,
         late_comer_policy: timelineSubheading,
+        programme: timelineProgramme,
         timeline_data: product.eventTimelines
           .map((timeline: any) => ({
             // id: timeline.id,
@@ -1687,7 +1124,6 @@ export class ProductService {
           }))
           .sort((a: any, b: any) => a.sort_order - b.sort_order),
       },
-      programme: timelineProgramme,
       terms_and_conditions,
       seo: {
         title: seoTitle,
@@ -1699,7 +1135,7 @@ export class ProductService {
       media_url,
       has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
       // schedules: finalSchedules,
-      min_price: toExternalPrice(minPrice),
+      min_price: minPrice,
       images:
         product.images.map((image: any) => ({
           imageUrl: image.imageUrl,
@@ -1724,17 +1160,7 @@ export class ProductService {
       throw new Error('No allowed business units or products are configured for this distributor');
     }
 
-    const statusFilter = [
-      product_status.PUBLISHED,
-      product_status.PRIVATE,
-      product_status.DRAFT,
-      product_status.OPEN_TO_SALE,
-      product_status.SALE_OPENING_SOON,
-      product_status.OPEN_TO_REGISTER,
-      product_status.ARCHIVED,
-    ];
-
-    const now = moment().toDate();
+    const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE];
 
     const product = await prisma.product.findFirst({
       where: {
@@ -1748,30 +1174,15 @@ export class ProductService {
         id: true,
         product_type: true,
         slug: true,
-        status: true,
         schedules: {
           where: {
-            // schedulePriceCards: {
-            //   some: {
-            //     sale_channel_id: req.distributor.sale_channel.id,
-            //     is_deleted: false,
-            //     is_active: true,
-            //   },
-            // },
-            start_datetime: {
-              gte: now,
+            schedulePriceCards: {
+              some: {
+                sale_channel_id: req.distributor.sale_channel.id,
+                is_deleted: false,
+                is_active: true,
+              },
             },
-            // eventPricingSchedules: {
-            //   some: {
-            //     event_pricing: {
-            //       eventPricingSaleChannels: {
-            //         some: {
-            //           sale_channel_id: req.distributor.sale_channel.id,
-            //         },
-            //       },
-            //     },
-            //   },
-            // },
           },
           select: {
             id: true,
@@ -1779,8 +1190,6 @@ export class ProductService {
         },
       },
     });
-
-    // console.log('product===>', JSON.stringify(product, null, 2));
 
     if (!product) {
       throw new AppError('Product not found', 404);
@@ -1790,8 +1199,6 @@ export class ProductService {
       saleChannelId: req.distributor.sale_channel.id,
       distributorId: req.distributor.id,
     };
-
-    // console.log('accessCtx===>', JSON.stringify(accessCtx, null, 2));
 
     const schedulesRaw = await prisma.schedule.findMany({
       where: {
@@ -1873,7 +1280,7 @@ export class ProductService {
       },
     });
 
-    // console.log('transformedProduct===>', JSON.stringify(schedulesRaw, null, 2));
+    console.log('transformedProduct===>', JSON.stringify(schedulesRaw, null, 2));
 
     // Apply distributor's allowed_days_of_week (from settings_json, set on req in
     // verifyExternalAccessKey). Empty list = no day-of-week restriction.
@@ -1890,33 +1297,30 @@ export class ProductService {
           })
         : schedulesRaw;
 
-    let eventPricingsByScheduleId: Awaited<
-      ReturnType<typeof loadEventPricingsByScheduleId>
-    > | null = null;
+    let eventPricingsByScheduleId: Awaited<ReturnType<typeof loadEventPricingsByScheduleId>> | null =
+      null;
 
     if (product.product_type === 'EVENT') {
+
       const scheduleIds = schedules.map(s => s.id);
       const { scheduleIdsUsingOverrides, allowedScheduleIds } = await resolveScheduleAccess(
         scheduleIds,
         accessCtx,
       );
 
-      // console.log('allowedScheduleIds===>1', allowedScheduleIds, scheduleIdsUsingOverrides);
+      console.log('allowedScheduleIds===>1', allowedScheduleIds,scheduleIdsUsingOverrides);
 
-      if (allowedScheduleIds.size === 0 && product.status !== product_status.ARCHIVED) {
+      if (allowedScheduleIds.size === 0) {
         throw new AppError('Product not available for this distributor', 404);
       }
 
-      if (allowedScheduleIds.size > 0) {
-        schedules = schedules.filter(s => allowedScheduleIds.has(s.id));
-        eventPricingsByScheduleId = await loadEventPricingsByScheduleId(
-          product.id,
-          schedules.map(s => s.id),
-          accessCtx,
-          scheduleIdsUsingOverrides,
-        );
-      }
-      // console.log('eventPricingsByScheduleId===>1', JSON.stringify(eventPricingsByScheduleId, null, 2));
+      schedules = schedules.filter(s => allowedScheduleIds.has(s.id));
+      eventPricingsByScheduleId = await loadEventPricingsByScheduleId(
+        product.id,
+        schedules.map(s => s.id),
+        accessCtx,
+        scheduleIdsUsingOverrides,
+      );
     } else if (!product.schedules || product.schedules.length === 0) {
       throw new AppError('Product not available for this distributor', 404);
     }
@@ -1925,7 +1329,6 @@ export class ProductService {
 
     let minPrice: number | null = null;
     let maxPrice: number | null = null;
-    const eventPricesCollected: number[] = [];
 
     let minDuration: number | null = null;
     let maxDuration: number | null = null;
@@ -1990,18 +1393,13 @@ export class ProductService {
               registration_start_date: ec0?.registration_start_date ?? null,
               registration_end_date: ec0?.registration_end_date ?? null,
               chart_id: ec0?.layout?.chart_id ?? null,
-              tickets: mapEventPricingsToTickets(schedulePricings, price => {
-                if (Number.isFinite(price)) eventPricesCollected.push(price);
-                updatePriceRange(price);
-              }),
+              tickets: mapEventPricingsToTickets(schedulePricings, updatePriceRange),
             };
           })
           .filter(schedule => schedule.tickets.length > 0)
           .sort((a, b) => a.date.localeCompare(b.date));
 
         finalSchedules.push(...eventSchedules);
-
-        minPrice = resolveMinPrice(eventPricesCollected);
 
         break;
       }
@@ -2038,7 +1436,7 @@ export class ProductService {
                       return {
                         type_id: ptt.ticket_type.id,
                         type_name: ptt.ticket_type.name,
-                        price: toExternalPrice(price),
+                        price,
                       };
                     }),
                   })),
@@ -2052,26 +1450,9 @@ export class ProductService {
       }
     }
 
-    const seatAvailabilityByScheduleId = await getSchedulesSoldOutMap(
-      finalSchedules.map(schedule => schedule.schedule_id),
-    );
-
     return {
-      product_id: product.id,
       slug: product.slug,
-      status: product.status,
-      schedules: finalSchedules.map(schedule => {
-        const availability = seatAvailabilityByScheduleId.get(schedule.schedule_id);
-        return {
-          ...schedule,
-          is_sold_out: availability?.is_sold_out ?? false,
-          available_seats: availability?.available_seats ?? null,
-        };
-      }),
-      min_price: toExternalPrice(minPrice),
-      max_price: toExternalPrice(maxPrice),
-      min_duration: minDuration,
-      max_duration: maxDuration,
+      schedules: finalSchedules,
     };
   }
 
@@ -2089,20 +1470,8 @@ export class ProductService {
         id: { in: allowedProductIds },
         is_deleted: false,
         product_type: product_type.EVENT,
-        status: {
-          in: [
-            product_status.PUBLISHED,
-            product_status.PRIVATE,
-            product_status.DRAFT,
-            product_status.OPEN_TO_SALE,
-            product_status.SALE_OPENING_SOON,
-            product_status.OPEN_TO_REGISTER,
-          ],
-        },
+        status: product_status.PUBLISHED,
         business_unit_id: { in: allowedBusinessUnitIds },
-      },
-      orderBy: {
-        created_at: 'desc',
       },
       select: {
         id: true,
