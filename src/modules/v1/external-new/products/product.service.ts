@@ -621,7 +621,6 @@ export class ProductService {
       series,
       season,
       screen,
-      start_date,
       end_date,
       type,
       product_type = 'EVENT',
