@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { format } from 'date-fns';
 import { SalesPerformanceReportQuery, ListingTableHeaderItem } from './sales-performance-report.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import {
@@ -7,7 +8,18 @@ import {
   SALES_PERFORMANCE_REPORTS,
   SalesPerformanceReportType,
 } from './sales-performance-report.config';
-import { fetchCategoryWiseReportRows, fetchPerformanceWiseReportRows, fetchSalesPerformanceReportRows } from './sales-performance-report.data';
+import { fetchCategoryWiseReportRows, fetchPerformanceWiseReportRows, fetchSalesPerformanceReportRows, resolveReportDateRange } from './sales-performance-report.data';
+
+export function buildExcelDateRangeLabel(query: SalesPerformanceReportQuery): string | undefined {
+  const hasMin = query.created_at_min != null && String(query.created_at_min).trim() !== '';
+  const hasMax = query.created_at_max != null && String(query.created_at_max).trim() !== '';
+  if (!hasMin && !hasMax) {
+    return undefined;
+  }
+
+  const { rangeStart, rangeEnd } = resolveReportDateRange(query);
+  return `${format(rangeStart, 'dd-MMM-yyyy')} to ${format(rangeEnd, 'dd-MMM-yyyy')}`;
+}
 
 type ExcelColumnDef = {
   key: string;
@@ -584,26 +596,27 @@ export class SalesPerformanceReportService {
     }
 
     const today = new Date();
-    const tableHeader = report.buildTableHeader(today);
+    const dateRange = resolveReportDateRange(query, today);
+    const tableHeader = report.buildTableHeader(dateRange);
     const dailyTrendHeaders = tableHeader
       .find((header) => header.title === 'Daily Trend')
       ?.children ?? [];
 
     const { data, total } = report.rowLayout === 'category_wise'
-      ? await fetchCategoryWiseReportRows(query, dataScope, today)
+      ? await fetchCategoryWiseReportRows(query, dataScope, dateRange)
       : report.rowLayout === 'performance_wise'
         ? await fetchPerformanceWiseReportRows(
           query,
           dataScope,
           report,
-          today,
+          dateRange,
           options?.includePerformanceWiseTotalRows ?? false,
         )
         : await fetchSalesPerformanceReportRows(
           query,
           dataScope,
           report,
-          today,
+          dateRange,
           dailyTrendHeaders,
         );
 
@@ -626,7 +639,7 @@ export class SalesPerformanceReportService {
           showAdd: false,
           showActionColumn: false,
           showBulkDelete: false,
-          showDateRangeFilter: false,
+          showDateRangeFilter: true,
           showExportPdf: false,
           showExportExcel: true,
           filterBy: [
@@ -703,6 +716,7 @@ export class SalesPerformanceReportService {
     options?: {
       title?: string;
       search?: string;
+      dateRange?: string;
     },
   ): Promise<void> {
     const workbook = new ExcelJS.Workbook();
@@ -737,6 +751,12 @@ export class SalesPerformanceReportService {
 
       if (options?.search) {
         sheet.getCell(`A${currentRow}`).value = `Search: ${options.search}`;
+        sheet.getCell(`A${currentRow}`).font = { italic: true, size: 10 };
+        currentRow += 1;
+      }
+
+      if (options?.dateRange) {
+        sheet.getCell(`A${currentRow}`).value = `Date Range: ${options.dateRange}`;
         sheet.getCell(`A${currentRow}`).font = { italic: true, size: 10 };
         currentRow += 1;
       }

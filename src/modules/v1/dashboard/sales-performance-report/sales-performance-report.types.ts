@@ -1,11 +1,20 @@
 export type { SalesPerformanceReportType } from './sales-performance-report.config';
 
+export type ReportDateRange = {
+  rangeStart: Date;
+  rangeEnd: Date;
+  asOfDate: Date;
+  isCustomRange: boolean;
+};
+
 export type SalesPerformanceReportQuery = {
   search?: string;
   limit?: number;
   is_all?: string;
   page?: number;
   report_type?: import('./sales-performance-report.config').SalesPerformanceReportType;
+  created_at_min?: string | Date;
+  created_at_max?: string | Date;
 };
 
 export type SalesPerformanceReportRow = {
