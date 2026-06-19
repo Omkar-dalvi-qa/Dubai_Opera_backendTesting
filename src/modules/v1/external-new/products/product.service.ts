@@ -123,8 +123,8 @@ export class ProductService {
           }
         : isPast
           ? {
-              // Past = the event's last occurrence is before now: it has at least one
-              // dated occurrence in the past AND no occurrence that is null or upcoming.
+              // Past = none of the event's occurrences are after now. It must have at least
+              // one dated occurrence in the past, and no occurrence with start_datetime >= now.
               AND: [
                 {
                   eventConfigs: {
@@ -140,7 +140,7 @@ export class ProductService {
                     none: {
                       is_deleted: false,
                       is_active: true,
-                      OR: [{ start_datetime: null }, { start_datetime: { gte: now } }],
+                      start_datetime: { gte: now },
                     },
                   },
                 },
