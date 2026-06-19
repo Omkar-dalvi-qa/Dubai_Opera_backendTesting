@@ -189,8 +189,11 @@ export class OrganiserService {
       ? Number(schedule_id)
       : undefined;
 
-    const limitNum = limit != null && limit !== '' ? Number(limit) : 10;
-    const pageNum = page != null && page !== '' ? Number(page) : 1;
+    const hasPagination =
+      (page != null && page !== '') || (limit != null && limit !== '');
+
+    const limitNum = hasPagination && limit != null && limit !== '' ? Number(limit) : 10;
+    const pageNum = hasPagination && page != null && page !== '' ? Number(page) : 1;
     const searchTrimmed =
       typeof search === 'string' && search.trim() !== '' ? search.trim() : undefined;
 
@@ -263,11 +266,15 @@ export class OrganiserService {
       throw new Error('date_from must be on or before date_to');
     }
 
-    const safeLimit = Math.min(
-      100,
-      Math.max(1, Number.isFinite(limitNum) && limitNum > 0 ? limitNum : 10),
-    );
-    const safePage = Math.max(1, Number.isFinite(pageNum) && pageNum > 0 ? pageNum : 1);
+    const safeLimit = hasPagination
+      ? Math.min(
+          100,
+          Math.max(1, Number.isFinite(limitNum) && limitNum > 0 ? limitNum : 10),
+        )
+      : undefined;
+    const safePage = hasPagination
+      ? Math.max(1, Number.isFinite(pageNum) && pageNum > 0 ? pageNum : 1)
+      : undefined;
     const sortOrder: 'asc' | 'desc' = sort === 'desc' ? 'desc' : 'asc';
 
     const paymentDateFilter: { not: null; gte?: Date; lte?: Date } = { not: null };
@@ -428,8 +435,9 @@ export class OrganiserService {
           offer_applied: true,
         },
         orderBy,
-        skip: (safePage - 1) * safeLimit,
-        take: safeLimit,
+        ...(hasPagination && safePage != null && safeLimit != null
+          ? { skip: (safePage - 1) * safeLimit, take: safeLimit }
+          : {}),
       }),
     ]);
 
@@ -602,8 +610,9 @@ export class OrganiserService {
       },
       date_from,
       date_to,
-      page: safePage,
-      limit: safeLimit,
+      ...(hasPagination && safePage != null && safeLimit != null
+        ? { page: safePage, limit: safeLimit }
+        : {}),
       sort: sortOrder,
       total,
       data,

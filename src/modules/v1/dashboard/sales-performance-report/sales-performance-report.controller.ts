@@ -1,5 +1,6 @@
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { SalesPerformanceReportService } from "./sales-performance-report.service";
+import { SalesPerformanceReportService, buildExcelDateRangeLabel } from "./sales-performance-report.service";
+import { SalesPerformanceReportQuery } from './sales-performance-report.types';
 import { NextFunction, Response } from 'express';
 
 const salesPerformanceReportService = new SalesPerformanceReportService();
@@ -39,9 +40,22 @@ export class SalesPerformanceReportController {
     try {
       const query = req.query as Record<string, unknown>;
       const search = typeof query['search'] === 'string' ? query['search'] : '';
+      const createdAtMin = query['created_at_min'];
+      const createdAtMax = query['created_at_max'];
+
+      const exportQuery: SalesPerformanceReportQuery = {
+        search,
+        is_all: 'true',
+        ...(typeof createdAtMin === 'string' || createdAtMin instanceof Date
+          ? { created_at_min: createdAtMin as string | Date }
+          : {}),
+        ...(typeof createdAtMax === 'string' || createdAtMax instanceof Date
+          ? { created_at_max: createdAtMax as string | Date }
+          : {}),
+      };
 
       const sheets = await salesPerformanceReportService.getAllReportSheetsForExcel(
-        { search, is_all: 'true' },
+        exportQuery,
         req.user,
       );
 
@@ -56,6 +70,7 @@ export class SalesPerformanceReportController {
       await salesPerformanceReportService.generateSalesPerformanceReportExcel(res, sheets, {
         title: 'Sales Performance Report',
         search,
+        dateRange: buildExcelDateRangeLabel(exportQuery),
       });
     } catch (error) {
       next(error);
