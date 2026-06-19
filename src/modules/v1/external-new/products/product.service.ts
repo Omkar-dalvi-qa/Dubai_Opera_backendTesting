@@ -29,6 +29,7 @@ export class ProductService {
       screen,
       start_date,
       end_date,
+      type,
       product_type,
       locale,
     } = req.query as unknown as GetProductsQuery;
@@ -76,6 +77,7 @@ export class ProductService {
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
+    const isPast = type === 'past';
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
@@ -119,18 +121,30 @@ export class ProductService {
               },
             },
           }
-        : {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: now,
-                  ...(endDate && { lte: endDate }),
+        : isPast
+          ? {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    lt: now,
+                  },
                 },
               },
-            },
-          }),
+            }
+          : {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: now,
+                    ...(endDate && { lte: endDate }),
+                  },
+                },
+              },
+            }),
       ...(product_type === 'EVENT'
         ? {
             schedules: {
@@ -198,11 +212,17 @@ export class ProductService {
                       ...(endDate && { lte: endDate }),
                     },
                   }
-                : {
-                    start_datetime: {
-                      gte: now,
-                    },
-                  }),
+                : isPast
+                  ? {
+                      start_datetime: {
+                        lt: now,
+                      },
+                    }
+                  : {
+                      start_datetime: {
+                        gte: now,
+                      },
+                    }),
             },
             select: {
               id: true,
