@@ -8,7 +8,6 @@ import { PostHog } from 'posthog-node';
 
 function isPosthogEnabled(): boolean {
   return config.IS_PRODUCTION;
-  // return true;
 }
 
 function isPosthogDebug(): boolean {
