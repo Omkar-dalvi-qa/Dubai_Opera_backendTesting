@@ -26,7 +26,7 @@ export class MasterService {
           some: {
             id: { in: allowedProductIds },
             is_deleted: false,
-            status: product_status.PUBLISHED,
+            status: { in: [product_status.PUBLISHED, product_status.ARCHIVED] },
             product_type: product_type.EVENT,
           },
         },
@@ -123,7 +123,7 @@ export class MasterService {
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: product_status.PUBLISHED,
+      status: { in: [product_status.PUBLISHED, product_status.ARCHIVED] },
       product_type: product_type.EVENT,
       id: { in: allowedProductIds },
       business_unit_id: { in: allowedBusinessUnitIds },
