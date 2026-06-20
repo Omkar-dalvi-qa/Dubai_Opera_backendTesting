@@ -917,6 +917,7 @@ export class SeatLayoutService {
             price: true,
             det_section: true,
             det_section_code: true,
+            display_det_section_code: true,
             eventPricingSaleChannels: {
               select: {
                 sale_channel_id: true,
@@ -951,12 +952,14 @@ export class SeatLayoutService {
           const price = Number(ep.price ?? 0);
           if (!Number.isFinite(classId) || classId <= 0 || !Number.isFinite(price)) continue;
 
+          const displayDetSectionCode = ep.display_det_section_code?.trim();
           const nameRaw =
-            ep.det_section != null && String(ep.det_section).trim() !== ''
+            displayDetSectionCode ||
+            (ep.det_section != null && String(ep.det_section).trim() !== ''
               ? String(ep.det_section).trim()
               : ep.det_section_code != null && String(ep.det_section_code).trim() !== ''
                 ? String(ep.det_section_code).trim()
-                : '';
+                : '');
 
           const tier = { name: nameRaw, price };
           const list = pricingTiersByClassId.get(classId) ?? [];

@@ -8670,7 +8670,11 @@ export class BookingService {
                     include: { addon: true },
                   },
                   event_pricing: {
-                    select: { det_section_code: true, det_section: true },
+                    select: {
+                      det_section_code: true,
+                      det_section: true,
+                      display_det_section_code: true,
+                    },
                   },
                 },
               },
@@ -9047,7 +9051,10 @@ export class BookingService {
                 gate_name: item.gate_name ?? null,
                 seat_chart_id: item.seat_chart_id ?? null,
                 det_section_code: item.event_pricing?.det_section_code ?? null,
-                det_section: item.event_pricing?.det_section ?? null,
+                det_section:
+                  item.event_pricing?.display_det_section_code?.trim() ||
+                  item.event_pricing?.det_section ||
+                  null,
                 seller_code: sellerCodeForBooking,
 
                 /* ITEM PRICING */
@@ -11452,6 +11459,7 @@ export class BookingService {
                 event_pricing: {
                   select: {
                     det_section: true,
+                    display_det_section_code: true,
                   },
                 },
                 quantity: true,
@@ -11674,7 +11682,10 @@ export class BookingService {
         ticket_class: item.ticket_class.name,
         ticket_class_color: item.ticket_class?.color ?? null,
         event_pricing_id: item.event_pricing_id ?? null,
-        pricing_section: item.event_pricing?.det_section ?? null,
+        pricing_section:
+          item.event_pricing?.display_det_section_code?.trim() ||
+          item.event_pricing?.det_section ||
+          null,
         ticket_type_id: item.ticket_type_id ?? null,
         ticket_type: item.ticket_type.name,
         quantity: item.quantity,

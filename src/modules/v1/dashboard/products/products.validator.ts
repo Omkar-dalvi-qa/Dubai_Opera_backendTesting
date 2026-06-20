@@ -124,6 +124,7 @@ export const detPriceMapperUpdateBodySchema = Joi.object({
           .items(
             Joi.object({
               name: Joi.string().trim().required(),
+              display_det_section_code: Joi.string().trim().allow('', null).optional(),
               price: Joi.number().required(),
               code: Joi.string().trim().allow('').required(),
               date: Joi.string().allow('').required(),

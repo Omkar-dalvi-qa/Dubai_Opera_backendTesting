@@ -454,6 +454,8 @@ export class SeatLayoutService {
         id: true,
         price: true,
         det_section: true,
+        det_section_code: true,
+        display_det_section_code: true,
         ticket_class: {
           select: {
             id: true,
@@ -475,6 +477,8 @@ export class SeatLayoutService {
           id: number;
           name: string;
           price: Decimal;
+          det_section_code: string | null;
+          display_det_section_code: string | null;
         }[];
       }
     >();
@@ -497,6 +501,8 @@ export class SeatLayoutService {
       classPricingMap.get(ticketClassId)?.price_variants.push({
         id: ep.id,
         name: ep.det_section ?? '',
+        det_section_code: ep.det_section_code ?? null,
+        display_det_section_code: ep.display_det_section_code?.trim() || null,
         price: ep.price,
       });
     });
@@ -510,6 +516,8 @@ export class SeatLayoutService {
         id: v.id,
         name: v.name,
         price: v.price.toString(),
+        det_section_code: v.det_section_code,
+        display_det_section_code: v.display_det_section_code,
       })),
     }));
 
