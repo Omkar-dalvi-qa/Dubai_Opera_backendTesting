@@ -78,16 +78,10 @@ export class ProductService {
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
     const now = moment().toDate();
     const isPast = type === 'past';
-    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
-      req.distributor.sale_channel.id,
-      req.distributor.id,
-    );
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: isPast
-        ? { in: [product_status.PUBLISHED, product_status.ARCHIVED] }
-        : product_status.PUBLISHED,
+      status: 'PUBLISHED',
       product_type: { in: productTypeMap[product_type as keyof typeof productTypeMap] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       // id: { in: allowedProductIds },
@@ -166,13 +160,14 @@ export class ProductService {
               },
             }),
       ...(product_type === 'EVENT'
-        ? isPast
-          ? {}
-          : {
-              schedules: {
-                some: scheduleAccessWhere,
-              },
-            }
+        ? {
+            schedules: {
+              some: buildScheduleDistributorAccessWhere(
+                req.distributor.sale_channel.id,
+                req.distributor.id,
+              ),
+            },
+          }
         : {
             schedules: {
               some: {
@@ -187,16 +182,6 @@ export class ProductService {
             },
           }),
     };
-
-    if (productIds.length > 0) {
-      console.log('[getAllProducts] productWhere (product_ids filter):', {
-        productIds,
-        type,
-        season: seasonSlug,
-        isPast,
-        where: JSON.stringify(productWhere, null, 2),
-      });
-    }
 
     const [rows, total] = await Promise.all([
       prisma.product.findMany({
@@ -276,37 +261,20 @@ export class ProductService {
           },
           ...(product_type === 'EVENT'
             ? {
-                ...(isPast
-                  ? {
-                      schedules: {
-                        where: {
-                          is_deleted: false,
-                          is_active: true,
-                          start_datetime: { lt: now, not: null },
-                        },
-                        select: {
-                          id: true,
-                          start_datetime: true,
-                          end_datetime: true,
-                        },
-                      },
-                    }
-                  : {}),
                 eventPricings: {
                   where: {
                     is_deleted: false,
                     is_active: true,
-                    ...(isPast
-                      ? {}
-                      : {
-                          eventPricingSchedules: {
-                            some: {
-                              is_deleted: false,
-                              is_active: true,
-                              schedule: scheduleAccessWhere,
-                            },
-                          },
-                        }),
+                    eventPricingSchedules: {
+                      some: {
+                        is_deleted: false,
+                        is_active: true,
+                        schedule: buildScheduleDistributorAccessWhere(
+                          req.distributor.sale_channel.id,
+                          req.distributor.id,
+                        ),
+                      },
+                    },
                   },
                   select: {
                     price: true,
@@ -399,9 +367,6 @@ export class ProductService {
 
     const validateSaleChannel = (p: any) => {
       if (!p.product_type) return false;
-      if (isPast && p.product_type === 'EVENT') {
-        return true;
-      }
       let validate = false;
       switch (p.product_type) {
         case 'EVENT': {
@@ -436,19 +401,11 @@ export class ProductService {
               .filter((n: number) => Number.isFinite(n));
             minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
 
-            const scheduleDates = (row.schedules ?? [])
-              .map((s: { start_datetime?: Date | string | null }) => s?.start_datetime)
-              .filter((d: unknown) => d != null)
-              .map((d: unknown) => new Date(d as string | Date))
+            const eventDates = (row.eventConfigs || [])
+              .map((ec: any) => ec?.start_datetime)
+              .filter((d: any) => d != null)
+              .map((d: any) => new Date(d))
               .filter((d: Date) => !Number.isNaN(d.getTime()));
-
-            const eventDates = isPast
-              ? scheduleDates
-              : (row.eventConfigs || [])
-                  .map((ec: any) => ec?.start_datetime)
-                  .filter((d: any) => d != null)
-                  .map((d: any) => new Date(d))
-                  .filter((d: Date) => !Number.isNaN(d.getTime()));
 
             isScheduleUpcoming = eventDates.some((d: Date) => d > now);
 
@@ -456,18 +413,8 @@ export class ProductService {
               eventDates.length > 0
                 ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
                 : null;
-            endDate = isPast
-              ? (() => {
-                  const scheduleEndDates = (row.schedules ?? [])
-                    .map((s: { end_datetime?: Date | string | null }) => s?.end_datetime)
-                    .filter((d: unknown) => d != null)
-                    .map((d: unknown) => new Date(d as string | Date))
-                    .filter((d: Date) => !Number.isNaN(d.getTime()));
-                  return scheduleEndDates.length > 0
-                    ? new Date(Math.max(...scheduleEndDates.map((d: Date) => d.getTime()))).toISOString()
-                    : startDate;
-                })()
-              : eventDates.length > 0
+            endDate =
+              eventDates.length > 0
                 ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
                 : null;
             seasonLabel =
