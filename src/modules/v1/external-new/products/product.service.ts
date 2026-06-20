@@ -76,6 +76,8 @@ export class ProductService {
 
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
+    const scheduleDateTo =
+      endDate ?? (start_date ? moment(start_date).endOf('day').toDate() : null);
     const now = moment().toDate();
     const isPast = type === 'past';
     const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
@@ -114,21 +116,37 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(startDate
-        ? {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: startDate,
-                  ...(endDate && { lte: endDate }),
-                },
-              },
-            },
-          }
-        : isPast
+      ...(isPast
+        ? startDate
           ? {
+              // Past + calendar day: schedule on that date, already ended, event fully past.
+              AND: [
+                {
+                  schedules: {
+                    some: {
+                      is_deleted: false,
+                      is_active: true,
+                      start_datetime: {
+                        gte: startDate,
+                        lte: scheduleDateTo!,
+                        lt: now,
+                        not: null,
+                      },
+                    },
+                  },
+                },
+                {
+                  schedules: {
+                    none: {
+                      is_deleted: false,
+                      is_active: true,
+                      start_datetime: { gt: now },
+                    },
+                  },
+                },
+              ],
+            }
+          : {
               // Past = ALL of the event's shows/schedules have ended. The event must have at
               // least one dated schedule in the past, and no schedule whose start_datetime is
               // still in the future (full datetime comparison against now).
@@ -152,6 +170,19 @@ export class ProductService {
                   },
                 },
               ],
+            }
+        : startDate
+          ? {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: startDate,
+                    ...(scheduleDateTo ? { lte: scheduleDateTo } : {}),
+                  },
+                },
+              },
             }
           : {
               eventConfigs: {
@@ -238,7 +269,7 @@ export class ProductService {
                 ? {
                     start_datetime: {
                       gte: startDate,
-                      ...(endDate && { lte: endDate }),
+                      ...(scheduleDateTo ? { lte: scheduleDateTo } : {}),
                     },
                   }
                 : isPast
@@ -282,7 +313,13 @@ export class ProductService {
                         where: {
                           is_deleted: false,
                           is_active: true,
-                          start_datetime: { lt: now, not: null },
+                          start_datetime: {
+                            lt: now,
+                            not: null,
+                            ...(startDate && scheduleDateTo
+                              ? { gte: startDate, lte: scheduleDateTo }
+                              : {}),
+                          },
                         },
                         select: {
                           id: true,
