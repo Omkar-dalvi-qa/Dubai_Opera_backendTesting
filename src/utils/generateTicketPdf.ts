@@ -5,7 +5,7 @@ import { generateAddonPDFOpera, generateTicketPDFOpera } from '@/templates/ticke
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
 import { PDFDocument } from 'pdf-lib';
-import { reservation_status } from '@prisma/client';
+import { reservation_status, payment_status } from '@prisma/client';
 type BookingRecordRow = {
 	id: number;
 	internal_barcode: string | null;
@@ -117,6 +117,7 @@ async function fetchReservationAddons(reservationItemIds: number[]): Promise<Add
 			reservation_item_id: { in: reservationItemIds },
 			is_deleted: false,
 			is_active: true,
+			payment_status: payment_status.PAID,
 		},
 		select: {
 			id: true,

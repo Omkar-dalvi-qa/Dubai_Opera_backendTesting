@@ -2766,6 +2766,7 @@ model reservation_item_addons {
   addon_barcode       String?          @unique @db.VarChar(36)
   unit_price          Decimal?         @db.Decimal(10, 2)
   quantity            Int
+  payment_status      payment_status   @default(INITIATED)
   redeemed_quantity   Int              @default(0)
   total_price         Decimal?         @db.Decimal(10, 2)
   is_redeemed         Boolean          @default(false)
@@ -2784,6 +2785,7 @@ model reservation_item_addons {
   @@index([reservation_id])
   @@index([reservation_item_id])
   @@index([addon_id, is_redeemed])
+  @@index([payment_status])
 }
 
 enum bookingEventType {
