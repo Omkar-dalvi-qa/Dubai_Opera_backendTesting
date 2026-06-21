@@ -11707,8 +11707,8 @@ export class BookingService {
       })),
     };
 
-    // Group per-seat rows by (product_id, schedule_id, ticket_class_id, ticket_type_id)
-    // so that multiple seat rows for the same ticket class collapse into one line item.
+    // Group per-seat rows by (product_id, schedule_id, ticket_class_id, ticket_type_id, event_pricing_id)
+    // so that multiple seat rows for the same ticket class and pricing collapse into one line item.
     const groupedItems = new Map<string, any>();
     for (const item of (transformedTransaction as any).reservation_items ?? []) {
       const key = `${item.product_id ?? ''}:${item.schedule_id ?? ''}:${item.ticket_class_id ?? ''}:${item.ticket_type_id ?? ''}:${item.event_pricing_id ?? ''}`;
@@ -11721,9 +11721,17 @@ export class BookingService {
           existing.selected_addons,
           item.selected_addons,
         );
+        if (item.id != null) {
+          const sourceIds: number[] = existing._source_item_ids ?? (existing.id != null ? [existing.id] : []);
+          if (!sourceIds.includes(item.id)) {
+            sourceIds.push(item.id);
+          }
+          existing._source_item_ids = sourceIds;
+        }
       } else {
         groupedItems.set(key, {
           ...item,
+          _source_item_ids: item.id != null ? [item.id] : [],
           selected_addons: mergeBookingReceiptAddonLines(item.selected_addons, []),
         });
       }
@@ -11744,6 +11752,7 @@ export class BookingService {
           ],
         },
         select: {
+          id: true,
           schedule_id: true,
           ticket_class_id: true,
           seat_row_name: true,
@@ -11757,7 +11766,7 @@ export class BookingService {
         orderBy: [{ zone_name: 'asc' }, { seat_row_name: 'asc' }, { seat_number: 'asc' }],
       });
 
-      const reservationSeats = seatLineRows.map(s => ({
+      const mapSeatRow = (s: (typeof seatLineRows)[number]) => ({
         schedule_id: s.schedule_id,
         seat_class_id: s.ticket_class_id,
         seat_class_color: s.ticket_class?.color ?? null,
@@ -11767,26 +11776,36 @@ export class BookingService {
         gate_name: s.gate_name,
         gate_id: s.gate_id,
         zone_type: s.zone_type,
-      }));
+      });
 
-      // Per ticket class so UI can show correct seats per EVENT line item.
-      const byScheduleAndClass = new Map<string, any[]>();
-      for (const s of reservationSeats) {
-        const key = `${Number(s.schedule_id)}:${s.seat_class_id == null ? '' : Number(s.seat_class_id)}`;
-        const arr = byScheduleAndClass.get(key) ?? [];
-        arr.push(s);
-        byScheduleAndClass.set(key, arr);
+      const reservationSeats = seatLineRows.map(mapSeatRow);
+
+      const seatByReservationItemId = new Map<number, ReturnType<typeof mapSeatRow>>();
+      for (const row of seatLineRows) {
+        seatByReservationItemId.set(row.id, mapSeatRow(row));
       }
 
       (transformedTransaction as any).reservation_seats = reservationSeats;
       (transformedTransaction as any).reservation_items = (
         transformedTransaction as any
       ).reservation_items.map((it: any) => {
-        if (it?.product_type !== 'EVENT') return it;
-        const k = `${Number(it.schedule_id)}:${it.ticket_class_id == null ? '' : Number(it.ticket_class_id)}`;
+        if (it?.product_type !== 'EVENT') {
+          const { _source_item_ids, ...rest } = it ?? {};
+          return rest;
+        }
+
+        const sourceIds: number[] = it._source_item_ids?.length
+          ? it._source_item_ids
+          : (it.id != null ? [it.id] : []);
+
+        const itemSeats = sourceIds
+          .map((id: number) => seatByReservationItemId.get(id))
+          .filter((seat): seat is ReturnType<typeof mapSeatRow> => seat != null);
+
+        const { _source_item_ids, ...rest } = it;
         return {
-          ...it,
-          reservation_seats: byScheduleAndClass.get(k) ?? [],
+          ...rest,
+          reservation_seats: itemSeats,
         };
       });
     } else {
