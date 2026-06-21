@@ -48,6 +48,10 @@ function mergeDetPriceMapperRow(
     ),
     is_active: base.is_active ?? other.is_active ?? true,
     pricing_tag: base.pricing_tag ?? other.pricing_tag ?? 'REGULAR',
+    display_det_section_code:
+      base.display_det_section_code?.trim() ||
+      other.display_det_section_code?.trim() ||
+      null,
   };
 }
 
@@ -255,6 +259,7 @@ export class ProductService {
         ticket_class_name: string;
         data: {
           name: string;
+          display_det_section_code?: string | null;
           price: number;
           code: string;
           date: string;
@@ -327,6 +332,7 @@ export class ProductService {
       detPairKeys.add(detRowPairKey);
       const dataItem = {
         name: newName,
+        display_det_section_code: null,
         price: Number.isFinite(price) ? price : 0,
         code: typeCode,
         date: '',
@@ -365,6 +371,7 @@ export class ProductService {
         det_category_id: true,
         det_section: true,
         det_section_code: true,
+        display_det_section_code: true,
         price: true,
         pricing_tag: true,
         ticket_class: {
@@ -413,6 +420,7 @@ export class ProductService {
         channel_distributors: Record<string, number[]>;
         is_active: boolean;
         pricing_tag: 'REGULAR' | 'DISCOUNTED' | 'COMPLIMENTRY';
+        display_det_section_code?: string | null;
       }
     >();
     // console.log(existingEventPricingRows, "existingEventPricingRows")
@@ -467,6 +475,9 @@ export class ProductService {
       }
       existing.is_active = row.is_active;
       existing.pricing_tag = row.pricing_tag;
+      if (row.display_det_section_code?.trim()) {
+        existing.display_det_section_code = row.display_det_section_code.trim();
+      }
       existingByPair.set(pairKey, existing);
     }
 
@@ -501,6 +512,7 @@ export class ProductService {
 
       targetSection.data.push({
         name: row.det_section ?? '',
+        display_det_section_code: row.display_det_section_code?.trim() || null,
         price: Number(row.price.toString()),
         code,
         date: '',
@@ -531,6 +543,10 @@ export class ProductService {
         const existing = existingByPair.get(pairKey);
         return {
           ...dataItem,
+          display_det_section_code:
+            dataItem.display_det_section_code?.trim() ||
+            existing?.display_det_section_code?.trim() ||
+            null,
           schedules: existing?.schedules ?? [],
           channels: existing?.channels ?? [],
           vouchers: existing?.vouchers ?? [],
@@ -750,6 +766,11 @@ export class ProductService {
             : normalizedPrice >= maxClassPrice
               ? 'REGULAR'
               : 'DISCOUNTED';
+        const displayDetSectionCode =
+          typeof (data as { display_det_section_code?: string | null }).display_det_section_code ===
+          'string'
+            ? (data as { display_det_section_code?: string | null }).display_det_section_code!.trim()
+            : '';
         const finalData = {
           product_id: payload.product_id,
           ticket_class_id: ticketClass.id,
@@ -759,6 +780,8 @@ export class ProductService {
           det_category_id: resolvedTicketClassId.toString(),
           det_section: data.name,
           det_section_code: data.code,
+          display_det_section_code:
+            displayDetSectionCode === '' ? null : displayDetSectionCode,
           price: new Prisma.Decimal(normalizedPrice),
           is_active: (data as { is_active?: boolean }).is_active ?? true,
           pricing_tag: pricingTag,

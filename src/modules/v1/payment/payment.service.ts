@@ -1708,6 +1708,7 @@ export class PaymentService {
             });
 
             await this.bookingService.markEventSeatsBookedAfterCheckout(tx, reservationId);
+            await this.bookingService.markReservationItemAddonsPaidInTx(tx, reservationId);
             await this.bookingService.createBookingRecord(tx, transaction.id, reservationId);
 
             if (existingReservation.gift_card_applied) {
