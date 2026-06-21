@@ -224,16 +224,28 @@ type SaveReservationItemAddonInput = {
   unit_price: number;
   quantity: number;
   total_price: number;
+  payment_status?: payment_status;
 };
+
+/** Paid add-ons count as sold stock for other reservations. */
+const ADDON_SOLD_QUANTITY_STATUSES: payment_status[] = [payment_status.PAID];
+
+/** Paid + unpaid pending add-ons on the same reservation (totals / same-cart stock). */
+const ADDON_CART_QUANTITY_STATUSES: payment_status[] = [
+  payment_status.PAID,
+  payment_status.INITIATED,
+];
 
 async function saveReservationItemAddon(
   tx: Prisma.TransactionClient,
   input: SaveReservationItemAddonInput,
 ): Promise<void> {
+  const rowPaymentStatus = input.payment_status ?? payment_status.INITIATED;
   const existing = await tx.reservation_item_addons.findFirst({
     where: {
       reservation_item_id: input.reservation_item_id,
       addon_id: input.addon_id,
+      payment_status: rowPaymentStatus,
       is_deleted: false,
     },
     orderBy: { id: 'asc' },
@@ -248,6 +260,7 @@ async function saveReservationItemAddon(
         unit_price: input.unit_price,
         quantity: input.quantity,
         total_price: input.total_price,
+        payment_status: rowPaymentStatus,
         is_deleted: false,
         is_active: true,
       },
@@ -265,6 +278,7 @@ async function saveReservationItemAddon(
       quantity: input.quantity,
       total_price: input.total_price,
       product_id: input.product_id,
+      payment_status: rowPaymentStatus,
     },
   });
 }
@@ -287,6 +301,7 @@ async function syncReservationItemAddonUnitRows(
     where: {
       reservation_item_id: input.reservation_item_id,
       addon_id: input.addon_id,
+      payment_status: payment_status.INITIATED,
       is_deleted: false,
     },
     orderBy: { id: 'asc' },
@@ -303,6 +318,7 @@ async function syncReservationItemAddonUnitRows(
           unit_price: unitPrice,
           quantity: 1,
           total_price: unitPrice,
+          payment_status: payment_status.INITIATED,
           is_deleted: false,
           is_active: true,
         },
@@ -320,6 +336,7 @@ async function syncReservationItemAddonUnitRows(
         quantity: 1,
         total_price: unitPrice,
         product_id: input.product_id,
+        payment_status: payment_status.INITIATED,
       },
     });
   }
@@ -5869,6 +5886,8 @@ export class BookingService {
 
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
 
+      await this.markReservationItemAddonsPaidInTx(tx, reservationId);
+
       // Create booking record
       const bookingRecord = await this.createBookingRecord(tx, transaction.id, reservationId);
       if (reservationItems.length > 0 && bookingRecord.length === 0) {
@@ -6329,6 +6348,8 @@ export class BookingService {
       });
 
       await this.markEventSeatsBookedAfterCheckout(tx, reservationId);
+
+      await this.markReservationItemAddonsPaidInTx(tx, reservationId);
 
       await this.createBookingRecord(tx, capstone.id, reservationId);
       await this.createCourseEnrollment(tx, capstone.id);
@@ -8666,11 +8687,15 @@ export class BookingService {
                     include: { tax_type: true },
                   },
                   reservationItemAddons: {
-                    where: { is_deleted: false },
+                    where: { is_deleted: false, payment_status: payment_status.PAID },
                     include: { addon: true },
                   },
                   event_pricing: {
-                    select: { det_section_code: true, det_section: true },
+                    select: {
+                      det_section_code: true,
+                      det_section: true,
+                      display_det_section_code: true,
+                    },
                   },
                 },
               },
@@ -9047,7 +9072,10 @@ export class BookingService {
                 gate_name: item.gate_name ?? null,
                 seat_chart_id: item.seat_chart_id ?? null,
                 det_section_code: item.event_pricing?.det_section_code ?? null,
-                det_section: item.event_pricing?.det_section ?? null,
+                det_section:
+                  item.event_pricing?.display_det_section_code?.trim() ||
+                  item.event_pricing?.det_section ||
+                  null,
                 seller_code: sellerCodeForBooking,
 
                 /* ITEM PRICING */
@@ -9939,6 +9967,7 @@ export class BookingService {
               unit_price: a.unit_price,
               quantity: a.quantity,
               total_price: a.total_price,
+              payment_status: a.payment_status,
             },
           });
         }
@@ -10727,11 +10756,84 @@ export class BookingService {
     };
   }
 
+  private async refreshReservationItemAddonTotalsInTx(
+    tx: Prisma.TransactionClient,
+    reservationItemId: number,
+  ): Promise<number> {
+    const dbItem = await tx.reservation_item.findFirst({
+      where: { id: reservationItemId, is_deleted: false },
+      select: {
+        quantity: true,
+        unit_price: true,
+        addon_amount: true,
+        total_price: true,
+      },
+    });
+    if (!dbItem) return 0;
+
+    const addonRows = await tx.reservation_item_addons.findMany({
+      where: {
+        reservation_item_id: reservationItemId,
+        is_deleted: false,
+        is_active: true,
+        payment_status: { in: ADDON_CART_QUANTITY_STATUSES },
+      },
+      select: { total_price: true },
+    });
+
+    const addonSum = roundMoney(
+      addonRows.reduce((sum, row) => sum + Number(row.total_price ?? 0), 0),
+    );
+    const qty = Number(dbItem.quantity) || 1;
+    const baseTicket = Number(dbItem.unit_price) * qty;
+    const oldAddon = Number(dbItem.addon_amount ?? 0);
+    const oldTotal = Number(dbItem.total_price ?? 0);
+    const taxAndOther = oldTotal - baseTicket - oldAddon;
+    const newTotal = roundMoney(baseTicket + addonSum + taxAndOther);
+
+    await tx.reservation_item.update({
+      where: { id: reservationItemId },
+      data: {
+        addon_amount: addonSum,
+        total_price: newTotal,
+      },
+    });
+
+    return addonSum;
+  }
+
+  async markReservationItemAddonsPaidInTx(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+  ): Promise<void> {
+    await tx.reservation_item_addons.updateMany({
+      where: {
+        reservation_id: reservationId,
+        payment_status: payment_status.INITIATED,
+        is_deleted: false,
+        is_active: true,
+      },
+      data: { payment_status: payment_status.PAID },
+    });
+
+    const itemIds = await tx.reservation_item.findMany({
+      where: { reservation_id: reservationId, is_deleted: false, is_active: true },
+      select: { id: true },
+    });
+    for (const item of itemIds) {
+      await this.refreshReservationItemAddonTotalsInTx(tx, item.id);
+    }
+  }
+
   private async applyAddonLinesToReservationInTx(
     tx: Prisma.TransactionClient,
     reservationId: string,
     items: PostCheckoutAddonLine[],
+    options?: { addonPaymentStatus?: payment_status },
   ): Promise<void> {
+    const targetStatus = options?.addonPaymentStatus ?? payment_status.INITIATED;
+    const isPendingCheckout = targetStatus === payment_status.INITIATED;
+
     for (const line of items ?? []) {
       const productId = Number(line.product_id);
       const scheduleId = Number(line.schedule_id);
@@ -10782,6 +10884,16 @@ export class BookingService {
         a => Number(a.quantity ?? 0) > 0 && Number.isFinite(Number(a.id)),
       );
 
+      if (requestedAddons.length > 0) {
+        await this.validatePostCheckoutAddonQuantitiesInTx(tx, {
+          dbItems,
+          selectedAddons: requestedAddons.map(a => ({
+            id: Number(a.id),
+            quantity: Number(a.quantity ?? 0),
+          })),
+        });
+      }
+
       if (requestedAddons.length > 0 && scheduleId > 0 && isEventProduct) {
         await this.validateEventAddonScheduleStock(tx, {
           productId,
@@ -10795,15 +10907,82 @@ export class BookingService {
       }
 
       const n = dbItems.length;
+      const requestedAddonIds = new Set(
+        requestedAddons.map(sel => Number(sel.id)).filter(id => Number.isFinite(id) && id > 0),
+      );
+
       for (let itemIdx = 0; itemIdx < dbItems.length; itemIdx++) {
         const dbItem = dbItems[itemIdx];
         if (!dbItem) continue;
+
+        if (isPendingCheckout) {
+          await tx.reservation_item_addons.updateMany({
+            where: {
+              reservation_item_id: dbItem.id,
+              payment_status: payment_status.INITIATED,
+              is_deleted: false,
+              ...(requestedAddonIds.size > 0
+                ? { addon_id: { notIn: [...requestedAddonIds] } }
+                : {}),
+            },
+            data: { is_deleted: true, is_active: false },
+          });
+
+          const paidRows = await tx.reservation_item_addons.findMany({
+            where: {
+              reservation_item_id: dbItem.id,
+              payment_status: payment_status.PAID,
+              is_deleted: false,
+              is_active: true,
+            },
+            select: { addon_id: true, quantity: true },
+          });
+          const paidQtyByAddonId = new Map<number, number>();
+          for (const row of paidRows) {
+            paidQtyByAddonId.set(
+              row.addon_id,
+              (paidQtyByAddonId.get(row.addon_id) ?? 0) + Number(row.quantity ?? 0),
+            );
+          }
+
+          for (const sel of requestedAddons) {
+            const addonId = Number(sel.id);
+            const totalQty = Math.max(0, Number(sel.quantity ?? 0));
+            const baseQty = Math.floor(totalQty / n);
+            const extra = itemIdx < totalQty % n ? 1 : 0;
+            const perLineQty = baseQty + extra;
+            const paidQty = paidQtyByAddonId.get(addonId) ?? 0;
+            const pendingQty = Math.max(0, perLineQty - paidQty);
+            if (pendingQty <= 0) continue;
+
+            const dbAddon = await tx.addon.findFirst({
+              where: { id: addonId, is_deleted: false },
+              select: { id: true, price: true },
+            });
+            if (!dbAddon || isBypassProductAddonValidation(addonId)) continue;
+
+            const unitPrice = Number(sel.price ?? dbAddon.price ?? 0);
+            const lineTotal = roundMoney(unitPrice * pendingQty);
+            await saveReservationItemAddon(tx, {
+              reservation_id: reservationId,
+              reservation_item_id: dbItem.id,
+              addon_id: addonId,
+              product_id: productId,
+              unit_price: unitPrice,
+              quantity: pendingQty,
+              total_price: lineTotal,
+              payment_status: payment_status.INITIATED,
+            });
+          }
+
+          await this.refreshReservationItemAddonTotalsInTx(tx, dbItem.id);
+          continue;
+        }
+
         const addonRows: Array<{ id: number; quantity: number; price: number }> = [];
         for (const sel of requestedAddons) {
           const addonId = Number(sel.id);
           const totalQty = Math.max(0, Number(sel.quantity ?? 0));
-          // Distribute totalQty evenly across all reservation_item rows.
-          // baseQty per row, with the first (totalQty % n) rows getting +1.
           const baseQty = Math.floor(totalQty / n);
           const extra = itemIdx < totalQty % n ? 1 : 0;
           const perLineQty = baseQty + extra;
@@ -10821,17 +11000,16 @@ export class BookingService {
         await tx.reservation_item_addons.updateMany({
           where: {
             reservation_item_id: dbItem.id,
+            payment_status: payment_status.PAID,
             is_deleted: false,
             ...(keepAddonIds.size > 0 ? { addon_id: { notIn: [...keepAddonIds] } } : {}),
           },
           data: { is_deleted: true, is_active: false },
         });
 
-        let addonSum = 0;
         for (const addon of addonRows) {
           if (isBypassProductAddonValidation(addon.id)) continue;
           const lineTotal = roundMoney(addon.price * addon.quantity);
-          addonSum += lineTotal;
           await saveReservationItemAddon(tx, {
             reservation_id: reservationId,
             reservation_item_id: dbItem.id,
@@ -10840,24 +11018,11 @@ export class BookingService {
             unit_price: addon.price,
             quantity: addon.quantity,
             total_price: lineTotal,
+            payment_status: payment_status.PAID,
           });
         }
 
-        const qty = Number(dbItem.quantity) || 1;
-        const baseTicket = Number(dbItem.unit_price) * qty;
-        const oldAddon = Number(dbItem.addon_amount ?? 0);
-        const oldTotal = Number(dbItem.total_price ?? 0);
-        const taxAndOther = oldTotal - baseTicket - oldAddon;
-        const newAddon = roundMoney(addonSum);
-        const newTotal = roundMoney(baseTicket + newAddon + taxAndOther);
-
-        await tx.reservation_item.update({
-          where: { id: dbItem.id },
-          data: {
-            addon_amount: newAddon,
-            total_price: newTotal,
-          },
-        });
+        await this.refreshReservationItemAddonTotalsInTx(tx, dbItem.id);
       }
     }
   }
@@ -10931,7 +11096,9 @@ export class BookingService {
       await prisma.$transaction(async tx => {
         const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
         const paid = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
-        await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? []);
+        await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? [], {
+        addonPaymentStatus: payment_status.INITIATED,
+      });
         const totals = await this.recalcReservationTotalsInTx(
           tx,
           ctx.reservationId,
@@ -10993,7 +11160,9 @@ export class BookingService {
     return prisma.$transaction(async tx => {
       const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
       const paid = await this.sumPaidAmountsOnReservation(tx, ctx.reservationId);
-      await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? []);
+      await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? [], {
+        addonPaymentStatus: payment_status.INITIATED,
+      });
       const totals = await this.recalcReservationTotalsInTx(
         tx,
         ctx.reservationId,
@@ -11076,7 +11245,9 @@ export class BookingService {
 
     return prisma.$transaction(async tx => {
       const ctx = await this.resolvePostCheckoutOrderInTx(tx, orderNumber);
-      await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? []);
+      await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, body.items ?? [], {
+        addonPaymentStatus: payment_status.INITIATED,
+      });
       const totals = await this.recalcReservationTotalsInTx(
         tx,
         ctx.reservationId,
@@ -11164,6 +11335,13 @@ export class BookingService {
         },
       });
 
+      await this.markReservationItemAddonsPaidInTx(tx, ctx.reservationId);
+      const totalsAfterPay = await this.recalcReservationTotalsInTx(
+        tx,
+        ctx.reservationId,
+        ctx.discount_amount,
+      );
+
       // resend email with new add-on details
       await tx.reservation.update({
         where: { id: ctx.reservationId },
@@ -11178,8 +11356,8 @@ export class BookingService {
         transaction_id: supplemental.id,
         order_number: orderNumber,
         amount_paid: amountDue,
-        new_grand_total: totals.grand_total,
-        delta_grand_total: roundMoney(totals.grand_total - ctx.previous_grand_total),
+        new_grand_total: totalsAfterPay.grand_total,
+        delta_grand_total: roundMoney(totalsAfterPay.grand_total - ctx.previous_grand_total),
       };
     });
   }
@@ -11197,7 +11375,11 @@ export class BookingService {
         product_id: true,
         schedule_id: true,
         reservationItemAddons: {
-          where: { is_deleted: false, is_active: true },
+          where: {
+            is_deleted: false,
+            is_active: true,
+            payment_status: payment_status.INITIATED,
+          },
           select: { addon_id: true, quantity: true },
         },
       },
@@ -11261,7 +11443,7 @@ export class BookingService {
       throw new AppError('Reservation mismatch for add-on payment', 400);
     }
 
-    await this.applyAddonLinesToReservationInTx(tx, ctx.reservationId, args.items ?? []);
+    await this.markReservationItemAddonsPaidInTx(tx, args.reservationId);
     const totals = await this.recalcReservationTotalsInTx(
       tx,
       ctx.reservationId,
@@ -11452,6 +11634,7 @@ export class BookingService {
                 event_pricing: {
                   select: {
                     det_section: true,
+                    display_det_section_code: true,
                   },
                 },
                 quantity: true,
@@ -11459,7 +11642,11 @@ export class BookingService {
                 tax_amount: true,
                 total_price: true,
                 reservationItemAddons: {
-                  where: { is_deleted: false, is_active: true },
+                  where: {
+                    is_deleted: false,
+                    is_active: true,
+                    payment_status: payment_status.PAID,
+                  },
                   select: {
                     unit_price: true,
                     addon: {
@@ -11674,7 +11861,10 @@ export class BookingService {
         ticket_class: item.ticket_class.name,
         ticket_class_color: item.ticket_class?.color ?? null,
         event_pricing_id: item.event_pricing_id ?? null,
-        pricing_section: item.event_pricing?.det_section ?? null,
+        pricing_section:
+          item.event_pricing?.display_det_section_code?.trim() ||
+          item.event_pricing?.det_section ||
+          null,
         ticket_type_id: item.ticket_type_id ?? null,
         ticket_type: item.ticket_type.name,
         quantity: item.quantity,
@@ -12106,6 +12296,7 @@ export class BookingService {
       where: {
         is_deleted: false,
         is_active: true,
+        payment_status: { in: ADDON_SOLD_QUANTITY_STATUSES },
         product_id: { in: productIds },
         reservation_item: {
           is_deleted: false,
@@ -12138,6 +12329,56 @@ export class BookingService {
       soldByKey.set(key, (soldByKey.get(key) ?? 0) + Number(row.quantity ?? 0));
     }
     return soldByKey;
+  }
+
+  /** Validate per-ticket add-on qty does not exceed ticket count on the line. */
+  private async validatePostCheckoutAddonQuantitiesInTx(
+    tx: Prisma.TransactionClient,
+    params: {
+      dbItems: Array<{ quantity: number }>;
+      selectedAddons: Array<{ id: number; quantity?: number }>;
+    },
+  ): Promise<void> {
+    const { dbItems, selectedAddons } = params;
+    const ticketCount = dbItems.reduce(
+      (sum, item) => sum + Math.max(1, Number(item.quantity) || 1),
+      0,
+    );
+    if (ticketCount <= 0) return;
+
+    const addonIds = selectedAddons
+      .map(a => Number(a.id))
+      .filter(id => Number.isFinite(id) && id > 0 && !isBypassProductAddonValidation(id));
+    if (addonIds.length === 0) return;
+
+    const configs = await tx.addon.findMany({
+      where: { id: { in: addonIds }, is_deleted: false },
+      select: { id: true, name: true, quantity_equals_ticket_count: true },
+    });
+    const configById = new Map(configs.map(row => [row.id, row]));
+
+    for (const sel of selectedAddons) {
+      const addonId = Number(sel.id);
+      const qty = Number(sel.quantity ?? 0);
+      if (
+        !Number.isFinite(addonId) ||
+        addonId <= 0 ||
+        isBypassProductAddonValidation(addonId) ||
+        !Number.isFinite(qty) ||
+        qty <= 0
+      ) {
+        continue;
+      }
+      const config = configById.get(addonId);
+      if (!Boolean(config?.quantity_equals_ticket_count)) continue;
+      const addonName = String(config?.name ?? '').trim() || `Addon #${addonId}`;
+      if (qty > ticketCount) {
+        throw new AppError(
+          `Add-on "${addonName}" quantity (${qty}) cannot exceed ticket count (${ticketCount}) for this schedule.`,
+          400,
+        );
+      }
+    }
   }
 
   /** EVENT: ensure requested addon qty does not exceed schedule stock (stock - sold elsewhere - same cart). */
@@ -12208,6 +12449,7 @@ export class BookingService {
       where: {
         is_deleted: false,
         is_active: true,
+        payment_status: { in: ADDON_CART_QUANTITY_STATUSES },
         product_id: productId,
         addon_id: { in: addonIds },
         reservation_id: reservationId,
@@ -13150,6 +13392,11 @@ export class BookingService {
               },
             },
             reservationItemAddons: {
+              where: {
+                is_deleted: false,
+                is_active: true,
+                payment_status: payment_status.PAID,
+              },
               select: {
                 quantity: true,
                 unit_price: true,

@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { Prisma, reservation_status } from '@prisma/client';
+import { Prisma, payment_status, reservation_status } from '@prisma/client';
 
 /** Sold addon qty per product/schedule/addon from active reservation lines (not EXPIRED/CANCELLED). */
 export async function getEventAddonSoldQuantitiesByKey(
@@ -17,6 +17,7 @@ export async function getEventAddonSoldQuantitiesByKey(
     where: {
       is_deleted: false,
       is_active: true,
+      payment_status: payment_status.PAID,
       product_id: { in: productIds },
       reservation_item: {
         is_deleted: false,

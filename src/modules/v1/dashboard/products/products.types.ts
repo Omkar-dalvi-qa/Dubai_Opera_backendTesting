@@ -457,6 +457,7 @@ export interface ProductDetPriceMapperResponse {
     class_label?: string | null;
     data: {
       name: string;
+      display_det_section_code?: string | null;
       price: number;
       code: string;
       date: string;
