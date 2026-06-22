@@ -79,4 +79,11 @@ router.post(
   commonController.getTicketPrintPdf,
 );
 
+router.get(
+  '/enable-pos-print/:order_number',
+  verifyUserToken,
+  requireActivePosSession,
+  commonController.enablePosPrint,
+);
+
 export default router;

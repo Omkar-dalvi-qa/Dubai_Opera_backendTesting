@@ -1,5 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { product_type, reservation_status } from '@prisma/client';
+import { product_type, reservation_status, bookingEventType } from '@prisma/client';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { AppError } from '@/middleware/errorHandler';
 import {
@@ -545,5 +545,36 @@ export class CommonService {
       ics,
       filename: slugifyIcsFilename(bookingRecord.product_name, `booking-${bookingRecord.id}`),
     };
+  }
+
+  async enablePosPrint(
+    user: AuthenticatedRequest['user'],
+    orderNumber: string
+  ): Promise<{ canPrint: boolean }> {
+    const token_record = user.token_record;
+    const terminalId = token_record.terminal_id;
+  
+    if (!terminalId) throw new Error('Terminal not found');
+  
+    const bookingRecords = await prisma.booking_record.findMany({
+      where: { order_number: orderNumber },
+      select: {
+        det_status: true,
+        internal_barcode: true,
+        det_barcode: true,
+      },
+    });
+  
+    if (bookingRecords.length === 0) {
+      throw new Error('Booking records not found');
+    }
+  
+    const canPrint = bookingRecords.every(
+      (record) =>
+        record.det_status === bookingEventType.NON_DET ||
+        record.det_status === bookingEventType.DET_COMPLETED
+    );
+
+    return { canPrint };
   }
 }
