@@ -28,12 +28,14 @@ async function fetchAddonsByReservationItemId(
   reservationItemId: number,
 ): Promise<Array<Addon>> {
   const { prisma } = await import('@/config/prisma');
+  const { payment_status } = await import('@prisma/client');
 
   const rows = await prisma.reservation_item_addons.findMany({
     where: {
       reservation_item_id: reservationItemId,
       is_active: true,
       is_deleted: false,
+      payment_status: payment_status.PAID,
     },
     select: {
       quantity: true,

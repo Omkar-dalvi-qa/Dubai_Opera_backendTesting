@@ -1,8 +1,19 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
+import { capturePosthogException } from '@/services/posthog-logs.service';
 import { email_resend_reason } from '@prisma/client';
 import * as cron from 'node-cron';
 import { detService } from '@/utils/det.service';
+
+const DET_SYNC_OPERATION = 'syncDetPerformanceData';
+
+function detSyncFields(extra?: Record<string, unknown>) {
+  return {
+    module: 'cron' as const,
+    operation: DET_SYNC_OPERATION,
+    ...extra,
+  };
+}
 
 interface ReservationItem {
   Area: string;
@@ -121,10 +132,6 @@ interface DETOrderDetail {
  * and updates their status to EXPIRED, which triggers capacity release via database triggers
  */
 export async function syncDetPerformanceData(): Promise<void> {
-  logger.info('Syncing DET performance data');
-
-  console.log('syncDetPerformanceData');
-
   try {
     const groupedByTxn = await prisma.booking_record.groupBy({
       by: ['transaction_id'],
@@ -143,10 +150,17 @@ export async function syncDetPerformanceData(): Promise<void> {
             where: { id: { in: ids } },
           });
 
-    // console.log('allDETSyncBookingRecords', allDETSyncBookingRecords.length);
+    logger.info(
+      {
+        type: 'det_sync_started',
+        ...detSyncFields({ recordCount: allDETSyncBookingRecords.length }),
+      },
+      'DET sync started',
+    );
 
     for (const bookingRecord of allDETSyncBookingRecords) {
       let detLogs;
+      let performanceCode = '';
       try {
         const scheduleId = bookingRecord.schedule_id;
 
@@ -163,8 +177,18 @@ export async function syncDetPerformanceData(): Promise<void> {
                 select: { det_performance_code: true },
               })
             : null;
-        const performanceCode = String(scheduleDetail?.det_performance_code ?? '').trim();
-        logger.info('performanceCode', performanceCode);
+        performanceCode = String(scheduleDetail?.det_performance_code ?? '').trim();
+        logger.info(
+          {
+            type: 'det_sync_started',
+            ...detSyncFields({
+              transactionId: bookingRecord.transaction_id,
+              bookingRecordId: bookingRecord.id,
+              performanceCode,
+            }),
+          },
+          'DET sync started for performance code',
+        );
         detLogs = await prisma.det_logs.create({
           data: {
             transaction_id: bookingRecord.transaction_id,
@@ -227,9 +251,27 @@ export async function syncDetPerformanceData(): Promise<void> {
                 state: customerDetails?.state || '',
                 countryCode: customerDetails?.countryCode || '',
               };
-              console.log('customer payload', custPayload);
+              logger.debug(
+                {
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                  }),
+                  custPayload,
+                },
+                'DET create customer payload',
+              );
               const responseData = await detService.createCustomer(custPayload);
-              console.log('customer responseData', responseData);
+              logger.debug(
+                {
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                  }),
+                  customerId: responseData?.['id'],
+                },
+                'DET create customer response',
+              );
 
               await prisma.det_logs.update({
                 where: { id: detLogs.id },
@@ -290,7 +332,16 @@ export async function syncDetPerformanceData(): Promise<void> {
               }
             }
 
-            console.log(reservationItems, 'reservationItems');
+            logger.debug(
+              {
+                ...detSyncFields({
+                  transactionId: bookingRecord.transaction_id,
+                  performanceCode,
+                }),
+                reservationItems,
+              },
+              'DET reservation items',
+            );
 
             if (reservationItems.length > 0) {
               const reservationItem = reservationItems[0];
@@ -315,11 +366,30 @@ export async function syncDetPerformanceData(): Promise<void> {
                   },
                 ],
               };
-              console.log('createCart', createCart, finalAmount);
+              logger.debug(
+                {
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                    finalAmount,
+                  }),
+                  createCart,
+                },
+                'DET create cart payload',
+              );
 
               const createCartResponse = await detService.createBasket(createCart);
               const basketId = String((createCartResponse as Record<string, unknown>)['id'] ?? '');
-              console.log('createCartResponse', createCartResponse);
+              logger.debug(
+                {
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                    basketId,
+                  }),
+                },
+                'DET create cart response',
+              );
 
               await prisma.det_logs.update({
                 where: { id: detLogs.id },
@@ -354,7 +424,6 @@ export async function syncDetPerformanceData(): Promise<void> {
 
                 await detService.addBasketItem(basketId, createCartUpdate);
               }
-              console.log('finalAmount', finalAmount);
               if (!basketId) {
                 continue;
               }
@@ -379,39 +448,62 @@ export async function syncDetPerformanceData(): Promise<void> {
                   },
                 ],
               };
-              console.log(purchaseCart, 'purchaseCart');
+              logger.debug(
+                {
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                    basketId,
+                  }),
+                  purchaseCart,
+                },
+                'DET purchase cart payload',
+              );
               const responseData = await detService.purchaseBasket(basketId, purchaseCart);
 
-              logger.info('responseData', responseData);
-
-              console.log('orderId', responseData);
+              const orderId = responseData['orderId'] as string;
+              logger.info(
+                {
+                  type: 'det_sync_completed',
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                    orderId,
+                    basketId,
+                  }),
+                },
+                'DET sync completed for performance code',
+              );
 
               await prisma.det_logs.update({
                 where: { id: detLogs.id },
                 data: {
                   purchase_cart: true,
-                  order_id: responseData['orderId'] as string,
+                  order_id: orderId,
                 },
               });
 
               await prisma.booking_record.updateMany({
                 where: { transaction_id: bookingRecord.transaction_id },
                 data: {
-                  det_order_id: responseData['orderId'] as string,
+                  det_order_id: orderId,
                   det_status: 'DET_COMPLETED',
                 },
               });
 
-              console.log('bookingRecord updated', bookingRecord.id);
-              const orderDetails = await detService.viewOrder(responseData['orderId'] as string);
-              console.log('orderDetails', JSON.stringify(orderDetails));
+              const orderDetails = await detService.viewOrder(orderId);
 
               const orderDetail: DETOrderDetail = orderDetails as unknown as DETOrderDetail;
-              console.log(
+              logger.debug(
+                {
+                  ...detSyncFields({
+                    transactionId: bookingRecord.transaction_id,
+                    performanceCode,
+                    orderId,
+                    orderLineCount: orderDetail.orderLines?.length ?? 0,
+                  }),
+                },
                 'DET order snapshot',
-                orderDetail.id,
-                'lines',
-                orderDetail.orderLines?.length ?? 0,
               );
 
               for (const orderLine of orderDetail.orderLines) {
@@ -451,7 +543,26 @@ export async function syncDetPerformanceData(): Promise<void> {
           }
         }
       } catch (error) {
-        logger.error('Error syncing DET performance data:', error);
+        logger.error(
+          {
+            type: 'det_sync_failed',
+            ...detSyncFields({
+              transactionId: bookingRecord.transaction_id,
+              bookingRecordId: bookingRecord.id,
+              performanceCode: performanceCode || undefined,
+            }),
+            err: error,
+          },
+          'DET sync failed',
+        );
+        void capturePosthogException(error, {
+          ...detSyncFields({
+            transactionId: bookingRecord.transaction_id,
+            bookingRecordId: bookingRecord.id,
+            performanceCode: performanceCode || undefined,
+          }),
+          source: 'detSyncBooking',
+        });
 
         if (detLogs) {
           await prisma.det_logs.update({
@@ -468,11 +579,28 @@ export async function syncDetPerformanceData(): Promise<void> {
         });
       }
     }
-  } catch (error) {
-    console.log('Error syncing DET performance data:', error);
-  }
 
-  console.log('Syncing DET performance data completed');
+    logger.info(
+      {
+        type: 'det_sync_completed',
+        ...detSyncFields({ recordCount: allDETSyncBookingRecords.length }),
+      },
+      'DET sync completed',
+    );
+  } catch (error) {
+    logger.error(
+      {
+        type: 'det_sync_failed',
+        ...detSyncFields(),
+        err: error,
+      },
+      'DET sync failed',
+    );
+    void capturePosthogException(error, {
+      ...detSyncFields(),
+      source: 'detSyncBooking',
+    });
+  }
 }
 
 /**

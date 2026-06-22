@@ -304,12 +304,32 @@ function shapeBasicSeatResponse(
   };
 }
 
+function shapeEventPricingVariant(ep: {
+  det_section: string | null;
+  det_section_code: string | null;
+  display_det_section_code: string | null;
+  price: Decimal;
+}) {
+  const displayDetSectionCode = ep.display_det_section_code?.trim();
+  return {
+    name: ep.det_section ?? '',
+    det_section_code: ep.det_section_code ?? null,
+    display_det_section_code: displayDetSectionCode ? displayDetSectionCode : null,
+    price: ep.price,
+  };
+}
+
 function shapeBasicSeatClassResponse(entry: {
   class_id: number;
   class_name: string | null;
   class_color: string | null;
   price: Decimal;
-  price_variants: { name: string; price: Decimal }[];
+  price_variants: {
+    name: string;
+    price: Decimal;
+    det_section_code: string | null;
+    display_det_section_code: string | null;
+  }[];
 }) {
   return {
     class_id: entry.class_id,
@@ -319,6 +339,8 @@ function shapeBasicSeatClassResponse(entry: {
     price_variants: entry.price_variants.map(v => ({
       name: v.name,
       price: v.price.toString(),
+      det_section_code: v.det_section_code,
+      display_det_section_code: v.display_det_section_code,
     })),
   };
 }
@@ -528,6 +550,8 @@ export class SeatLayoutService {
         id: true,
         price: true,
         det_section: true,
+        det_section_code: true,
+        display_det_section_code: true,
         ticket_class: {
           select: {
             id: true,
@@ -548,6 +572,8 @@ export class SeatLayoutService {
         price_variants: {
           name: string;
           price: Decimal;
+          det_section_code: string | null;
+          display_det_section_code: string | null;
         }[];
       }
     >();
@@ -567,10 +593,7 @@ export class SeatLayoutService {
         });
       }
 
-      classPricingMap.get(ticketClassId)?.price_variants.push({
-        name: ep.det_section ?? '',
-        price: ep.price,
-      });
+      classPricingMap.get(ticketClassId)?.price_variants.push(shapeEventPricingVariant(ep));
     });
 
     const class_pricing = Array.from(classPricingMap.values());
@@ -848,6 +871,8 @@ export class SeatLayoutService {
         id: true,
         price: true,
         det_section: true,
+        det_section_code: true,
+        display_det_section_code: true,
         ticket_class: {
           select: {
             id: true,
@@ -868,6 +893,8 @@ export class SeatLayoutService {
         price_variants: {
           name: string;
           price: Decimal;
+          det_section_code: string | null;
+          display_det_section_code: string | null;
         }[];
       }
     >();
@@ -887,10 +914,7 @@ export class SeatLayoutService {
         });
       }
 
-      classPricingMap.get(ticketClassId)?.price_variants.push({
-        name: ep.det_section ?? '',
-        price: ep.price,
-      });
+      classPricingMap.get(ticketClassId)?.price_variants.push(shapeEventPricingVariant(ep));
     });
 
     const class_pricing = Array.from(classPricingMap.values());
@@ -1225,6 +1249,8 @@ export class SeatLayoutService {
       select: {
         price: true,
         det_section: true,
+        det_section_code: true,
+        display_det_section_code: true,
         ticket_class: {
           select: {
             id: true,
@@ -1242,7 +1268,7 @@ export class SeatLayoutService {
         class_name: string | null;
         class_color: string | null;
         price: Decimal;
-        price_variants: { name: string; price: Decimal }[];
+        price_variants: { name: string; price: Decimal; det_section_code: string | null; display_det_section_code: string | null }[];
       }
     >();
 
@@ -1260,10 +1286,7 @@ export class SeatLayoutService {
         });
       }
 
-      classPricingMap.get(ticketClassId)?.price_variants.push({
-        name: ep.det_section ?? '',
-        price: ep.price,
-      });
+      classPricingMap.get(ticketClassId)?.price_variants.push(shapeEventPricingVariant(ep));
     }
 
     const seat_classes = Array.from(classPricingMap.values()).map(shapeBasicSeatClassResponse);

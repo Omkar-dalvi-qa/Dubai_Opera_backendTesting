@@ -237,6 +237,7 @@ export class TransactionReportService {
       select: {
         id: true,
         transaction_id: true,
+        internal_barcode: true,
         reservation_id: true,
         payment_date: true,
         payment_status: true,
@@ -517,7 +518,7 @@ export class TransactionReportService {
         const pricingLine = lineItem ?? record;
 
         return {
-          ticket_no: record.id,
+          ticket_no: record.internal_barcode,
           order_number: record.order_number,
           external_ticket_no: record.det_barcode,
 

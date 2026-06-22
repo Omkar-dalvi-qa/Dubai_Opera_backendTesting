@@ -3,7 +3,7 @@ import { logger } from '@/config/logger';
 import { capturePosthogException } from '@/services/posthog-logs.service';
 import { generateReceiptPDF } from '@/templates/receipt-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
-import { reservation_status } from '@prisma/client';
+import { reservation_status, payment_status } from '@prisma/client';
 
 type BookingRecordRow = {
 	id: number;
@@ -66,6 +66,7 @@ async function buildReceiptLines(
       },
       is_deleted: false,
       is_active: true,
+      payment_status: payment_status.PAID,
     },
     include: {
       addon: true,
