@@ -937,6 +937,10 @@ export class PaymentService {
         : Number(reservation.discount_amount ?? 0);
     const lineGrand = splitLeg != null ? splitLeg : Number(reservation.grand_total ?? 0);
 
+    await prisma.$transaction(async tx => {
+      await this.bookingService.assertCheckoutSeatsAvailable(tx, reservationId);
+    });
+
     await prisma.transaction_master.create({
       data: {
         reservation_id: reservationId,
@@ -1711,6 +1715,8 @@ export class PaymentService {
           });
         } else {
           await prisma.$transaction(async tx => {
+            await this.bookingService.assertCheckoutSeatsAvailable(tx, reservationId);
+
             await tx.transaction_master.update({
               where: { id: transaction.id, is_deleted: false, is_active: true },
               data: {

@@ -1161,7 +1161,11 @@ export const createProductBodySchema = Joi.object({
   .options({ abortEarly: false });
 
 export const updateProductBodySchema = Joi.object({
-  name: Joi.string().min(1).max(255).optional(),
+  name: Joi.string().trim().min(1).max(255).required().messages({
+    'any.required': 'Event name is required',
+    'string.empty': 'Event name is required',
+    'string.min': 'Event name must be at least 1 character',
+  }),
   description: stringOrNull("Description").optional(),
   shortDescription: stringOrNull("Short Description", 500).optional(),
   base_price_card_id: Joi.number().integer().positive().allow(null).optional().messages({

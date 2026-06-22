@@ -237,7 +237,8 @@ const accessLoggerBase = config.IS_PRODUCTION
       })
     : pino({ level: 'silent' });
 
-const accessLogger = withPosthogForwarding(accessLoggerBase);
+/** Access logs stay on disk only — PostHog plan excludes routine HTTP requests. */
+const accessLogger = accessLoggerBase;
 
 /**
  * Security-aware logger that masks sensitive data
