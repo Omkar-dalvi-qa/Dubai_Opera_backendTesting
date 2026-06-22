@@ -92,6 +92,15 @@ router.put(
 );
 
 router.get(
+  '/:id/audit-logs',
+  verifyUserToken,
+  validateRequest({
+    params: productIdParamsSchema,
+  }),
+  productController.getProductAuditLogs,
+);
+
+router.get(
   '/:id',
   verifyUserToken,
   validateRequest({

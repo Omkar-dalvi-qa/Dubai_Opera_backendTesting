@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/prisma';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email/confirm-email';
+import { logProductAudit } from '@/utils/product-audit';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -322,6 +323,34 @@ export async function performScheduleSwap(input: SwapInput): Promise<SwapResult>
       data: { emails_sent: emailsSent },
     });
   }
+
+  // Product activity log (surfaces in Event Details → Logs tab).
+  await logProductAudit({
+    userId: performedBy ?? null,
+    productId: old.product_id,
+    action: 'SCHEDULE_SWAP',
+    changes: [
+      {
+        field: 'schedule_start',
+        before: old.start_datetime,
+        after: newStart,
+      },
+      {
+        field: 'schedule_end',
+        before: old.end_datetime,
+        after: newEnd,
+      },
+    ],
+    meta: {
+      old_schedule_id: result.oldScheduleId,
+      new_schedule_id: result.newScheduleId,
+      moved_reservations: result.movedReservationItems,
+      moved_bookings: result.movedBookingRecords,
+      moved_tickets: result.movedTickets,
+      email_requested: Boolean(sendEmail),
+      emails_sent: emailsSent,
+    },
+  });
 
   return { ...result, emailsSent };
 }
