@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { PaymentService } from './payment.service';
+import { isUpgAddonCallbackOrderId, PaymentService } from './payment.service';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 export class PaymentController {
@@ -68,7 +68,7 @@ export class PaymentController {
   async callback(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const orderId = typeof req.query['OrderId'] === 'string' ? req.query['OrderId'] : '';
-      if (String(orderId).trim().endsWith('$addons')) {
+      if (isUpgAddonCallbackOrderId(orderId)) {
         await this.service.handleUpgAddonCallback(req, res);
         return;
       }

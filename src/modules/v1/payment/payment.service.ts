@@ -118,15 +118,35 @@ function isPosSplitPaymentMetaPay(meta: unknown): boolean {
 
 const UPG_ADDON_ORDER_SUFFIX = '$addons';
 
+function normalizeUpgCallbackOrderId(raw: string): string {
+  let value = String(raw ?? '').trim();
+  if (!value) return value;
+  try {
+    value = decodeURIComponent(value);
+  } catch {
+    // keep raw value when not URI-encoded
+  }
+  return value.trim();
+}
+
+export function isUpgAddonCallbackOrderId(orderId: string): boolean {
+  return normalizeUpgCallbackOrderId(orderId).toLowerCase().endsWith(UPG_ADDON_ORDER_SUFFIX);
+}
+
 function parseUpgCallbackOrderId(orderId: string): { reservationId: string; isAddons: boolean } {
-  const trimmed = String(orderId ?? '').trim();
-  if (trimmed.endsWith(UPG_ADDON_ORDER_SUFFIX)) {
+  const trimmed = normalizeUpgCallbackOrderId(orderId);
+  if (isUpgAddonCallbackOrderId(trimmed)) {
     return {
-      reservationId: trimmed.slice(0, -UPG_ADDON_ORDER_SUFFIX.length),
+      reservationId: trimmed.slice(0, trimmed.length - UPG_ADDON_ORDER_SUFFIX.length),
       isAddons: true,
     };
   }
   return { reservationId: trimmed, isAddons: false };
+}
+
+function getStoredUpgOrderId(transaction: { request: unknown }): string {
+  const req = (transaction.request as { request?: { order_id?: unknown } } | null)?.request;
+  return req ? String(req.order_id ?? '').trim() : '';
 }
 
 function isPostCheckoutAddonUpgPendingMeta(meta: unknown): boolean {
@@ -1443,10 +1463,14 @@ export class PaymentService {
   async handleUpgCallback(req: Request, res: Response): Promise<void> {
     const q = req.query as Record<string, unknown>;
     const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
-    const orderIdNorm = String(orderId).trim();
+    const orderIdNorm = normalizeUpgCallbackOrderId(orderId);
     let transactionId = '';
     let successRedirectUrl = '';
     let failBase = '';
+
+    if (isUpgAddonCallbackOrderId(orderIdNorm)) {
+      return this.handleUpgAddonCallback(req, res);
+    }
 
     try {
       const reservationId = orderIdNorm;
@@ -1829,82 +1853,97 @@ export class PaymentService {
     }
   }
 
-  /**
-   * Handles UPG callback for post-checkout add-on payments (OrderId ends with `$addons`).
-   */
-  async handleUpgAddonCallback(req: Request, res: Response): Promise<void> {
-    const q = req.query as Record<string, unknown>;
-    const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
-    const orderIdNorm = String(orderId).trim();
-    let transactionId = '';
-    let successRedirectUrl = '';
-    let failBase = '';
+  private async findInitiatedAddonTransaction(
+    orderIdNorm: string,
+    reservationIdHint?: string,
+  ): Promise<{
+    id: number;
+    reservation_id: string | null;
+    request: unknown;
+    meta: unknown;
+    payment_notes: string | null;
+    grand_total: unknown;
+  } | null> {
+    const select = {
+      id: true,
+      reservation_id: true,
+      request: true,
+      meta: true,
+      payment_notes: true,
+      grand_total: true,
+    } as const;
 
-    try {
-      const { reservationId, isAddons } = parseUpgCallbackOrderId(orderIdNorm);
-      if (!reservationId || !isAddons) {
-        throw new AppError('Invalid add-on OrderId', 400);
-      }
+    const matchesOrderId = (row: { request: unknown }) =>
+      getStoredUpgOrderId(row) === orderIdNorm;
 
-      const existingReservation = await prisma.reservation.findFirst({
-        where: { id: reservationId, is_deleted: false },
-        select: {
-          id: true,
-          order_number: true,
-          status: true,
-        },
-      });
-
-      if (!existingReservation) {
-        throw new AppError('Reservation not found', 404);
-      }
-
-      const initiatedRows = await prisma.transaction_master.findMany({
+    if (reservationIdHint) {
+      const scopedRows = await prisma.transaction_master.findMany({
         where: {
-          reservation_id: reservationId,
+          reservation_id: reservationIdHint,
           is_deleted: false,
           is_active: true,
           payment_status: payment_status.INITIATED,
         },
         orderBy: { id: 'desc' },
         take: 40,
-        select: {
-          id: true,
-          reservation_id: true,
-          request: true,
-          meta: true,
-          payment_notes: true,
-          grand_total: true,
-        },
+        select,
       });
+      const scopedMatch = scopedRows.find(
+        row => matchesOrderId(row) && isPostCheckoutAddonUpgPendingMeta(row.meta),
+      );
+      if (scopedMatch) return scopedMatch;
+    }
 
-      const transaction = initiatedRows.find(r => {
-        const req = (r.request as any)?.request;
-        const oid = req && String(req.order_id ?? '').trim();
-        return oid === orderIdNorm;
-      });
+    const fallbackRows = await prisma.transaction_master.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        payment_status: payment_status.INITIATED,
+      },
+      orderBy: { id: 'desc' },
+      take: 100,
+      select,
+    });
+
+    return (
+      fallbackRows.find(
+        row => matchesOrderId(row) && isPostCheckoutAddonUpgPendingMeta(row.meta),
+      ) ?? null
+    );
+  }
+
+  /**
+   * Handles UPG callback for post-checkout add-on payments (OrderId ends with `$addons`).
+   */
+  async handleUpgAddonCallback(req: Request, res: Response): Promise<void> {
+    const q = req.query as Record<string, unknown>;
+    const orderId = typeof q['OrderId'] === 'string' ? q['OrderId'] : '';
+    const orderIdNorm = normalizeUpgCallbackOrderId(orderId);
+    let transactionId = '';
+    let reservationId = '';
+    let successRedirectUrl = '';
+    let failBase = '';
+
+    try {
+      const parsed = parseUpgCallbackOrderId(orderIdNorm);
+      if (!orderIdNorm || !parsed.isAddons) {
+        throw new AppError('Invalid add-on OrderId', 400);
+      }
+
+      const transaction = await this.findInitiatedAddonTransaction(
+        orderIdNorm,
+        parsed.reservationId || undefined,
+      );
 
       if (!transaction) {
         throw new AppError('Transaction not found', 404);
       }
 
-      if (!isPostCheckoutAddonUpgPendingMeta(transaction.meta)) {
-        throw new AppError('Transaction is not a pending add-on payment', 400);
-      }
-
       transactionId = String(transaction.id);
-
-      secureLogger.info(
-        {
-          type: 'payment_callback_received',
-          module: 'payment',
-          operation: 'handleUpgAddonCallback',
-          orderId: orderIdNorm,
-          transactionId,
-          reservationId,
-        },
-        'Payment callback received',
-      );
+      reservationId = String(transaction.reservation_id ?? parsed.reservationId).trim();
+      if (!reservationId) {
+        throw new AppError('Reservation not found', 404);
+      }
 
       const requestPayload = ((transaction.request as any)?.request ?? {}) as Record<
         string,
@@ -1923,6 +1962,31 @@ export class PaymentService {
           ? String(requestPayload['channel']).trim().toLowerCase()
           : '';
       failBase = rawFailureUrl;
+
+      const existingReservation = await prisma.reservation.findFirst({
+        where: { id: reservationId, is_deleted: false },
+        select: {
+          id: true,
+          order_number: true,
+          status: true,
+        },
+      });
+
+      if (!existingReservation) {
+        throw new AppError('Reservation not found', 404);
+      }
+
+      secureLogger.info(
+        {
+          type: 'payment_callback_received',
+          module: 'payment',
+          operation: 'handleUpgAddonCallback',
+          orderId: orderIdNorm,
+          transactionId,
+          reservationId,
+        },
+        'Payment callback received',
+      );
 
       if (rawSuccessUrl) {
         if (channel === 'web') {
@@ -2126,7 +2190,7 @@ export class PaymentService {
         operation: 'handleUpgAddonCallback',
         orderId: orderIdNorm,
         transactionId: transactionId || undefined,
-        reservationId: parseUpgCallbackOrderId(orderIdNorm).reservationId || undefined,
+        reservationId: reservationId || parseUpgCallbackOrderId(orderIdNorm).reservationId || undefined,
       });
 
       const message =

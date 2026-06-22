@@ -44,6 +44,7 @@ router.get(
   '/:slug/schedules',
   validateRequest({
     params: productSlugParamsSchema,
+    query: getProductBySlugQuerySchema,
   }),
   productController.getschedulesBySlug.bind(productController),
 );
