@@ -666,11 +666,11 @@ export class OrganiserService {
 
     const aggregateRows = await prisma.$queryRaw<RevenueAggregateRow[]>`
       SELECT
-        (payment_date AT TIME ZONE 'UTC')::date AS day,
+        DATE(payment_date) AS day,
         COUNT(
-          DISTINCT COALESCE(transaction_id::text, reservation_id)
-        )::bigint AS orders_paid,
-        COALESCE(SUM(quantity), 0)::bigint AS ticket_totals,
+          DISTINCT COALESCE(CAST(transaction_id AS CHAR), reservation_id)
+        ) AS orders_paid,
+        COALESCE(SUM(quantity), 0) AS ticket_totals,
         COALESCE(SUM(total_price), 0) AS sales_aed
       FROM booking_record
       WHERE is_deleted = false
@@ -681,7 +681,7 @@ export class OrganiserService {
         AND product_type = 'EVENT'
         AND payment_date >= ${from}
         AND payment_date <= ${to}
-      GROUP BY (payment_date AT TIME ZONE 'UTC')::date
+      GROUP BY DATE(payment_date)
       ORDER BY day ASC
     `;
 
@@ -837,7 +837,7 @@ export class OrganiserService {
         SELECT
           COALESCE(NULLIF(TRIM(ticket_class_name), ''), 'Unknown') AS ticket_class,
           COALESCE(NULLIF(TRIM(ticket_type_name), ''), 'Unknown') AS ticket_type,
-          COALESCE(SUM(quantity), 0)::bigint AS qty_sold,
+          COALESCE(SUM(quantity), 0) AS qty_sold,
           COALESCE(SUM(total_price), 0) AS total_ticket_aed
         FROM booking_record
         WHERE ${baseFilters}
@@ -887,7 +887,7 @@ export class OrganiserService {
     const rows = await prisma.$queryRaw<ZoneSalesRow[]>`
       SELECT
         COALESCE(NULLIF(TRIM(zone_name), ''), 'Unknown') AS zone,
-        COALESCE(SUM(quantity), 0)::bigint AS qty_sold,
+        COALESCE(SUM(quantity), 0) AS qty_sold,
         COALESCE(SUM(total_price), 0) AS total_ticket_aed
       FROM booking_record
       WHERE ${baseFilters}
@@ -1000,7 +1000,7 @@ export class OrganiserService {
     const [posRows, thirdPartyRows] = await Promise.all([
       prisma.$queryRaw<PosChannelRow[]>`
         SELECT
-          COALESCE(SUM(quantity), 0)::bigint AS qty_sold,
+          COALESCE(SUM(quantity), 0) AS qty_sold,
           COALESCE(SUM(total_price), 0) AS total_ticket_aed
         FROM booking_record
         WHERE ${baseFilters}
@@ -1009,7 +1009,7 @@ export class OrganiserService {
       prisma.$queryRaw<ThirdPartyChannelRow[]>`
         SELECT
           COALESCE(NULLIF(TRIM(external_distributor_name), ''), 'Unknown') AS distributor,
-          COALESCE(SUM(quantity), 0)::bigint AS qty_sold,
+          COALESCE(SUM(quantity), 0) AS qty_sold,
           COALESCE(SUM(total_price), 0) AS total_ticket_aed
         FROM booking_record
         WHERE ${baseFilters}
@@ -1019,7 +1019,7 @@ export class OrganiserService {
       `,
     ]);
 
-    const posMetrics = posRows[0] ?? { qty_sold: 0n, total_ticket_aed: 0 };
+    const posMetrics = posRows[0] ?? { qty_sold: 0, total_ticket_aed: 0 };
 
     const data: Array<
       | {
@@ -1182,7 +1182,7 @@ export class OrganiserService {
           NULLIF(TRIM(ticket_class_name), ''),
           'Unknown'
         ) AS map_zone,
-        COALESCE(SUM(quantity), 0)::bigint AS tickets_sold,
+        COALESCE(SUM(quantity), 0) AS tickets_sold,
         COALESCE(
           SUM(
             CASE
@@ -1193,7 +1193,7 @@ export class OrganiserService {
             END
           ),
           0
-        )::bigint AS paid_ticket,
+        ) AS paid_ticket,
         COALESCE(
           SUM(
             CASE
@@ -1204,13 +1204,13 @@ export class OrganiserService {
             END
           ),
           0
-        )::bigint AS complimentary_tickets,
+        ) AS complimentary_tickets,
         COALESCE(
           SUM(
             CASE WHEN is_addon_purchased = true THEN quantity ELSE 0 END
           ),
           0
-        )::bigint AS upsells_sold
+        ) AS upsells_sold
       FROM booking_record
       WHERE ${bookingFilters}
       GROUP BY COALESCE(
@@ -1228,7 +1228,7 @@ export class OrganiserService {
     const reservedRows = await prisma.$queryRaw<ReservedZoneRow[]>`
       SELECT
         COALESCE(NULLIF(TRIM(ri.zone_name), ''), NULLIF(TRIM(tc.name), ''), 'Unknown') AS map_zone,
-        COALESCE(SUM(ri.quantity), 0)::bigint AS reserved
+        COALESCE(SUM(ri.quantity), 0) AS reserved
       FROM reservation_item ri
       INNER JOIN reservation r ON r.id = ri.reservation_id
       INNER JOIN product p ON p.id = ri.product_id
@@ -1263,7 +1263,7 @@ export class OrganiserService {
       const seatCapacityRows = await prisma.$queryRaw<SeatCapacityRow[]>`
         SELECT
           COALESCE(NULLIF(TRIM(zone_name), ''), 'Unknown') AS map_zone,
-          COUNT(*)::bigint AS capacity
+          COUNT(*) AS capacity
         FROM seats
         WHERE screen_layout_id = ${layoutId}
           AND is_deleted = false
