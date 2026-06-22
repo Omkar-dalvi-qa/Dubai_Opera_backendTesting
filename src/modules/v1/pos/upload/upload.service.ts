@@ -8,6 +8,7 @@ export class UploadService {
   private readonly uploadsDir = path.join(process.cwd(), 'public', 'uploads', 'images');
   private readonly bucketName = (process.env['BUCKET_NAME'] || '').trim();
   private readonly bucketHost = (process.env['BUCKET_HOST'] || '').trim();
+  private readonly bucketRegion = (process.env['BUCKET_REGION'] || '').trim();
   private readonly bucketAccessKey = (process.env['BUCKET_ACCESS_KEY'] || '').trim();
   private readonly bucketSecretKey = (process.env['BUCKET_SECRET_KEY'] || '')
     .trim()
@@ -15,11 +16,12 @@ export class UploadService {
   private readonly hasBucketConfig =
     !!this.bucketName &&
     !!this.bucketHost &&
+    !!this.bucketRegion &&
     !!this.bucketAccessKey &&
     !!this.bucketSecretKey;
   private readonly bucketClient = this.hasBucketConfig
     ? new S3Client({
-        region: 'us-east-1',
+        region: this.bucketRegion,
         endpoint: this.bucketHost,
         forcePathStyle: true,
         credentials: {
@@ -142,17 +144,23 @@ export class UploadService {
     let filePath =  `/uploads/${file_type}/${filename}`;
 
     if (this.hasBucketConfig && this.bucketClient) {
-      const body = file.buffer ?? (await fs.promises.readFile(file.path));
-      await this.bucketClient.send(
-        new PutObjectCommand({
-          Bucket: this.bucketName,
-          Key: key,
-          Body: body,
-          ContentType: file.mimetype,
-        }),
-      );
-      fileUrl = `${this.bucketHost.replace(/\/$/, '')}/${this.bucketName}/${key}`;
-      filePath = key;
+      try {
+        const body = file.buffer ?? (await fs.promises.readFile(file.path));
+        await this.bucketClient.send(
+          new PutObjectCommand({
+            Bucket: this.bucketName,
+            Key: key,
+            Body: body,
+            ContentType: file.mimetype,
+          }),
+        );
+        fileUrl = `${this.bucketHost.replace(/\/$/, '')}/${this.bucketName}/${key}`;
+        filePath = key;
+      } catch (error) {
+        throw new Error('Failed to upload file to bucket');
+      }
+    } else {
+      throw new Error('Bucket configuration is not valid');
     }
 
     return {
