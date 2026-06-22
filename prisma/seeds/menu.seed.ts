@@ -150,6 +150,19 @@ const menuSeed: MenuGroup[] = [
         },
       },
       {
+        key: '/schedule-swap',
+        label: 'Schedule Swap',
+        icon: 'Package',
+        sort_order: 1,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
+      {
         key: '/event-series',
         label: 'Event Series',
         icon: 'Building2',
@@ -1095,27 +1108,27 @@ async function upsertMenus(
 
     const persisted = existingMenu
       ? await prisma.menus.update({
-          where: { id: existingMenu.id },
-          data: {
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-            is_active: true,
-            is_deleted: false,
-          },
-        })
+        where: { id: existingMenu.id },
+        data: {
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+          is_active: true,
+          is_deleted: false,
+        },
+      })
       : await prisma.menus.create({
-          data: {
-            path: menu.key ?? '',
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-          },
-        });
+        data: {
+          path: menu.key ?? '',
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+        },
+      });
 
     // Attach permissions → business unit role
     const existingRoleAccess = await prisma.role_menu_access.findFirst({
