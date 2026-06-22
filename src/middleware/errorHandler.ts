@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger, POSTHOG_SEND } from '@/config/logger';
 import { capturePosthogException } from '@/services/posthog-logs.service';
+import { DetApiError } from '@/utils/det.service';
 // import { config } from '../config/env';
 
 export class AppError extends Error {
@@ -66,7 +67,12 @@ export function errorHandler(
     return;
   }
 
-  const statusCode = err instanceof AppError ? err.statusCode : 500;
+  const statusCode =
+    err instanceof AppError
+      ? err.statusCode
+      : err instanceof DetApiError
+        ? err.statusCode
+        : 500;
   // Always expose a non-empty `message` in JSON (clients rely on it in every environment).
   // Stack traces stay development-only below.
   const message =
@@ -101,7 +107,12 @@ export function errorHandler(
   });
 
   res.fail(message, statusCode, {
-    type: 'GENERAL_ERROR',
+    type: err instanceof DetApiError ? 'DET_API_ERROR' : 'GENERAL_ERROR',
+    ...(err instanceof DetApiError && {
+      det_api_response: err.detResponse,
+      det_method: err.method,
+      det_path: err.path,
+    }),
     // ...(isDevelopment && { stack: err.stack }),
   });
 }

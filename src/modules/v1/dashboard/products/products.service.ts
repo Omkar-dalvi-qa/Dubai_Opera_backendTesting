@@ -15,6 +15,7 @@ import {
 } from '@/utils/commonFunctions';
 import {
   CreateProductPayload,
+  DetPerformanceSyncResponse,
   EventCastAndCrewPayload,
   EventConfigPayload,
   ScheduleSaleChannelOverridePayload,
@@ -30,7 +31,7 @@ import {
 import { getPaginationOptions } from '@/utils/pagination';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
-import { detService } from '@/utils/det.service';
+import { detService, DetApiError } from '@/utils/det.service';
 import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
 import moment from 'moment';
 import { getEventAddonSoldQuantitiesByKey } from '@/utils/event-addon-sold-quantity.helper';
@@ -5614,7 +5615,7 @@ export class ProductService {
     organization_id: number,
     productId: number,
     performanceCodeInput?: string,
-  ) {
+  ): Promise<DetPerformanceSyncResponse> {
     const product = await prisma.product.findFirst({
       where: {
         id: productId,
@@ -6228,12 +6229,16 @@ export class ProductService {
       });
 
       return {
+        performance_code: detEvent.performance_code,
+        det_api_response: performanceMap,
         event_id: detEvent.id,
         product_id: detEvent.product_id,
-        performance_code: detEvent.performance_code,
         synced_at: new Date().toISOString(),
       };
     } catch (err) {
+      if (err instanceof DetApiError) {
+        throw err;
+      }
       console.log(err);
       throw new Error('Failed to sync DET performance data');
     }
