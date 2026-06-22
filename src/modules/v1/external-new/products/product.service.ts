@@ -76,12 +76,20 @@ export class ProductService {
 
     let startDate = start_date ? moment(start_date).startOf('day').toDate() : null;
     let endDate = end_date ? moment(end_date).endOf('day').toDate() : null;
+    const scheduleDateTo =
+      endDate ?? (start_date ? moment(start_date).endOf('day').toDate() : null);
     const now = moment().toDate();
     const isPast = type === 'past';
+    const scheduleAccessWhere = buildScheduleDistributorAccessWhere(
+      req.distributor.sale_channel.id,
+      req.distributor.id,
+    );
 
     const productWhere: Prisma.productWhereInput = {
       is_deleted: false,
-      status: 'PUBLISHED',
+      status: isPast
+        ? { in: [product_status.PUBLISHED, product_status.ARCHIVED] }
+        : product_status.PUBLISHED,
       product_type: { in: productTypeMap[product_type as keyof typeof productTypeMap] },
       ...(productIds.length > 0 && { id: { in: productIds } }),
       // id: { in: allowedProductIds },
@@ -108,21 +116,37 @@ export class ProductService {
       ...(allowedBusinessUnitIds.length > 0 && {
         business_unit_id: { in: allowedBusinessUnitIds },
       }),
-      ...(startDate
-        ? {
-            eventConfigs: {
-              some: {
-                is_deleted: false,
-                is_active: true,
-                start_datetime: {
-                  gte: startDate,
-                  ...(endDate && { lte: endDate }),
-                },
-              },
-            },
-          }
-        : isPast
+      ...(isPast
+        ? startDate
           ? {
+              // Past + calendar day: schedule on that date, already ended, event fully past.
+              AND: [
+                {
+                  schedules: {
+                    some: {
+                      is_deleted: false,
+                      is_active: true,
+                      start_datetime: {
+                        gte: startDate,
+                        lte: scheduleDateTo!,
+                        lt: now,
+                        not: null,
+                      },
+                    },
+                  },
+                },
+                {
+                  schedules: {
+                    none: {
+                      is_deleted: false,
+                      is_active: true,
+                      start_datetime: { gt: now },
+                    },
+                  },
+                },
+              ],
+            }
+          : {
               // Past = ALL of the event's shows/schedules have ended. The event must have at
               // least one dated schedule in the past, and no schedule whose start_datetime is
               // still in the future (full datetime comparison against now).
@@ -147,6 +171,19 @@ export class ProductService {
                 },
               ],
             }
+        : startDate
+          ? {
+              eventConfigs: {
+                some: {
+                  is_deleted: false,
+                  is_active: true,
+                  start_datetime: {
+                    gte: startDate,
+                    ...(scheduleDateTo ? { lte: scheduleDateTo } : {}),
+                  },
+                },
+              },
+            }
           : {
               eventConfigs: {
                 some: {
@@ -160,14 +197,13 @@ export class ProductService {
               },
             }),
       ...(product_type === 'EVENT'
-        ? {
-            schedules: {
-              some: buildScheduleDistributorAccessWhere(
-                req.distributor.sale_channel.id,
-                req.distributor.id,
-              ),
-            },
-          }
+        ? isPast
+          ? {}
+          : {
+              schedules: {
+                some: scheduleAccessWhere,
+              },
+            }
         : {
             schedules: {
               some: {
@@ -182,6 +218,16 @@ export class ProductService {
             },
           }),
     };
+
+    if (productIds.length > 0) {
+      console.log('[getAllProducts] productWhere (product_ids filter):', {
+        productIds,
+        type,
+        season: seasonSlug,
+        isPast,
+        where: JSON.stringify(productWhere, null, 2),
+      });
+    }
 
     const [rows, total] = await Promise.all([
       prisma.product.findMany({
@@ -223,7 +269,7 @@ export class ProductService {
                 ? {
                     start_datetime: {
                       gte: startDate,
-                      ...(endDate && { lte: endDate }),
+                      ...(scheduleDateTo ? { lte: scheduleDateTo } : {}),
                     },
                   }
                 : isPast
@@ -261,20 +307,43 @@ export class ProductService {
           },
           ...(product_type === 'EVENT'
             ? {
+                ...(isPast
+                  ? {
+                      schedules: {
+                        where: {
+                          is_deleted: false,
+                          is_active: true,
+                          start_datetime: {
+                            lt: now,
+                            not: null,
+                            ...(startDate && scheduleDateTo
+                              ? { gte: startDate, lte: scheduleDateTo }
+                              : {}),
+                          },
+                        },
+                        select: {
+                          id: true,
+                          start_datetime: true,
+                          end_datetime: true,
+                        },
+                      },
+                    }
+                  : {}),
                 eventPricings: {
                   where: {
                     is_deleted: false,
                     is_active: true,
-                    eventPricingSchedules: {
-                      some: {
-                        is_deleted: false,
-                        is_active: true,
-                        schedule: buildScheduleDistributorAccessWhere(
-                          req.distributor.sale_channel.id,
-                          req.distributor.id,
-                        ),
-                      },
-                    },
+                    ...(isPast
+                      ? {}
+                      : {
+                          eventPricingSchedules: {
+                            some: {
+                              is_deleted: false,
+                              is_active: true,
+                              schedule: scheduleAccessWhere,
+                            },
+                          },
+                        }),
                   },
                   select: {
                     price: true,
@@ -367,6 +436,9 @@ export class ProductService {
 
     const validateSaleChannel = (p: any) => {
       if (!p.product_type) return false;
+      if (isPast && p.product_type === 'EVENT') {
+        return true;
+      }
       let validate = false;
       switch (p.product_type) {
         case 'EVENT': {
@@ -401,11 +473,19 @@ export class ProductService {
               .filter((n: number) => Number.isFinite(n));
             minPrice = eventPrices.length > 0 ? Math.min(...eventPrices) : null;
 
-            const eventDates = (row.eventConfigs || [])
-              .map((ec: any) => ec?.start_datetime)
-              .filter((d: any) => d != null)
-              .map((d: any) => new Date(d))
+            const scheduleDates = (row.schedules ?? [])
+              .map((s: { start_datetime?: Date | string | null }) => s?.start_datetime)
+              .filter((d: unknown) => d != null)
+              .map((d: unknown) => new Date(d as string | Date))
               .filter((d: Date) => !Number.isNaN(d.getTime()));
+
+            const eventDates = isPast
+              ? scheduleDates
+              : (row.eventConfigs || [])
+                  .map((ec: any) => ec?.start_datetime)
+                  .filter((d: any) => d != null)
+                  .map((d: any) => new Date(d))
+                  .filter((d: Date) => !Number.isNaN(d.getTime()));
 
             isScheduleUpcoming = eventDates.some((d: Date) => d > now);
 
@@ -413,8 +493,18 @@ export class ProductService {
               eventDates.length > 0
                 ? new Date(Math.min(...eventDates.map((d: Date) => d.getTime()))).toISOString()
                 : null;
-            endDate =
-              eventDates.length > 0
+            endDate = isPast
+              ? (() => {
+                  const scheduleEndDates = (row.schedules ?? [])
+                    .map((s: { end_datetime?: Date | string | null }) => s?.end_datetime)
+                    .filter((d: unknown) => d != null)
+                    .map((d: unknown) => new Date(d as string | Date))
+                    .filter((d: Date) => !Number.isNaN(d.getTime()));
+                  return scheduleEndDates.length > 0
+                    ? new Date(Math.max(...scheduleEndDates.map((d: Date) => d.getTime()))).toISOString()
+                    : startDate;
+                })()
+              : eventDates.length > 0
                 ? new Date(Math.max(...eventDates.map((d: Date) => d.getTime()))).toISOString()
                 : null;
             seasonLabel =
@@ -1183,6 +1273,9 @@ export class ProductService {
       throw new Error('The distributor is not authenticated');
     }
 
+    const { locale } = req.query as { locale?: string };
+    const translationLanguageId = await resolveTranslationLanguageId(locale);
+
     const allowedBusinessUnitIds = [...new Set(req.distributor.business_unit_ids.map(Number))];
     const allowedProductIds = [...new Set(req.distributor.product_ids.map(Number))];
 
@@ -1191,6 +1284,13 @@ export class ProductService {
     }
 
     const statusFilter = [product_status.PUBLISHED, product_status.PRIVATE];
+    const saleChannelId = req.distributor.sale_channel.id;
+    const schedulePriceCardWhere = {
+      sale_channel_id: saleChannelId,
+      is_deleted: false,
+      is_active: true,
+      voucher_id: null,
+    };
 
     const product = await prisma.product.findFirst({
       where: {
@@ -1202,16 +1302,67 @@ export class ProductService {
       },
       select: {
         id: true,
+        name: true,
         product_type: true,
         slug: true,
+        description: true,
+        short_description: true,
+        status: true,
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+        business_unit: {
+          select: {
+            country: {
+              select: {
+                currency: {
+                  select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                    symbol: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        product_addon: {
+          where: { addon: { is_deleted: false, is_active: true } },
+          take: 1,
+          select: { addon_id: true },
+        },
+        images: {
+          select: {
+            imageUrl: true,
+            image_set: {
+              select: {
+                name: true,
+                height: true,
+                width: true,
+              },
+            },
+          },
+        },
+        ...(translationLanguageId != null && {
+          productTranslations: {
+            where: { language_id: translationLanguageId },
+            take: 1,
+            select: {
+              name: true,
+              description: true,
+              short_description: true,
+            },
+          },
+        }),
         schedules: {
           where: {
             schedulePriceCards: {
-              some: {
-                sale_channel_id: req.distributor.sale_channel.id,
-                is_deleted: false,
-                is_active: true,
-              },
+              some: schedulePriceCardWhere,
             },
           },
           select: {
@@ -1272,11 +1423,7 @@ export class ProductService {
           },
         },
         schedulePriceCards: {
-          where: {
-            sale_channel_id: req.distributor.sale_channel.id,
-            is_deleted: false,
-            is_active: true,
-          },
+          where: schedulePriceCardWhere,
           select: {
             price_card: {
               select: {
@@ -1310,8 +1457,6 @@ export class ProductService {
       },
     });
 
-    console.log('transformedProduct===>', JSON.stringify(schedulesRaw, null, 2));
-
     // Apply distributor's allowed_days_of_week (from settings_json, set on req in
     // verifyExternalAccessKey). Empty list = no day-of-week restriction.
     const allowedDaysSet = new Set(
@@ -1338,8 +1483,6 @@ export class ProductService {
         accessCtx,
       );
 
-      console.log('allowedScheduleIds===>1', allowedScheduleIds,scheduleIdsUsingOverrides);
-
       if (allowedScheduleIds.size === 0) {
         throw new AppError('Product not available for this distributor', 404);
       }
@@ -1364,6 +1507,8 @@ export class ProductService {
     let maxDuration: number | null = null;
 
     const updatePriceRange = (price: number) => {
+      if (!Number.isFinite(price) || price <= 0) return;
+
       if (minPrice === null || price < minPrice) {
         minPrice = price;
       }
@@ -1379,7 +1524,21 @@ export class ProductService {
     ) => {
       if (!startTime || !endTime) return;
 
-      const duration = moment(endTime).diff(moment(startTime), 'minutes');
+      const startMoment =
+        typeof startTime === 'string' && /^\d{2}:\d{2}$/.test(startTime)
+          ? moment(startTime, 'HH:mm', true)
+          : moment(startTime);
+      const endMoment =
+        typeof endTime === 'string' && /^\d{2}:\d{2}$/.test(endTime)
+          ? moment(endTime, 'HH:mm', true)
+          : moment(endTime);
+
+      if (!startMoment.isValid() || !endMoment.isValid()) return;
+
+      let duration = endMoment.diff(startMoment, 'minutes');
+      if (duration < 0) {
+        duration += 24 * 60;
+      }
 
       if (minDuration === null || duration < minDuration) {
         minDuration = duration;
@@ -1392,7 +1551,6 @@ export class ProductService {
 
     switch (product.product_type) {
       case 'EVENT': {
-        console.log('eventPricingsByScheduleId===>', eventPricingsByScheduleId);
         if (!eventPricingsByScheduleId) {
           break;
         }
@@ -1439,11 +1597,31 @@ export class ProductService {
           break;
         }
         const productSchedules =
-          schedules?.map(schedule => {
+          schedules
+            ?.map(schedule => {
             const startTime = schedule.product_time_slot?.time_slot_range?.start_time;
             const endTime = schedule.product_time_slot?.time_slot_range?.end_time;
 
             updateDurationRange(startTime, endTime);
+
+            const tickets =
+              schedule.schedulePriceCards?.map(pc =>
+                pc.price_card.priceCardClasses.map(tc => ({
+                  class_id: tc.ticket_class.id,
+                  class_name: tc.ticket_class.name,
+                  types: tc.priceCardTicketTypes.map(ptt => {
+                    const price = Number(ptt.price ?? 0);
+
+                    updatePriceRange(price);
+
+                    return {
+                      type_id: ptt.ticket_type.id,
+                      type_name: ptt.ticket_type.name,
+                      price,
+                    };
+                  }),
+                })),
+              ) ?? [];
 
             return {
               schedule_id: schedule.id,
@@ -1453,26 +1631,13 @@ export class ProductService {
                 start_time: startTime ? moment(startTime).format('HH:mm') : null,
                 end_time: endTime ? moment(endTime).format('HH:mm') : null,
               },
-              tickets:
-                schedule.schedulePriceCards?.map(pc =>
-                  pc.price_card.priceCardClasses.map(tc => ({
-                    class_id: tc.ticket_class.id,
-                    class_name: tc.ticket_class.name,
-                    types: tc.priceCardTicketTypes.map(ptt => {
-                      const price = Number(ptt.price ?? 0);
-
-                      updatePriceRange(price);
-
-                      return {
-                        type_id: ptt.ticket_type.id,
-                        type_name: ptt.ticket_type.name,
-                        price,
-                      };
-                    }),
-                  })),
-                ) ?? [],
+              tickets,
             };
-          }) ?? [];
+          })
+            .filter(schedule => {
+              const ticketGroups = schedule.tickets ?? [];
+              return ticketGroups.some(group => Array.isArray(group) && group.length > 0);
+            }) ?? [];
 
         finalSchedules.push(...productSchedules);
 
@@ -1480,8 +1645,35 @@ export class ProductService {
       }
     }
 
+    const tr = translationLanguageId != null ? product.productTranslations?.[0] : null;
+    const pickStr = (localized: string | null | undefined, en: string | null | undefined) =>
+      localized != null && String(localized).trim() !== '' ? localized : (en ?? null);
+
+    const name = pickStr(tr?.name, product.name);
+    const description = pickStr(tr?.description, product.description);
+    const short_description = pickStr(tr?.short_description, product.short_description);
+
     return {
+      product_id: product.id,
+      name,
       slug: product.slug,
+      description,
+      short_description,
+      status: product.status,
+      category: product.category,
+      images:
+        product.images.map((image: any) => ({
+          imageUrl: image.imageUrl,
+          name: image.image_set?.name ?? null,
+          height: image.image_set?.height ?? null,
+          width: image.image_set?.width ?? null,
+        })) ?? [],
+      currency: product.business_unit?.country?.currency ?? null,
+      has_addons: Array.isArray(product.product_addon) && product.product_addon.length > 0,
+      min_price: minPrice,
+      max_price: maxPrice,
+      min_duration: minDuration,
+      max_duration: maxDuration,
       schedules: finalSchedules,
     };
   }

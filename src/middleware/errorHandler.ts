@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { logger } from '@/config/logger';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 import { capturePosthogException } from '@/services/posthog-logs.service';
 // import { config } from '../config/env';
 
@@ -76,7 +76,10 @@ export function errorHandler(
 
   logger.error(
     {
+      ...POSTHOG_SEND,
       type: 'GENERAL_ERROR',
+      imp_log_key: `app.error.${statusCode}`,
+      module: 'middleware',
       // message: err.message,
       // stack: isDevelopment ? err.stack : undefined,
       statusCode,

@@ -1,6 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 
 type HttpMethod = 'GET' | 'POST' | 'DELETE';
 type DetJson = Record<string, unknown>;
@@ -48,6 +47,17 @@ function maskDetUrl(url: string): string {
   } catch {
     return url;
   }
+}
+
+function detApiFields(path: string, extra?: Record<string, unknown>) {
+  const normalizedPath = path.replace(/^\//, '').replace(/\//g, '.') || 'root';
+  return {
+    ...POSTHOG_SEND,
+    imp_log_key: `integration.det.api.${normalizedPath}`,
+    module: 'integration' as const,
+    operation: 'detApiRequest',
+    ...extra,
+  };
 }
 
 export class DetService {
@@ -159,18 +169,14 @@ export class DetService {
     } catch (error) {
       logger.error(
         {
-          integration: 'DET',
-          organizationId: organizationId ?? null,
+          ...detApiFields('credentials', {
+            integration: 'DET',
+            organizationId: organizationId ?? null,
+          }),
           err: error,
         },
         'DET credentials load failed',
       );
-      void capturePosthogException(error, {
-        integration: 'DET',
-        source: 'det.service',
-        operation: 'loadCredentials',
-        organizationId: organizationId ?? null,
-      });
       throw error;
     }
   }
@@ -319,11 +325,13 @@ export class DetService {
     }
 
     const requestLog = {
-      integration: 'DET',
-      method,
-      path,
-      url: maskedUrl,
-      organizationId: organizationId ?? null,
+      ...detApiFields(path, {
+        integration: 'DET',
+        method,
+        path,
+        url: maskedUrl,
+        organizationId: organizationId ?? null,
+      }),
       detRequest: {
         headers: maskDetHeaders(headers),
         body: body ?? null,
@@ -338,36 +346,27 @@ export class DetService {
       const parsedBody = this.tryParseResponseBody<T>(text);
 
       if (!response.ok) {
+        const apiError = new Error(`DET API request failed: ${method} ${path} (${response.status})`);
         const errorPayload = {
           ...requestLog,
           status: response.status,
           detResponse: parsedBody as unknown as Record<string, unknown>,
+          err: apiError,
         };
         logger.error(errorPayload, 'DET API request failed');
-        void capturePosthogException(
-          new Error(`DET API request failed: ${method} ${path} (${response.status})`),
-          {
+        throw apiError;
+      }
+
+      logger.info(
+        {
+          ...detApiFields(path, {
             integration: 'DET',
-            source: 'det.service',
-            operation: 'request',
             method,
             path,
             url: maskedUrl,
             organizationId: organizationId ?? null,
             status: response.status,
-          },
-        );
-        throw new Error(`DET API request failed: ${method} ${path} (${response.status})`);
-      }
-
-      logger.info(
-        {
-          integration: 'DET',
-          method,
-          path,
-          url: maskedUrl,
-          organizationId: organizationId ?? null,
-          status: response.status,
+          }),
           detResponse: parsedBody as unknown as Record<string, unknown>,
         },
         'DET API response',
@@ -386,15 +385,6 @@ export class DetService {
         },
         'DET API request error',
       );
-      void capturePosthogException(error, {
-        integration: 'DET',
-        source: 'det.service',
-        operation: 'request',
-        method,
-        path,
-        url: maskedUrl,
-        organizationId: organizationId ?? null,
-      });
       throw error;
     }
   }

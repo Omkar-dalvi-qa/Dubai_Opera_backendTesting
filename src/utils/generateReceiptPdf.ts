@@ -1,6 +1,5 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { generateReceiptPDF } from '@/templates/receipt-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import { reservation_status, payment_status } from '@prisma/client';
@@ -378,12 +377,7 @@ export async function generateReceiptPdf(orderNumber: string): Promise<string[]>
 			},
 			'PDF generation failed',
 		);
-		void capturePosthogException(error, {
-			module: 'cron',
-			source: 'generateReceiptPdf',
-			operation: 'generateReceiptPdf',
-			orderNumber,
-		});
+
 		throw error;
 	}
 }

@@ -1,6 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 import { email_resend_reason } from '@prisma/client';
 import * as cron from 'node-cron';
 import { detService } from '@/utils/det.service';
@@ -9,9 +8,19 @@ const DET_SYNC_OPERATION = 'syncDetPerformanceData';
 
 function detSyncFields(extra?: Record<string, unknown>) {
   return {
+    ...POSTHOG_SEND,
     module: 'cron' as const,
     operation: DET_SYNC_OPERATION,
+    imp_log_key: 'cron.det.sync.step',
     ...extra,
+  };
+}
+
+function detSyncTypedFields(type: string, extra?: Record<string, unknown>) {
+  return {
+    ...detSyncFields(extra),
+    type,
+    imp_log_key: `cron.det.sync.${type}`,
   };
 }
 
@@ -151,10 +160,7 @@ export async function syncDetPerformanceData(): Promise<void> {
           });
 
     logger.info(
-      {
-        type: 'det_sync_started',
-        ...detSyncFields({ recordCount: allDETSyncBookingRecords.length }),
-      },
+      detSyncTypedFields('det_sync_started', { recordCount: allDETSyncBookingRecords.length }),
       'DET sync started',
     );
 
@@ -179,14 +185,11 @@ export async function syncDetPerformanceData(): Promise<void> {
             : null;
         performanceCode = String(scheduleDetail?.det_performance_code ?? '').trim();
         logger.info(
-          {
-            type: 'det_sync_started',
-            ...detSyncFields({
-              transactionId: bookingRecord.transaction_id,
-              bookingRecordId: bookingRecord.id,
-              performanceCode,
-            }),
-          },
+          detSyncTypedFields('det_sync_started', {
+            transactionId: bookingRecord.transaction_id,
+            bookingRecordId: bookingRecord.id,
+            performanceCode,
+          }),
           'DET sync started for performance code',
         );
         detLogs = await prisma.det_logs.create({
@@ -463,15 +466,12 @@ export async function syncDetPerformanceData(): Promise<void> {
 
               const orderId = responseData['orderId'] as string;
               logger.info(
-                {
-                  type: 'det_sync_completed',
-                  ...detSyncFields({
-                    transactionId: bookingRecord.transaction_id,
-                    performanceCode,
-                    orderId,
-                    basketId,
-                  }),
-                },
+                detSyncTypedFields('det_sync_completed', {
+                  transactionId: bookingRecord.transaction_id,
+                  performanceCode,
+                  orderId,
+                  basketId,
+                }),
                 'DET sync completed for performance code',
               );
 
@@ -544,25 +544,14 @@ export async function syncDetPerformanceData(): Promise<void> {
         }
       } catch (error) {
         logger.error(
-          {
-            type: 'det_sync_failed',
-            ...detSyncFields({
-              transactionId: bookingRecord.transaction_id,
-              bookingRecordId: bookingRecord.id,
-              performanceCode: performanceCode || undefined,
-            }),
-            err: error,
-          },
-          'DET sync failed',
-        );
-        void capturePosthogException(error, {
-          ...detSyncFields({
+          detSyncTypedFields('det_sync_failed', {
             transactionId: bookingRecord.transaction_id,
             bookingRecordId: bookingRecord.id,
             performanceCode: performanceCode || undefined,
+            err: error,
           }),
-          source: 'detSyncBooking',
-        });
+          'DET sync failed',
+        );
 
         if (detLogs) {
           await prisma.det_logs.update({
@@ -581,25 +570,14 @@ export async function syncDetPerformanceData(): Promise<void> {
     }
 
     logger.info(
-      {
-        type: 'det_sync_completed',
-        ...detSyncFields({ recordCount: allDETSyncBookingRecords.length }),
-      },
+      detSyncTypedFields('det_sync_completed', { recordCount: allDETSyncBookingRecords.length }),
       'DET sync completed',
     );
   } catch (error) {
     logger.error(
-      {
-        type: 'det_sync_failed',
-        ...detSyncFields(),
-        err: error,
-      },
+      detSyncTypedFields('det_sync_failed', { err: error }),
       'DET sync failed',
     );
-    void capturePosthogException(error, {
-      ...detSyncFields(),
-      source: 'detSyncBooking',
-    });
   }
 }
 

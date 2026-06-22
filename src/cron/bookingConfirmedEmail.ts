@@ -1,8 +1,7 @@
 import * as cron from 'node-cron';
 import { Prisma, reservation_status } from '@prisma/client';
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 import { sendBookingConfirmedEmail } from '@/utils/booking-email';
 import { generateTicketPdf } from '@/utils/generateTicketPdf';
 import { generateReceiptPdf } from '@/utils/generateReceiptPdf';
@@ -15,6 +14,7 @@ let isProcessing = false;
 
 function impEmailFields(impLogKey: string, extra?: Record<string, unknown>) {
   return {
+    ...POSTHOG_SEND,
     imp_log: IMP_LOG,
     imp_log_key: impLogKey,
     module: 'external' as const,
@@ -172,10 +172,6 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
                   },
                   'PDF generation failed',
                 );
-                void capturePosthogException(error, {
-                  ...impEmailFields('external.email.pdf_generation_failed', { orderNumber }),
-                  source: 'bookingConfirmedEmail',
-                });
                 throw error;
               }
 
@@ -198,10 +194,6 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
                   },
                   'PDF generation failed',
                 );
-                void capturePosthogException(error, {
-                  ...impEmailFields('external.email.pdf_generation_failed', { orderNumber }),
-                  source: 'bookingConfirmedEmail',
-                });
                 throw error;
               }
 
@@ -246,12 +238,6 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
             },
             'Transaction confirmation email failed',
           );
-          void capturePosthogException(error, {
-            ...impEmailFields('external.email.transaction_email_failed', {
-              orderNumber: reservation.order_number,
-            }),
-            source: 'bookingConfirmedEmail',
-          });
         }
 
         await releaseClaim(reservation.id);
@@ -266,10 +252,6 @@ export async function retryPendingBookingConfirmationEmails(): Promise<void> {
       },
       'Transaction confirmation email batch failed',
     );
-    void capturePosthogException(error, {
-      ...impEmailFields('external.email.transaction_email_batch_failed'),
-      source: 'bookingConfirmedEmail',
-    });
   } finally {
     isProcessing = false;
   }
