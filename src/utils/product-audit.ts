@@ -78,6 +78,73 @@ export function diffScalarFields(
   return changes;
 }
 
+/**
+ * Maps a scalar `*_id` field to the Prisma model + column that holds a human-readable name,
+ * so logs show e.g. "Stalls Layout" instead of "layout_id: 42".
+ */
+const ID_FIELD_NAME_SOURCES: Record<string, { model: string; nameField: string }> = {
+  base_price_card_id: { model: 'price_card', nameField: 'name' },
+  price_card_id: { model: 'price_card', nameField: 'name' },
+  business_unit_id: { model: 'business_unit', nameField: 'name' },
+  location_id: { model: 'location', nameField: 'name' },
+  sub_location_id: { model: 'sub_location', nameField: 'name' },
+  organization_id: { model: 'organization', nameField: 'name' },
+  category_id: { model: 'category', nameField: 'name' },
+  event_series_id: { model: 'event_series', nameField: 'name' },
+  event_season_id: { model: 'event_season', nameField: 'name' },
+  voucher_id: { model: 'voucher', nameField: 'code' },
+  screen_id: { model: 'screen', nameField: 'name' },
+  default_layout_id: { model: 'screen_layout', nameField: 'label' },
+  layout_id: { model: 'screen_layout', nameField: 'label' },
+};
+
+async function resolveIdToName(
+  field: string,
+  value: unknown,
+): Promise<string | null> {
+  const src = ID_FIELD_NAME_SOURCES[field];
+  if (!src) return null;
+  const id = Number(value);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  try {
+    const row = await (prisma as any)[src.model].findUnique({
+      where: { id },
+      select: { [src.nameField]: true },
+    });
+    const name = row?.[src.nameField];
+    return name != null && String(name).trim() ? String(name).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Replaces numeric values of known `*_id` fields with their resolved name (falling back to
+ * `#<id>` when the name can't be found), so the logs read meaningfully to humans.
+ */
+export async function resolveIdNamesInChanges(
+  changes: AuditChange[],
+): Promise<AuditChange[]> {
+  return Promise.all(
+    changes.map(async (c) => {
+      if (!(c.field in ID_FIELD_NAME_SOURCES)) return c;
+      const [beforeName, afterName] = await Promise.all([
+        resolveIdToName(c.field, c.before),
+        resolveIdToName(c.field, c.after),
+      ]);
+      const fmt = (raw: unknown, name: string | null): unknown => {
+        if (raw == null || raw === '') return raw ?? null;
+        return name ?? `#${String(raw)}`;
+      };
+      return {
+        field: c.field.replace(/_id$/, ''),
+        before: fmt(c.before, beforeName),
+        after: fmt(c.after, afterName),
+      };
+    }),
+  );
+}
+
 export type ProductAuditLogItem = {
   id: number;
   action: string;

@@ -9,6 +9,7 @@ import {
   diffScalarFields,
   getProductAuditLogs,
   logProductAudit,
+  resolveIdNamesInChanges,
 } from '@/utils/product-audit';
 
 const productService = new ProductService();
@@ -131,11 +132,12 @@ export class ProductController {
 
       if (!payload.isCopyMode && before) {
         const after = await prisma.product.findFirst({ where: { id: productId } });
-        const changes = diffScalarFields(
+        const rawChanges = diffScalarFields(
           before as unknown as Record<string, unknown>,
           after as unknown as Record<string, unknown>,
         ).filter((c) => c.field !== 'updated_at');
-        if (changes.length > 0) {
+        if (rawChanges.length > 0) {
+          const changes = await resolveIdNamesInChanges(rawChanges);
           await logProductAudit({
             userId: req.user?.id ?? null,
             productId,
