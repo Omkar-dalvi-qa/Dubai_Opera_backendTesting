@@ -79,11 +79,27 @@ export type BookingImportContext = {
   event_pricing_id?: number | null;
   det_section?: string | null;
   det_section_code?: string | null;
+  sale_channel_id?: number | null;
+  sale_channel_name?: string | null;
+  sale_channel_code?: string | null;
 };
 
 export function parseCsvDecimal(val: string | undefined): number {
   const n = parseFloat(String(val ?? '').trim().replace(/,/g, '') || '0');
   return Number.isNaN(n) ? 0 : n;
+}
+
+export function parseCsvExternalDistributorId(row: CsvRow): number | null {
+  const raw = row['Created By Ticket Channel (Booking) (Booking)']?.trim() ?? '';
+  if (!raw) return null;
+  const id = Number.parseInt(raw, 10);
+  return Number.isNaN(id) || id <= 0 ? null : id;
+}
+
+export function saleChannelCodeFromDistributorId(
+  externalDistributorId: number | null,
+): 'POS' | 'THIRD_PARTY' {
+  return externalDistributorId != null ? 'THIRD_PARTY' : 'POS';
 }
 
 export function parseCsvDate(val: string | undefined): Date | null {
@@ -527,11 +543,11 @@ export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportCont
     offer_discount_amount: null,
 
     source: row['Created By Ticket Channel (Booking) (Booking)']?.trim() || null,
-    external_distributor_id: null,
+    external_distributor_id: parseCsvExternalDistributorId(row),
     external_distributor_name: row['Partner (Booking) (Booking)']?.trim() || null,
-    sale_channel_id: null,
-    sale_channel_name: row['Price List (Booking) (Booking)']?.trim() || null,
-    sale_channel_code: null,
+    sale_channel_id: context.sale_channel_id ?? null,
+    sale_channel_name: context.sale_channel_name ?? null,
+    sale_channel_code: context.sale_channel_code ?? null,
     price_card_id: null,
     price_card_name: null,
 
