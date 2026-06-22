@@ -1,6 +1,5 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { AppError } from '@/middleware/errorHandler';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
@@ -58,10 +57,6 @@ function logAddonFailed(ctx: AddonLogContext, error: unknown): void {
     },
     'External addon failed',
   );
-  void capturePosthogException(error, {
-    ...addonBaseFields(ctx),
-    source: 'addon.service',
-  });
 }
 
 function logAddonBookingStarted(ctx: AddonLogContext): void {
@@ -93,10 +88,6 @@ function logAddonBookingFailed(ctx: AddonLogContext, error: unknown): void {
     },
     'External booking failed',
   );
-  void capturePosthogException(error, {
-    ...addonBaseFields(ctx),
-    source: 'addon.service',
-  });
 }
 
 function normalizePostCheckoutItems(items: PostCheckoutAddonLine[]): PostCheckoutAddonLine[] {

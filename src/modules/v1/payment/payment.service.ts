@@ -1,6 +1,4 @@
 import { prisma } from '@/config/prisma';
-import { secureLogger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { AppError } from '@/middleware/errorHandler';
 import type { Request, Response } from 'express';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
@@ -9,6 +7,16 @@ import { emailService } from '@/utils/email.service';
 import { generateUuidV7 } from '@/utils/entity-id';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
 import { encryptUpgHash } from './upg-hash';
+import {
+  callbackQueryScalars,
+  gatewayResponseScalars,
+  logPayLaterInitiatedWide,
+  logPaymentCallbackWide,
+  logPaymentGatewayWideEvent,
+  logPaymentGatewayWideFailure,
+  logPaymentInitiatedWide,
+  type PaymentLogContext,
+} from './payment.logging';
 // import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 
 type UpgJwtTokenResponse = {
@@ -178,40 +186,6 @@ type PostCheckoutAddonUpgItem = PostCheckoutAddonLine;
 
 export class PaymentService {
   private readonly bookingService = new BookingService();
-
-  private logPaymentCallbackFailed(
-    error: unknown,
-    context: {
-      operation: string;
-      orderId?: string;
-      reservationId?: string;
-      transactionId?: string;
-      gatewayStatus?: string;
-    },
-  ): void {
-    secureLogger.error(
-      {
-        type: 'payment_callback_failed',
-        module: 'payment',
-        operation: context.operation,
-        orderId: context.orderId,
-        reservationId: context.reservationId,
-        transactionId: context.transactionId,
-        gatewayStatus: context.gatewayStatus,
-        err: error,
-      },
-      'Payment callback failed',
-    );
-    void capturePosthogException(error, {
-      module: 'payment',
-      source: 'payment.service',
-      operation: context.operation,
-      orderId: context.orderId,
-      reservationId: context.reservationId,
-      transactionId: context.transactionId,
-      gatewayStatus: context.gatewayStatus,
-    });
-  }
 
   private createOrderId(reservationId: string): string {
     const environment = String(process.env['NODE_ENV'] ?? 'dev')
@@ -518,29 +492,61 @@ export class PaymentService {
 
   async createJwtToken(): Promise<UpgJwtTokenResponse> {
     const cfg = this.getUpgConfigFromEnv();
-
+    const operation = 'createJwtToken';
     const url = `${cfg.baseUrl}/generate/jwt`;
-    const { status, headers } = await fetchJsonWithTimeout(
-      url,
-      { method: 'POST', headers: await this.upgHeaders(cfg) },
-      10_000,
-    );
+    const gatewayCtx: PaymentLogContext = { operation };
+    const started = Date.now();
 
-    if (status < 200 || status >= 300) {
-      throw new AppError('Failed to generate payment jwt-token', 502);
+    try {
+      const { status, headers } = await fetchJsonWithTimeout(
+        url,
+        { method: 'POST', headers: await this.upgHeaders(cfg) },
+        10_000,
+      );
+
+      const jwtReceived = headers.has('jwt-token');
+      logPaymentGatewayWideEvent(gatewayCtx, {
+        event: 'payment.gateway.jwt',
+        url,
+        method: 'POST',
+        durationMs: Date.now() - started,
+        httpStatus: status,
+        status: status >= 200 && status < 300 && jwtReceived ? 'success' : 'failed',
+        scalars: { jwt_received: jwtReceived },
+      });
+
+      if (status < 200 || status >= 300) {
+        throw new AppError('Failed to generate payment jwt-token', 502);
+      }
+
+      const token = headers.get('jwt-token') || headers.get('jwt-token'.toLowerCase());
+      if (!token) {
+        throw new AppError('Payment gateway did not return jwt-token header', 502);
+      }
+
+      return { jwt_token: token };
+    } catch (error) {
+      logPaymentGatewayWideFailure(
+        gatewayCtx,
+        {
+          event: 'payment.gateway.jwt',
+          url,
+          method: 'POST',
+          durationMs: Date.now() - started,
+        },
+        error,
+      );
+      throw error;
     }
-
-    const token = headers.get('jwt-token') || headers.get('jwt-token'.toLowerCase());
-    if (!token) {
-      throw new AppError('Payment gateway did not return jwt-token header', 502);
-    }
-
-    return { jwt_token: token };
   }
 
   async initiatePayment(payload: Record<string, unknown>): Promise<UpgInitiateResponse> {
     const cfg = this.getUpgConfigFromEnv();
     const url = `${cfg.baseUrl}/paymentAPI/initiate`;
+    const orderId =
+      typeof payload['order_id'] === 'string' ? String(payload['order_id']).trim() : undefined;
+    const gatewayCtx: PaymentLogContext = { operation: 'initiatePayment', orderId };
+    const started = Date.now();
 
     const jwtToken =
       typeof payload['jwt_token'] === 'string' && String(payload['jwt_token']).trim() !== ''
@@ -549,34 +555,64 @@ export class PaymentService {
 
     const { jwt_token: _dropToken, ...body } = payload;
 
-    console.log('[UPG PG] initiatePayment', { url, payload: body });
-
-    const { status, json } = await fetchJsonWithTimeout(
-      url,
-      { method: 'POST', headers: await this.upgHeaders(cfg, jwtToken), body: JSON.stringify(body) },
-      20_000,
-    );
-
-    console.log('[UPG PG] initiatePayment response', { status, body: json });
-
-    if (status < 200 || status >= 300) {
-      throw new AppError(
-        typeof (json as any)?.message === 'string' && (json as any).message.trim()
-          ? String((json as any).message)
-          : 'Payment initiation failed',
-        502,
+    try {
+      const { status, json } = await fetchJsonWithTimeout(
+        url,
+        { method: 'POST', headers: await this.upgHeaders(cfg, jwtToken), body: JSON.stringify(body) },
+        20_000,
       );
-    }
 
-    return json as UpgInitiateResponse;
+      const ok = status >= 200 && status < 300;
+      logPaymentGatewayWideEvent(gatewayCtx, {
+        event: 'payment.gateway.initiate',
+        url,
+        method: 'POST',
+        durationMs: Date.now() - started,
+        httpStatus: status,
+        status: ok ? 'success' : 'failed',
+        scalars: {
+          payment_flow: 'pci',
+          ...gatewayResponseScalars(json),
+        },
+      });
+
+      if (!ok) {
+        throw new AppError(
+          typeof (json as any)?.message === 'string' && (json as any).message.trim()
+            ? String((json as any).message)
+            : 'Payment initiation failed',
+          502,
+        );
+      }
+
+      return json as UpgInitiateResponse;
+    } catch (error) {
+      if (!(error instanceof AppError)) {
+        logPaymentGatewayWideFailure(
+          gatewayCtx,
+          {
+            event: 'payment.gateway.initiate',
+            url,
+            method: 'POST',
+            durationMs: Date.now() - started,
+            scalars: { payment_flow: 'pci' },
+          },
+          error,
+        );
+      }
+      throw error;
+    }
   }
 
   async initiateRedirectPayment(
     payload: Record<string, unknown>,
   ): Promise<UpgRedirectInitiateResponse & { auth_url?: string }> {
     const cfg = this.getUpgConfigFromEnv();
-
     const url = `${cfg.baseUrl.replace(/\/+$/, '')}/payment/initiate`;
+    const orderId =
+      typeof payload['order_id'] === 'string' ? String(payload['order_id']).trim() : undefined;
+    const gatewayCtx: PaymentLogContext = { operation: 'initiateRedirectPayment', orderId };
+    const started = Date.now();
 
     const jwtToken = String(payload['jwt_token'] ?? '').trim();
     if (!jwtToken) {
@@ -585,38 +621,75 @@ export class PaymentService {
 
     const body = this.buildRedirectInitiateBody(payload, cfg);
 
-    // console.log('[UPG PG] initiateRedirectPayment', { url, payload: body });
-
-    const { status, json } = await fetchJsonWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: this.buildRedirectHeaders(cfg, jwtToken, payload),
-        body: JSON.stringify(body),
-      },
-      20_000,
-    );
-
-    // console.log('[UPG PG] initiateRedirectPayment response', { status, body: json });
-
-    const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
-    if (status < 200 || status >= 300 || String(parsed.status ?? '').toUpperCase() !== 'SUCCESS') {
-      throw new AppError(
-        String(parsed.error ?? '').trim() || 'Payment redirect initiation failed',
-        502,
+    try {
+      const { status, json } = await fetchJsonWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: this.buildRedirectHeaders(cfg, jwtToken, payload),
+          body: JSON.stringify(body),
+        },
+        20_000,
       );
-    }
 
-    if (!parsed.paymentUrl?.trim()) {
-      throw new AppError('Payment gateway did not return paymentUrl', 400);
-    }
+      const parsed = (json ?? {}) as UpgRedirectInitiateResponse;
+      const providerOk = String(parsed.status ?? '').toUpperCase() === 'SUCCESS';
+      const ok = status >= 200 && status < 300 && providerOk;
 
-    return { ...parsed, auth_url: parsed.paymentUrl };
+      logPaymentGatewayWideEvent(gatewayCtx, {
+        event: 'payment.gateway.initiate_redirect',
+        url,
+        method: 'POST',
+        durationMs: Date.now() - started,
+        httpStatus: status,
+        status: ok ? 'success' : 'failed',
+        scalars: {
+          payment_flow: 'redirect',
+          ...gatewayResponseScalars(json),
+        },
+      });
+
+      if (!ok) {
+        throw new AppError(
+          String(parsed.error ?? '').trim() || 'Payment redirect initiation failed',
+          502,
+        );
+      }
+
+      if (!parsed.paymentUrl?.trim()) {
+        throw new AppError('Payment gateway did not return paymentUrl', 400);
+      }
+
+      return { ...parsed, auth_url: parsed.paymentUrl };
+    } catch (error) {
+      if (!(error instanceof AppError)) {
+        logPaymentGatewayWideFailure(
+          gatewayCtx,
+          {
+            event: 'payment.gateway.initiate_redirect',
+            url,
+            method: 'POST',
+            durationMs: Date.now() - started,
+            scalars: { payment_flow: 'redirect' },
+          },
+          error,
+        );
+      }
+      throw error;
+    }
   }
 
   async getPaymentStatus(payload: Record<string, unknown>): Promise<UpgPaymentStatusResponse> {
     const cfg = this.getUpgConfigFromEnv();
     const url = `${cfg.baseUrl.replace(/\/+$/, '')}/paymentAPI/GetPaymentStatus`;
+    const orderId =
+      typeof payload['OrderId'] === 'string'
+        ? String(payload['OrderId']).trim()
+        : typeof payload['order_id'] === 'string'
+          ? String(payload['order_id']).trim()
+          : undefined;
+    const gatewayCtx: PaymentLogContext = { operation: 'getPaymentStatus', orderId };
+    const started = Date.now();
 
     const jwtToken =
       typeof payload['jwt_token'] === 'string' && String(payload['jwt_token']).trim() !== ''
@@ -624,25 +697,51 @@ export class PaymentService {
         : (await this.createJwtToken()).jwt_token;
 
     const { jwt_token: _dropToken, ...body } = payload;
-    // Postman includes AppKey in body; if caller omitted, we default it here.
     if (body['AppKey'] == null) body['AppKey'] = cfg.appKey;
 
-    const { status, json } = await fetchJsonWithTimeout(
-      url,
-      { method: 'POST', headers: await this.upgHeaders(cfg, jwtToken), body: JSON.stringify(body) },
-      20_000,
-    );
-
-    if (status < 200 || status >= 300) {
-      throw new AppError(
-        typeof (json as any)?.message === 'string' && (json as any).message.trim()
-          ? String((json as any).message)
-          : 'Failed to fetch payment status',
-        502,
+    try {
+      const { status, json } = await fetchJsonWithTimeout(
+        url,
+        { method: 'POST', headers: await this.upgHeaders(cfg, jwtToken), body: JSON.stringify(body) },
+        20_000,
       );
-    }
 
-    return json as UpgPaymentStatusResponse;
+      const ok = status >= 200 && status < 300;
+      logPaymentGatewayWideEvent(gatewayCtx, {
+        event: 'payment.gateway.status',
+        url,
+        method: 'POST',
+        durationMs: Date.now() - started,
+        httpStatus: status,
+        status: ok ? 'success' : 'failed',
+        scalars: gatewayResponseScalars(json),
+      });
+
+      if (!ok) {
+        throw new AppError(
+          typeof (json as any)?.message === 'string' && (json as any).message.trim()
+            ? String((json as any).message)
+            : 'Failed to fetch payment status',
+          502,
+        );
+      }
+
+      return json as UpgPaymentStatusResponse;
+    } catch (error) {
+      if (!(error instanceof AppError)) {
+        logPaymentGatewayWideFailure(
+          gatewayCtx,
+          {
+            event: 'payment.gateway.status',
+            url,
+            method: 'POST',
+            durationMs: Date.now() - started,
+          },
+          error,
+        );
+      }
+      throw error;
+    }
   }
 
   /** Calls UPG GetPaymentStatus up to `attempts` times with backoff on errors. */
@@ -851,19 +950,7 @@ export class PaymentService {
     };
 
     const encryptedCard = String(body?.encrypted_card ?? '').trim();
-
-    secureLogger.info(
-      {
-        type: 'payment_initiated',
-        module: 'payment',
-        operation: 'upgPaymentForReservation',
-        orderId: order_id,
-        reservationId,
-        amount: total_amount,
-        gateway: 'UPG',
-      },
-      'Payment initiated',
-    );
+    const paymentFlowStarted = Date.now();
 
     const { jwt_token } = await this.createJwtToken();
 
@@ -976,13 +1063,28 @@ export class PaymentService {
         } as any,
       },
     });
+    logPaymentInitiatedWide(
+      { operation: 'upgPaymentForReservation', orderId: order_id, reservationId },
+      {
+        amount_cents: Math.round(Number(total_amount) * 100),
+        currency: cfg.currency ?? 'AED',
+        payment_method: encryptedCard ? 'card' : 'redirect',
+        channel,
+        duration_ms: Date.now() - paymentFlowStarted,
+        split_payment: splitLeg != null,
+      },
+    );
     return { ...resp, order_id, customer_name, email, phone };
     } catch (error) {
-      this.logPaymentCallbackFailed(error, {
-        operation: 'upgPaymentForReservation',
-        orderId: reservationId,
-        reservationId,
-      });
+      logPaymentCallbackWide(
+        { operation: 'upgPaymentForReservation', orderId: reservationId, reservationId },
+        {
+          status: 'failed',
+          error_type: error instanceof Error ? error.name : 'Error',
+          error_message: error instanceof Error ? error.message : String(error),
+        },
+        error,
+      );
       throw error;
     }
   }
@@ -1148,19 +1250,7 @@ export class PaymentService {
     };
 
     const encryptedCard = String(body?.encrypted_card ?? '').trim();
-
-    secureLogger.info(
-      {
-        type: 'payment_initiated',
-        module: 'payment',
-        operation: 'upgPaymentForAddons',
-        orderId: order_id,
-        reservationId,
-        amount: total_amount,
-        gateway: 'UPG',
-      },
-      'Payment initiated',
-    );
+    const paymentFlowStarted = Date.now();
 
     const { jwt_token } = await this.createJwtToken();
 
@@ -1252,13 +1342,33 @@ export class PaymentService {
       },
     });
 
+    logPaymentInitiatedWide(
+      { operation: 'upgPaymentForAddons', orderId: order_id, reservationId },
+      {
+        amount_cents: Math.round(amountDue * 100),
+        currency: cfg.currency ?? 'AED',
+        payment_method: encryptedCard ? 'card' : 'redirect',
+        channel,
+        duration_ms: Date.now() - paymentFlowStarted,
+        payment_flow: 'addons',
+      },
+    );
+
     return { ...resp, order_id, customer_name, email, phone, amount_due: amountDue };
     } catch (error) {
-      this.logPaymentCallbackFailed(error, {
-        operation: 'upgPaymentForAddons',
-        orderId: `${reservationId}${UPG_ADDON_ORDER_SUFFIX}`,
-        reservationId,
-      });
+      logPaymentCallbackWide(
+        {
+          operation: 'upgPaymentForAddons',
+          orderId: `${reservationId}${UPG_ADDON_ORDER_SUFFIX}`,
+          reservationId,
+        },
+        {
+          status: 'failed',
+          error_type: error instanceof Error ? error.name : 'Error',
+          error_message: error instanceof Error ? error.message : String(error),
+        },
+        error,
+      );
       throw error;
     }
   }
@@ -1330,15 +1440,13 @@ export class PaymentService {
     });
     const payLaterUrl = this.getPayLaterFrontendUrl(reservationId, { token: payLaterToken });
 
-    secureLogger.info(
+    logPayLaterInitiatedWide(
+      { operation: 'payLaterForReservation', orderId: order_id, reservationId },
       {
-        type: 'pay_later_initiated',
-        module: 'payment',
-        operation: 'payLaterForReservation',
-        orderId: order_id,
-        reservationId,
+        amount_cents: Math.round(Number(total_amount) * 100),
+        currency: 'AED',
+        expires_in_hours: expiryMinutes,
       },
-      'Pay later initiated',
     );
 
     await emailService.sendEmail({
@@ -1383,11 +1491,15 @@ export class PaymentService {
       paymentlink_expire_in_hours: expiryMinutes,
     };
     } catch (error) {
-      this.logPaymentCallbackFailed(error, {
-        operation: 'payLaterForReservation',
-        orderId: reservationId,
-        reservationId,
-      });
+      logPaymentCallbackWide(
+        { operation: 'payLaterForReservation', orderId: reservationId, reservationId },
+        {
+          status: 'failed',
+          error_type: error instanceof Error ? error.name : 'Error',
+          error_message: error instanceof Error ? error.message : String(error),
+        },
+        error,
+      );
       throw error;
     }
   }
@@ -1508,18 +1620,7 @@ export class PaymentService {
       }
 
       transactionId = String(transaction.id);
-
-      secureLogger.info(
-        {
-          type: 'payment_callback_received',
-          module: 'payment',
-          operation: 'handleUpgCallback',
-          orderId: orderIdNorm,
-          transactionId,
-          reservationId,
-        },
-        'Payment callback received',
-      );
+      const callbackStarted = Date.now();
 
       const requestPayload = ((transaction.request as any)?.request ?? {}) as Record<
         string,
@@ -1648,15 +1749,24 @@ export class PaymentService {
           },
         });
 
-        this.logPaymentCallbackFailed(
-          new AppError('Payment callback mismatch: amount/currency validation failed', 400),
+        logPaymentCallbackWide(
           {
             operation: 'handleUpgCallback',
             orderId: orderIdNorm,
             transactionId,
             reservationId,
-            gatewayStatus: 'mismatch',
           },
+          {
+            status: 'failed',
+            duration_ms: Date.now() - callbackStarted,
+            failure_reason: 'amount_currency_mismatch',
+            expected_amount: expectedAmountFixed,
+            expected_currency: expectedCurrency,
+            amount_match: amountMatches,
+            currency_match: currencyMatches,
+            ...callbackQueryScalars(q),
+          },
+          new AppError('Payment callback mismatch: amount/currency validation failed', 400),
         );
 
         const failParams = new URLSearchParams({
@@ -1682,13 +1792,23 @@ export class PaymentService {
       );
 
       if (!verified) {
-        this.logPaymentCallbackFailed(new AppError('Payment status not found', 400), {
-          operation: 'handleUpgCallback',
-          orderId: orderIdNorm,
-          transactionId,
-          reservationId,
-        });
-        throw new AppError('Payment status not found', 400);
+        const statusError = new AppError('Payment status not found', 400);
+        logPaymentCallbackWide(
+          {
+            operation: 'handleUpgCallback',
+            orderId: orderIdNorm,
+            transactionId,
+            reservationId,
+          },
+          {
+            status: 'failed',
+            duration_ms: Date.now() - callbackStarted,
+            failure_reason: 'status_not_found',
+            ...callbackQueryScalars(q),
+          },
+          statusError,
+        );
+        throw statusError;
       }
 
       const paymentStatus = verified
@@ -1713,6 +1833,22 @@ export class PaymentService {
               } as any,
             },
           });
+          logPaymentCallbackWide(
+            {
+              operation: 'handleUpgCallback',
+              orderId: orderIdNorm,
+              transactionId,
+              reservationId,
+            },
+            {
+              status: 'success',
+              duration_ms: Date.now() - callbackStarted,
+              split_payment: true,
+              channel,
+              ...callbackQueryScalars(q),
+              ...gatewayResponseScalars(verified),
+            },
+          );
         } else {
           await prisma.$transaction(async tx => {
             await this.bookingService.assertCheckoutSeatsAvailable(tx, reservationId);
@@ -1750,17 +1886,21 @@ export class PaymentService {
             }
           });
 
-          secureLogger.info(
+          logPaymentCallbackWide(
             {
-              type: 'payment_confirmed',
-              module: 'payment',
               operation: 'handleUpgCallback',
               orderId: orderIdNorm,
               transactionId,
               reservationId,
-              gatewayStatus: 'SUCCESS',
             },
-            'Payment confirmed',
+            {
+              status: 'success',
+              duration_ms: Date.now() - callbackStarted,
+              split_payment: false,
+              channel,
+              ...callbackQueryScalars(q),
+              ...gatewayResponseScalars(verified),
+            },
           );
         }
 
@@ -1783,13 +1923,24 @@ export class PaymentService {
       const gatewayFailStatus = String(
         verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed',
       );
-      this.logPaymentCallbackFailed(new AppError('Payment gateway returned non-success status', 400), {
-        operation: 'handleUpgCallback',
-        orderId: orderIdNorm,
-        transactionId,
-        reservationId,
-        gatewayStatus: gatewayFailStatus,
-      });
+      const gatewayFailError = new AppError('Payment gateway returned non-success status', 400);
+      logPaymentCallbackWide(
+        {
+          operation: 'handleUpgCallback',
+          orderId: orderIdNorm,
+          transactionId,
+          reservationId,
+        },
+        {
+          status: 'failed',
+          duration_ms: Date.now() - callbackStarted,
+          failure_reason: 'gateway_non_success',
+          gateway_status: gatewayFailStatus,
+          ...callbackQueryScalars(q),
+          ...gatewayResponseScalars(verified),
+        },
+        gatewayFailError,
+      );
 
       const failParams = new URLSearchParams({
         transaction_id: String(transaction.id),
@@ -1805,12 +1956,20 @@ export class PaymentService {
       res.redirect(302, `${failBase}?${failParams.toString()}`);
       return;
     } catch (error: any) {
-      this.logPaymentCallbackFailed(error, {
-        operation: 'handleUpgCallback',
-        orderId: orderIdNorm,
-        transactionId: transactionId || undefined,
-        reservationId: orderIdNorm || undefined,
-      });
+      logPaymentCallbackWide(
+        {
+          operation: 'handleUpgCallback',
+          orderId: orderIdNorm,
+          transactionId: transactionId || undefined,
+          reservationId: orderIdNorm || undefined,
+        },
+        {
+          status: 'failed',
+          error_type: error instanceof Error ? error.name : 'Error',
+          error_message: error instanceof Error ? error.message : String(error?.message ?? error),
+        },
+        error,
+      );
 
       const message =
         error instanceof AppError
@@ -1976,17 +2135,7 @@ export class PaymentService {
         throw new AppError('Reservation not found', 404);
       }
 
-      secureLogger.info(
-        {
-          type: 'payment_callback_received',
-          module: 'payment',
-          operation: 'handleUpgAddonCallback',
-          orderId: orderIdNorm,
-          transactionId,
-          reservationId,
-        },
-        'Payment callback received',
-      );
+      const callbackStarted = Date.now();
 
       if (rawSuccessUrl) {
         if (channel === 'web') {
@@ -2058,15 +2207,25 @@ export class PaymentService {
           },
         });
 
-        this.logPaymentCallbackFailed(
-          new AppError('Payment callback mismatch: amount/currency validation failed', 400),
+        logPaymentCallbackWide(
           {
             operation: 'handleUpgAddonCallback',
             orderId: orderIdNorm,
             transactionId,
             reservationId,
-            gatewayStatus: 'mismatch',
           },
+          {
+            status: 'failed',
+            duration_ms: Date.now() - callbackStarted,
+            failure_reason: 'amount_currency_mismatch',
+            expected_amount: expectedAmountFixed,
+            expected_currency: expectedCurrency,
+            amount_match: amountMatches,
+            currency_match: currencyMatches,
+            payment_flow: 'addons',
+            ...callbackQueryScalars(q),
+          },
+          new AppError('Payment callback mismatch: amount/currency validation failed', 400),
         );
 
         const failParams = new URLSearchParams({
@@ -2092,13 +2251,24 @@ export class PaymentService {
       );
 
       if (!verified) {
-        this.logPaymentCallbackFailed(new AppError('Payment status not found', 400), {
-          operation: 'handleUpgAddonCallback',
-          orderId: orderIdNorm,
-          transactionId,
-          reservationId,
-        });
-        throw new AppError('Payment status not found', 400);
+        const statusError = new AppError('Payment status not found', 400);
+        logPaymentCallbackWide(
+          {
+            operation: 'handleUpgAddonCallback',
+            orderId: orderIdNorm,
+            transactionId,
+            reservationId,
+          },
+          {
+            status: 'failed',
+            duration_ms: Date.now() - callbackStarted,
+            failure_reason: 'status_not_found',
+            payment_flow: 'addons',
+            ...callbackQueryScalars(q),
+          },
+          statusError,
+        );
+        throw statusError;
       }
 
       const paymentStatus = verified
@@ -2132,17 +2302,21 @@ export class PaymentService {
           });
         });
 
-        secureLogger.info(
+        logPaymentCallbackWide(
           {
-            type: 'payment_confirmed',
-            module: 'payment',
             operation: 'handleUpgAddonCallback',
             orderId: orderIdNorm,
             transactionId,
             reservationId,
-            gatewayStatus: 'SUCCESS',
           },
-          'Payment confirmed',
+          {
+            status: 'success',
+            duration_ms: Date.now() - callbackStarted,
+            payment_flow: 'addons',
+            channel,
+            ...callbackQueryScalars(q),
+            ...gatewayResponseScalars(verified),
+          },
         );
 
         if (!successRedirectUrl) {
@@ -2164,13 +2338,25 @@ export class PaymentService {
       const addonGatewayFailStatus = String(
         verified?.['paymentStatus'] ?? verified?.['PaymentStatus'] ?? 'failed',
       );
-      this.logPaymentCallbackFailed(new AppError('Payment gateway returned non-success status', 400), {
-        operation: 'handleUpgAddonCallback',
-        orderId: orderIdNorm,
-        transactionId,
-        reservationId,
-        gatewayStatus: addonGatewayFailStatus,
-      });
+      const addonGatewayFailError = new AppError('Payment gateway returned non-success status', 400);
+      logPaymentCallbackWide(
+        {
+          operation: 'handleUpgAddonCallback',
+          orderId: orderIdNorm,
+          transactionId,
+          reservationId,
+        },
+        {
+          status: 'failed',
+          duration_ms: Date.now() - callbackStarted,
+          failure_reason: 'gateway_non_success',
+          gateway_status: addonGatewayFailStatus,
+          payment_flow: 'addons',
+          ...callbackQueryScalars(q),
+          ...gatewayResponseScalars(verified),
+        },
+        addonGatewayFailError,
+      );
 
       const failParams = new URLSearchParams({
         transaction_id: String(transaction.id),
@@ -2186,12 +2372,22 @@ export class PaymentService {
       res.redirect(302, `${failBase}?${failParams.toString()}`);
       return;
     } catch (error: any) {
-      this.logPaymentCallbackFailed(error, {
-        operation: 'handleUpgAddonCallback',
-        orderId: orderIdNorm,
-        transactionId: transactionId || undefined,
-        reservationId: reservationId || parseUpgCallbackOrderId(orderIdNorm).reservationId || undefined,
-      });
+      logPaymentCallbackWide(
+        {
+          operation: 'handleUpgAddonCallback',
+          orderId: orderIdNorm,
+          transactionId: transactionId || undefined,
+          reservationId: reservationId || parseUpgCallbackOrderId(orderIdNorm).reservationId || undefined,
+        },
+        {
+          status: 'failed',
+          duration_ms: Date.now(),
+          failure_reason: 'unknown_error',
+          payment_flow: 'addons',
+          ...callbackQueryScalars(q),
+        },
+        error,
+      );
 
       const message =
         error instanceof AppError

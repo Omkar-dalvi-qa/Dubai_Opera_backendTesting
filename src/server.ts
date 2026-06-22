@@ -13,7 +13,7 @@ import { startBookingVoidEmailCron } from './cron/bookingVoidEmail';
 import { startPosSessionExpireCron } from './cron/posSessionExpire';
 import { startArchivePastEventsCron } from './cron/archivePastEvents';
 import { initSocketGateway } from './socket';
-import { initPosthogLogs, installPosthogExceptionHandlers, shutdownPosthogLogs } from './services/posthog-logs.service';
+import { initPosthogLogs, shutdownPosthogLogs } from './services/posthog-logs.service';
 
 /**
  * Server startup function.
@@ -24,7 +24,6 @@ async function startServer(): Promise<void> {
   try {
     await connectDatabase();
     await initPosthogLogs();
-    await installPosthogExceptionHandlers();
     startReleaseSeatsCron();
     startDetSyncBookingCron();
     startDetCancelBookingCron();

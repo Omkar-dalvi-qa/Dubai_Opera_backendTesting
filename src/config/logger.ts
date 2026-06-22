@@ -3,6 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { config } from './env';
 import { capturePosthogException, emitPosthogLog } from '@/services/posthog-logs.service';
+/** Opt-in flag — spread into log payloads to send to PostHog in production. */
+export const POSTHOG_SEND = { posthog: true as const };
 
 const MONTH_NAMES = [
   'jan',
@@ -84,12 +86,26 @@ function normalizeLogPayload(input: unknown): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
+function splitPosthogFlag(payload: Record<string, unknown>): {
+  sendToPosthog: boolean;
+  localPayload: Record<string, unknown>;
+} {
+  const { posthog, ...rest } = payload;
+  return {
+    sendToPosthog: posthog === true,
+    localPayload: rest,
+  };
+}
+
 function emitLogToPosthog(
   level: pino.Level,
   payload: Record<string, unknown>,
   message?: string,
 ): void {
-  const safePayload = maskSensitiveData(payload);
+  const { sendToPosthog, localPayload } = splitPosthogFlag(payload);
+  if (!sendToPosthog) return;
+
+  const safePayload = maskSensitiveData(localPayload);
   const normalizedLevel: 'info' | 'warn' | 'error' | 'debug' =
     level === 'warn'
       ? 'warn'
@@ -102,9 +118,11 @@ function emitLogToPosthog(
   if (normalizedLevel === 'error') {
     const errCandidate = (safePayload['err'] ?? safePayload['error']) as unknown;
     if (errCandidate) {
+      const { err: _err, error: _error, ...exceptionMeta } = safePayload;
       void capturePosthogException(errCandidate, {
         source: 'pino',
         environment: config.NODE_ENV,
+        ...exceptionMeta,
       });
     }
   }
@@ -134,7 +152,7 @@ function withPosthogForwarding(base: pino.Logger): pino.Logger {
         baseInfo(arg1);
         return;
       }
-      baseInfo(payload, msg);
+      baseInfo(splitPosthogFlag(payload).localPayload, msg);
     },
     warn: (arg1: unknown, arg2?: string) => {
       const payload = typeof arg1 === 'object' ? normalizeLogPayload(arg1) : {};
@@ -144,7 +162,7 @@ function withPosthogForwarding(base: pino.Logger): pino.Logger {
         baseWarn(arg1);
         return;
       }
-      baseWarn(payload, msg);
+      baseWarn(splitPosthogFlag(payload).localPayload, msg);
     },
     error: (arg1: unknown, arg2?: string) => {
       const payload = typeof arg1 === 'object' ? normalizeLogPayload(arg1) : {};
@@ -154,7 +172,7 @@ function withPosthogForwarding(base: pino.Logger): pino.Logger {
         baseError(arg1);
         return;
       }
-      baseError(payload, msg);
+      baseError(splitPosthogFlag(payload).localPayload, msg);
     },
     debug: (arg1: unknown, arg2?: string) => {
       const payload = typeof arg1 === 'object' ? normalizeLogPayload(arg1) : {};
@@ -164,7 +182,7 @@ function withPosthogForwarding(base: pino.Logger): pino.Logger {
         baseDebug(arg1);
         return;
       }
-      baseDebug(payload, msg);
+      baseDebug(splitPosthogFlag(payload).localPayload, msg);
     },
   };
 

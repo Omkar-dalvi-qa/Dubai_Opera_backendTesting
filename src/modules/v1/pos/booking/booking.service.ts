@@ -1,6 +1,5 @@
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 import {
   Prisma,
   course_schedule_transaction_status,
@@ -2004,6 +2003,7 @@ export class BookingService {
     if (!isExternalBooking) {
       logger.info(
         {
+          ...POSTHOG_SEND,
           type: 'external_booking_started',
           module: 'pos',
           operation: 'upsertReservation',
@@ -2621,6 +2621,7 @@ export class BookingService {
         if (!isExternalBooking) {
           logger.error(
             {
+              ...POSTHOG_SEND,
               type: 'external_booking_failed',
               module: 'pos',
               operation: 'upsertReservation',
@@ -2630,13 +2631,6 @@ export class BookingService {
             },
             'External booking failed',
           );
-          void capturePosthogException(error, {
-            module: 'pos',
-            source: 'pos.booking.service',
-            operation: 'upsertReservation',
-            reservationId: data.reservation_id,
-            partnerId,
-          });
         }
         throw error;
       });
@@ -6135,6 +6129,7 @@ export class BookingService {
     if (!isExternalBooking) {
       logger.info(
         {
+          ...POSTHOG_SEND,
           type: 'external_booking_created',
           module: 'pos',
           operation: 'createTransaction',
@@ -6152,6 +6147,7 @@ export class BookingService {
       if (!isExternalBooking) {
         logger.error(
           {
+            ...POSTHOG_SEND,
             type: 'external_booking_failed',
             module: 'pos',
             operation: 'createTransaction',
@@ -6162,13 +6158,6 @@ export class BookingService {
           },
           'External booking failed',
         );
-        void capturePosthogException(error, {
-          module: 'pos',
-          source: 'pos.booking.service',
-          operation: 'createTransaction',
-          reservationId,
-          partnerId,
-        });
       }
       throw error;
     }
@@ -9389,6 +9378,7 @@ export class BookingService {
 
       logger.info(
         {
+          ...POSTHOG_SEND,
           module: 'pos',
           operation: 'createBookingRecord',
           reservationId,
@@ -9403,6 +9393,7 @@ export class BookingService {
     } catch (error) {
       logger.error(
         {
+          ...POSTHOG_SEND,
           module: 'pos',
           operation: 'createBookingRecord',
           reservationId,
@@ -9411,13 +9402,6 @@ export class BookingService {
         },
         'Booking record creation failed',
       );
-      void capturePosthogException(error, {
-        module: 'pos',
-        source: 'pos.booking.service',
-        operation: 'createBookingRecord',
-        reservationId,
-        transactionId,
-      });
       throw error;
     }
   }
@@ -10517,6 +10501,7 @@ export class BookingService {
     if (!isExternalRefund) {
       logger.info(
         {
+          ...POSTHOG_SEND,
           type: 'payment_refund',
           module: 'pos',
           operation: 'partialCancelEventSeats',
@@ -10834,6 +10819,7 @@ export class BookingService {
       if (!isExternalRefund) {
         logger.error(
           {
+            ...POSTHOG_SEND,
             type: 'payment_refund_failed',
             module: 'pos',
             operation: 'partialCancelEventSeats',
@@ -10843,13 +10829,6 @@ export class BookingService {
           },
           'Payment refund failed',
         );
-        void capturePosthogException(error, {
-          module: 'pos',
-          source: 'pos.booking.service',
-          operation: 'partialCancelEventSeats',
-          partnerId,
-          orderNumber,
-        });
       }
       throw error;
     }
