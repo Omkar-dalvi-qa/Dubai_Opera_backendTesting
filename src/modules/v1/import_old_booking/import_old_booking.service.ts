@@ -17,6 +17,8 @@ import {
   parseBookingCsvContent,
   parseCsvDate,
   parseCsvDecimal,
+  parseCsvExternalDistributorId,
+  saleChannelCodeFromDistributorId,
   parseLegacySeatForReservationItem,
   resolveTicketClassDisplayName,
   isDetSectionCode,
@@ -54,7 +56,7 @@ type MigrationContext = {
   productCache: Map<string, ProductCacheEntry>;
   ticketClassCache: Map<string, { id: number; name: string }>;
   ticketTypeCache: Map<string, { id: number; name: string }>;
-  saleChannelCache: Map<string, number | null>;
+  saleChannelCache: Map<string, SaleChannelCacheEntry | null>;
   scheduleCache: Map<string, number | null>;
   layoutSeatCache: Map<string, LayoutSeatResolution | null>;
   pricingCache: Map<string, ResolvedTicketPricing>;
@@ -147,16 +149,8 @@ function groupRowsByOrder(rows: CsvRow[]): Map<string, CsvRow[]> {
   return grouped;
 }
 
-function resolveSource(channel: string): SourceEnum {
-  const normalized = channel.trim().toLowerCase();
-  if (
-    normalized.includes('ota') ||
-    normalized.includes('webapi') ||
-    normalized.includes('external')
-  ) {
-    return SourceEnum.EXTERNAL;
-  }
-  return SourceEnum.DIRECT;
+function resolveSource(externalDistributorId: number | null): SourceEnum {
+  return externalDistributorId != null ? SourceEnum.EXTERNAL : SourceEnum.DIRECT;
 }
 
 function buildCustomerFields(row: CsvRow) {
@@ -632,28 +626,22 @@ async function resolveTicketPricing(
   return resolved;
 }
 
-async function resolveSaleChannelId(
-  saleChannelName: string,
-  cache: Map<string, number | null>,
-): Promise<number | null> {
-  const key = normalizeLookupKey(saleChannelName || 'default');
+type SaleChannelCacheEntry = { id: number; name: string; code: string };
+
+async function resolveSaleChannelByCode(
+  code: 'POS' | 'THIRD_PARTY',
+  cache: Map<string, SaleChannelCacheEntry | null>,
+): Promise<SaleChannelCacheEntry | null> {
+  const key = normalizeLookupKey(code);
   if (cache.has(key)) return cache.get(key) ?? null;
 
-  const channels = await prisma.sale_channel.findMany({
-    where: { is_deleted: false },
+  const channel = await prisma.sale_channel.findFirst({
+    where: { is_deleted: false, code },
     select: { id: true, name: true, code: true },
-    orderBy: { id: 'asc' },
   });
 
-  const match = saleChannelName
-    ? channels.find(
-      (item) =>
-        normalizeLookupKey(item.name) === key || normalizeLookupKey(item.code) === key,
-    )
-    : null;
-
-  cache.set(key, match?.id ?? null);
-  return match?.id ?? null;
+  cache.set(key, channel);
+  return channel;
 }
 
 // ─── Order import ────────────────────────────────────────────────────────────
@@ -671,11 +659,10 @@ async function importOrder(
   const bookingDate = parseCsvDate(firstRow['Created On']) ?? new Date();
   const paymentDate =
     parseCsvDate(firstRow['Fulfillment Date (Booking) (Booking)']) ?? bookingDate;
-  const saleChannelName = firstRow['Price List (Booking) (Booking)']?.trim() ?? '';
-  const saleChannelId = await resolveSaleChannelId(saleChannelName, ctx.saleChannelCache);
-  const source = resolveSource(
-    firstRow['Created By Ticket Channel (Booking) (Booking)'] ?? '',
-  );
+  const externalDistributorId = parseCsvExternalDistributorId(firstRow);
+  const saleChannelCode = saleChannelCodeFromDistributorId(externalDistributorId);
+  const saleChannel = await resolveSaleChannelByCode(saleChannelCode, ctx.saleChannelCache);
+  const source = resolveSource(externalDistributorId);
 
   if (ctx.dryRun) {
     return { inserted: rows.length, updated: 0, skipped: 0 };
@@ -703,7 +690,8 @@ async function importOrder(
       discount_amount: 0,
       grand_total: totals.grand_total,
       source,
-      sale_channel_id: saleChannelId,
+      external_distributor_id: externalDistributorId,
+      sale_channel_id: saleChannel?.id ?? null,
       is_active: true,
       is_deleted: false,
       email_sent: true,
@@ -807,6 +795,10 @@ async function importOrder(
         (totalPrice - parseCsvDecimal(row['Final Price Excluding Tax'])).toFixed(2),
       );
 
+      const rowDistributorId = parseCsvExternalDistributorId(row);
+      const rowSaleChannelCode = saleChannelCodeFromDistributorId(rowDistributorId);
+      const rowSaleChannel = await resolveSaleChannelByCode(rowSaleChannelCode, ctx.saleChannelCache);
+
       const bookingPayload = mapCsvRowToBookingRecord(row, {
         organization_id: ctx.organizationId,
         organization_name: ctx.organizationName,
@@ -836,6 +828,9 @@ async function importOrder(
         event_pricing_id: ticketPricing.event_pricing_id,
         det_section: ticketPricing.det_section,
         det_section_code: ticketPricing.det_section_code,
+        sale_channel_id: rowSaleChannel?.id ?? null,
+        sale_channel_name: rowSaleChannel?.name ?? null,
+        sale_channel_code: rowSaleChannel?.code ?? rowSaleChannelCode,
       });
 
       const existingBooking = await tx.booking_record.findFirst({
