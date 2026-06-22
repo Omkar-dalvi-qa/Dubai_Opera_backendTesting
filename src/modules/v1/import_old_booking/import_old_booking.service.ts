@@ -57,6 +57,7 @@ type MigrationContext = {
   ticketClassCache: Map<string, { id: number; name: string }>;
   ticketTypeCache: Map<string, { id: number; name: string }>;
   saleChannelCache: Map<string, SaleChannelCacheEntry | null>;
+  distributorCache: Map<number, string | null>;
   scheduleCache: Map<string, number | null>;
   layoutSeatCache: Map<string, LayoutSeatResolution | null>;
   pricingCache: Map<string, ResolvedTicketPricing>;
@@ -644,6 +645,23 @@ async function resolveSaleChannelByCode(
   return channel;
 }
 
+async function resolveDistributorName(
+  distributorId: number | null,
+  cache: Map<number, string | null>,
+): Promise<string | null> {
+  if (distributorId == null) return null;
+  if (cache.has(distributorId)) return cache.get(distributorId) ?? null;
+
+  const distributor = await prisma.distributor.findFirst({
+    where: { id: distributorId, is_deleted: false },
+    select: { name: true },
+  });
+
+  const name = distributor?.name ?? null;
+  cache.set(distributorId, name);
+  return name;
+}
+
 // ─── Order import ────────────────────────────────────────────────────────────
 
 async function importOrder(
@@ -798,6 +816,8 @@ async function importOrder(
       const rowDistributorId = parseCsvExternalDistributorId(row);
       const rowSaleChannelCode = saleChannelCodeFromDistributorId(rowDistributorId);
       const rowSaleChannel = await resolveSaleChannelByCode(rowSaleChannelCode, ctx.saleChannelCache);
+      const rowDistributorName = await resolveDistributorName(rowDistributorId, ctx.distributorCache);
+      const partnerName = row['Partner (Booking) (Booking)']?.trim() || null;
 
       const bookingPayload = mapCsvRowToBookingRecord(row, {
         organization_id: ctx.organizationId,
@@ -831,6 +851,8 @@ async function importOrder(
         sale_channel_id: rowSaleChannel?.id ?? null,
         sale_channel_name: rowSaleChannel?.name ?? null,
         sale_channel_code: rowSaleChannel?.code ?? rowSaleChannelCode,
+        external_distributor_id: rowDistributorId,
+        external_distributor_name: rowDistributorName ?? partnerName,
       });
 
       const existingBooking = await tx.booking_record.findFirst({
@@ -1012,6 +1034,7 @@ export async function runBookingImport(options: ImportOptions): Promise<ImportRe
     ticketClassCache: new Map(),
     ticketTypeCache: new Map(),
     saleChannelCache: new Map(),
+    distributorCache: new Map(),
     scheduleCache: new Map(),
     layoutSeatCache: new Map(),
     pricingCache: new Map(),

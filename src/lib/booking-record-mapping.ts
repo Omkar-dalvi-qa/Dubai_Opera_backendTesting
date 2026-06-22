@@ -82,6 +82,8 @@ export type BookingImportContext = {
   sale_channel_id?: number | null;
   sale_channel_name?: string | null;
   sale_channel_code?: string | null;
+  external_distributor_id?: number | null;
+  external_distributor_name?: string | null;
 };
 
 export function parseCsvDecimal(val: string | undefined): number {
@@ -543,8 +545,11 @@ export function mapCsvRowToBookingRecord(row: CsvRow, context: BookingImportCont
     offer_discount_amount: null,
 
     source: row['Created By Ticket Channel (Booking) (Booking)']?.trim() || null,
-    external_distributor_id: parseCsvExternalDistributorId(row),
-    external_distributor_name: row['Partner (Booking) (Booking)']?.trim() || null,
+    external_distributor_id:
+      context.external_distributor_id ?? parseCsvExternalDistributorId(row),
+    external_distributor_name:
+      context.external_distributor_name ??
+      (row['Partner (Booking) (Booking)']?.trim() || null),
     sale_channel_id: context.sale_channel_id ?? null,
     sale_channel_name: context.sale_channel_name ?? null,
     sale_channel_code: context.sale_channel_code ?? null,
