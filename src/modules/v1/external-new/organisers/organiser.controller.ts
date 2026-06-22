@@ -34,4 +34,40 @@ export class OrganiserController {
       next(error);
     }
   }
+
+  async getOrganiserRevenue(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await organiserService.getOrganiserRevenue(req);
+      res.success(data, 'Organiser revenue fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getOrganiserSales(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await organiserService.getOrganiserSales(req);
+      res.success(data, 'Organiser sales fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getOrganiserChannels(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await organiserService.getOrganiserChannels(req);
+      res.success(data, 'Organiser channels fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getOrganiserOccupancy(req: ExternalRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await organiserService.getOrganiserOccupancy(req);
+      res.success(data, 'Organiser occupancy fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

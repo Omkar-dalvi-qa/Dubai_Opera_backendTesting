@@ -1,10 +1,17 @@
 import { Router } from 'express';
 import { OrganiserController } from './organiser.controller';
-import { verifyExternalOrganiserToken } from '@/middleware/externalOrganiserAuth';
+import {
+  verifyExternalOrganiserManagerToken,
+  verifyExternalOrganiserToken,
+} from '@/middleware/externalOrganiserAuth';
 import { validateRequest } from '@/middleware/validateRequest';
 import {
   getOrganiserAnalyticsByProductIdQuerySchema,
+  getOrganiserChannelsQuerySchema,
+  getOrganiserOccupancyQuerySchema,
   getOrganiserProductsQuerySchema,
+  getOrganiserRevenueQuerySchema,
+  getOrganiserSalesQuerySchema,
   loginOrganiserBodySchema,
   organiserAnalyticsProductIdParamsSchema,
 } from './organiser.validators';
@@ -37,6 +44,42 @@ router.get(
     query: getOrganiserAnalyticsByProductIdQuerySchema,
   }),
   organiserController.getOrganiserAnalytics.bind(organiserController),
+);
+
+router.get(
+  '/revenue',
+  verifyExternalOrganiserManagerToken,
+  validateRequest({
+    query: getOrganiserRevenueQuerySchema,
+  }),
+  organiserController.getOrganiserRevenue.bind(organiserController),
+);
+
+router.get(
+  '/sales',
+  verifyExternalOrganiserManagerToken,
+  validateRequest({
+    query: getOrganiserSalesQuerySchema,
+  }),
+  organiserController.getOrganiserSales.bind(organiserController),
+);
+
+router.get(
+  '/channels',
+  verifyExternalOrganiserManagerToken,
+  validateRequest({
+    query: getOrganiserChannelsQuerySchema,
+  }),
+  organiserController.getOrganiserChannels.bind(organiserController),
+);
+
+router.get(
+  '/occupancy',
+  verifyExternalOrganiserManagerToken,
+  validateRequest({
+    query: getOrganiserOccupancyQuerySchema,
+  }),
+  organiserController.getOrganiserOccupancy.bind(organiserController),
 );
 
 export default router;
