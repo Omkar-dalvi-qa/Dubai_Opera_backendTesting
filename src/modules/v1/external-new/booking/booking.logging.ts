@@ -23,6 +23,8 @@ function baseFields(ctx: BookingLogContext, extra?: Record<string, unknown>) {
     imp_log_key: impLogKey(ctx.operation),
     module: 'external' as const,
     operation: ctx.operation,
+    booking_channel: 'external_api' as const,
+    api_source: 'distributor_api' as const,
     distributorId: ctx.distributorId,
     ...(ctx.reservationId ? { reservationId: ctx.reservationId } : {}),
     ...(ctx.orderNumber ? { orderNumber: ctx.orderNumber } : {}),

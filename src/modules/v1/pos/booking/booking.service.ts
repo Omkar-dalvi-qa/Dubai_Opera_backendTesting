@@ -1,5 +1,15 @@
 import { prisma } from '@/config/prisma';
-import { logger, POSTHOG_SEND } from '@/config/logger';
+import {
+  logPosBookingCreated,
+  logPosBookingFailed,
+  logPosBookingRecordsCreated,
+  logPosBookingRecordsFailed,
+  logPosBookingStarted,
+  logPosCashPaymentCompleted,
+  logPosPaymentRefund,
+  logPosPaymentRefundFailed,
+  resolvePosBookingChannel,
+} from './booking.logging';
 import {
   Prisma,
   course_schedule_transaction_status,
@@ -1997,22 +2007,16 @@ export class BookingService {
       throw new Error('Sale channel was not found');
     }
 
-    const isExternalBooking = data.source === 'EXTERNAL';
     const partnerId = data.external_distributor_id ?? null;
+    const upsertChannel = resolvePosBookingChannel(partnerId);
 
-    if (!isExternalBooking) {
-      logger.info(
-        {
-          ...POSTHOG_SEND,
-          type: 'external_booking_started',
-          module: 'pos',
-          operation: 'upsertReservation',
-          reservationId: data.reservation_id,
-          partnerId,
-        },
-        'External booking started',
-      );
-    }
+    logPosBookingStarted({
+      operation: 'upsertReservation',
+      channel: upsertChannel,
+      distributorId: upsertChannel === 'external_api' ? partnerId : null,
+      terminalId: upsertChannel === 'pos' ? terminal_id ?? null : null,
+      reservationId: data.reservation_id,
+    });
 
     return prisma
       .$transaction(async tx => {
@@ -2618,20 +2622,16 @@ export class BookingService {
             'Insufficient capacity. The requested quantity exceeds the available seats for this schedule.',
           );
         }
-        if (!isExternalBooking) {
-          logger.error(
-            {
-              ...POSTHOG_SEND,
-              type: 'external_booking_failed',
-              module: 'pos',
-              operation: 'upsertReservation',
-              reservationId: data.reservation_id,
-              partnerId,
-              err: error,
-            },
-            'External booking failed',
-          );
-        }
+        logPosBookingFailed(
+          {
+            operation: 'upsertReservation',
+            channel: upsertChannel,
+            distributorId: upsertChannel === 'external_api' ? partnerId : null,
+            terminalId: upsertChannel === 'pos' ? terminal_id ?? null : null,
+            reservationId: data.reservation_id,
+          },
+          error,
+        );
         throw error;
       });
   }
@@ -5845,20 +5845,33 @@ export class BookingService {
     payload: CreateTransactionPayload,
   ): Promise<any> {
     const currentDate = new Date();
-    const { currency_id, terminal_id } = user.token_record;
-
-    if (!terminal_id) {
-      throw new Error('No terminal is assigned to the user');
-    }
-
     const reservationMeta = await prisma.reservation.findFirst({
       where: { id: reservationId, is_deleted: false },
       select: { external_distributor_id: true, order_number: true },
     });
-    const isExternalBooking = reservationMeta?.external_distributor_id != null;
     const partnerId = reservationMeta?.external_distributor_id ?? null;
+    const checkoutChannel = resolvePosBookingChannel(partnerId);
+
+    const currency_id = user?.token_record?.currency_id;
+    const terminal_id =
+      user?.token_record?.terminal_id ??
+      (payload.terminal_id != null && Number(payload.terminal_id) > 0
+        ? Number(payload.terminal_id)
+        : null);
+
+    const checkoutLogCtx = {
+      operation: 'createTransaction',
+      channel: checkoutChannel,
+      distributorId: checkoutChannel === 'external_api' ? partnerId : null,
+      terminalId: checkoutChannel === 'pos' ? terminal_id : null,
+      reservationId,
+      orderNumber: reservationMeta?.order_number,
+    };
 
     try {
+    if (!terminal_id) {
+      throw new Error('No terminal is assigned to the user');
+    }
       const transactionResult = await prisma.$transaction(async tx => {
       let existingReservation = await tx.reservation.findFirst({
         where: {
@@ -6098,6 +6111,7 @@ export class BookingService {
         cashCardItems,
         customerData,
         bookingRecord,
+        paymentModeCode: paymentModeRow?.code ?? null,
         appliedGiftCards: [
           ...giftCardDeduction.applied_cards,
           ...reservationGiftCardDeduction.applied_cards,
@@ -6126,39 +6140,21 @@ export class BookingService {
       gift_card_amount_deducted: transactionResult.giftCardDeductedAmount,
     };
 
-    if (!isExternalBooking) {
-      logger.info(
-        {
-          ...POSTHOG_SEND,
-          type: 'external_booking_created',
-          module: 'pos',
-          operation: 'createTransaction',
-          reservationId,
-          orderNumber:
-            transactionResult.transaction?.reservation?.order_number ?? reservationMeta?.order_number,
-          partnerId,
-        },
-        'External booking created',
-      );
-    }
+    const createTxnLogCtx = {
+      ...checkoutLogCtx,
+      transactionId: transactionResult.transaction.id,
+    };
+
+    logPosBookingCreated(createTxnLogCtx);
+    logPosCashPaymentCompleted({
+      ...createTxnLogCtx,
+      amount: Number(transactionResult.transaction.grand_total ?? 0),
+      paymentModeCode: transactionResult.paymentModeCode,
+    });
 
     return result;
     } catch (error) {
-      if (!isExternalBooking) {
-        logger.error(
-          {
-            ...POSTHOG_SEND,
-            type: 'external_booking_failed',
-            module: 'pos',
-            operation: 'createTransaction',
-            reservationId,
-            orderNumber: reservationMeta?.order_number,
-            partnerId,
-            err: error,
-          },
-          'External booking failed',
-        );
-      }
+      logPosBookingFailed(checkoutLogCtx, error);
       throw error;
     }
   }
@@ -6225,7 +6221,17 @@ export class BookingService {
       throw new Error('Split amount must be greater than zero');
     }
 
-    return prisma.$transaction(async tx => {
+    const reservationMeta = await prisma.reservation.findFirst({
+      where: { id: reservationId, is_deleted: false },
+      select: { external_distributor_id: true, order_number: true },
+    });
+    const splitChannel = resolvePosBookingChannel(reservationMeta?.external_distributor_id);
+    const splitPaymentMode = await prisma.payment_mode.findFirst({
+      where: { id: Number(payload.payment_mode_id), is_deleted: false },
+      select: { code: true },
+    });
+
+    const splitTxn = await prisma.$transaction(async tx => {
       const existingReservation = await tx.reservation.findFirst({
         where: {
           id: reservationId,
@@ -6356,6 +6362,21 @@ export class BookingService {
         },
       });
     });
+
+    logPosCashPaymentCompleted({
+      operation: 'registerSplitPayment',
+      channel: splitChannel,
+      terminalId: splitChannel === 'pos' ? terminal_id : null,
+      distributorId:
+        splitChannel === 'external_api' ? reservationMeta?.external_distributor_id ?? null : null,
+      reservationId,
+      orderNumber: reservationMeta?.order_number,
+      transactionId: splitTxn.id,
+      amount,
+      paymentModeCode: splitPaymentMode?.code,
+    });
+
+    return splitTxn;
   }
 
   /**
@@ -6372,6 +6393,13 @@ export class BookingService {
     if (!terminal_id) {
       throw new Error('No terminal is assigned to the user');
     }
+
+    const reservationMeta = await prisma.reservation.findFirst({
+      where: { id: reservationId, is_deleted: false },
+      select: { external_distributor_id: true, order_number: true },
+    });
+    const finalizeChannel = resolvePosBookingChannel(reservationMeta?.external_distributor_id);
+    const finalizePartnerId = reservationMeta?.external_distributor_id ?? null;
 
     const transactionResult = await prisma.$transaction(async tx => {
       const existingReservation = await tx.reservation.findFirst({
@@ -6571,6 +6599,16 @@ export class BookingService {
       user,
       payload.cash_card_recharges,
     );
+
+    logPosBookingCreated({
+      operation: 'finalizeSplitCheckout',
+      channel: finalizeChannel,
+      distributorId: finalizeChannel === 'external_api' ? finalizePartnerId : null,
+      terminalId: finalizeChannel === 'pos' ? terminal_id : null,
+      reservationId,
+      orderNumber: reservationMeta?.order_number,
+      transactionId: transactionResult.transaction.id,
+    });
 
     return {
       ...transactionResult.transaction,
@@ -9376,31 +9414,28 @@ export class BookingService {
         throw new Error('No booking records were created for reservation items');
       }
 
-      logger.info(
+      logPosBookingRecordsCreated(
         {
-          ...POSTHOG_SEND,
-          module: 'pos',
           operation: 'createBookingRecord',
+          channel: resolvePosBookingChannel(reservation.external_distributor_id),
+          distributorId: reservation.external_distributor_id ?? null,
+          terminalId: transaction.terminal_id ?? null,
           reservationId,
           transactionId,
-          partnerId: reservation.external_distributor_id ?? undefined,
-          recordCount: bookingRecords.length,
         },
-        'Booking records created',
+        bookingRecords.length,
       );
 
       return bookingRecords;
     } catch (error) {
-      logger.error(
+      logPosBookingRecordsFailed(
         {
-          ...POSTHOG_SEND,
-          module: 'pos',
           operation: 'createBookingRecord',
+          channel: 'pos',
           reservationId,
           transactionId,
-          err: error,
         },
-        'Booking record creation failed',
+        error,
       );
       throw error;
     }
@@ -10494,24 +10529,22 @@ export class BookingService {
       throw new Error('Transaction was not found for the given order number');
     }
 
-    const isExternalRefund = reservation?.external_distributor_id != null;
     const partnerId = reservation?.external_distributor_id ?? null;
+    const refundChannel = resolvePosBookingChannel(partnerId);
     const refundAmount = Number(transaction.grand_total ?? 0);
+    const terminalId = user?.token_record?.terminal_id ?? null;
 
-    if (!isExternalRefund) {
-      logger.info(
-        {
-          ...POSTHOG_SEND,
-          type: 'payment_refund',
-          module: 'pos',
-          operation: 'partialCancelEventSeats',
-          partnerId,
-          orderNumber,
-          refundAmount,
-        },
-        'Payment refund started',
-      );
-    }
+    logPosPaymentRefund(
+      {
+        operation: 'partialCancelEventSeats',
+        channel: refundChannel,
+        distributorId: refundChannel === 'external_api' ? partnerId : null,
+        terminalId: refundChannel === 'pos' ? terminalId : null,
+        orderNumber,
+        reservationId: reservation?.id,
+      },
+      refundAmount,
+    );
 
     try {
       return await prisma.$transaction(async tx => {
@@ -10816,20 +10849,17 @@ export class BookingService {
       };
     });
     } catch (error) {
-      if (!isExternalRefund) {
-        logger.error(
-          {
-            ...POSTHOG_SEND,
-            type: 'payment_refund_failed',
-            module: 'pos',
-            operation: 'partialCancelEventSeats',
-            partnerId,
-            orderNumber,
-            err: error,
-          },
-          'Payment refund failed',
-        );
-      }
+      logPosPaymentRefundFailed(
+        {
+          operation: 'partialCancelEventSeats',
+          channel: refundChannel,
+          distributorId: refundChannel === 'external_api' ? partnerId : null,
+          terminalId: refundChannel === 'pos' ? terminalId : null,
+          orderNumber,
+          reservationId: reservation?.id,
+        },
+        error,
+      );
       throw error;
     }
   }

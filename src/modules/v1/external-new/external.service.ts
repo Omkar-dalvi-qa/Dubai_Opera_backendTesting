@@ -18,6 +18,11 @@ import type {
   ExternalApplyOfferPreviewSeat,
 } from './external.types';
 import { BookingService } from '@/modules/v1/pos/booking/booking.service';
+import {
+  logBookingCreated,
+  logBookingFailed,
+  logBookingStarted,
+} from './booking/booking.logging';
 import type {
   CreateTransactionPayload,
   ReservationItem,
@@ -2359,10 +2364,27 @@ export class ExternalService {
       })),
     };
 
-    // Call POS booking service with null user (external distributor)
-    const reservation = await bookingService.upsertReservation(null, upsertPayload);
+    const distributorId = Number(req.distributor.id);
+    const reserveCtx = {
+      operation: 'reserve',
+      distributorId,
+      reservationId:
+        typeof upsertReservationId === 'string' && upsertReservationId.length > 0
+          ? upsertReservationId
+          : undefined,
+    };
 
-    return reservation;
+    try {
+      logBookingStarted('booking.service', reserveCtx);
+
+      // Call POS booking service with null user (external distributor)
+      const reservation = await bookingService.upsertReservation(null, upsertPayload);
+
+      return reservation;
+    } catch (error) {
+      logBookingFailed('booking.service', reserveCtx, error);
+      throw error;
+    }
   }
 
   async upsertEmaarCustomer(
@@ -2540,6 +2562,14 @@ export class ExternalService {
     }
 
     const distributorId = Number(req.distributor.id);
+    const bookCtx = {
+      operation: 'book',
+      distributorId,
+      reservationId: payload.reservation_id,
+    };
+
+    try {
+      logBookingStarted('booking.service', bookCtx);
 
     // Ensure reservation belongs to this distributor and is valid
     const reservation = await prisma.reservation.findFirst({
@@ -2608,6 +2638,29 @@ export class ExternalService {
       throw new Error('Currency is not configured');
     }
 
+    const allowedBusinessUnitIds = [
+      ...new Set((req.distributor.settings ?? []).map(s => Number(s.business_unit_id))),
+    ];
+    let terminal_id =
+      typeof payload.terminal_id === 'number' && payload.terminal_id > 0
+        ? payload.terminal_id
+        : null;
+    if (!terminal_id && allowedBusinessUnitIds.length > 0) {
+      const terminal = await prisma.terminal.findFirst({
+        where: {
+          is_deleted: false,
+          is_active: true,
+          business_unit_id: { in: allowedBusinessUnitIds },
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      terminal_id = terminal?.id ?? null;
+    }
+    if (!terminal_id) {
+      throw new Error('Terminal was not found');
+    }
+
     // Validate / resolve POS user
     const posUser = payload.pos_user_id
       ? await prisma.users.findFirst({
@@ -2643,16 +2696,19 @@ export class ExternalService {
     const syntheticUser: any = {
       id: posUser.id,
       data_scope: { organization: organizationId },
-      token_record: { currency_id },
+      token_record: { currency_id, terminal_id },
     };
 
-    const transactionPayload: any = {
+    const transactionPayload: CreateTransactionPayload = {
       customer_name: payload.customer_name,
       email: payload.email,
       phone: payload.phone,
       payment_mode_id: payload.payment_mode_id,
-      ...(typeof payload.terminal_id === 'number' ? { terminal_id: payload.terminal_id } : {}),
+      terminal_id,
       payment_notes: payload.payment_notes ?? '',
+      receiver_notes: '',
+      sale_notes: '',
+      staff_notes: '',
     };
 
     const transaction = await bookingService.createTransaction(
@@ -2661,7 +2717,16 @@ export class ExternalService {
       transactionPayload,
     );
 
+    logBookingCreated('booking.service', {
+      ...bookCtx,
+      orderNumber: transaction?.reservation?.order_number ?? undefined,
+    });
+
     return transaction;
+    } catch (error) {
+      logBookingFailed('booking.service', bookCtx, error);
+      throw error;
+    }
   }
 
   async releaseReservationSeats(req: ExternalRequest, reservationId: string): Promise<any> {
