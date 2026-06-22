@@ -350,6 +350,28 @@ async function syncReservationItemAddonUnitRows(
   }
 }
 
+type EventSeatLineForCheckout = {
+  schedule_id: number;
+  seat_row_name: string;
+  seat_number: string;
+  seat_chart_id: string | null;
+  zone_id: string | null;
+  layout_seat_id: string | null;
+};
+
+type ReservationSeatListDetail = {
+  seat_number: string;
+  class_name: string;
+  zone_name: string | null;
+};
+
+function formatReservationSeatLabel(rowName: string, seatNum: string): string {
+  const row = strSeat(rowName);
+  const num = strSeat(seatNum);
+  if (row && num) return `${row}${num}`;
+  return row || num || '';
+}
+
 function eventSeatMatchesTicketClass(seat: any, ticketClassId: number): boolean {
   const raw =
     seat?.seat_class_id ??
@@ -4895,7 +4917,6 @@ export class BookingService {
         id: true,
         hold_count: true,
         expires_at: true,
-        created_at: true,
       },
     });
 
@@ -4918,20 +4939,38 @@ export class BookingService {
       throw new Error('Organization was not found');
     }
 
-    const updatedReservation = await prisma.reservation.update({
-      where: { id: existingReservation.id },
-      data: {
-        status: reservation_status.ON_HOLD,
-        hold_count: {
-          increment: 1,
+    const holdDurationMins = orgRecord.reservation_hold_duration_mins ?? 0;
+    const holdExpiresAt = new Date(currentDate.getTime() + holdDurationMins * 60000);
+
+    const updatedReservation = await prisma.$transaction(async tx => {
+      const updated = await tx.reservation.update({
+        where: { id: existingReservation.id },
+        data: {
+          status: reservation_status.ON_HOLD,
+          hold_count: {
+            increment: 1,
+          },
+          expires_at: holdExpiresAt,
         },
-        expires_at: {
-          set: new Date(
-            existingReservation.created_at.getTime() +
-              (orgRecord.reservation_hold_duration_mins ?? 0) * 60000,
-          ),
+      });
+
+      await tx.reservation_item.updateMany({
+        where: {
+          reservation_id: existingReservation.id,
+          is_deleted: false,
+          is_active: true,
+          seat_slot_key: { not: '' },
+          seat_status: {
+            in: [reservation_item_seat_status.RESERVED, reservation_item_seat_status.HOLD],
+          },
         },
-      },
+        data: {
+          seat_status: reservation_item_seat_status.HOLD,
+          seat_release_time: holdExpiresAt,
+        },
+      });
+
+      return updated;
     });
 
     return {
@@ -5154,15 +5193,11 @@ export class BookingService {
     }
   }
 
-  /**
-   * Before payment, ensure no other reservation holds or has sold the same physical seats
-   * for the same schedule (race: another customer may have completed checkout meanwhile).
-   */
-  private async assertEventSeatsStillAvailableAtCheckout(
+  private async loadEventSeatLinesForReservation(
     tx: Prisma.TransactionClient,
     reservationId: string,
-  ): Promise<void> {
-    const seatLines = await tx.reservation_item.findMany({
+  ): Promise<EventSeatLineForCheckout[]> {
+    const rows = await tx.reservation_item.findMany({
       where: {
         reservation_id: reservationId,
         is_deleted: false,
@@ -5180,6 +5215,59 @@ export class BookingService {
       },
     });
 
+    return rows.filter(
+      (row): row is typeof row & { schedule_id: number } => row.schedule_id != null,
+    );
+  }
+
+  private async buildSeatDetailsByReservationIds(
+    reservationIds: string[],
+  ): Promise<Map<string, ReservationSeatListDetail[]>> {
+    const uniqueIds = [
+      ...new Set(reservationIds.map(id => String(id ?? '').trim()).filter(Boolean)),
+    ];
+    if (uniqueIds.length === 0) return new Map();
+
+    const items = await prisma.reservation_item.findMany({
+      where: {
+        reservation_id: { in: uniqueIds },
+        is_deleted: false,
+        is_active: true,
+        seat_slot_key: { not: '' },
+      },
+      select: {
+        reservation_id: true,
+        seat_row_name: true,
+        seat_number: true,
+        zone_name: true,
+        ticket_class: { select: { name: true } },
+      },
+      orderBy: [{ seat_row_name: 'asc' }, { seat_number: 'asc' }],
+    });
+
+    const map = new Map<string, ReservationSeatListDetail[]>();
+    for (const item of items) {
+      const seatLabel = formatReservationSeatLabel(item.seat_row_name, item.seat_number);
+      if (!seatLabel) continue;
+
+      const detail: ReservationSeatListDetail = {
+        seat_number: seatLabel,
+        class_name: strSeat(item.ticket_class?.name) || '—',
+        zone_name: strSeat(item.zone_name) || null,
+      };
+      const list = map.get(item.reservation_id) ?? [];
+      list.push(detail);
+      map.set(item.reservation_id, list);
+    }
+
+    return map;
+  }
+
+  private async assertNoConflictingReservationSeatLinesAtCheckout(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+    seatLines: EventSeatLineForCheckout[],
+  ): Promise<void> {
     const compositeOr: Prisma.reservation_itemWhereInput[] = [];
 
     for (const line of seatLines) {
@@ -5190,12 +5278,12 @@ export class BookingService {
       const andClauses: Prisma.reservation_itemWhereInput[] = [
         { schedule_id: line.schedule_id },
         { is_deleted: false },
+        { is_active: true },
         { seat_row_name: rowName },
         { seat_number: seatNum },
         {
           OR: [
             { seat_status: reservation_item_seat_status.SOLD },
-            // { seat_status: reservation_item_seat_status.RESERVED },
             {
               seat_status: reservation_item_seat_status.RESERVED,
               OR: [{ seat_release_time: null }, { seat_release_time: { gt: new Date() } }],
@@ -5207,6 +5295,15 @@ export class BookingService {
           ],
         },
         { reservation_id: { not: reservationId } },
+        {
+          reservation: {
+            is_deleted: false,
+            is_active: true,
+            status: {
+              in: [reservation_status.ACTIVE, reservation_status.ON_HOLD, reservation_status.CONVERTED],
+            },
+          },
+        },
       ];
 
       const chart = strSeat(line.seat_chart_id);
@@ -5223,15 +5320,112 @@ export class BookingService {
 
     const hit = await tx.reservation_item.findFirst({
       where: { OR: compositeOr },
-      select: { id: true },
+      select: {
+        id: true,
+        seat_row_name: true,
+        seat_number: true,
+        seat_status: true,
+        seat_release_time: true,
+      },
     });
 
     if (hit) {
+      const hitRow = strSeat(hit.seat_row_name);
+      const hitNumber = strSeat(hit.seat_number);
+      const blockedSeat = hitRow && hitNumber ? `${hitRow}-${hitNumber}` : '';
+      const statusText = String(hit.seat_status ?? '').toLowerCase();
+      const releaseAt =
+        (hit.seat_status === reservation_item_seat_status.RESERVED ||
+          hit.seat_status === reservation_item_seat_status.HOLD) &&
+        hit.seat_release_time
+          ? ` until ${new Date(hit.seat_release_time).toISOString()}`
+          : '';
       throw new AppError(
-        'One or more selected seats are no longer available; they may already have been booked by another customer',
+        blockedSeat
+          ? `Seat ${blockedSeat} is already ${statusText}${releaseAt}`
+          : 'One or more selected seats are already reserved, on hold, or booked by another customer',
         409,
       );
     }
+  }
+
+  private async assertEventSeatGridNotBookedAtCheckout(
+    tx: Prisma.TransactionClient,
+    seatLines: EventSeatLineForCheckout[],
+  ): Promise<void> {
+    const bySchedule = new Map<number, SeatLineForBooked[]>();
+
+    for (const raw of seatLines) {
+      const rowName = strSeat(raw.seat_row_name);
+      const seatNum = strSeat(raw.seat_number);
+      const lid = strSeat(raw.layout_seat_id);
+      if (!lid && (!rowName || !seatNum)) continue;
+
+      const line: SeatLineForBooked = {
+        schedule_id: raw.schedule_id,
+        seat_row_name: rowName,
+        seat_number: seatNum,
+        zone_id: raw.zone_id != null ? strSeat(raw.zone_id) : null,
+        layout_seat_id: lid || null,
+      };
+      const arr = bySchedule.get(raw.schedule_id) ?? [];
+      arr.push(line);
+      bySchedule.set(raw.schedule_id, arr);
+    }
+
+    for (const [scheduleId, scheduleLines] of bySchedule) {
+      const ec = await tx.event_config.findFirst({
+        where: { schedule_id: scheduleId, is_deleted: false },
+        select: { id: true, layout_id: true },
+      });
+      if (!ec?.layout_id) continue;
+
+      const screenLayout = await tx.screen_layout.findFirst({
+        where: { id: ec.layout_id, is_deleted: false },
+        select: { layout_seats: true },
+      });
+      const layoutSeats = screenLayout?.layout_seats as unknown;
+      if (!Array.isArray(layoutSeats)) continue;
+
+      for (const line of scheduleLines) {
+        const coords = resolveGridCoordsForBookedLine(line, ec, layoutSeats);
+        if (!coords) continue;
+
+        const booked = await tx.event_seat.findFirst({
+          where: {
+            event_id: ec.id,
+            row: coords.row,
+            col: coords.col,
+            is_deleted: false,
+            status: event_seat_status.BOOKED,
+          },
+          select: { id: true },
+        });
+
+        if (booked) {
+          const rowName = strSeat(line.seat_row_name);
+          const seatNum = strSeat(line.seat_number);
+          const blockedSeat = rowName && seatNum ? `${rowName}-${seatNum}` : '';
+          throw new AppError(
+            blockedSeat
+              ? `Seat ${blockedSeat} is already booked on the event layout`
+              : 'One or more selected seats are already booked on the event layout',
+            409,
+          );
+        }
+      }
+    }
+  }
+
+  async assertCheckoutSeatsAvailable(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+  ): Promise<void> {
+    const seatLines = await this.loadEventSeatLinesForReservation(tx, reservationId);
+    if (seatLines.length === 0) return;
+
+    await this.assertNoConflictingReservationSeatLinesAtCheckout(tx, reservationId, seatLines);
+    await this.assertEventSeatGridNotBookedAtCheckout(tx, seatLines);
   }
 
   /**
@@ -5518,7 +5712,7 @@ export class BookingService {
   //     }
   //   }
 
-  //   await this.assertEventSeatsStillAvailableAtCheckout(tx, reservationId);
+  //   await this.assertCheckoutSeatsAvailable(tx, reservationId);
   //   return reservationItems;
   // }
 
@@ -5648,7 +5842,6 @@ export class BookingService {
       }
     }
 
-    await this.assertEventSeatsStillAvailableAtCheckout(tx, reservationId);
     return reservationItems;
   }
 
@@ -5820,6 +6013,8 @@ export class BookingService {
         !existingReservation.gift_card_applied && giftPaidAtCheckout > 0.001
           ? ({ gift_card_checkout_amount: giftPaidAtCheckout } as Prisma.InputJsonValue)
           : undefined;
+
+      await this.assertCheckoutSeatsAvailable(tx, reservationId);
 
       const transaction = await tx.transaction_master.create({
         data: {
@@ -6303,6 +6498,8 @@ export class BookingService {
       const giftCardDeduction = existingReservation.gift_card_applied
         ? { total_deducted: 0, applied_cards: [] as Array<{ card_id: number; amount: number }> }
         : await this.applyGiftCardPayments(tx, payload.gift_card_payments, user?.id);
+
+      await this.assertCheckoutSeatsAvailable(tx, reservationId);
 
       const capstone = await tx.transaction_master.create({
         data: {
@@ -12866,6 +13063,10 @@ export class BookingService {
       }),
     ]);
 
+    const seatDetailsByReservationId = await this.buildSeatDetailsByReservationIds(
+      reservations.map(reservation => reservation.id),
+    );
+
     const transformedReservations = reservations.map(reservation => ({
       id: reservation.id,
       user_name: reservation.user
@@ -12878,7 +13079,9 @@ export class BookingService {
       currency: currencyCode,
       grand_total: reservation.grand_total,
       expires_at: formatDate(reservation.expires_at, 'dd-MM-yyyy hh:mm a'),
+      expires_at_iso: reservation.expires_at?.toISOString() ?? null,
       status: reservation.status,
+      seat_details: seatDetailsByReservationId.get(reservation.id) ?? [],
     }));
 
     return {
@@ -13094,6 +13297,7 @@ export class BookingService {
           },
           reservation: {
             select: {
+              id: true,
               order_number: true,
               sale_channel: {
                 select: {
@@ -13139,6 +13343,12 @@ export class BookingService {
           )
         : new Map<number, string>();
 
+    const seatDetailsByReservationId = await this.buildSeatDetailsByReservationIds(
+      transactions
+        .map(transaction => transaction.reservation?.id)
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+    );
+
     const transformedTransactions = transactions.map(transaction => {
       const approver = transaction.refund_approved_by_user;
       const approverName = approver
@@ -13175,6 +13385,10 @@ export class BookingService {
         refunded_amount:
           transaction.refunded_amount != null ? Number(transaction.refunded_amount) : null,
         refund_approved_by_name: approverName,
+        seat_details:
+          transaction.reservation?.id != null
+            ? (seatDetailsByReservationId.get(transaction.reservation.id) ?? [])
+            : [],
       };
     });
 
