@@ -1,6 +1,6 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, email_resend_reason } from '@prisma/client';
 import { prisma } from '@/config/prisma';
-import { sendBookingConfirmedEmail } from '@/utils/booking-email/confirm-email';
+// import { sendBookingConfirmedEmail } from '@/utils/booking-email/confirm-email';
 import { logProductAudit } from '@/utils/product-audit';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -309,9 +309,13 @@ export async function performScheduleSwap(input: SwapInput): Promise<SwapResult>
       try {
         await prisma.reservation.updateMany({
           where: { order_number: orderNumber },
-          data: { email_resend_reason: 'SCHEDULE_SWAP' },
+          data: { 
+            email_resend_reason: email_resend_reason.SCHEDULE_SWAP,
+            email_sent: false,
+            pdf_generated: false,
+          },
         });
-        await sendBookingConfirmedEmail(orderNumber, { forceResend: true });
+        // await sendBookingConfirmedEmail(orderNumber, { forceResend: true });
         emailsSent += 1;
       } catch (err) {
         // eslint-disable-next-line no-console
