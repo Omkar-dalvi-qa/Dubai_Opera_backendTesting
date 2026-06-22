@@ -9,11 +9,11 @@ export async function seedSaleChannels(): Promise<void> {
     //   code: 'APP',
     //   is_active: true,
     // },
-    {
-      name: 'Web',
-      code: 'WEB',
-      is_active: true,
-    },
+    // {
+    //   name: 'Web',
+    //   code: 'WEB',
+    //   is_active: true,
+    // },
     {
       name: 'Point of Sale',
       code: 'POS',
@@ -29,11 +29,11 @@ export async function seedSaleChannels(): Promise<void> {
       code: 'THIRD_PARTY',
       is_active: true,
     },
-    {
-      name: 'Group',
-      code: 'GROUP',
-      is_active: true,
-    },
+    // {
+    //   name: 'Group',
+    //   code: 'GROUP',
+    //   is_active: true,
+    // },
   ];
 
   for (const saleChannelType of saleChannelTypes) {
@@ -71,4 +71,3 @@ if (require.main === module) {
     }
   })();
 }
-
