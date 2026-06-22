@@ -1,6 +1,6 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-import { reservation_status } from '@prisma/client';
+import { reservation_item_seat_status, reservation_status } from '@prisma/client';
 import * as cron from 'node-cron';
 
 /**
@@ -16,14 +16,34 @@ export async function releaseExpiredReservations(): Promise<void> {
     // Find all active or on_hold reservations that have expired
     const expiredReservations = await prisma.reservation.findMany({
       where: {
-        status: {
-          in: [reservation_status.ACTIVE, reservation_status.ON_HOLD],
-        },
-        expires_at: {
-          lt: currentDate,
-        },
         is_deleted: false,
         is_active: true,
+        OR: [
+          {
+            status: {
+              in: [reservation_status.ACTIVE, reservation_status.ON_HOLD],
+            },
+            expires_at: {
+              lt: currentDate,
+            },
+          },
+          {
+            status: reservation_status.ON_HOLD,
+            reservation_items: {
+              some: {
+                is_deleted: false,
+                is_active: true,
+                seat_slot_key: { not: '' },
+                seat_status: {
+                  in: [reservation_item_seat_status.RESERVED, reservation_item_seat_status.HOLD],
+                },
+                seat_release_time: {
+                  lt: currentDate,
+                },
+              },
+            },
+          },
+        ],
       },
       select: {
         id: true,
