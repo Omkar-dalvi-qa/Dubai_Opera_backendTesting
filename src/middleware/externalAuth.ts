@@ -42,6 +42,7 @@ export interface ExternalRequest extends Request {
     organization_id: number;
     first_name: string | null;
     last_name: string | null;
+    role: string;
   };
 }
 

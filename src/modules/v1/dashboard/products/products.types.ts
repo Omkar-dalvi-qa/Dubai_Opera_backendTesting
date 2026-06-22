@@ -446,6 +446,18 @@ export interface VoucherEventProductIdsResponse {
   voucher_event_product_ids: number[];
 }
 
+/** Response shape for DET performance sync endpoints (product + schedule). */
+export interface DetPerformanceSyncResponse {
+  performance_code: string;
+  /** Raw payload returned by DET `GET /performances/{code}/map`. */
+  det_api_response: Record<string, unknown>;
+  event_id: number;
+  product_id: number;
+  schedule_id?: number;
+  grouped_ticket_prices_by_tag?: Record<string, unknown[]>;
+  synced_at: string;
+}
+
 export interface ProductDetPriceMapperResponse {
   product_id: number;
   /** Present when `voucher_id` query param is supplied on GET price-mapper. */

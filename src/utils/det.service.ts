@@ -4,6 +4,22 @@ import { logger, POSTHOG_SEND } from '@/config/logger';
 type HttpMethod = 'GET' | 'POST' | 'DELETE';
 type DetJson = Record<string, unknown>;
 
+export class DetApiError extends Error {
+  readonly statusCode: number;
+  readonly detResponse: DetJson;
+  readonly method: HttpMethod;
+  readonly path: string;
+
+  constructor(method: HttpMethod, path: string, statusCode: number, detResponse: DetJson) {
+    super(`DET API request failed: ${method} ${path} (${statusCode})`);
+    this.name = 'DetApiError';
+    this.statusCode = statusCode;
+    this.detResponse = detResponse;
+    this.method = method;
+    this.path = path;
+  }
+}
+
 interface RequestOptions {
   body?: DetJson;
   auth?: boolean;
@@ -346,7 +362,12 @@ export class DetService {
       const parsedBody = this.tryParseResponseBody<T>(text);
 
       if (!response.ok) {
-        const apiError = new Error(`DET API request failed: ${method} ${path} (${response.status})`);
+        const apiError = new DetApiError(
+          method,
+          path,
+          response.status,
+          parsedBody as unknown as DetJson,
+        );
         const errorPayload = {
           ...requestLog,
           status: response.status,
@@ -374,7 +395,7 @@ export class DetService {
 
       return parsedBody;
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith('DET API request failed:')) {
+      if (error instanceof DetApiError) {
         throw error;
       }
 

@@ -76,10 +76,12 @@ export function buildScheduleDistributorAccessWhere(
             event_pricing: {
               is_deleted: false,
               is_active: true,
-              eventPricingVouchers: { none: {
-                is_active: true,
-                is_deleted: false,
-              } },
+              eventPricingVouchers: {
+                none: {
+                  is_active: true,
+                  is_deleted: false,
+                }
+              },
               eventPricingSaleChannels: {
                 some: {
                   sale_channel_id: saleChannelId,
@@ -127,10 +129,12 @@ export function buildSchedulePosAccessWhere(
               is_deleted: false,
               is_active: true,
               // pricing_tag: 'REGULAR',
-              eventPricingVouchers: { none: {
-                is_active: true,
-                is_deleted: false,
-              } },
+              eventPricingVouchers: {
+                none: {
+                  is_active: true,
+                  is_deleted: false,
+                }
+              },
               eventPricingSaleChannels: {
                 some: {
                   sale_channel_id: saleChannelId,
@@ -202,10 +206,12 @@ export async function resolveSchedulePosAccess(
           is_deleted: false,
           is_active: true,
           // pricing_tag: 'REGULAR',
-          eventPricingVouchers: { none: {
-            is_active: true,
-            is_deleted: false,
-          } },
+          eventPricingVouchers: {
+            none: {
+              is_active: true,
+              is_deleted: false,
+            }
+          },
           eventPricingSaleChannels: {
             some: {
               sale_channel_id: saleChannelId,
@@ -247,10 +253,12 @@ export async function loadEventPricingsByScheduleIdForPos(
       is_deleted: false,
       is_active: true,
       // pricing_tag: 'REGULAR',
-      eventPricingVouchers: { none: {
-        is_active: true,
-        is_deleted: false,
-      } },
+      eventPricingVouchers: {
+        none: {
+          is_active: true,
+          is_deleted: false,
+        }
+      },
       eventPricingSchedules: {
         some: {
           schedule_id: { in: scheduleIds },
@@ -377,10 +385,12 @@ export async function resolveScheduleAccess(
         event_pricing: {
           is_deleted: false,
           is_active: true,
-          eventPricingVouchers: { none: {
-            is_active: true,
-            is_deleted: false,
-          } },
+          eventPricingVouchers: {
+            none: {
+              is_active: true,
+              is_deleted: false,
+            }
+          },
           eventPricingSaleChannels: {
             some: {
               sale_channel_id: ctx.saleChannelId,
@@ -514,12 +524,12 @@ export function mapEventPricingsToTickets(
       class_name: pricing.ticket_class?.name,
       types: pricing.ticket_type
         ? [
-            {
-              type_id: pricing.ticket_type.id,
-              type_name: pricing.ticket_type.name,
-              price: toExternalPrice(rawPrice),
-            },
-          ]
+          {
+            type_id: pricing.ticket_type.id,
+            type_name: pricing.ticket_type.name,
+            price: toExternalPrice(rawPrice),
+          },
+        ]
         : [],
     };
   });

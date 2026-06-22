@@ -25,6 +25,7 @@ import eventSeatsRoutes from '@/modules/v1/dashboard/event-seats/event-seats.rou
 import currencyRoutes from '@/modules/v1/dashboard/currency/currency.route';
 import supportTicketRoute from '@/modules/v1/dashboard/support-ticket/support-ticket.route';
 import settingsRoute from '@/modules/v1/dashboard/settings/settings.route';
+import scheduleSwapRoute from '@/modules/v1/dashboard/schedule-swap/schedule-swap.route';
 import timezoneRoute from '@/modules/v1/dashboard/timezone/timezone.route';
 // import typeMappingsRoute from '@/modules/v1/dashboard/type-mappings/type-mappings.route';
 // import deviceTypeRoute from '@/modules/v1/dashboard/device-type/device-type.route';
@@ -134,6 +135,7 @@ router.use('/vouchers', voucherRoute);
 router.use('/voucher-promotions', voucherRoute);
 router.use('/sales-channel', saleChannelRoute);
 router.use('/scheduler', schedulerRoute);
+router.use('/schedule-swap', scheduleSwapRoute);
 router.use('/expertise', expertiseRoute);
 router.use('/designations', designationRoute);
 router.use('/employment-types', employmentTypeRoute);

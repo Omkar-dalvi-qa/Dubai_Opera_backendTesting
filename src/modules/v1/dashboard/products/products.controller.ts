@@ -4,6 +4,13 @@ import { ProductService } from './products.service';
 import { ProductService as ProductDetService } from './product-det.services';
 import { CreateProductPayload, UpdateProductPayload } from './products.types';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
+import { prisma } from '@/config/prisma';
+import {
+  diffScalarFields,
+  getProductAuditLogs,
+  logProductAudit,
+  resolveIdNamesInChanges,
+} from '@/utils/product-audit';
 
 const productService = new ProductService();
 const productDetService = new ProductDetService();
@@ -114,11 +121,50 @@ export class ProductController {
       // });
       
       const organization_id = req.user.data_scope.organization;
-      const product = await productService.updateProduct(organization_id, Number(id), payload);
+
+      // Snapshot scalar fields before the update so we can log what changed.
+      const productId = Number(id);
+      const before = payload.isCopyMode
+        ? null
+        : await prisma.product.findFirst({ where: { id: productId } });
+
+      const product = await productService.updateProduct(organization_id, productId, payload);
+
+      if (!payload.isCopyMode && before) {
+        const after = await prisma.product.findFirst({ where: { id: productId } });
+        const rawChanges = diffScalarFields(
+          before as unknown as Record<string, unknown>,
+          after as unknown as Record<string, unknown>,
+        ).filter((c) => c.field !== 'updated_at');
+        if (rawChanges.length > 0) {
+          const changes = await resolveIdNamesInChanges(rawChanges);
+          await logProductAudit({
+            userId: req.user?.id ?? null,
+            productId,
+            action: 'PRODUCT_UPDATE',
+            changes,
+          });
+        }
+      }
+
       res.success(
         product,
         payload.isCopyMode ? 'Product copied successfully' : 'Product created successfully',
       );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getProductAuditLogs(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const { id } = req.params;
+      const logs = await getProductAuditLogs(Number(id));
+      res.success(logs, 'Product logs fetched');
     } catch (error) {
       next(error);
     }

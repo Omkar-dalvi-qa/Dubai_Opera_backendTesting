@@ -1,8 +1,12 @@
 import { prisma } from '@/config/prisma';
 // import { VoucherPromotionService } from '../voucherPromotion/voucher-promotion.service';
-import { detService } from '@/utils/det.service';
+import { detService, DetApiError } from '@/utils/det.service';
 // import { CreateVoucherPromotionPayloadForDet } from '../voucherPromotion/voucher-promotion.types';
-import { ProductDetPriceMapperResponse, VoucherEventProductIdsResponse } from './products.types';
+import {
+  DetPerformanceSyncResponse,
+  ProductDetPriceMapperResponse,
+  VoucherEventProductIdsResponse,
+} from './products.types';
 import { Prisma, product_type } from '@prisma/client';
 
 
@@ -1001,7 +1005,7 @@ export class ProductService {
     organization_id: number,
     scheduleId: number,
     performanceCodeInput?: string,
-  ) {
+  ): Promise<DetPerformanceSyncResponse> {
     try {
       const schedule = await prisma.schedule.findFirst({
         where: {
@@ -1050,6 +1054,10 @@ export class ProductService {
           if (Number.isFinite(parsed)) return parsed;
         }
         return fallback;
+      };
+      const getMapStr = (key: string, fallback = ''): string => {
+        const value = map[key];
+        return typeof value === 'string' ? value : fallback;
       };
       const getStr = (input: unknown, fallback = ''): string =>
         typeof input === 'string' ? input : fallback;
@@ -1180,7 +1188,7 @@ export class ProductService {
 
       console.log('groupedTicketPricesByTag', groupedTicketPricesByTag);
 
-      const detEventName = getStr('name');
+      const detEventName = getMapStr('name');
       if (!detEventName) {
         throw new Error('DET response missing required field: name');
       }
@@ -1217,8 +1225,8 @@ export class ProductService {
           end_date: getDate('endDate'),
           web_sale_start_date: getDate('webSaleStartDate'),
           web_sale_end_date: getDate('webSaleEndDate'),
-          show_code: getStr('showCode'),
-          venue_code: getStr('venueCode'),
+          show_code: getMapStr('showCode'),
+          venue_code: getMapStr('venueCode'),
           description: null as string | null,
           image_url: null as string | null,
           is_active: true,
@@ -1255,14 +1263,14 @@ export class ProductService {
         //created DET Venue
         const checkVenue = await detTx.det_venue.findFirst({
           where: {
-            venue_code: getStr('venueCode'),
+            venue_code: getMapStr('venueCode'),
           },
         });
 
         if (!checkVenue) {
           await detTx.det_venue.create({
             data: {
-              venue_code: getStr('venueCode'),
+              venue_code: getMapStr('venueCode'),
               name: '-',
               is_active: true,
               is_deleted: false,
@@ -1644,16 +1652,22 @@ export class ProductService {
         //   }
         // }
 
-        // }
+        return detEventRecord;
       });
 
       return {
-        // ticketPrices: taggedFinalTicketPrices,
-        // groupedTicketPricesByType,
-        detEvent,
-        groupedTicketPricesByTag,
+        performance_code: performanceCode,
+        det_api_response: performanceMap,
+        event_id: detEvent.id,
+        product_id: detEvent.product_id,
+        schedule_id: schedule.id,
+        grouped_ticket_prices_by_tag: groupedTicketPricesByTag,
+        synced_at: new Date().toISOString(),
       };
     } catch (err) {
+      if (err instanceof DetApiError) {
+        throw err;
+      }
       console.log('Error syncing DET performance data:', err);
       throw new Error('Failed to sync DET performance data', { cause: err });
     }

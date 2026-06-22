@@ -96,3 +96,107 @@ export const getOrganiserAnalyticsByProductIdQuerySchema = Joi.object({
     'number.integer': 'Schedule ID must be an integer',
   }),
 }).options({ abortEarly: false });
+
+/** Query for GET /organisers/revenue — date range is required */
+export const getOrganiserRevenueQuerySchema = Joi.object({
+  date_from: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_from is required',
+      'string.pattern.base': 'date_from must be in DD-MM-YYYY format',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_to is required',
+      'string.pattern.base': 'date_to must be in DD-MM-YYYY format',
+    }),
+}).options({ abortEarly: false });
+
+/** Query for GET /organisers/channels */
+export const getOrganiserChannelsQuerySchema = Joi.object({
+  product_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+  date_from: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_from is required',
+      'string.pattern.base': 'date_from must be in DD-MM-YYYY format',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_to is required',
+      'string.pattern.base': 'date_to must be in DD-MM-YYYY format',
+    }),
+}).options({ abortEarly: false });
+
+/** Query for GET /organisers/occupancy */
+export const getOrganiserOccupancyQuerySchema = Joi.object({
+  product_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+  schedule_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'schedule_id must be a number',
+    'number.integer': 'schedule_id must be an integer',
+    'number.positive': 'schedule_id must be a positive number',
+  }),
+  date_from: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_from is required',
+      'string.pattern.base': 'date_from must be in DD-MM-YYYY format',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_to is required',
+      'string.pattern.base': 'date_to must be in DD-MM-YYYY format',
+    }),
+}).options({ abortEarly: false });
+
+/** Query for GET /organisers/sales */
+export const getOrganiserSalesQuerySchema = Joi.object({
+  type: Joi.string().valid('ticket', 'zone').required().messages({
+    'any.required': 'type is required',
+    'any.only': 'type must be either ticket or zone',
+  }),
+  product_id: Joi.number().integer().positive().optional().messages({
+    'number.base': 'product_id must be a number',
+    'number.integer': 'product_id must be an integer',
+    'number.positive': 'product_id must be a positive number',
+  }),
+  date_from: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_from is required',
+      'string.pattern.base': 'date_from must be in DD-MM-YYYY format',
+    }),
+  date_to: Joi.string()
+    .trim()
+    .required()
+    .pattern(/^\d{2}-\d{2}-\d{4}$/)
+    .messages({
+      'any.required': 'date_to is required',
+      'string.pattern.base': 'date_to must be in DD-MM-YYYY format',
+    }),
+}).options({ abortEarly: false });

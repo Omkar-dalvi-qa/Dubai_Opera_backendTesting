@@ -243,6 +243,10 @@ export async function sendBookingConfirmedEmail(
       case email_resend_reason.DET_COMPLETED:
         emailSubject = 'Booking Completed (DET Synced)';
         break;
+
+      case email_resend_reason.SCHEDULE_SWAP:
+        emailSubject = 'Booking Updated (Schedule Changed)';
+        break;
     }
   }
 

@@ -1,12 +1,20 @@
 import { config } from '@/config/env';
 import { prisma } from '@/config/prisma';
 import type { ExternalRequest } from '@/middleware/externalAuth';
+import { EXTERNAL_ORGANISER_ROLES } from '@/middleware/externalOrganiserAuth';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import moment from 'moment';
-import { Prisma } from '@prisma/client';
+import { Prisma, product_status } from '@prisma/client';
 
 const ORGANISER_ANALYTICS_DATE_FORMAT = 'DD-MM-YYYY';
+
+const ORGANISER_EVENT_PRODUCT_STATUSES: product_status[] = [
+  product_status.PUBLISHED,
+  product_status.OPEN_TO_SALE,
+  product_status.PRIVATE,
+  product_status.ARCHIVED,
+];
 
 function parseOrganiserAnalyticsBoundaryDate(
   raw: string,
@@ -34,6 +42,11 @@ function resolveTicketStatusReason(input: {
   }
 
   return 'Available';
+}
+
+function calcOccupancyPercent(sold: number, capacity: number): number {
+  if (capacity <= 0) return 0;
+  return Number(((sold / capacity) * 100).toFixed(2));
 }
 
 export class OrganiserService {
@@ -77,7 +90,7 @@ export class OrganiserService {
     }
 
     const roleName = user.role?.name?.trim().toLowerCase() ?? '';
-    if (roleName !== 'organiser') {
+    if (!EXTERNAL_ORGANISER_ROLES.includes(roleName as (typeof EXTERNAL_ORGANISER_ROLES)[number])) {
       throw new Error('This account is not authorised for organiser login');
     }
 
@@ -128,7 +141,7 @@ export class OrganiserService {
     const listWhere: Record<string, unknown> = {
       is_deleted: false,
       product_type: 'EVENT' as const,
-      status: 'PUBLISHED' as const,
+      status: { in: ORGANISER_EVENT_PRODUCT_STATUSES },
       organization_id: req.organiser.organization_id,
       eventOrganisers: {
         some: {
@@ -210,7 +223,7 @@ export class OrganiserService {
         id: productId,
         is_deleted: false,
         product_type: 'EVENT',
-        status: 'PUBLISHED',
+        status: { in: ORGANISER_EVENT_PRODUCT_STATUSES },
         organization_id: req.organiser.organization_id,
         eventOrganisers: {
           some: {
@@ -615,6 +628,785 @@ export class OrganiserService {
         : {}),
       sort: sortOrder,
       total,
+      data,
+    };
+  }
+
+  async getOrganiserRevenue(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+
+    const { date_from, date_to } = req.query as {
+      date_from: string;
+      date_to: string;
+    };
+
+    const from = parseOrganiserAnalyticsBoundaryDate(String(date_from).trim(), 'start');
+    const to = parseOrganiserAnalyticsBoundaryDate(String(date_to).trim(), 'end');
+    if (!from) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (!to) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    type RevenueAggregateRow = {
+      day: Date;
+      orders_paid: bigint;
+      ticket_totals: bigint;
+      sales_aed: Prisma.Decimal | number | string;
+    };
+
+    const aggregateRows = await prisma.$queryRaw<RevenueAggregateRow[]>`
+      SELECT
+        DATE(payment_date) AS day,
+        COUNT(
+          DISTINCT COALESCE(CAST(transaction_id AS CHAR), reservation_id)
+        ) AS orders_paid,
+        COALESCE(SUM(quantity), 0) AS ticket_totals,
+        COALESCE(SUM(total_price), 0) AS sales_aed
+      FROM booking_record
+      WHERE is_deleted = false
+        AND booking_status = 'CONVERTED'
+        AND payment_status = 'PAID'
+        AND payment_date IS NOT NULL
+        AND organization_id = ${req.organiser.organization_id}
+        AND product_type = 'EVENT'
+        AND payment_date >= ${from}
+        AND payment_date <= ${to}
+      GROUP BY DATE(payment_date)
+      ORDER BY day ASC
+    `;
+
+    const aggregateByDay = new Map(
+      aggregateRows.map(row => {
+        const dayKey = moment.utc(row.day).format('YYYY-MM-DD');
+        return [
+          dayKey,
+          {
+            orders_paid: Number(row.orders_paid),
+            ticket_totals: Number(row.ticket_totals),
+            sales_aed: Number(row.sales_aed),
+          },
+        ];
+      }),
+    );
+
+    const data: Array<{
+      date: string;
+      orders_paid: number;
+      ticket_totals: number;
+      sales_aed: number;
+      avg_ticket_rate: number;
+      avg_transaction_rate: number;
+      avg_tickets_per_transaction: number;
+    }> = [];
+
+    const cursor = moment.utc(from).startOf('day');
+    const end = moment.utc(to).startOf('day');
+    while (cursor.isSameOrBefore(end, 'day')) {
+      const dayKey = cursor.format('YYYY-MM-DD');
+      const metrics = aggregateByDay.get(dayKey) ?? {
+        orders_paid: 0,
+        ticket_totals: 0,
+        sales_aed: 0,
+      };
+
+      const ordersPaid = metrics.orders_paid;
+      const ticketTotals = metrics.ticket_totals;
+      const salesAed = metrics.sales_aed;
+
+      data.push({
+        date: cursor.format(ORGANISER_ANALYTICS_DATE_FORMAT),
+        orders_paid: ordersPaid,
+        ticket_totals: ticketTotals,
+        sales_aed: Number(salesAed.toFixed(2)),
+        avg_ticket_rate:
+          ticketTotals > 0 ? Number((salesAed / ticketTotals).toFixed(2)) : 0,
+        avg_transaction_rate:
+          ordersPaid > 0 ? Number((salesAed / ordersPaid).toFixed(2)) : 0,
+        avg_tickets_per_transaction:
+          ordersPaid > 0 ? Number((ticketTotals / ordersPaid).toFixed(2)) : 0,
+      });
+
+      cursor.add(1, 'day');
+    }
+
+    return {
+      date_from,
+      date_to,
+      data,
+    };
+  }
+
+  async getOrganiserSales(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+
+    const { type, date_from, date_to, product_id } = req.query as unknown as {
+      type: 'ticket' | 'zone';
+      date_from: string;
+      date_to: string;
+      product_id?: number | string;
+    };
+
+    const productId =
+      product_id != null && String(product_id).trim() !== ''
+        ? Number(product_id)
+        : undefined;
+
+    if (productId != null && (!Number.isInteger(productId) || productId <= 0)) {
+      throw new Error('product_id must be a positive integer when provided');
+    }
+
+    const from = parseOrganiserAnalyticsBoundaryDate(String(date_from).trim(), 'start');
+    const to = parseOrganiserAnalyticsBoundaryDate(String(date_to).trim(), 'end');
+    if (!from) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (!to) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    let event: {
+      id: number;
+      name: string;
+      sku: string | null;
+      slug: string | null;
+    } | null = null;
+
+    if (productId != null) {
+      const foundEvent = await prisma.product.findFirst({
+        where: {
+          id: productId,
+          is_deleted: false,
+          product_type: 'EVENT',
+          status: { in: ORGANISER_EVENT_PRODUCT_STATUSES },
+          organization_id: req.organiser.organization_id,
+        },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          slug: true,
+        },
+      });
+
+      if (!foundEvent) {
+        throw new Error('Event was not found for this organization');
+      }
+
+      event = foundEvent;
+    }
+
+    const baseFilters = Prisma.sql`
+      is_deleted = false
+      AND booking_status = 'CONVERTED'
+      AND payment_status = 'PAID'
+      AND payment_date IS NOT NULL
+      AND organization_id = ${req.organiser.organization_id}
+      AND product_type = 'EVENT'
+      AND payment_date >= ${from}
+      AND payment_date <= ${to}
+      ${productId != null ? Prisma.sql`AND product_id = ${productId}` : Prisma.empty}
+    `;
+
+    if (type === 'ticket') {
+      type TicketSalesRow = {
+        ticket_class: string;
+        ticket_type: string;
+        qty_sold: bigint;
+        total_ticket_aed: Prisma.Decimal | number | string;
+      };
+
+      const rows = await prisma.$queryRaw<TicketSalesRow[]>`
+        SELECT
+          COALESCE(NULLIF(TRIM(ticket_class_name), ''), 'Unknown') AS ticket_class,
+          COALESCE(NULLIF(TRIM(ticket_type_name), ''), 'Unknown') AS ticket_type,
+          COALESCE(SUM(quantity), 0) AS qty_sold,
+          COALESCE(SUM(total_price), 0) AS total_ticket_aed
+        FROM booking_record
+        WHERE ${baseFilters}
+        GROUP BY
+          COALESCE(NULLIF(TRIM(ticket_class_name), ''), 'Unknown'),
+          COALESCE(NULLIF(TRIM(ticket_type_name), ''), 'Unknown')
+        ORDER BY ticket_class ASC, ticket_type ASC
+      `;
+
+      const ticketClassMap = new Map<
+        string,
+        Array<{
+          ticket_type: string;
+          qty_sold: number;
+          total_ticket_aed: number;
+        }>
+      >();
+
+      for (const row of rows) {
+        const ticketTypes = ticketClassMap.get(row.ticket_class) ?? [];
+        ticketTypes.push({
+          ticket_type: row.ticket_type,
+          qty_sold: Number(row.qty_sold),
+          total_ticket_aed: Number(Number(row.total_ticket_aed).toFixed(2)),
+        });
+        ticketClassMap.set(row.ticket_class, ticketTypes);
+      }
+
+      return {
+        product: event,
+        type,
+        date_from,
+        date_to,
+        data: [...ticketClassMap.entries()].map(([ticket_class, ticket_types]) => ({
+          ticket_class,
+          ticket_types,
+        })),
+      };
+    }
+
+    type ZoneSalesRow = {
+      zone: string;
+      qty_sold: bigint;
+      total_ticket_aed: Prisma.Decimal | number | string;
+    };
+
+    const rows = await prisma.$queryRaw<ZoneSalesRow[]>`
+      SELECT
+        COALESCE(NULLIF(TRIM(zone_name), ''), 'Unknown') AS zone,
+        COALESCE(SUM(quantity), 0) AS qty_sold,
+        COALESCE(SUM(total_price), 0) AS total_ticket_aed
+      FROM booking_record
+      WHERE ${baseFilters}
+      GROUP BY COALESCE(NULLIF(TRIM(zone_name), ''), 'Unknown')
+      ORDER BY zone ASC
+    `;
+
+    return {
+      product: event,
+      type,
+      date_from,
+      date_to,
+      data: rows.map(row => ({
+        zone: row.zone,
+        qty_sold: Number(row.qty_sold),
+        total_ticket_aed: Number(Number(row.total_ticket_aed).toFixed(2)),
+      })),
+    };
+  }
+
+  async getOrganiserChannels(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+
+    const { date_from, date_to, product_id } = req.query as unknown as {
+      date_from: string;
+      date_to: string;
+      product_id?: number | string;
+    };
+
+    const productId =
+      product_id != null && String(product_id).trim() !== ''
+        ? Number(product_id)
+        : undefined;
+
+    if (productId != null && (!Number.isInteger(productId) || productId <= 0)) {
+      throw new Error('product_id must be a positive integer when provided');
+    }
+
+    const from = parseOrganiserAnalyticsBoundaryDate(String(date_from).trim(), 'start');
+    const to = parseOrganiserAnalyticsBoundaryDate(String(date_to).trim(), 'end');
+    if (!from) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (!to) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    let event: {
+      id: number;
+      name: string;
+      sku: string | null;
+      slug: string | null;
+    } | null = null;
+
+    if (productId != null) {
+      const foundEvent = await prisma.product.findFirst({
+        where: {
+          id: productId,
+          is_deleted: false,
+          product_type: 'EVENT',
+          status: { in: ORGANISER_EVENT_PRODUCT_STATUSES },
+          organization_id: req.organiser.organization_id,
+        },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          slug: true,
+        },
+      });
+
+      if (!foundEvent) {
+        throw new Error('Event was not found for this organization');
+      }
+
+      event = foundEvent;
+    }
+
+    const baseFilters = Prisma.sql`
+      is_deleted = false
+      AND booking_status = 'CONVERTED'
+      AND payment_status = 'PAID'
+      AND payment_date IS NOT NULL
+      AND organization_id = ${req.organiser.organization_id}
+      AND product_type = 'EVENT'
+      AND payment_date >= ${from}
+      AND payment_date <= ${to}
+      ${productId != null ? Prisma.sql`AND product_id = ${productId}` : Prisma.empty}
+    `;
+
+    type PosChannelRow = {
+      qty_sold: bigint;
+      total_ticket_aed: Prisma.Decimal | number | string;
+    };
+
+    type ThirdPartyChannelRow = {
+      distributor: string;
+      qty_sold: bigint;
+      total_ticket_aed: Prisma.Decimal | number | string;
+    };
+
+    const [posRows, thirdPartyRows] = await Promise.all([
+      prisma.$queryRaw<PosChannelRow[]>`
+        SELECT
+          COALESCE(SUM(quantity), 0) AS qty_sold,
+          COALESCE(SUM(total_price), 0) AS total_ticket_aed
+        FROM booking_record
+        WHERE ${baseFilters}
+          AND sale_channel_code = 'POS'
+      `,
+      prisma.$queryRaw<ThirdPartyChannelRow[]>`
+        SELECT
+          COALESCE(NULLIF(TRIM(external_distributor_name), ''), 'Unknown') AS distributor,
+          COALESCE(SUM(quantity), 0) AS qty_sold,
+          COALESCE(SUM(total_price), 0) AS total_ticket_aed
+        FROM booking_record
+        WHERE ${baseFilters}
+          AND sale_channel_code = 'THIRD_PARTY'
+        GROUP BY COALESCE(NULLIF(TRIM(external_distributor_name), ''), 'Unknown')
+        ORDER BY distributor ASC
+      `,
+    ]);
+
+    const posMetrics = posRows[0] ?? { qty_sold: 0, total_ticket_aed: 0 };
+
+    const data: Array<
+      | {
+          channel: 'POS';
+          qty_sold: number;
+          total_ticket_aed: number;
+        }
+      | {
+          channel: 'Third Party';
+          distributors: Array<{
+            distributor: string;
+            qty_sold: number;
+            total_ticket_aed: number;
+          }>;
+        }
+    > = [
+      {
+        channel: 'POS',
+        qty_sold: Number(posMetrics.qty_sold),
+        total_ticket_aed: Number(Number(posMetrics.total_ticket_aed).toFixed(2)),
+      },
+      {
+        channel: 'Third Party',
+        distributors: thirdPartyRows.map(row => ({
+          distributor: row.distributor,
+          qty_sold: Number(row.qty_sold),
+          total_ticket_aed: Number(Number(row.total_ticket_aed).toFixed(2)),
+        })),
+      },
+    ];
+
+    return {
+      product: event,
+      date_from,
+      date_to,
+      data,
+    };
+  }
+
+  async getOrganiserOccupancy(req: ExternalRequest) {
+    if (!req.distributor) {
+      throw new Error('The distributor is not authenticated');
+    }
+    if (!req.organiser) {
+      throw new Error('The organiser is not authenticated');
+    }
+
+    const { date_from, date_to, product_id, schedule_id } = req.query as unknown as {
+      date_from: string;
+      date_to: string;
+      product_id?: number | string;
+      schedule_id?: number | string;
+    };
+
+    const productId =
+      product_id != null && String(product_id).trim() !== ''
+        ? Number(product_id)
+        : undefined;
+    const scheduleId =
+      schedule_id != null && String(schedule_id).trim() !== ''
+        ? Number(schedule_id)
+        : undefined;
+
+    if (productId != null && (!Number.isInteger(productId) || productId <= 0)) {
+      throw new Error('product_id must be a positive integer when provided');
+    }
+    if (scheduleId != null && (!Number.isInteger(scheduleId) || scheduleId <= 0)) {
+      throw new Error('schedule_id must be a positive integer when provided');
+    }
+
+    const from = parseOrganiserAnalyticsBoundaryDate(String(date_from).trim(), 'start');
+    const to = parseOrganiserAnalyticsBoundaryDate(String(date_to).trim(), 'end');
+    if (!from) {
+      throw new Error('date_from must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (!to) {
+      throw new Error('date_to must be a valid calendar date in DD-MM-YYYY format');
+    }
+    if (from > to) {
+      throw new Error('date_from must be on or before date_to');
+    }
+
+    let event: {
+      id: number;
+      name: string;
+      sku: string | null;
+      slug: string | null;
+      default_layout_id: number | null;
+    } | null = null;
+
+    let layoutId: number | null = null;
+
+    if (productId != null) {
+      const foundEvent = await prisma.product.findFirst({
+        where: {
+          id: productId,
+          is_deleted: false,
+          product_type: 'EVENT',
+          status: { in: ORGANISER_EVENT_PRODUCT_STATUSES },
+          organization_id: req.organiser.organization_id,
+        },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          slug: true,
+          default_layout_id: true,
+        },
+      });
+
+      if (!foundEvent) {
+        throw new Error('Event was not found for this organization');
+      }
+
+      event = foundEvent;
+      layoutId = foundEvent.default_layout_id ?? null;
+
+      if (scheduleId != null) {
+        const eventConfig = await prisma.event_config.findFirst({
+          where: {
+            product_id: productId,
+            schedule_id: scheduleId,
+            is_deleted: false,
+          },
+          select: {
+            layout_id: true,
+          },
+        });
+
+        if (eventConfig?.layout_id) {
+          layoutId = eventConfig.layout_id;
+        }
+      }
+    }
+
+    const bookingFilters = Prisma.sql`
+      is_deleted = false
+      AND booking_status = 'CONVERTED'
+      AND payment_date IS NOT NULL
+      AND organization_id = ${req.organiser.organization_id}
+      AND product_type = 'EVENT'
+      AND payment_date >= ${from}
+      AND payment_date <= ${to}
+      ${productId != null ? Prisma.sql`AND product_id = ${productId}` : Prisma.empty}
+      ${scheduleId != null ? Prisma.sql`AND schedule_id = ${scheduleId}` : Prisma.empty}
+    `;
+
+    type BookingZoneRow = {
+      map_zone: string;
+      tickets_sold: bigint;
+      paid_ticket: bigint;
+      complimentary_tickets: bigint;
+      upsells_sold: bigint;
+    };
+
+    const bookingRows = await prisma.$queryRaw<BookingZoneRow[]>`
+      SELECT
+        COALESCE(
+          NULLIF(TRIM(zone_name), ''),
+          NULLIF(TRIM(ticket_class_name), ''),
+          'Unknown'
+        ) AS map_zone,
+        COALESCE(SUM(quantity), 0) AS tickets_sold,
+        COALESCE(
+          SUM(
+            CASE
+              WHEN payment_status = 'PAID'
+                AND COALESCE(payment_mode_code, '') <> 'COMPLIMENTARY'
+              THEN quantity
+              ELSE 0
+            END
+          ),
+          0
+        ) AS paid_ticket,
+        COALESCE(
+          SUM(
+            CASE
+              WHEN payment_mode_code = 'COMPLIMENTARY'
+                OR COALESCE(unit_price, 0) = 0
+              THEN quantity
+              ELSE 0
+            END
+          ),
+          0
+        ) AS complimentary_tickets,
+        COALESCE(
+          SUM(
+            CASE WHEN is_addon_purchased = true THEN quantity ELSE 0 END
+          ),
+          0
+        ) AS upsells_sold
+      FROM booking_record
+      WHERE ${bookingFilters}
+      GROUP BY COALESCE(
+        NULLIF(TRIM(zone_name), ''),
+        NULLIF(TRIM(ticket_class_name), ''),
+        'Unknown'
+      )
+    `;
+
+    type ReservedZoneRow = {
+      map_zone: string;
+      reserved: bigint;
+    };
+
+    const reservedRows = await prisma.$queryRaw<ReservedZoneRow[]>`
+      SELECT
+        COALESCE(NULLIF(TRIM(ri.zone_name), ''), NULLIF(TRIM(tc.name), ''), 'Unknown') AS map_zone,
+        COALESCE(SUM(ri.quantity), 0) AS reserved
+      FROM reservation_item ri
+      INNER JOIN reservation r ON r.id = ri.reservation_id
+      INNER JOIN product p ON p.id = ri.product_id
+      LEFT JOIN ticket_class tc ON tc.id = ri.ticket_class_id
+      WHERE ri.is_deleted = false
+        AND r.is_deleted = false
+        AND r.status = 'ACTIVE'
+        AND ri.product_type = 'EVENT'
+        AND p.organization_id = ${req.organiser.organization_id}
+        AND p.is_deleted = false
+        ${productId != null ? Prisma.sql`AND ri.product_id = ${productId}` : Prisma.empty}
+        ${scheduleId != null ? Prisma.sql`AND ri.schedule_id = ${scheduleId}` : Prisma.empty}
+      GROUP BY COALESCE(NULLIF(TRIM(ri.zone_name), ''), NULLIF(TRIM(tc.name), ''), 'Unknown')
+    `;
+
+    const capacityMap = new Map<string, number>();
+
+    if (layoutId != null) {
+      const useScheduleSeats =
+        scheduleId != null
+          ? (await prisma.seats.count({
+              where: {
+                screen_layout_id: layoutId,
+                is_deleted: false,
+                schedule_id: scheduleId,
+              },
+            })) > 0
+          : false;
+
+      type SeatCapacityRow = { map_zone: string; capacity: bigint };
+
+      const seatCapacityRows = await prisma.$queryRaw<SeatCapacityRow[]>`
+        SELECT
+          COALESCE(NULLIF(TRIM(zone_name), ''), 'Unknown') AS map_zone,
+          COUNT(*) AS capacity
+        FROM seats
+        WHERE screen_layout_id = ${layoutId}
+          AND is_deleted = false
+          AND is_active = true
+          AND zone_name IS NOT NULL
+          AND TRIM(zone_name) <> ''
+          ${
+            scheduleId != null
+              ? useScheduleSeats
+                ? Prisma.sql`AND schedule_id = ${scheduleId}`
+                : Prisma.sql`AND schedule_id IS NULL`
+              : Prisma.sql`AND schedule_id IS NULL`
+          }
+        GROUP BY COALESCE(NULLIF(TRIM(zone_name), ''), 'Unknown')
+      `;
+
+      for (const row of seatCapacityRows) {
+        capacityMap.set(row.map_zone, Number(row.capacity));
+      }
+
+      if (capacityMap.size === 0) {
+        const baseCapacityWhere: Prisma.screen_layout_capacityWhereInput = {
+          screen_layout_id: layoutId,
+          is_deleted: false,
+          is_active: true,
+        };
+
+        let capacityWhere: Prisma.screen_layout_capacityWhereInput = baseCapacityWhere;
+
+        if (scheduleId != null) {
+          const scheduleSpecificCount = await prisma.screen_layout_capacity.count({
+            where: {
+              ...baseCapacityWhere,
+              schedule_id: scheduleId,
+            },
+          });
+
+          capacityWhere =
+            scheduleSpecificCount > 0
+              ? { ...baseCapacityWhere, schedule_id: scheduleId }
+              : { ...baseCapacityWhere, schedule_id: null };
+        } else {
+          capacityWhere = { ...baseCapacityWhere, schedule_id: null };
+        }
+
+        const capacityByClass = await prisma.screen_layout_capacity.groupBy({
+          by: ['ticket_class_id'],
+          where: capacityWhere,
+          _sum: {
+            capacity: true,
+          },
+        });
+
+        const ticketClassIds = capacityByClass.map(item => item.ticket_class_id);
+        const ticketClasses = ticketClassIds.length
+          ? await prisma.ticket_class.findMany({
+              where: { id: { in: ticketClassIds } },
+              select: { id: true, name: true },
+            })
+          : [];
+
+        const ticketClassNameMap = new Map(ticketClasses.map(item => [item.id, item.name]));
+
+        for (const item of capacityByClass) {
+          const mapZone = ticketClassNameMap.get(item.ticket_class_id) ?? 'Unknown';
+          capacityMap.set(mapZone, item._sum.capacity ?? 0);
+        }
+      }
+    }
+
+    const reservedMap = new Map(
+      reservedRows.map(row => [row.map_zone, Number(row.reserved)]),
+    );
+
+    const zoneKeys = new Set<string>([
+      ...capacityMap.keys(),
+      ...bookingRows.map(row => row.map_zone),
+      ...reservedMap.keys(),
+    ]);
+
+    const rows = [...zoneKeys]
+      .sort((a, b) => a.localeCompare(b))
+      .map(mapZone => {
+        const capacity = capacityMap.get(mapZone) ?? 0;
+        const booking = bookingRows.find(row => row.map_zone === mapZone);
+        const ticketsSold = Number(booking?.tickets_sold ?? 0);
+        const paidTicket = Number(booking?.paid_ticket ?? 0);
+        const complimentaryTickets = Number(booking?.complimentary_tickets ?? 0);
+        const upsellsSold = Number(booking?.upsells_sold ?? 0);
+        const reserved = reservedMap.get(mapZone) ?? 0;
+        const availableSeats = Math.max(0, capacity - ticketsSold);
+
+        return {
+          map_zone: mapZone,
+          capacity,
+          tickets_sold: ticketsSold,
+          available_seats: availableSeats,
+          upsells_sold: upsellsSold,
+          reserved,
+          paid_ticket: paidTicket,
+          complimentary_tickets: complimentaryTickets,
+          occupancy_percent: calcOccupancyPercent(ticketsSold, capacity),
+        };
+      });
+
+    const totalCapacity = rows.reduce((sum, row) => sum + row.capacity, 0);
+    const totalTicketsSold = rows.reduce((sum, row) => sum + row.tickets_sold, 0);
+    const totalAvailableSeats = rows.reduce((sum, row) => sum + row.available_seats, 0);
+    const totalUpsellsSold = rows.reduce((sum, row) => sum + row.upsells_sold, 0);
+    const totalReserved = rows.reduce((sum, row) => sum + row.reserved, 0);
+    const totalPaidTicket = rows.reduce((sum, row) => sum + row.paid_ticket, 0);
+    const totalComplimentaryTickets = rows.reduce(
+      (sum, row) => sum + row.complimentary_tickets,
+      0,
+    );
+
+    const data = [
+      ...rows,
+      {
+        map_zone: 'Total',
+        capacity: totalCapacity,
+        tickets_sold: totalTicketsSold,
+        available_seats: totalAvailableSeats,
+        upsells_sold: totalUpsellsSold,
+        reserved: totalReserved,
+        paid_ticket: totalPaidTicket,
+        complimentary_tickets: totalComplimentaryTickets,
+        occupancy_percent: calcOccupancyPercent(totalTicketsSold, totalCapacity),
+      },
+    ];
+
+    return {
+      product: event
+        ? {
+            id: event.id,
+            name: event.name,
+            sku: event.sku,
+            slug: event.slug,
+          }
+        : null,
+      date_from,
+      date_to,
+      ...(scheduleId != null ? { schedule_id: scheduleId } : {}),
       data,
     };
   }
