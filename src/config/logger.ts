@@ -102,9 +102,11 @@ function emitLogToPosthog(
   if (normalizedLevel === 'error') {
     const errCandidate = (safePayload['err'] ?? safePayload['error']) as unknown;
     if (errCandidate) {
+      const { err: _err, error: _error, ...exceptionContext } = safePayload;
       void capturePosthogException(errCandidate, {
         source: 'pino',
         environment: config.NODE_ENV,
+        ...exceptionContext,
       });
     }
   }
