@@ -1,8 +1,7 @@
 import nodemailer from 'nodemailer';
 import { config } from '@/config/env';
 import { prisma } from '@/config/prisma';
-import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 
 interface EmailOptions {
   to: string;
@@ -188,7 +187,9 @@ class EmailService {
 
       logger.info(
         {
+          ...POSTHOG_SEND,
           type: 'email_sent',
+          imp_log_key: 'cron.email.sent',
           module: 'cron',
           operation: 'sendEmail',
           to: options.to,
@@ -213,7 +214,9 @@ class EmailService {
 
       logger.error(
         {
+          ...POSTHOG_SEND,
           type: 'email_failed',
+          imp_log_key: 'cron.email.failed',
           module: 'cron',
           operation: 'sendEmail',
           to: options.to,
@@ -222,13 +225,6 @@ class EmailService {
         },
         'Email failed',
       );
-      void capturePosthogException(error, {
-        module: 'cron',
-        source: 'email.service',
-        operation: 'sendEmail',
-        to: options.to,
-        subject: options.subject,
-      });
 
       throw error;
     }
@@ -303,7 +299,9 @@ class EmailService {
 
       logger.info(
         {
+          ...POSTHOG_SEND,
           type: 'email_sent',
+          imp_log_key: 'cron.email.sent',
           module: 'cron',
           operation: 'sendEmailOld',
           to: options.to,
@@ -328,7 +326,9 @@ class EmailService {
 
       logger.error(
         {
+          ...POSTHOG_SEND,
           type: 'email_failed',
+          imp_log_key: 'cron.email.failed',
           module: 'cron',
           operation: 'sendEmailOld',
           to: options.to,
@@ -337,13 +337,6 @@ class EmailService {
         },
         'Email failed',
       );
-      void capturePosthogException(error, {
-        module: 'cron',
-        source: 'email.service',
-        operation: 'sendEmailOld',
-        to: options.to,
-        subject: options.subject,
-      });
 
       throw error;
     }

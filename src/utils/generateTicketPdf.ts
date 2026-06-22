@@ -1,6 +1,5 @@
 import { prisma } from '@/config/prisma';
 import { logger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
 import { generateAddonPDFOpera, generateTicketPDFOpera } from '@/templates/ticket-pdf';
 import { UploadService } from '@/modules/v1/pos/upload/upload.service';
 import moment from 'moment';
@@ -498,13 +497,7 @@ export async function generateTicketPdf(orderNumber: string): Promise<{
 			},
 			'PDF generation failed',
 		);
-		void capturePosthogException(error, {
-			module: 'cron',
-			source: 'generateTicketPdf',
-			operation: 'generateTicketPdf',
-			orderNumber,
-			reservationId,
-		});
+
 		throw error;
 	}
 }

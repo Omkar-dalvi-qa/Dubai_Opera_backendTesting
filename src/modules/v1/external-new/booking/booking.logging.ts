@@ -1,5 +1,4 @@
-import { logger, secureLogger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, secureLogger, POSTHOG_SEND } from '@/config/logger';
 
 export type BookingLogContext = {
   operation: string;
@@ -19,6 +18,7 @@ function impLogKey(operation: string): string {
 
 function baseFields(ctx: BookingLogContext, extra?: Record<string, unknown>) {
   return {
+    ...POSTHOG_SEND,
     imp_log: IMP_LOG,
     imp_log_key: impLogKey(ctx.operation),
     module: 'external' as const,
@@ -78,10 +78,9 @@ export function logBookingFailed(
   error: unknown,
 ): void {
   logger.error(
-    { type: 'external_booking_failed', ...baseFields(ctx), err: error },
+    { type: 'external_booking_failed', source, ...baseFields(ctx), err: error },
     'External booking failed',
   );
-  void capturePosthogException(error, { ...baseFields(ctx), source });
 }
 
 export function logBookingValidationFailed(
@@ -122,10 +121,9 @@ export function logPaymentRefundFailed(
   error: unknown,
 ): void {
   logger.error(
-    { type: 'payment_refund_failed', ...baseFields(ctx), err: error },
+    { type: 'payment_refund_failed', source, ...baseFields(ctx), err: error },
     'Payment refund failed',
   );
-  void capturePosthogException(error, { ...baseFields(ctx), source });
 }
 
 export function logPdfGenerationFailed(
@@ -134,16 +132,17 @@ export function logPdfGenerationFailed(
   error: unknown,
 ): void {
   logger.error(
-    { type: 'pdf_generation_failed', ...baseFields(ctx), err: error },
+    { type: 'pdf_generation_failed', source, ...baseFields(ctx), err: error },
     'PDF generation failed',
   );
-  void capturePosthogException(error, { ...baseFields(ctx), source });
 }
 
 export function logPaymentCallbackFailed(source: BookingLogSource, error: unknown): void {
   secureLogger.error(
     {
+      ...POSTHOG_SEND,
       type: 'payment_callback_failed',
+      source,
       imp_log: IMP_LOG,
       imp_log_key: 'external.booking.paymentCallback',
       module: 'external',
@@ -152,11 +151,4 @@ export function logPaymentCallbackFailed(source: BookingLogSource, error: unknow
     },
     'Payment callback failed',
   );
-  void capturePosthogException(error, {
-    imp_log: IMP_LOG,
-    imp_log_key: 'external.booking.paymentCallback',
-    module: 'external',
-    source,
-    operation: 'paymentCallback',
-  });
 }
