@@ -194,6 +194,35 @@ export async function initPosthogLogs(): Promise<void> {
   }
 }
 
+const SEARCHABLE_ID_FIELDS: ReadonlyArray<{ label: string; keys: readonly string[] }> = [
+  { label: 'reservationId', keys: ['reservationId', 'reservation_id'] },
+  { label: 'orderId', keys: ['orderId', 'order_id'] },
+  { label: 'orderNumber', keys: ['orderNumber', 'order_number'] },
+];
+
+/** Appends searchable business ids to PostHog log bodies (local log messages stay unchanged). */
+export function augmentPosthogMessage(
+  message: string | undefined,
+  payload: Record<string, unknown>,
+): string {
+  const parts: string[] = [];
+  for (const { label, keys } of SEARCHABLE_ID_FIELDS) {
+    for (const key of keys) {
+      const value = payload[key];
+      if (value == null || value === '') continue;
+      const str = String(value).trim();
+      if (str) {
+        parts.push(`${label} ${str}`);
+        break;
+      }
+    }
+  }
+  const suffix = parts.join(' ');
+  const base = (message ?? '').trim();
+  if (!suffix) return base;
+  return base ? `${base} ${suffix}` : suffix;
+}
+
 function summarizeExceptionMeta(properties: Record<string, unknown>): Record<string, unknown> {
   return {
     source: properties['source'],
@@ -222,9 +251,11 @@ export async function capturePosthogException(
       return;
     }
 
+    const logMessage = augmentPosthogMessage(undefined, properties);
     await posthogClient.captureExceptionImmediate(error, distinctId, {
       project_id: projectId,
       ...properties,
+      ...(logMessage ? { log_message: logMessage } : {}),
     });
 
     logPosthog('info', 'Exception sent to PostHog', { distinctId, ...meta });
@@ -323,8 +354,9 @@ export async function emitPosthogLog(
       return;
     }
 
-    emitPosthogLogSync(level, payload, message);
-    logPosthog('debug', 'Log sent to PostHog', { level, message });
+    const augmentedMessage = augmentPosthogMessage(message, payload);
+    emitPosthogLogSync(level, payload, augmentedMessage);
+    logPosthog('debug', 'Log sent to PostHog', { level, message: augmentedMessage });
   } catch (err) {
     logPosthog('error', 'Log not sent — PostHog OTLP emit failed', {
       level,

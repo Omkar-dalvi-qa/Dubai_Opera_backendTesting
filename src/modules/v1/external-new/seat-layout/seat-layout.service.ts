@@ -3,6 +3,7 @@ import { AppError } from '@/middleware/errorHandler';
 import { ExternalRequest } from '@/middleware/externalAuth';
 import { ScheduleService } from '@/modules/v1/pos/schedule/schedule.service';
 import { resolveScheduleAccess } from '@/modules/v1/external-new/utils/schedule-sale-channel-access';
+import { dedupeSeatClassPricingByMaxPriceVariant } from '@/modules/v1/external-new/products/schedule-ticket-dedupe';
 import { reservation_item_seat_status, seat_status, seat_type } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 import moment from 'moment';
@@ -1289,7 +1290,11 @@ export class SeatLayoutService {
       classPricingMap.get(ticketClassId)?.price_variants.push(shapeEventPricingVariant(ep));
     }
 
-    const seat_classes = Array.from(classPricingMap.values()).map(shapeBasicSeatClassResponse);
+    const classPricingRows = Array.from(classPricingMap.values());
+    const seat_classes = dedupeSeatClassPricingByMaxPriceVariant(classPricingRows).map(
+      shapeBasicSeatClassResponse,
+    );
+    // const seat_classes = classPricingRows.map(shapeBasicSeatClassResponse);
 
     const seatIdBySlotKey = new Map<string, string>();
     for (const seat of mergedSeats) {
