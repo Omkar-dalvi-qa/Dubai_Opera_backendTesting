@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import { AuthenticatedRequest } from '@/middleware/authmiddleware';
 import { buildPrismaQuery } from '@/utils/queryBuilder';
 import { isBusinessUnitUser } from '@/utils/commonFunctions';
+import { reservation_item_seat_status } from '@prisma/client';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -55,6 +56,65 @@ const joinSeatTableLabels = (
     .filter(Boolean);
   return labels.length ? labels.join(', ') : '—';
 };
+
+function parseSeatLabelParts(label: string): { row: string; number: string } | null {
+  const trimmed = label.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/^([A-Za-z]+)[\s_-]+(\d+)$/, '$1$2');
+  const match = normalized.match(/^([A-Za-z]+)(\d+)$/i);
+  if (!match?.[1] || !match?.[2]) return null;
+  return {
+    row: match[1].toUpperCase(),
+    number: match[2],
+  };
+}
+
+function buildSoldSeatKeySet(
+  lines: Array<{
+    schedule_id: number;
+    layout_seat_id: string | null;
+    seat_row_name: string;
+    seat_number: string;
+  }>,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const line of lines) {
+    const layoutSeatId = String(line.layout_seat_id ?? '').trim();
+    if (layoutSeatId) {
+      keys.add(`${line.schedule_id}:${layoutSeatId}`);
+    }
+    const row = String(line.seat_row_name ?? '').trim().toUpperCase();
+    const num = String(line.seat_number ?? '').trim();
+    if (row && num) {
+      keys.add(`${line.schedule_id}:row:${row}:${num}`);
+    }
+  }
+  return keys;
+}
+
+function isLayoutSeatSold(
+  seat: {
+    schedule_id: number | null;
+    seat_id: string;
+    name: string | null;
+  },
+  soldSeatKeys: Set<string>,
+): boolean {
+  const scheduleId = seat.schedule_id;
+  if (!scheduleId) return false;
+
+  const layoutSeatId = String(seat.seat_id ?? '').trim();
+  if (layoutSeatId && soldSeatKeys.has(`${scheduleId}:${layoutSeatId}`)) {
+    return true;
+  }
+
+  const parts = parseSeatLabelParts(String(seat.name ?? ''));
+  if (parts && soldSeatKeys.has(`${scheduleId}:row:${parts.row}:${parts.number}`)) {
+    return true;
+  }
+
+  return false;
+}
 
 // ─── Service ────────────────────────────────────────────────────────────────
 
@@ -192,6 +252,7 @@ export class HoldSessionReportService {
     // ── Query 2: Seats BLOCKED/HOLD — skipped when user/terminal filter active ──
     let heldSeats: Array<{
       id: number;
+      schedule_id: number | null;
       name: string | null;
       seat_id: string;
       zone_name: string | null;
@@ -242,6 +303,7 @@ export class HoldSessionReportService {
         where: seatWhere as any,
         select: {
           id: true,
+          schedule_id: true,
           name: true,
           seat_id: true,
           zone_name: true,
@@ -259,6 +321,36 @@ export class HoldSessionReportService {
         },
         orderBy: { created_at: 'desc' },
       });
+
+      if (heldSeats.length > 0) {
+        const scheduleIds = [
+          ...new Set(
+            heldSeats
+              .map((seat) => seat.schedule_id)
+              .filter((id): id is number => typeof id === 'number' && id > 0),
+          ),
+        ];
+
+        const soldReservationLines = scheduleIds.length
+          ? await prisma.reservation_item.findMany({
+              where: {
+                schedule_id: { in: scheduleIds },
+                is_deleted: false,
+                seat_status: reservation_item_seat_status.SOLD,
+                reservation: { is_deleted: false },
+              },
+              select: {
+                schedule_id: true,
+                layout_seat_id: true,
+                seat_row_name: true,
+                seat_number: true,
+              },
+            })
+          : [];
+
+        const soldSeatKeys = buildSoldSeatKeySet(soldReservationLines);
+        heldSeats = heldSeats.filter((seat) => !isLayoutSeatSold(seat, soldSeatKeys));
+      }
     }
 
     // ── Fetch filter dropdowns (POS users + terminals) ──

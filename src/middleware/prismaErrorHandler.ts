@@ -1,7 +1,7 @@
 // prismaErrorHandler.ts
 import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
-import { logger } from '@/config/logger';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 import { config } from '@/config/env';
 import { capturePosthogException } from '@/services/posthog-logs.service';
 
@@ -48,6 +48,9 @@ export function prismaErrorHandler(
   if (err instanceof Prisma.PrismaClientInitializationError) {
     logger.error(
       {
+        ...POSTHOG_SEND,
+        imp_log_key: `prisma.${err.errorCode ?? 'INIT_ERROR'}`,
+        module: 'middleware',
         error: {
           message: err.message,
           code: err.errorCode ?? 'INIT_ERROR',
@@ -299,6 +302,9 @@ export function prismaErrorHandler(
 
     logger.error(
       {
+        ...POSTHOG_SEND,
+        imp_log_key: `prisma.${err.code}`,
+        module: 'middleware',
         error: {
           message,
           code: err.code,

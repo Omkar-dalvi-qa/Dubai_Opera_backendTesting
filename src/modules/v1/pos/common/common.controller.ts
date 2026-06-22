@@ -199,4 +199,20 @@ export class CommonController {
       next(error);
     }
   }
+
+  async enablePosPrint(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const orderNumber = String(req.params['order_number'] ?? '').trim();
+      const user = req.user;
+      const enablePosPrintResult = await commonService.enablePosPrint(user, orderNumber);
+      res.success(enablePosPrintResult, 'Pos print enable status fetched successfully');
+    } catch (error) {
+      console.log('enablePosPrint error:', error);
+      next(error);
+    }
+  }
 }

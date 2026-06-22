@@ -7,6 +7,10 @@ import {
   mapEventPricingsToTickets,
   resolveScheduleAccess,
 } from '../utils/schedule-sale-channel-access';
+import {
+  dedupeEventPricingsByMaxPrice,
+  dedupeTicketGroupsByMaxPrice,
+} from './schedule-ticket-dedupe';
 import moment from 'moment';
 import { prisma } from '@/config/prisma';
 import { deserializeStringArray } from '@/utils/prisma-array-fields';
@@ -1569,6 +1573,12 @@ export class ProductService {
             const ec0 = schedule.eventConfigs?.[0];
             const schedulePricings = eventPricingsByScheduleId.get(schedule.id) ?? [];
 
+            const tickets = mapEventPricingsToTickets(
+              dedupeEventPricingsByMaxPrice(schedulePricings),
+              updatePriceRange,
+            );
+            // const tickets = mapEventPricingsToTickets(schedulePricings, updatePriceRange);
+
             return {
               schedule_id: schedule.id,
               date: startTime ? moment(startTime).format('YYYY-MM-DD') : '',
@@ -1581,7 +1591,7 @@ export class ProductService {
               registration_start_date: ec0?.registration_start_date ?? null,
               registration_end_date: ec0?.registration_end_date ?? null,
               chart_id: ec0?.layout?.chart_id ?? null,
-              tickets: mapEventPricingsToTickets(schedulePricings, updatePriceRange),
+              tickets,
             };
           })
           .filter(schedule => schedule.tickets.length > 0)
@@ -1604,24 +1614,24 @@ export class ProductService {
 
             updateDurationRange(startTime, endTime);
 
-            const tickets =
-              schedule.schedulePriceCards?.map(pc =>
-                pc.price_card.priceCardClasses.map(tc => ({
-                  class_id: tc.ticket_class.id,
-                  class_name: tc.ticket_class.name,
-                  types: tc.priceCardTicketTypes.map(ptt => {
-                    const price = Number(ptt.price ?? 0);
-
-                    updatePriceRange(price);
-
-                    return {
-                      type_id: ptt.ticket_type.id,
-                      type_name: ptt.ticket_type.name,
-                      price,
-                    };
-                  }),
+            const rawTickets = (schedule.schedulePriceCards ?? []).flatMap(pc =>
+              pc.price_card.priceCardClasses.map(tc => ({
+                class_id: tc.ticket_class.id,
+                class_name: tc.ticket_class.name,
+                types: tc.priceCardTicketTypes.map(ptt => ({
+                  type_id: ptt.ticket_type.id,
+                  type_name: ptt.ticket_type.name,
+                  price: Number(ptt.price ?? 0),
                 })),
-              ) ?? [];
+              })),
+            );
+            const tickets = dedupeTicketGroupsByMaxPrice(rawTickets);
+            // const tickets = rawTickets;
+            for (const group of tickets) {
+              for (const type of group.types) {
+                updatePriceRange(type.price);
+              }
+            }
 
             return {
               schedule_id: schedule.id,
@@ -1634,10 +1644,7 @@ export class ProductService {
               tickets,
             };
           })
-            .filter(schedule => {
-              const ticketGroups = schedule.tickets ?? [];
-              return ticketGroups.some(group => Array.isArray(group) && group.length > 0);
-            }) ?? [];
+            .filter(schedule => schedule.tickets.length > 0) ?? [];
 
         finalSchedules.push(...productSchedules);
 

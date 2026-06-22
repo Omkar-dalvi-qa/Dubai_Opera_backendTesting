@@ -4,48 +4,67 @@ Systematic file-by-file plan. Work top to bottom. Check off each file when done.
 
 ---
 
-## Quick start (3 rules)
+## Quick start (4 rules)
 
 | #   | Rule                                                                                           |
 | --- | ---------------------------------------------------------------------------------------------- |
 | 1   | Use `logger` or `secureLogger` from `@/config/logger` — **never** `console.log`                |
 | 2   | Every log needs: `type`, `module`, `operation` + business ids (`orderId`, `orderNumber`, etc.) |
-| 3   | On revenue/integration errors: `logger.error` + `capturePosthogException`                      |
+| 3   | PostHog is **opt-in**: add `posthog: true` (or spread `POSTHOG_SEND`) only in allowed flows    |
+| 4   | On errors in allowed flows: `logger.error({ posthog: true, err, ...metadata }, 'message')`     |
 
-PostHog runs in **production only**. `logger` auto-forwards — you do not call PostHog directly.
+PostHog runs in **production only**. By default, logs stay local — nothing is sent unless `posthog: true`.
+
+### Allowed PostHog flows
+
+| Flow | Files |
+|------|-------|
+| Booking | `external-new/booking/booking.logging.ts`, `pos/booking/booking.service.ts` |
+| Email | `email.service.ts`, `bookingConfirmedEmail.ts` |
+| DET sync | `detSyncBooking.ts`, `det.service.ts` |
+| Error middleware | `errorHandler.ts`, `prismaErrorHandler.ts` |
+| Payment gateway | `payment.logging.ts`, `payment.service.ts` |
+
+**Local-only (no PostHog):** server startup, HTTP access logs (`accessLogger`), addons, PDF utils, cron lifecycle noise.
+
+**PostHog opt-in flows:** booking, email, DET sync, error middleware, **payment gateway** (`payment.logging.ts`).
 
 ```ts
-import { logger, secureLogger } from '@/config/logger';
-import { capturePosthogException } from '@/services/posthog-logs.service';
+import { logger, POSTHOG_SEND } from '@/config/logger';
 
 logger.info(
-  { type: 'booking_created', module: 'pos', operation: 'createTransaction', orderNumber },
+  {
+    ...POSTHOG_SEND,
+    type: 'booking_created',
+    module: 'pos',
+    operation: 'createTransaction',
+    imp_log_key: 'pos.booking.createTransaction',
+    orderNumber,
+  },
   'Booking created',
 );
 
 logger.error(
   {
-    type: 'payment_callback_failed',
-    module: 'payment',
-    operation: 'handleUpgCallback',
-    orderId,
-    err,
+    ...POSTHOG_SEND,
+    type: 'booking_failed',
+    module: 'pos',
+    operation: 'createTransaction',
+    imp_log_key: 'pos.booking.createTransaction',
+    orderNumber,
+    err: error,
   },
-  'Payment callback failed',
+  'Booking failed',
 );
-void capturePosthogException(error, {
-  module: 'payment',
-  source: 'payment.service',
-  operation: 'handleUpgCallback',
-  orderId,
-});
+// Exceptions are auto-captured when posthog: true and err is present
 ```
 
 | Use                       | When                                             |
 | ------------------------- | ------------------------------------------------ |
 | `logger`                  | Normal logs                                      |
 | `secureLogger`            | Payment, auth (masks token/password/secret)      |
-| `capturePosthogException` | Payment fail, booking fail, DET fail, email fail |
+| `POSTHOG_SEND`            | Spread into payloads in allowed flows only       |
+| `capturePosthogException` | Error middleware only (logger uses `error` shape, not `err`) |
 
 ---
 
@@ -67,7 +86,7 @@ logger.error({ type: 'booking_failed', err: error }, 'Booking failed');
 | | |
 |---|---|
 | Local log files | Writes data as-is |
-| PostHog (production) | Masks sensitive keys before send |
+| PostHog (production) | Only when `posthog: true`; masks sensitive keys before send |
 | Use for | Booking, cron, DET, email, external API |
 
 ---
@@ -91,7 +110,7 @@ secureLogger.info(
 | | |
 |---|---|
 | Local log files | Masks sensitive keys first |
-| PostHog (production) | Masks sensitive keys first |
+| PostHog (production) | Only when `posthog: true`; masks sensitive keys first |
 | Use for | Payment, auth, anything with credentials |
 
 ---
@@ -101,7 +120,7 @@ secureLogger.info(
 | | `logger` | `secureLogger` |
 |---|----------|----------------|
 | Local log files | Data as-is | Sensitive keys → `[MASKED]` |
-| PostHog | Masked on send | Masked before log |
+| PostHog | Only when `posthog: true` | Only when `posthog: true` |
 | Import | `@/config/logger` | `@/config/logger` |
 | Syntax | `.info(obj, msg)` | `.info(obj, msg)` |
 
@@ -610,7 +629,7 @@ secureLogger.error(
 
 ```
 src/
-├── config/logger.ts                         ✅ Done — auto-forwards to PostHog
+├── config/logger.ts                         ✅ Done — opt-in via posthog: true
 ├── services/posthog-logs.service.ts         ✅ Done
 ├── server.ts                                ✅ Done
 ├── middleware/accessLog.ts                  ✅ Done
@@ -731,10 +750,9 @@ Change `⬜` → `✅` in this doc as you complete each file.
 
 ```
 1. Open file
-2. Add imports: logger / secureLogger / capturePosthogException
-3. Find success path  → logger.info({ type, module, operation, ...ids })
-4. Find catch block   → logger.error({ type, module, operation, err, ...ids })
-                      → capturePosthogException(error, { module, source, operation })
+2. Add imports: logger / secureLogger / POSTHOG_SEND (allowed flows only)
+3. Find success path  → logger.info({ ...POSTHOG_SEND, type, module, operation, imp_log_key, ...ids })
+4. Find catch block   → logger.error({ ...POSTHOG_SEND, type, module, operation, err, ...ids })
 5. Remove console.log / console.error
 6. Mark file ✅ in folder map above
 ```

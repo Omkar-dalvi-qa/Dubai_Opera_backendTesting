@@ -188,7 +188,6 @@ export async function initPosthogLogs(): Promise<void> {
   }
   await ensureInitialized();
   if (posthogLogger) {
-    emitPosthogLogSync('info', { source: 'server' }, 'PostHog logs initialized');
     logPosthog('info', 'PostHog OTLP logs channel ready');
   } else if (!posthogClient) {
     logPosthog('warn', 'PostHog not sending — client failed to initialize');
