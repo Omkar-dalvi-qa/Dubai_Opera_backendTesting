@@ -4833,4 +4833,27 @@ enum email_resend_reason {
   SEAT_UPGRADE
   PARTIAL_CANCELLATION
   FULL_CANCELLATION
+  SCHEDULE_SWAP
+}
+
+/// Audit trail for schedule date/time swaps (Event Details → occurrence date change with bookings).
+model schedule_swap_log {
+  id                    Int      @id @default(autoincrement())
+  product_id            Int
+  old_schedule_id       Int
+  new_schedule_id       Int
+  old_start             DateTime?
+  old_end               DateTime?
+  new_start             DateTime?
+  new_end               DateTime?
+  affected_reservations Int      @default(0)
+  affected_bookings     Int      @default(0)
+  email_requested       Boolean  @default(false)
+  emails_sent           Int      @default(0)
+  performed_by          Int?
+  created_at            DateTime @default(now())
+
+  @@index([product_id])
+  @@index([old_schedule_id])
+  @@index([new_schedule_id])
 }

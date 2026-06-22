@@ -711,19 +711,19 @@ const menuSeed: MenuGroup[] = [
           delete: false,
         },
       },
-      // {
-      //   key: '/refund-report',
-      //   label: 'Refund Report',
-      //   icon: 'FileText',
-      //   sort_order: 15,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: false,
-      //     update: false,
-      //     delete: false,
-      //   },
-      // },
+      {
+        key: '/refund-report',
+        label: 'Refund Report',
+        icon: 'FileText',
+        sort_order: 15,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        },
+      },
       {
         key: '/giftcard-buy-report',
         label: 'Giftcard Buy Report',
@@ -964,19 +964,19 @@ const menuSeed: MenuGroup[] = [
           delete: true,
         },
       },
-      // {
-      //   key: '/print-format-builder',
-      //   label: 'Print Format Builder',
-      //   icon: 'Printer',
-      //   sort_order: 3,
-      //   permissions: {
-      //     is_allowed: true,
-      //     read: true,
-      //     create: true,
-      //     update: true,
-      //     delete: true,
-      //   },
-      // },
+      {
+        key: '/print-format-builder',
+        label: 'Print Format Builder',
+        icon: 'Printer',
+        sort_order: 3,
+        permissions: {
+          is_allowed: true,
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
+      },
     ],
   },
   // Organization
@@ -1095,27 +1095,27 @@ async function upsertMenus(
 
     const persisted = existingMenu
       ? await prisma.menus.update({
-          where: { id: existingMenu.id },
-          data: {
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-            is_active: true,
-            is_deleted: false,
-          },
-        })
+        where: { id: existingMenu.id },
+        data: {
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+          is_active: true,
+          is_deleted: false,
+        },
+      })
       : await prisma.menus.create({
-          data: {
-            path: menu.key ?? '',
-            label: menu.label,
-            icon: menu.icon,
-            sort_order: menu.sort_order,
-            parent_id: null,
-            menu_group_id: menuGroupId,
-          },
-        });
+        data: {
+          path: menu.key ?? '',
+          label: menu.label,
+          icon: menu.icon,
+          sort_order: menu.sort_order,
+          parent_id: null,
+          menu_group_id: menuGroupId,
+        },
+      });
 
     // Attach permissions → business unit role
     const existingRoleAccess = await prisma.role_menu_access.findFirst({

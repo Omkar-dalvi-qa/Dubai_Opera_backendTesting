@@ -88,29 +88,29 @@ class EmailService {
     const attachments =
       options.attachments && options.attachments.length
         ? options.attachments
-            .map(attachment => {
-              const path = attachment.path?.trim();
-              const isHttp = path && /^https?:\/\//i.test(path);
+          .map(attachment => {
+            const path = attachment.path?.trim();
+            const isHttp = path && /^https?:\/\//i.test(path);
 
-              if (isHttp) {
-                return {
-                  filename: attachment.filename,
-                  url: path,
-                  mimetype: attachment.contentType ?? 'application/octet-stream',
-                };
-              }
+            if (isHttp) {
+              return {
+                filename: attachment.filename,
+                url: path,
+                mimetype: attachment.contentType ?? 'application/octet-stream',
+              };
+            }
 
-              if (attachment.content) {
-                return {
-                  filename: attachment.filename,
-                  fileblob: attachment.content.toString('base64'),
-                  mimetype: attachment.contentType ?? 'application/octet-stream',
-                };
-              }
+            if (attachment.content) {
+              return {
+                filename: attachment.filename,
+                fileblob: attachment.content.toString('base64'),
+                mimetype: attachment.contentType ?? 'application/octet-stream',
+              };
+            }
 
-              return null;
-            })
-            .filter(x => x !== null)
+            return null;
+          })
+          .filter(x => x !== null)
         : undefined;
 
     const payload: Record<string, any> = {

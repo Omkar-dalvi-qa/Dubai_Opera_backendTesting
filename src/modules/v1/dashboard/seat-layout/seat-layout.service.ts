@@ -43,12 +43,12 @@ function buildLayoutSeatSlotKeyForOverlay(seat: any, chartFallback: string): str
   const meta = seat?.sl_meta_data;
   const layout_seat_id = strSeat(
     meta?.id ??
-      meta?.seatId ??
-      meta?.seat_id ??
-      seat?.meta?.id ??
-      seat?.id ??
-      seat?.seat_uid ??
-      seat?.seatUid,
+    meta?.seatId ??
+    meta?.seat_id ??
+    seat?.meta?.id ??
+    seat?.id ??
+    seat?.seat_uid ??
+    seat?.seatUid,
   );
   return layout_seat_id
     ? `${seat_chart_id}|${zone_id}|${seat_row}|${seat_number}|${layout_seat_id}`
@@ -173,8 +173,8 @@ function buildSeatRowFromLayoutSeat(
   const standingName = isStanding ? (meta?.label ?? null) : null;
   const ticketClassId =
     seat?.screen_seat_type_id &&
-    seat.screen_seat_type_id !== '' &&
-    seat.screen_seat_type_id !== 'default'
+      seat.screen_seat_type_id !== '' &&
+      seat.screen_seat_type_id !== 'default'
       ? (Number(seat?.screen_seat_type_id) ?? null)
       : null;
 
@@ -622,30 +622,30 @@ export class SeatLayoutService {
     const heldReservationSeatLines =
       scheduleIdForEventConfig && Number.isFinite(Number(scheduleIdForEventConfig))
         ? await prisma.reservation_item.findMany({
-            where: {
-              schedule_id: Number(scheduleIdForEventConfig), // block per-schedule
-              is_deleted: false,
-              seat_slot_key: { not: '' },
-              OR: [
-                { seat_status: reservation_item_seat_status.SOLD },
-                { seat_status: reservation_item_seat_status.RESERVED },
-                {
-                  seat_status: reservation_item_seat_status.HOLD,
-                  seat_release_time: { gt: new Date() },
-                },
-              ],
-            },
-            select: {
-              seat_slot_key: true,
-              seat_chart_id: true,
-              zone_id: true,
-              seat_row_name: true,
-              seat_number: true,
-              layout_seat_id: true,
-              seat_status: true,
-              seat_release_time: true,
-            },
-          })
+          where: {
+            schedule_id: Number(scheduleIdForEventConfig), // block per-schedule
+            is_deleted: false,
+            seat_slot_key: { not: '' },
+            OR: [
+              { seat_status: reservation_item_seat_status.SOLD },
+              { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.HOLD,
+                seat_release_time: { gt: new Date() },
+              },
+            ],
+          },
+          select: {
+            seat_slot_key: true,
+            seat_chart_id: true,
+            zone_id: true,
+            seat_row_name: true,
+            seat_number: true,
+            layout_seat_id: true,
+            seat_status: true,
+            seat_release_time: true,
+          },
+        })
         : [];
 
     let clientSaleChannelCode: string | null = null;
@@ -799,9 +799,9 @@ export class SeatLayoutService {
     const [ticketClasses] = await Promise.all([
       seatTypeIds.length
         ? prisma.ticket_class.findMany({
-            where: { id: { in: seatTypeIds }, is_deleted: false, is_active: true },
-            select: { id: true, name: true },
-          })
+          where: { id: { in: seatTypeIds }, is_deleted: false, is_active: true },
+          select: { id: true, name: true },
+        })
         : Promise.resolve([]),
       // priceCardId > 0
       //   ? prisma.price_card.findFirst({
@@ -872,6 +872,7 @@ export class SeatLayoutService {
               },
               select: { id: true },
             });
+
             allowEventPricingFetch = Boolean(overrideForChannel);
             // console.log('allowEventPricingFetch', allowEventPricingFetch);
           }
@@ -897,19 +898,19 @@ export class SeatLayoutService {
             },
             ...(!usesScheduleSaleChannelOverrides && saleChannelId != null
               ? {
-                  eventPricingSaleChannels: {
-                    some: {
-                      sale_channel_id: saleChannelId,
-                      is_deleted: false,
-                      is_active: true,
-                      ...(distributorId != null &&
+                eventPricingSaleChannels: {
+                  some: {
+                    sale_channel_id: saleChannelId,
+                    is_deleted: false,
+                    is_active: true,
+                    ...(distributorId != null &&
                       Number.isFinite(Number(distributorId)) &&
                       Number(distributorId) > 0
-                        ? { distributor_ids: { array_contains: Number(distributorId) } }
-                        : {}),
-                    },
+                      ? { distributor_ids: { array_contains: Number(distributorId) } }
+                      : {}),
                   },
-                }
+                },
+              }
               : {}),
           },
           select: {
@@ -1048,8 +1049,8 @@ export class SeatLayoutService {
             // Back-compat: older reservation_item rows saved before layout_seat_id existed.
             (layoutSeatId
               ? reservedComposite.has(
-                  `${chartId}|${zoneId}|${parsed?.seat_row}|${parsed?.seat_number}`,
-                )
+                `${chartId}|${zoneId}|${parsed?.seat_row}|${parsed?.seat_number}`,
+              )
               : false)));
 
       const isBooked =
@@ -1058,8 +1059,8 @@ export class SeatLayoutService {
           (bookedComposite.has(compositeKey) ||
             (layoutSeatId
               ? bookedComposite.has(
-                  `${chartId}|${zoneId}|${parsed?.seat_row}|${parsed?.seat_number}`,
-                )
+                `${chartId}|${zoneId}|${parsed?.seat_row}|${parsed?.seat_number}`,
+              )
               : false)));
 
       const fromReservation = mergeReservationSeatStatus(
@@ -1195,7 +1196,7 @@ export class SeatLayoutService {
 
     for (const seat of activeBlockedSeatBySeatId.values()) {
       if (compositeToStatus.has(`${chartId}|${seat.zone_id}|${seat.row}|${seat.col}|${seat.seat_id}`) ||
-          slotKeyToStatus.has(seat.seat_id)) {
+        slotKeyToStatus.has(seat.seat_id)) {
         continue;
       }
 
@@ -1249,16 +1250,16 @@ export class SeatLayoutService {
 
     const layouts = hasProductScope
       ? await prisma.$queryRaw<
-          {
-            id: number;
-            label: string | null;
-            sort_order: number;
-            is_draft: boolean;
-            screen_id: number;
-            product_id: number | null;
-            screen_name: string;
-          }[]
-        >(Prisma.sql`
+        {
+          id: number;
+          label: string | null;
+          sort_order: number;
+          is_draft: boolean;
+          screen_id: number;
+          product_id: number | null;
+          screen_name: string;
+        }[]
+      >(Prisma.sql`
           SELECT
             sl.id,
             sl.label,
@@ -1277,16 +1278,16 @@ export class SeatLayoutService {
           ORDER BY s.sort_order ASC, s.name ASC, sl.sort_order ASC, sl.id ASC
         `)
       : await prisma.$queryRaw<
-          {
-            id: number;
-            label: string | null;
-            sort_order: number;
-            is_draft: boolean;
-            screen_id: number;
-            product_id: number | null;
-            screen_name: string;
-          }[]
-        >(Prisma.sql`
+        {
+          id: number;
+          label: string | null;
+          sort_order: number;
+          is_draft: boolean;
+          screen_id: number;
+          product_id: number | null;
+          screen_name: string;
+        }[]
+      >(Prisma.sql`
           SELECT
             sl.id,
             sl.label,
@@ -1692,29 +1693,29 @@ export class SeatLayoutService {
     const heldReservationSeatLines =
       scheduleIdForEventConfig != null && Number.isFinite(Number(scheduleIdForEventConfig))
         ? await prisma.reservation_item.findMany({
-            where: {
-              schedule_id: Number(scheduleIdForEventConfig),
-              is_deleted: false,
-              seat_slot_key: { not: '' },
-              OR: [
-                { seat_status: reservation_item_seat_status.SOLD },
-                { seat_status: reservation_item_seat_status.RESERVED },
-                {
-                  seat_status: reservation_item_seat_status.HOLD,
-                  seat_release_time: { gt: new Date() },
-                },
-              ],
-            },
-            select: {
-              seat_slot_key: true,
-              seat_chart_id: true,
-              zone_id: true,
-              seat_row_name: true,
-              seat_number: true,
-              layout_seat_id: true,
-              seat_status: true,
-            },
-          })
+          where: {
+            schedule_id: Number(scheduleIdForEventConfig),
+            is_deleted: false,
+            seat_slot_key: { not: '' },
+            OR: [
+              { seat_status: reservation_item_seat_status.SOLD },
+              { seat_status: reservation_item_seat_status.RESERVED },
+              {
+                seat_status: reservation_item_seat_status.HOLD,
+                seat_release_time: { gt: new Date() },
+              },
+            ],
+          },
+          select: {
+            seat_slot_key: true,
+            seat_chart_id: true,
+            zone_id: true,
+            seat_row_name: true,
+            seat_number: true,
+            layout_seat_id: true,
+            seat_status: true,
+          },
+        })
         : [];
 
     const slotKeyToStatus = new Map<string, reservation_item_seat_status>();
@@ -1785,8 +1786,8 @@ export class SeatLayoutService {
         ),
         parsed
           ? compositeToStatus.get(
-              `${chartId}|${zoneId}|${parsed.seat_row}|${parsed.seat_number}`,
-            )
+            `${chartId}|${zoneId}|${parsed.seat_row}|${parsed.seat_number}`,
+          )
           : null,
       );
 
@@ -1990,7 +1991,7 @@ export class SeatLayoutService {
   async updateLayoutLabel(layoutId: number, label: string | null | undefined) {
     await this.getLayoutRow(layoutId);
     const trimmed = label?.trim();
-    console.log('trimmed', trimmed);  
+    console.log('trimmed', trimmed);
     return prisma.screen_layout.update({
       where: { id: layoutId },
       data: {
@@ -2166,7 +2167,7 @@ export class SeatLayoutService {
       }
     }
 
-    
+
     // return;
 
     // Backfill chart_id for layouts created before chart_id was persisted (legacy raw SQL used PG placeholders on MySQL).
@@ -2322,29 +2323,29 @@ export class SeatLayoutService {
     const seats = await prisma.$transaction(async tx => {
       // console.log('geometryMap:', Array.from(geometryMap.entries())[0]);
 
-    
-        await tx.seats.updateMany({
-          where: {
-            screen_layout_id: layoutId,
-            ...(schedules.length > 0 ? { schedule_id: { in: schedules } } : {}),
-          },
-          data: {
-            is_deleted: true,
-            is_active: false,
-          },
-        });
 
-        await tx.layout_geometry.updateMany({
-          where: {
-            screen_layout_id: layoutId,
-            ...(schedules.length > 0 ? { schedule_id: { in: schedules } } : {}),
-          },
-          data: {
-            is_deleted: true,
-            is_active: false,
-          },
-        });
-     
+      await tx.seats.updateMany({
+        where: {
+          screen_layout_id: layoutId,
+          ...(schedules.length > 0 ? { schedule_id: { in: schedules } } : {}),
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
+      await tx.layout_geometry.updateMany({
+        where: {
+          screen_layout_id: layoutId,
+          ...(schedules.length > 0 ? { schedule_id: { in: schedules } } : {}),
+        },
+        data: {
+          is_deleted: true,
+          is_active: false,
+        },
+      });
+
 
       for (const seat of layoutSeats) {
         // console.log('seat', seat);
@@ -2659,12 +2660,12 @@ export class SeatLayoutService {
 
       const seatTypeIdsFromLayout = Array.isArray(layout.layout_seats)
         ? Array.from(
-            new Set(
-              layout.layout_seats
-                .map((s: any) => Number(s?.screen_seat_type_id))
-                .filter((n: number) => Number.isFinite(n) && n > 0),
-            ),
-          )
+          new Set(
+            layout.layout_seats
+              .map((s: any) => Number(s?.screen_seat_type_id))
+              .filter((n: number) => Number.isFinite(n) && n > 0),
+          ),
+        )
         : [];
 
       const ticketClassIds = Array.from(
