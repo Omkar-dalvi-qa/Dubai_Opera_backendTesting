@@ -245,6 +245,25 @@ const ADDON_CART_QUANTITY_STATUSES: payment_status[] = [
   payment_status.INITIATED,
 ];
 
+async function softDeleteAddonsForReservationItemWhere(
+  tx: Prisma.TransactionClient,
+  where: Prisma.reservation_itemWhereInput,
+): Promise<void> {
+  const lineIds = (
+    await tx.reservation_item.findMany({
+      where,
+      select: { id: true },
+    })
+  ).map(row => row.id);
+  if (!lineIds.length) {
+    return;
+  }
+  await tx.reservation_item_addons.updateMany({
+    where: { reservation_item_id: { in: lineIds }, is_deleted: false },
+    data: { is_deleted: true, is_active: false },
+  });
+}
+
 async function saveReservationItemAddon(
   tx: Prisma.TransactionClient,
   input: SaveReservationItemAddonInput,
@@ -3087,6 +3106,14 @@ export class BookingService {
           }
         }
 
+        await softDeleteAddonsForReservationItemWhere(tx, {
+          reservation_id: final_reservation_id,
+          schedule_id: effectiveScheduleId,
+          product_id: item.product_id,
+          ticket_class_id: item.ticket_class.id,
+          ticket_type_id: item.ticket_type.id,
+          seat_slot_key: '',
+        });
         await tx.reservation_item.updateMany({
           where: {
             reservation_id: final_reservation_id,
@@ -3100,6 +3127,15 @@ export class BookingService {
         });
 
         const keys = seatPlans.map(p => p.slotKey).filter(k => k !== '');
+        await softDeleteAddonsForReservationItemWhere(tx, {
+          reservation_id: final_reservation_id,
+          schedule_id: effectiveScheduleId,
+          product_id: item.product_id,
+          ticket_class_id: item.ticket_class.id,
+          ticket_type_id: item.ticket_type.id,
+          seat_slot_key: { not: '' },
+          NOT: { seat_slot_key: { in: keys } },
+        });
         await tx.reservation_item.updateMany({
           where: {
             reservation_id: final_reservation_id,
@@ -3114,6 +3150,14 @@ export class BookingService {
         });
       } else {
         const allowedGaKeys = seatPlans.map(p => p.slotKey);
+        await softDeleteAddonsForReservationItemWhere(tx, {
+          reservation_id: final_reservation_id,
+          schedule_id: effectiveScheduleId,
+          product_id: item.product_id,
+          ticket_class_id: item.ticket_class.id,
+          ticket_type_id: item.ticket_type.id,
+          NOT: { seat_slot_key: { in: allowedGaKeys } },
+        });
         await tx.reservation_item.updateMany({
           where: {
             reservation_id: final_reservation_id,

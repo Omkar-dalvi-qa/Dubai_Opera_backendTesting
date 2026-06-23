@@ -3,6 +3,7 @@ import type { ExternalRequest } from '@/middleware/externalAuth';
 import {
   CheckoutPayload,
   RedeemBookingsPayload,
+  ReserveAddon,
   ReserveNewItem,
   ReserveNewPayload,
   ReservePayload,
@@ -164,6 +165,84 @@ function layoutSeatToReserveSeat(
   };
 }
 
+function mergeReserveNewAddonInputs(items: ReserveNewItem[]): ReserveAddon[] {
+  const byId = new Map<number, ReserveAddon>();
+  for (const item of items) {
+    if (item.is_deleted) {
+      continue;
+    }
+    const raw = item.selected_addons ?? item.addons ?? [];
+    for (const addon of raw) {
+      const id = Number(addon.id);
+      const quantity = Number(addon.quantity);
+      if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(quantity) || quantity <= 0) {
+        continue;
+      }
+      const existing = byId.get(id);
+      if (existing) {
+        existing.quantity += quantity;
+      } else {
+        byId.set(id, { id, quantity });
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * reserveNew receives one payload row per seat. upsertReservation calls processEventItem
+ * once per row; a later row with no addons clears addons saved by an earlier row.
+ * Merge seat rows that share product/schedule/class/type into one cart line for upsert.
+ */
+function consolidateEventSeatBookingItems(
+  items: ReserveNewItem[],
+  productTypeById: Map<number, product_type>,
+  eventConfigByScheduleId: Map<number, { is_seat_booking_enabled: boolean }>,
+  seatByMetaId: Map<string, LayoutSeatRow>,
+  adultTicketTypeId: number,
+): ReserveNewItem[] {
+  const result: ReserveNewItem[] = [];
+  const eventSeatBuckets = new Map<string, ReserveNewItem[]>();
+
+  for (const item of items) {
+    const pid = Number(item.product_id);
+    const scheduleId = Number(item.schedule_id);
+    const productType = productTypeById.get(pid);
+    const eventConfig = eventConfigByScheduleId.get(scheduleId);
+
+    if (productType === product_type.EVENT && eventConfig?.is_seat_booking_enabled) {
+      const seatMetaId = typeof item.seat_id === 'string' ? item.seat_id.trim() : '';
+      const seat = seatByMetaId.get(seatMetaId);
+      const tcId = Number(seat?.ticket_class_id ?? item.ticket_class_id ?? 0);
+      const key = `${pid}:${scheduleId}:${tcId}:${adultTicketTypeId}`;
+      const bucket = eventSeatBuckets.get(key) ?? [];
+      bucket.push(item);
+      eventSeatBuckets.set(key, bucket);
+      continue;
+    }
+
+    result.push(item);
+  }
+
+  for (const bucket of eventSeatBuckets.values()) {
+    const activeItems = bucket.filter(i => !i.is_deleted);
+    const template = activeItems[0] ?? bucket[0];
+    if (!template) {
+      continue;
+    }
+
+    result.push({
+      ...template,
+      quantity: activeItems.length,
+      is_deleted: activeItems.length === 0,
+      addons: mergeReserveNewAddonInputs(bucket),
+      selected_addons: undefined,
+    });
+  }
+
+  return result;
+}
+
 function buildSelectedSeatsFromEventItems(
   items: ReserveNewItem[],
   productTypeById: Map<number, product_type>,
@@ -173,9 +252,9 @@ function buildSelectedSeatsFromEventItems(
   const selectedSeats: SelectedSeatPayload[] = [];
 
   for (const item of items) {
-    // if (item.is_deleted) {
-    //   continue;
-    // }
+    if (item.is_deleted) {
+      continue;
+    }
 
     const pid = Number(item.product_id);
     if (productTypeById.get(pid) !== product_type.EVENT) {
@@ -658,12 +737,25 @@ export class BookingService {
           tcNameById.set(tcId, tcName);
         }
       }
+
+      if (!adultTicketType) {
+        throw new Error('Adult ticket type was not found for this organization');
+      }
+
+      const consolidatedItems = consolidateEventSeatBookingItems(
+        items,
+        productTypeById,
+        eventConfigByScheduleId,
+        seatByMetaId,
+        adultTicketType.id,
+      );
+
       const addonById = new Map(addonRows.map(a => [a.id, { price: Number(a.price), name: a.name }]));
       const productAddonAllowed = new Set(
         productAddonLinks.map(l => `${l.product_id}:${l.addon_id}`),
       );
 
-      const reservation_items: ReservationItem[] = items.map((item, index) => {
+      const reservation_items: ReservationItem[] = consolidatedItems.map((item, index) => {
         const pid = Number(item.product_id);
         const addonFromPayload = item.selected_addons || item.addons || [];
         const addonInput =
@@ -758,7 +850,7 @@ export class BookingService {
         return row;
       });
 
-      const hasSeatBookingEventItems = items.some(
+      const hasSeatBookingEventItems = consolidatedItems.some(
         item =>
           !item.is_deleted &&
           productTypeById.get(Number(item.product_id)) === product_type.EVENT &&
