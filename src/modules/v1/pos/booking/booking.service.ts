@@ -13618,7 +13618,7 @@ export class BookingService {
               where: {
                 is_deleted: false,
                 is_active: true,
-                payment_status: payment_status.PAID,
+                payment_status: { in: ADDON_CART_QUANTITY_STATUSES },
               },
               select: {
                 quantity: true,
