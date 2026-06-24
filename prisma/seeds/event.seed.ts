@@ -1,6 +1,6 @@
 import { CastAndCrewType } from '@prisma/client';
 import { prisma } from '../../src/config/prisma';
-import { ProductService } from '../../src/modules/dashboard/products/products.service';
+import { ProductService } from '../../src/modules/v1/dashboard/products/products.service';
 
 export async function seedEvents(organization_id: number): Promise<number[]> {
   console.log('🎭 Seeding Dubai Opera events...');
@@ -78,7 +78,7 @@ export async function seedEvents(organization_id: number): Promise<number[]> {
       t.start_time.getUTCHours() === 19 &&
       t.start_time.getUTCMinutes() === 0 &&
       t.end_time.getUTCHours() === 22 &&
-      t.end_time.getUTCMinutes() === 30,
+      t.end_time.getUTCMinutes() === 0,
   );
   if (!firstTimeSlot || !secondTimeSlot) {
     throw new Error('Required event time slot ranges not found. Please run time slot seed first.');
@@ -204,8 +204,8 @@ export async function seedEvents(organization_id: number): Promise<number[]> {
     //   i % 2 === 0
     //     ? (mainAuditoriumSubLocationId ?? fallbackSubLocationId)
     //     : (studioTheatreSubLocationId ?? fallbackSubLocationId);
-    const eventDate1 = new Date(Date.UTC(2026, 4, i, 0, 0, 0, 0));
-    const eventDate2 = new Date(Date.UTC(2026, 4, i + 10, 0, 0, 0, 0));
+    const eventDate1 = new Date(Date.UTC(2026, 7, i, 0, 0, 0, 0));
+    const eventDate2 = new Date(Date.UTC(2026, 8, i, 0, 0, 0, 0));
 
     const screenName = isSeatBookingEnabled
       ? `Dubai Opera Screen ${i % 2 === 0 ? 'Main' : 'Studio'}`
@@ -253,6 +253,7 @@ export async function seedEvents(organization_id: number): Promise<number[]> {
         data: {
           name: screenName,
           code: screenCode,
+          slug: screenCode.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           description: `Seeded screen for ${eventName}`,
           business_unit_id: businessUnit.id,
           location_id: location.id,
@@ -346,27 +347,23 @@ export async function seedEvents(organization_id: number): Promise<number[]> {
       ...basePayload,
       event_configs: [
         {
-          date: eventDate1,
-          time_slot_id: firstTimeSlotId,
+          start_datetime: new Date(Date.UTC(2026, 7, i, 14, 0, 0, 0)),
+          end_datetime: new Date(Date.UTC(2026, 7, i, 17, 0, 0, 0)),
           price_card_id: matineePriceCardId,
           screen_id: isSeatBookingEnabled ? screenId : null,
           layout_id: isSeatBookingEnabled ? layoutId : null,
           capacity: isSeatBookingEnabled ? null : 400 + i,
           is_seat_booking_enabled: isSeatBookingEnabled,
-          registration_start_date: new Date(Date.UTC(2026, 3, i, 0, 0, 0, 0)),
-          registration_end_date: new Date(Date.UTC(2026, 4, i + 5, 0, 0, 0, 0)),
           is_active: true,
         },
         {
-          date: eventDate2,
-          time_slot_id: secondTimeSlotId,
+          start_datetime: new Date(Date.UTC(2026, 8, i, 19, 0, 0, 0)),
+          end_datetime: new Date(Date.UTC(2026, 8, i, 22, 0, 0, 0)),
           price_card_id: i % 4 === 0 ? vipPriceCardId : eveningPriceCardId,
           screen_id: isSeatBookingEnabled ? screenId : null,
           layout_id: isSeatBookingEnabled ? layoutId : null,
           capacity: isSeatBookingEnabled ? null : 350 + i,
           is_seat_booking_enabled: isSeatBookingEnabled,
-          registration_start_date: new Date(Date.UTC(2026, 3, i, 0, 0, 0, 0)),
-          registration_end_date: new Date(Date.UTC(2026, 4, i + 5, 0, 0, 0, 0)),
           is_active: true,
         },
       ],

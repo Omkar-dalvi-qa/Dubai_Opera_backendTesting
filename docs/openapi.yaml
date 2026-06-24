@@ -1,0 +1,715 @@
+openapi: 3.0.3
+
+info:
+  title: Nuvio Events Backend API
+  description: |
+    OpenAPI spec for ZAP security scanning.
+    Covers 13 APIs tested so far: Products (9) + Auth (4).
+
+    ## Authentication
+    - **Dashboard routes** → `Authorization: Bearer <JWT>`
+    - **External routes** → `X-Access-Key-Secret: <distributor-key>`
+
+    ## How to run ZAP scan
+    ```bash
+    # Authenticated scan against local server
+    docker run -v $(pwd):/zap/wrk/:rw \
+      ghcr.io/zaproxy/zaproxy:stable \
+      zap-api-scan.py \
+      -t /zap/wrk/docs/openapi.yaml \
+      -f openapi \
+      -r /zap/wrk/zap-report.html \
+      -z "-config replacer.full_list(0).description=auth \
+          -config replacer.full_list(0).enabled=true \
+          -config replacer.full_list(0).matchtype=REQ_HEADER \
+          -config replacer.full_list(0).matchstr=Authorization \
+          -config replacer.full_list(0).replacement='Bearer YOUR_JWT_HERE'"
+    ```
+  version: 1.0.0
+  contact:
+    name: Nuvio Events
+
+servers:
+  - url: http://host.docker.internal:3000/endpoint/v1
+    description: Local development server
+  - url: https://api.nuvio-events.com/endpoint/v1
+    description: Production server (replace with actual URL)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Security Schemes
+# ─────────────────────────────────────────────────────────────────────────────
+components:
+  securitySchemes:
+    AdminJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from POST /auth/login — used for all /dashboard routes
+
+    ExternalAccessKey:
+      type: apiKey
+      in: header
+      name: X-Access-Key-Secret
+      description: Distributor access key — used for /external routes
+
+  schemas:
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+        data:
+          type: object
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+
+    PaginatedData:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        product_type:
+          type: string
+          enum: [EVENT, SINGLE, BUNDLE, MEMBERSHIP, VOUCHER]
+        status:
+          type: string
+          enum: [DRAFT, PUBLISHED, ARCHIVED]
+        business_unit_id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Paths
+# ─────────────────────────────────────────────────────────────────────────────
+paths:
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # AUTH
+  # ───────────────────────────────────────────────────────────────────────────
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: TC-AUTH-001 — Login
+      description: Authenticates a user and returns a JWT token.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 255
+                  example: superadmin
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  example: Super@123
+            examples:
+              valid:
+                summary: Valid credentials
+                value:
+                  username: superadmin
+                  password: Super@123
+              wrong_password:
+                summary: Wrong password
+                value:
+                  username: superadmin
+                  password: WrongPassword@999
+              missing_fields:
+                summary: Empty body
+                value: {}
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token:
+                            type: string
+                            description: JWT token to use in Authorization header
+        '400':
+          description: Validation error — missing or invalid fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error (BUG — should be 401 for wrong credentials)
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: TC-AUTH-002 — Logout
+      description: Invalidates the current JWT session.
+      operationId: logout
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          description: No token or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error (BUG — should be 401 for invalid token)
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: TC-AUTH-003 — Forgot Password
+      description: |
+        Sends a password reset link. Accepts email or username in the
+        `email_or_username` field. Always returns 200 even if user is not found
+        (security best practice — does not reveal account existence).
+      operationId: forgotPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email_or_username]
+              properties:
+                email_or_username:
+                  type: string
+                  minLength: 3
+                  maxLength: 255
+                  example: superadmin@nuvio.com
+            examples:
+              valid_email:
+                summary: Valid email or username
+                value:
+                  email_or_username: superadmin@nuvio.com
+              nonexistent:
+                summary: Non-existent user (still returns 200)
+                value:
+                  email_or_username: nobody@fake.com
+              too_short:
+                summary: Too short — validation error
+                value:
+                  email_or_username: ab
+      responses:
+        '200':
+          description: Reset link sent (or user not found — does not reveal)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Validation error — missing or too short field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: TC-AUTH-004 — Reset Password
+      description: |
+        Resets the user password using a UUID token received via email.
+        Token must be a valid UUID format.
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                  format: uuid
+                  example: 00000000-0000-0000-0000-000000000000
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  example: NewPassword@123
+            examples:
+              invalid_token:
+                summary: Invalid/expired UUID token
+                value:
+                  token: 00000000-0000-0000-0000-000000000000
+                  password: NewPassword@123
+              not_uuid:
+                summary: Non-UUID token — validation error
+                value:
+                  token: not-a-uuid
+                  password: NewPassword@123
+              missing_token:
+                summary: Missing token
+                value:
+                  password: NewPassword@123
+      responses:
+        '200':
+          description: Password reset successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid/expired token or validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error (BUG — should be 400 for invalid token)
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # PRODUCTS
+  # ───────────────────────────────────────────────────────────────────────────
+
+  /dashboard/products:
+    get:
+      tags: [Products]
+      summary: TC-PROD-001 — List Products
+      description: Returns a paginated list of products with filtering and sorting.
+      operationId: getProducts
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+          example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+          example: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+          example: ballet
+        - name: product_type
+          in: query
+          schema:
+            type: string
+            enum: [EVENT, SINGLE, BUNDLE, MEMBERSHIP, VOUCHER]
+          example: EVENT
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, PUBLISHED, ARCHIVED]
+          example: PUBLISHED
+        - name: business_unit_id
+          in: query
+          schema:
+            type: integer
+          example: 1
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [name, created_at, updated_at]
+          example: name
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+          example: asc
+      responses:
+        '200':
+          description: Paginated product list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PaginatedData'
+        '401':
+          description: No token or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error (BUG — invalid JWT returns 500 instead of 401)
+
+    post:
+      tags: [Products]
+      summary: TC-PROD-003 — Create Product
+      description: Creates a new product. Requires business_unit_id and product_type.
+      operationId: createProduct
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, product_type, business_unit_id]
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  example: Test Event
+                product_type:
+                  type: string
+                  enum: [EVENT, SINGLE, BUNDLE, MEMBERSHIP, VOUCHER]
+                  example: EVENT
+                status:
+                  type: string
+                  enum: [DRAFT, PUBLISHED, ARCHIVED]
+                  example: DRAFT
+                business_unit_id:
+                  type: integer
+                  example: 1
+            examples:
+              valid:
+                summary: Valid product creation
+                value:
+                  name: ZAP Test Event
+                  product_type: EVENT
+                  status: DRAFT
+                  business_unit_id: 1
+              name_only:
+                summary: Name only — missing required fields (BUG returns 500)
+                value:
+                  name: Only Name Product
+              empty_body:
+                summary: Empty body
+                value: {}
+      responses:
+        '201':
+          description: Product created successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Product'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error (BUG — name-only payload crashes server)
+
+  /dashboard/products/{id}:
+    get:
+      tags: [Products]
+      summary: TC-PROD-002 — Get Product by ID
+      description: Returns a single product by its numeric ID.
+      operationId: getProductById
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: Product found
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Product'
+        '400':
+          description: Invalid ID format
+        '401':
+          description: Unauthorized
+        '404':
+          description: Product not found
+        '500':
+          description: Server error (BUG — non-existent ID returns 500 instead of 404)
+
+    put:
+      tags: [Products]
+      summary: TC-PROD-004 — Update Product
+      description: Updates a product by ID.
+      operationId: updateProduct
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Updated Product Name
+                status:
+                  type: string
+                  enum: [DRAFT, PUBLISHED, ARCHIVED]
+                product_type:
+                  type: string
+                  enum: [EVENT, SINGLE, BUNDLE, MEMBERSHIP, VOUCHER]
+            examples:
+              valid:
+                summary: Valid update
+                value:
+                  name: Updated Product Name
+                  status: PUBLISHED
+              nonexistent:
+                summary: Non-existent ID (BUG returns 500)
+                value:
+                  name: Ghost Update
+      responses:
+        '200':
+          description: Product updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Validation error
+        '401':
+          description: Unauthorized
+        '404':
+          description: Product not found
+        '500':
+          description: Server error (BUG — non-existent ID returns 500, wrong success message)
+
+    delete:
+      tags: [Products]
+      summary: TC-PROD-005 — Delete Product
+      description: Soft-deletes a product by ID.
+      operationId: deleteProduct
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 7
+      responses:
+        '200':
+          description: Product deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid ID format
+        '401':
+          description: Unauthorized
+        '404':
+          description: Product not found
+        '500':
+          description: Server error (BUG — non-existent and already-deleted return 500)
+
+  /dashboard/products/bundle-items:
+    get:
+      tags: [Products]
+      summary: TC-PROD-006 — Get Bundle Items
+      description: Returns products available to be added as bundle items.
+      operationId: getBundleItems
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: business_unit_id
+          in: query
+          required: true
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: Bundle items list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          description: Unauthorized
+
+  /dashboard/products/by-distribution-channel:
+    get:
+      tags: [Products]
+      summary: TC-PROD-007 — Get Products by Distribution Channel
+      description: Returns products filtered by distribution channel. Requires business_unit_id.
+      operationId: getProductsByDistributionChannel
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: business_unit_id
+          in: query
+          required: true
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: Products by distribution channel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          description: Unauthorized
+
+  /dashboard/products/ticket-types:
+    get:
+      tags: [Products]
+      summary: TC-PROD-008 — Get Ticket Types
+      description: Returns ticket types for given product IDs. Requires product_ids param.
+      operationId: getTicketTypes
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: product_ids
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "1,2,3"
+          description: Comma-separated product IDs
+      responses:
+        '200':
+          description: Ticket types list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Missing product_ids
+        '401':
+          description: Unauthorized
+
+  /dashboard/products/time-slots:
+    get:
+      tags: [Products]
+      summary: TC-PROD-009 — Get Time Slots
+      description: |
+        Returns time slots for products. Requires business_unit_id.
+        BUG: missing or invalid business_unit_id returns 500 instead of 400.
+      operationId: getTimeSlots
+      security:
+        - AdminJWT: []
+      parameters:
+        - name: business_unit_id
+          in: query
+          required: true
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: Time slots list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Missing or invalid business_unit_id
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error (BUG — missing/invalid business_unit_id crashes server)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tags
+# ─────────────────────────────────────────────────────────────────────────────
+tags:
+  - name: Auth
+    description: Authentication endpoints — login, logout, forgot/reset password
+  - name: Products
+    description: Dashboard product management — CRUD + filters

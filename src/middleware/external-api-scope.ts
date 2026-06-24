@@ -13,6 +13,8 @@ const EXTERNAL_MODE_ALLOWED_ROUTES: AllowedRoute[] = [
   { method: 'GET', pattern: /^\/products\/?$/ },
   { method: 'GET', pattern: /^\/products\/(?!get-events-list)[^/]+\/?$/ },
   { method: 'GET', pattern: /^\/products\/(?!get-events-list)[^/]+\/schedules\/?$/ },
+  { method: 'GET', pattern: /^\/seat-layout\/[^/]+\/?$/ },
+  { method: 'GET', pattern: /^\/seat-layout\/by-schedule\/[^/]+\/?$/ },
   { method: 'GET', pattern: /^\/seat-layout\/schedule\/[^/]+\/?$/ },
   { method: 'POST', pattern: /^\/booking\/reserve\/?$/ },
   { method: 'GET', pattern: /^\/booking\/reservation\/[^/]+\/?$/ },
